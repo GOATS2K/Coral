@@ -1012,6 +1012,22 @@ public enum MusicalKeySource
     Estimated,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<NameProblem>))]
+public enum NameProblem
+{
+    Taken,
+    Reserved,
+    TooLong,
+}
+
+public sealed record NamesCheckDto
+{
+    [JsonPropertyName("problems")]
+    public required IReadOnlyDictionary<string, NameProblem> Problems { get; init; }
+    [JsonPropertyName("cueFiles")]
+    public required bool CueFiles { get; init; }
+}
+
 public sealed record NeverSplitRequest
 {
     [JsonPropertyName("name")]
@@ -1739,6 +1755,20 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
+}
+
+public sealed record TrackNameDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+}
+
+public sealed record TrackNamesDto
+{
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<TrackNameDto> Tracks { get; init; }
 }
 
 public sealed record TrackPageDto

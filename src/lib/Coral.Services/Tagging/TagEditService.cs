@@ -197,7 +197,7 @@ public partial class TagEditService(
             if (!string.IsNullOrWhiteSpace(value))
                 tags.TryAdd(key, value.Trim());
         }
-        Add(TagKeys.Title, t.Title);
+        Add(TagKeys.Title, AtlFile.HasTitle(t) ? t.Title : null);
         Add(TagKeys.Artist, t.Artist);
         Add(TagKeys.Album, t.Album);
         Add(TagKeys.AlbumArtist, t.AlbumArtist);
@@ -437,7 +437,9 @@ public partial class TagEditService(
 
     /// <summary>The reason a write gives; a type Coral writes in a form it doesn't says so, not "this type".</summary>
     public static string Reason(TagWriteResult result) =>
-        result.Outcome == TagWriteOutcome.FormatLeftOut && result.Detail != null ? FormReason : Reason(result.Outcome);
+        result.Outcome == TagWriteOutcome.FormatLeftOut && result.Detail != null ? FormReason
+        : result.Outcome == TagWriteOutcome.NameTaken ? TakenReason(result.Detail)
+        : Reason(result.Outcome);
 
     public static string Reason(TagWriteOutcome outcome) => outcome switch
     {
@@ -447,6 +449,8 @@ public partial class TagEditService(
         TagWriteOutcome.DriveGone => DriveGoneReason,
         TagWriteOutcome.FormatLeftOut => FormatReason,
         TagWriteOutcome.ChangedSince => ChangedReason,
+        TagWriteOutcome.InUse => InUseReason,
+        TagWriteOutcome.Outside => OutsideReason,
         _ => CheckReason,
     };
 

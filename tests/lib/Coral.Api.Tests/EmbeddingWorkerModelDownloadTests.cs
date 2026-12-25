@@ -4,6 +4,7 @@ using Coral.Configuration.Models;
 using Coral.Database.Models;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
@@ -59,6 +60,8 @@ public class EmbeddingWorkerModelDownloadTests
         builder.Services.AddSingleton(downloader);
         builder.Services.AddSingleton(time);
         builder.Services.AddSingleton<ITrackAnalyser>(new InferenceService(new HttpClient()));
+        var database = EmptyDatabase.Open();
+        builder.Services.AddDbContext<Coral.Database.CoralDbContext>(o => o.UseSqlite(database));
         builder.Services.AddScoped(_ => reporter);
         builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();

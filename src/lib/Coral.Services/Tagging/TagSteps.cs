@@ -61,6 +61,13 @@ public class TagSteps(TagUndoStore store, OwnChanges own)
         TagWriter.Swap(copy, path);
     });
 
+    /// <summary>The file gets a new name in its folder; a file that has the name is never replaced.</summary>
+    public void Rename(string path, string target) => Do("rename", () =>
+    {
+        own.Add(path, target);
+        File.Move(path, target, overwrite: false);
+    });
+
     /// <summary>Deletes a file Coral made: a swap's copy.</summary>
     public void Delete(string path) => Do("delete", () =>
     {

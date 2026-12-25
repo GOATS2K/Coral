@@ -126,6 +126,23 @@ public class DatabaseVersionTests : IDisposable
     }
 
     [Fact]
+    public async Task TheLockOfAKilledMigrationIsRemoved()
+    {
+        await using var db = Open();
+        await CoralServer.RemoveLeftoverMigrationLock(db); // a new database has no such table
+        var migrations = db.Database.GetMigrations().ToList();
+        await db.GetService<IMigrator>().MigrateAsync(migrations[^2]);
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO __EFMigrationsLock (Id, Timestamp) VALUES (1, '2026-12-25 00:00:00')");
+
+        await CoralServer.RemoveLeftoverMigrationLock(db);
+
+        // Without that it waits for the lock until this cancels it
+        using var tooLong = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        await db.Database.MigrateAsync(tooLong.Token);
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+    }
+
+    [Fact]
     public async Task NoSpaceForTheCopyStopsBeforeTheMigration()
     {
         await using var db = Open();

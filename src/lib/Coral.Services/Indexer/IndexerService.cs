@@ -770,7 +770,7 @@ public partial class IndexerService : IIndexerService
     private async Task RefreshSearchOfMovedTracks()
     {
         var moved = await _context.AlbumMoves.Select(m => m.TrackId).Distinct().ToListAsync();
-        await TrackSearchText.RefreshRows(_context, moved, CancellationToken.None);
+        await TrackSearchText.Refresh(_context, moved, CancellationToken.None);
     }
 
     private HashSet<Guid> MovedAlbums() =>

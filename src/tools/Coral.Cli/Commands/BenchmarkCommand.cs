@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Coral.Database;
 using Coral.Services;
+using Coral.Services.Indexer;
 using Microsoft.EntityFrameworkCore;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -48,12 +49,7 @@ internal class BenchmarkCommand : AsyncCommand<BenchmarkCommand.Settings>
         if (settings.RebuildFts)
         {
             _console.MarkupLine("[yellow]Rebuilding FTS tables...[/]");
-            await _dbContext.Database.ExecuteSqlRawAsync("DELETE FROM TrackSearch;");
-            await _dbContext.Database.ExecuteSqlRawAsync("DELETE FROM AlbumSearch;");
-            await _dbContext.Database.ExecuteSqlRawAsync("DELETE FROM ArtistSearch;");
-            await _dbContext.Database.ExecuteSqlRawAsync("INSERT INTO TrackSearch(id, search_text) SELECT Id, SearchText FROM Tracks;");
-            await _dbContext.Database.ExecuteSqlRawAsync("INSERT INTO AlbumSearch(id, search_text) SELECT Id, SearchText FROM Albums;");
-            await _dbContext.Database.ExecuteSqlRawAsync("INSERT INTO ArtistSearch(id, search_text) SELECT Id, SearchText FROM Artists;");
+            await SearchIndex.Refill(_dbContext);
             _console.MarkupLine("[green]FTS tables rebuilt.[/]");
             _console.WriteLine();
         }

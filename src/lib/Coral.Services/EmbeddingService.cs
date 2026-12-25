@@ -15,6 +15,10 @@ public interface IEmbeddingService
     Task<HashSet<Guid>> GetAllTrackIdsWithEmbeddingsAsync();
     Task<HashSet<Guid>> GetAllFailedTrackIdsAsync();
     Task DeleteEmbeddingsAsync(IEnumerable<Guid> trackIds);
+    /// <summary>The tracks left the library: their analysis is kept where no search finds it.</summary>
+    Task SetAsideAsync(IReadOnlyCollection<Guid> trackIds);
+    /// <summary>The tracks are in the library again, with their analysis.</summary>
+    Task BringBackAsync(IReadOnlyCollection<Guid> trackIds);
     Task ClearFailedEmbeddingsAsync(IEnumerable<Guid>? trackIds = null);
     Task<List<(Guid TrackId, double Distance)>> GetSimilarTracksAsync(
         Guid trackId, int limit = 100, double maxDistance = 0.2);
@@ -206,6 +210,12 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             )";
         await command.ExecuteNonQueryAsync();
 
+        // The same, of tracks that left the library and may come back (TrackMemory)
+        command.CommandText = @"
+            CREATE TABLE IF NOT EXISTS remembered_embeddings AS FROM track_embeddings LIMIT 0;
+            CREATE TABLE IF NOT EXISTS remembered_fingerprints AS FROM track_fingerprints LIMIT 0";
+        await command.ExecuteNonQueryAsync();
+
         // Check if we have data
         command.CommandText = "SELECT COUNT(*) FROM track_embeddings";
         var count = (long)(await command.ExecuteScalarAsync() ?? 0L);
@@ -319,6 +329,41 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         if (deletedCount > 0)
         {
             _logger.LogInformation("Deleted {Count} embeddings from DuckDB", deletedCount);
+        }
+    }
+
+    public async Task SetAsideAsync(IReadOnlyCollection<Guid> trackIds)
+    {
+        await Move(trackIds, "track_embeddings", "remembered_embeddings", "track_fingerprints", "remembered_fingerprints");
+        // A file on an unplugged drive failed because it was away: it gets another try when it is back
+        await ClearFailedEmbeddingsAsync(trackIds);
+    }
+
+    public Task BringBackAsync(IReadOnlyCollection<Guid> trackIds) =>
+        Move(trackIds, "remembered_embeddings", "track_embeddings", "remembered_fingerprints", "track_fingerprints");
+
+    private async Task Move(IReadOnlyCollection<Guid> trackIds, string embeddings, string toEmbeddings, string fingerprints, string toFingerprints)
+    {
+        if (trackIds.Count == 0) return;
+        var which = $"WHERE track_id IN ({string.Join(", ", trackIds.Select(id => $"'{id}'"))})";
+        using (await LockWritesAsync())
+        {
+            using var connection = Connection();
+            await connection.OpenAsync();
+            await MoveRows(connection, embeddings, toEmbeddings);
+        }
+        await WriteFingerprints(connection => MoveRows(connection, fingerprints, toFingerprints));
+
+        // A row that is there already is newer (analysed again), and stays
+        async Task MoveRows(DuckDBConnection connection, string from, string to)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $@"
+                BEGIN;
+                INSERT INTO {to} FROM {from} {which} AND track_id NOT IN (SELECT track_id FROM {to});
+                DELETE FROM {from} {which};
+                COMMIT";
+            await command.ExecuteNonQueryAsync();
         }
     }
 

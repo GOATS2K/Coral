@@ -138,6 +138,13 @@ public static class ModelExtensions
         return minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
     }
 
+    /// <summary>A track that isn't in Coral now, for a row: its name and length, and nothing to play.</summary>
+    public static SimpleTrackDto AsTrack(this GonePlaylistTrackDto g) => new()
+    {
+        Id = g.TrackId, Title = g.Title, DurationInSeconds = g.DurationInSeconds, TrackNumber = 0, DiscNumber = 0, Favorited = false,
+        Album = new SimpleTrackAlbumDto { Id = Guid.Empty, Name = "" }, Artists = [], Genres = [], Format = new AudioFormatDto { SampleRate = 0, Bitrate = 0 },
+    };
+
     public static string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n:N0} {one}s";
 }
 

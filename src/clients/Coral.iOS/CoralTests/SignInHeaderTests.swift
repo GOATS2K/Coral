@@ -23,39 +23,63 @@ final class SignInHeaderTests: XCTestCase {
         let field = try XCTUnwrap(Self.fields(window).first, "no server field")
         func top() -> CGFloat { field.convert(field.bounds, to: window).minY }
         let before = top()
-        XCTAssertGreaterThan(logo(in: window, from: before - 180), 800, "the large logo isn't found")
+        let old = try XCTUnwrap(Picture(window))
+        XCTAssertGreaterThan(old.logo(from: before - 180), 800, "the large logo isn't found")
 
         field.becomeFirstResponder()
+        // For a second, and on a slow machine until there are enough pictures.
         var moved = 0
-        let end = Date().addingTimeInterval(1)
-        while Date() < end {
+        let start = Date()
+        while Date().timeIntervalSince(start) < 1 || moved <= 5 && Date().timeIntervalSince(start) < 15 {
             try await Task.sleep(for: .milliseconds(15))
             guard top() < before - 50 else { continue }
+            let now = try XCTUnwrap(Picture(window))
+            // UIKit has moved the form, but the screen still shows the last frame: the form is where it was.
+            guard now.changed(from: old, below: before - 10) > 500 else { continue }
             moved += 1
             // From the group's top edge down, where the large logo was.
-            XCTAssertLessThan(logo(in: window, from: top() - 10), 150, "the logo is over the form, picture \(moved)")
+            XCTAssertLessThan(now.logo(from: top() - 10), 150, "the logo is over the form, picture \(moved)")
         }
         XCTAssertGreaterThan(moved, 5, "the form didn't move")
     }
 
     private static func fields(_ v: UIView) -> [UITextField] { ((v as? UITextField).map { [$0] } ?? []) + v.subviews.flatMap(fields) }
 
-    /// How many points in the 180 pt from `y` down have the logo's coral, also half faded. The cursor has about 50.
-    private func logo(in window: UIWindow, from y: CGFloat) -> Int {
-        let w = Int(window.bounds.width), h = 180
-        var pixels = [UInt8](repeating: 0, count: w * h * 4)
-        pixels.withUnsafeMutableBytes { p in
-            guard let c = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-            c.translateBy(x: 0, y: CGFloat(h))
-            c.scaleBy(x: 1, y: -1)
-            UIGraphicsPushContext(c)
-            _ = window.drawHierarchy(in: window.bounds.offsetBy(dx: 0, dy: -y), afterScreenUpdates: false)
-            UIGraphicsPopContext()
+    /// The window as it is on screen now, one pixel per point.
+    @MainActor
+    private struct Picture {
+        let width: Int, height: Int
+        private var pixels: [UInt8]
+
+        init?(_ window: UIWindow) {
+            width = Int(window.bounds.width); height = Int(window.bounds.height)
+            pixels = [UInt8](repeating: 0, count: width * height * 4)
+            let (w, h) = (width, height)
+            let drawn = pixels.withUnsafeMutableBytes { p in
+                guard let c = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                c.translateBy(x: 0, y: CGFloat(h))
+                c.scaleBy(x: 1, y: -1)
+                UIGraphicsPushContext(c)
+                defer { UIGraphicsPopContext() }
+                return window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            }
+            if !drawn { return nil }
         }
-        return stride(from: 0, to: pixels.count, by: 4).count { i in
-            let x = i / 4 % w
-            return abs(x - w / 2) < 70 && Int(pixels[i]) > 110 && Int(pixels[i]) - Int(pixels[i + 2]) > 50
+
+        /// The pixels in the 180 pt from `y` down.
+        private func band(_ y: CGFloat) -> StrideTo<Int> { stride(from: Int(y) * width * 4, to: min(Int(y) + 180, height) * width * 4, by: 4) }
+
+        /// How many pixels in the 180 pt from `y` down have the logo's coral, also half faded. The cursor has about 50.
+        func logo(from y: CGFloat) -> Int {
+            band(y).count { i in
+                abs(i / 4 % width - width / 2) < 70 && Int(pixels[i]) > 110 && Int(pixels[i]) - Int(pixels[i + 2]) > 50
+            }
+        }
+
+        /// How many pixels in the 180 pt from `y` down differ from `other`.
+        func changed(from other: Picture, below y: CGFloat) -> Int {
+            band(y).count { i in abs(Int(pixels[i]) - Int(other.pixels[i])) > 12 }
         }
     }
 }

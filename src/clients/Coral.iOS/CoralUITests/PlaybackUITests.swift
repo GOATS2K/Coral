@@ -151,7 +151,7 @@ final class PlaybackUITests: CoralUITestCase {
 
         // No similar tracks: the queue stays empty and the notice says so.
         openTrackMenu(none)
-        tapButton("Start radio", timeout: 5)
+        tapMenuItem("Start radio")
         XCTAssertTrue(app.staticTexts["No similar tracks yet"].appears(within: 10), "no 404 notice")
         shot("radio-no-similar")
         XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed")
@@ -163,9 +163,10 @@ final class PlaybackUITests: CoralUITestCase {
         XCTAssertNotNil(radio, "no Start radio in the track menu")
         if let queue, let radio { XCTAssertEqual(radio, queue + 1, "Start radio isn't right after Add to queue") }
         shot("radio-menu")
-        tapButton("Start radio", timeout: 5)
+        tapMenuItem("Start radio")
         // Search keeps the keyboard up over the mini player; leave search first.
-        tapButton("Cancel", timeout: 5)
+        let cancel = app.buttons["Cancel"].firstMatch
+        tap(cancel, until: { !cancel.exists }, "Cancel in search")
         openNowPlaying()
         // Now playing on a radio: Playing from under Up next; it opens the playing track's album.
         let from = app.buttons["Playing from \(seed) radio"]

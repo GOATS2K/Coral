@@ -70,11 +70,11 @@ export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral', r
 }
 
 // DESIGN ONLY: the server has no cover endpoints yet. These two answer as it will.
-/** Whether "Folder" can be offered for a cover: the tracks are one album, alone in its folder. */
-export const folderOffered = (trackIds: string[]) => Promise.resolve(trackIds.length > 1)
-/** A new cover (a picture), or none (null), for the tracks. */
-export const saveCover: (trackIds: string[], picture: Blob | null, to: SaveTo) => Promise<SaveResult> = (trackIds) =>
-  Promise.resolve({ results: [], saved: trackIds.length, canUndo: true, albumMoves: [] })
+/** Whether "Folder" can be offered for an album's cover: the album is alone in its folder. */
+export const folderOffered: (albumId: string) => Promise<boolean> = () => Promise.resolve(true)
+/** A new cover (a picture), or none (null), for the whole album. */
+export const saveCover: (albumId: string, picture: Blob | null, to: SaveTo) => Promise<SaveResult> = () =>
+  Promise.resolve({ results: [], saved: 1, canUndo: true, albumMoves: [] })
 
 /** The save that runs, and how far it is: "Saving · 38 of 200". */
 export type Saving = { done: number; total: number }

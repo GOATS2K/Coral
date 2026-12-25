@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { Fragment, useEffect, useState } from 'react'
+import { api, get } from '../api/client'
 import { plural } from '../lib/format'
 import { Cover } from './Cover'
 import { CoverDialog, openCover } from './CoverEditor'
@@ -8,7 +9,7 @@ import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
 import { isMac } from '../state/quickSearch'
-import { errorText, folderOffered, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, swapText, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, keyOf, patterns, readPattern, stem, titleCredits, type Credit, type TagFile } from './tagPattern'
@@ -445,8 +446,12 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
 
   /** The album's cover, over the editor: what is typed here stays. */
   const showCover = async () => {
-    const trackIds = files.map((f) => f.id!)
-    openCover({ title: r.title, artwork: r.artwork, trackIds, folderOffered: await folderOffered(trackIds) })
+    try {
+      const album = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: r.albumId! } } }))
+      await openCover(album, { fromTracks: files.length })
+    } catch (e) {
+      showToast({ text: errorText(e, 'Coral could not open the cover.') })
+    }
   }
 
   const confirm = async () => {
@@ -470,7 +475,10 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
         confirmDisabled={busy || !tagSave.length}
         aside={saving && slow ? <SavingLine s={saving} /> : <SaveTo value={saveTo} onChange={setSaveTo} />}>
         <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
-        <button type="button" className="te-cover" aria-label="Cover" onClick={() => void showCover()}><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></button>
+        {/* Files of several albums have no one cover to change */}
+        {r.albumId
+          ? <button type="button" className="te-cover" aria-label="Cover" onClick={() => void showCover()}><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></button>
+          : <span className="te-cover"><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></span>}
         <div className="tag-tabs">
           <button type="button" className="pill small" aria-expanded={!!fill} onClick={() => (fill ? endFill(true) : setFill({ pattern: null, cleanup: noCleanup }))}>Fill from filename</button>
         </div>

@@ -149,6 +149,39 @@ public class GuardTests
         Assert.Equal(SaveResult.Saved, await shell.EditTunes(mix.Track.Id, t => t, "Edited"));
     }
 
+    /// <summary>The merge dialogs' own lines, whatever failed. Only an unreachable server says what to check.</summary>
+    [AvaloniaTheory]
+    [InlineData("Couldn’t reach the server.")]
+    [InlineData("You can’t change this.")]
+    [InlineData("This computer is out of space.")]
+    [InlineData("Something went wrong.")]
+    public async Task The_merge_dialogs_have_their_own_lines(string failure)
+    {
+        var e = Failures[failure];
+        string Line(string own) => e == Gone ? Gone.Message : own;
+        NamedArtist[] artists = [new(Guid.NewGuid(), "Ana", 2), new(Guid.NewGuid(), "ana", 1)];
+
+        var dialog = new MergeArtistsDialog(artists, (_, _) => throw e);
+        await dialog.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal(Line("Couldn’t merge these artists."), dialog.Error);
+
+        var previewFails = true;
+        var wizard = new MergeWizardDialog(null, _ => Task.FromResult<IReadOnlyList<NamedArtist>>(artists),
+            (_, _) => previewFails ? throw e : Task.FromResult(new MergePreviewDto("Ana", 0, 0, [])), (_, _) => throw e) { Query = "ana" };
+        await Until(() => wizard.Searched().IsCompleted && wizard.Matches.Count == 2);
+        foreach (var artist in wizard.Matches.ToList()) wizard.TickCommand.Execute(artist);
+        await wizard.NextCommand.ExecuteAsync(null);
+        await wizard.NextCommand.ExecuteAsync(null);
+        Assert.Equal(Line("Couldn’t load the releases."), wizard.Error);
+
+        previewFails = false;
+        wizard.BackCommand.Execute(null);
+        await wizard.NextCommand.ExecuteAsync(null);
+        Assert.Null(wizard.Error);
+        await wizard.MergeCommand.ExecuteAsync(null);
+        Assert.Equal(Line("Couldn’t merge these artists."), wizard.Error);
+    }
+
     /// <summary>These show their own failure, and it is in the log too.</summary>
     [AvaloniaTheory]
     [InlineData("quick search")]

@@ -287,6 +287,61 @@ public partial class IndexerServiceTests
         Assert.False(await TestDatabase.Context.RememberedTagOverrides.AnyAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]    // their file alone is gone
+    public async Task AnArtistOfASharedAlbum_ComesBackAFavourite(bool folderRemoved)
+    {
+        var db = TestDatabase.Context;
+        var users = new[] { TestDatabase.SignIn("artist-one"), TestDatabase.SignIn("artist-two") };
+        async Task<string> OnCompilation(string folder, string artist)
+        {
+            var file = CopyTestFile(folder, 0, $"{artist}.flac");
+            await Tag(file, "Shared Compilation", artist, "Various Artists", artist);
+            return file;
+        }
+        var here = NewFolder();
+        var file = await OnCompilation(here, "Leaving Artist");
+        if (!folderRemoved) await Song(here, "Other", "Other Artist", "Other");
+        var stays = await OnCompilation(NewFolder(), "Staying Artist");
+        var library = await Added(here);
+        await Added(Path.GetDirectoryName(stays)!);
+        var track = await TrackAt(file);
+        Assert.Equal((await TrackAt(stays)).AlbumId, track.AlbumId);
+        var artist = track.Artists.Single().Artist;
+        var staying = (await TrackAt(stays)).Artists.Single().ArtistId;
+        var at = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+        db.FavoriteArtists.AddRange(users.Select(u => new FavoriteArtist { UserId = u, ArtistId = artist.Id, CreatedAt = at }));
+        db.FavoriteArtists.Add(new FavoriteArtist { UserId = users[0], ArtistId = staying });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var away = Path.Combine(NewFolder(), "away.flac");
+        if (folderRemoved) await Removed(library);
+        else
+        {
+            File.Move(file, away);
+            await Rescan(library);
+        }
+        Assert.False(await db.Artists.AnyAsync(a => a.Id == artist.Id));
+        // Nothing is remembered of artists that are still here: a favourite taken off meanwhile stays off
+        Assert.Equal([artist.Id], await db.RememberedArtists.Where(a => a.FavoritedBy != "[]").Select(a => a.Id).ToListAsync());
+
+        if (folderRemoved) await Added(here);
+        else
+        {
+            File.Move(away, file);
+            await Rescan(library);
+        }
+        db.ChangeTracker.Clear();
+        var back = (await TrackAt(file)).Artists.Single().Artist;
+        Assert.Equal((artist.Id, artist.CreatedAt), (back.Id, back.CreatedAt));
+        var favourites = await db.FavoriteArtists.IgnoreQueryFilters().Where(f => f.ArtistId == artist.Id).ToListAsync();
+        Assert.Equal(users.Order(), favourites.Select(f => f.UserId).Order());
+        Assert.All(favourites, f => Assert.Equal(at, f.CreatedAt));
+        Assert.False(await db.RememberedArtists.AnyAsync());
+    }
+
     [Fact]
     public async Task RemovedFolder_AnAlbumWithTracksElsewhereStays()
     {

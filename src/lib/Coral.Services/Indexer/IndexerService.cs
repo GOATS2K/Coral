@@ -1668,6 +1668,7 @@ public partial class IndexerService : IIndexerService
         await DeleteEmptyArtistsAndAlbums();
         if (await RefreshAlbums(null, CancellationToken.None))
             await DeleteEmptyArtistsAndAlbums();
+        await _memory.RecallAlbumsAndArtists();
         _logger.LogInformation("Removed the music folder {Directory} with {Tracks} tracks. Its files stay.", library.LibraryPath, trackIds.Count);
     }
 

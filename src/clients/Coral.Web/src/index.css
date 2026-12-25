@@ -193,6 +193,10 @@ i.split .yr { flex: none; white-space: pre; }
 .tracks .disc { height: 32px; margin: 8px 0 0; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .tracks .disc ~ .disc { margin-top: 24px; }
 .tr { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px; border-radius: 8px; cursor: default; user-select: none; }
+/* A track whose music folder is gone: the row at .4, its ··· and the tooltip at full strength. */
+.gone { display: block; position: relative; }
+.gone .dim { opacity: .4; }
+.gone .tip { left: 68px; bottom: calc(100% - 4px); }
 .tr:hover, .tr.focus { background: var(--row-hover); }
 .tr .n { width: 24px; display: flex; flex-direction: row-reverse; flex: none; color: var(--secondary); }
 /* Centred in the 24 px column. A four-digit number is a little smaller, keeps its right edge and grows into the space on its left. */
@@ -1424,6 +1428,19 @@ body.resizing .app * { backdrop-filter: none !important; }
 .te-keys { margin: 8px 0 0; padding-left: 74px; font-size: 12px; line-height: 16px; color: var(--secondary); }
 @media (max-width: 767px) { .te-keys { display: none; } }
 
+/* Tag to filename: the template, then every new name with the old one under it */
+.tag-tabs { display: flex; gap: 8px; }
+.tag-tabs .pill[aria-expanded='true'] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+.tag-editor .te-fill .tag-pattern-wrap:last-child { margin-bottom: 0; }
+.tag-notes li.error, .tag-editor .tag-notes li.error svg { color: var(--error); }
+.te-names { list-style: none; margin: 0 0 8px; padding: 0; }
+.te-names li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; overflow-wrap: anywhere; }
+.te-names li + li { box-shadow: inset 0 .5px 0 var(--hairline); }
+.te-names .new { font-size: 14px; line-height: 20px; }
+.te-names .from { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.te-names .same .new { color: var(--secondary); }
+.te-names .from.needs { color: var(--error); }
+
 /* MARK: The cover, shown and replaced */
 .cv { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .cv-art { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
@@ -1481,6 +1498,12 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .add-folder .dlg-buttons { margin-top: 20px; }
 .af-path { display: flex; align-items: center; gap: 10px; margin: 0 0 20px; font-size: 15px; color: var(--secondary); }
 .af-path svg { flex: none; }
+/* "Music folder": Remove folder, left of Cancel and Save. On a phone it has its own line above them. */
+.dlg-remove { height: 40px; padding: 0; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--error); }
+.dlg-remove:hover:not(:disabled) { text-decoration: underline; }
+@media (max-width: 480px) { .add-folder .dlg-buttons:has(.dlg-remove) { flex-wrap: wrap; } .add-folder .dlg-aside:has(.dlg-remove) { flex: 1 0 100%; } }
+.remove-folder .af-path { margin-bottom: 16px; }
+.remove-folder .dlg-body + .dlg-body { margin-top: 12px; }
 /* A folder is picked: Add is the next step, so Done steps back. */
 .add-folder.picked .dlg-buttons .pill.accent { background: var(--pill); color: var(--text); box-shadow: none; }
 .af-added:has(.bad) { max-height: 220px; }

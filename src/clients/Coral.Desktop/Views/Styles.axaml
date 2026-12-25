@@ -685,6 +685,13 @@
     <Setter Property="Background" Value="{DynamicResource Error}" />
     <Setter Property="Foreground" Value="{DynamicResource OnError}" />
   </Style>
+  <!-- "Music folder": Remove folder, left of the buttons. Text alone, in the error colour. -->
+  <Style Selector="Button.dlgRemove">
+    <Setter Property="Height" Value="40" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Error}" />
+  </Style>
   <Style Selector="Button:focus-visible /template/ Border#PART_Border">
     <Setter Property="BorderThickness" Value="2" />
     <Setter Property="BorderBrush" Value="{DynamicResource Text}" />

@@ -555,12 +555,40 @@ public enum FolderProblemReason
     Repeated,
 }
 
+public sealed record FolderRemoval
+{
+    [JsonPropertyName("tracks")]
+    public required int Tracks { get; init; }
+    [JsonPropertyName("albums")]
+    public required int Albums { get; init; }
+}
+
 public sealed record GenreDto
 {
     [JsonPropertyName("id")]
     public required Guid Id { get; init; }
     [JsonPropertyName("name")]
     public required string Name { get; init; }
+}
+
+public sealed record GonePlaylistTrackDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("position")]
+    public required int Position { get; init; }
+    [JsonPropertyName("addedAt")]
+    public required DateTimeOffset AddedAt { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("artist")]
+    public required string Artist { get; init; }
+    [JsonPropertyName("durationInSeconds")]
+    public required int DurationInSeconds { get; init; }
+    [JsonPropertyName("fileGone")]
+    public required bool FileGone { get; init; }
 }
 
 public sealed record GpuDownloadDto
@@ -961,6 +989,8 @@ public sealed record MusicFolderDto
     public AlbumsWithoutName? AlbumsWithoutName { get; init; }
     [JsonPropertyName("scanHeld")]
     public bool? ScanHeld { get; init; }
+    [JsonPropertyName("removing")]
+    public bool? Removing { get; init; }
     [JsonPropertyName("gpuOffer")]
     public GpuOfferDto? GpuOffer { get; init; }
 }
@@ -1010,6 +1040,20 @@ public enum MusicalKeySource
 {
     Tag,
     Estimated,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<NameProblem>))]
+public enum NameProblem
+{
+    Taken,
+    Reserved,
+    TooLong,
+}
+
+public sealed record NamesCheckDto
+{
+    [JsonPropertyName("problems")]
+    public required IReadOnlyDictionary<string, NameProblem> Problems { get; init; }
 }
 
 public sealed record NeverSplitRequest
@@ -1094,6 +1138,8 @@ public sealed record PlaylistDto
     public required DateTimeOffset UpdatedAt { get; init; }
     [JsonPropertyName("tracks")]
     public required IReadOnlyList<PlaylistTrackDto> Tracks { get; init; }
+    [JsonPropertyName("gone")]
+    public IReadOnlyList<GonePlaylistTrackDto>? Gone { get; init; }
 }
 
 public sealed record PlaylistSummaryDto
@@ -1739,6 +1785,20 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
+}
+
+public sealed record TrackNameDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+}
+
+public sealed record TrackNamesDto
+{
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<TrackNameDto> Tracks { get; init; }
 }
 
 public sealed record TrackPageDto

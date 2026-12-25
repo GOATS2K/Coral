@@ -125,6 +125,7 @@ public partial class ModalLayer : UserControl
                 case PlaylistNameDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
                 case PickTuneDialog d when d.UseNameCommand.CanExecute(null): d.UseNameCommand.Execute(null); break;
                 case ConfirmDialog d: d.ConfirmCommand.Execute(null); break;
+                case RemoveFolderDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
                 case RenameDeviceDialog d: d.SaveCommand.Execute(null); break;
                 case AudioEngineDialog: Shell.CloseModalCommand.Execute(null); break;
                 case MergeArtistsDialog d: d.ConfirmCommand.Execute(null); break;

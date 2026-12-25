@@ -678,7 +678,8 @@ public sealed partial class ShellViewModel
     [RelayCommand]
     private void CloseModal()
     {
-        if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true } or CoverDialog { Busy: true }) return;
+        if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true } or RemoveFolderDialog { Busy: true }
+            or CoverDialog { Busy: true }) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // that runs goes on, and its progress moves to a toast
         if (Modal is TagEditorDialog { HasChanges: true, Busy: false } editor)
@@ -686,7 +687,7 @@ public sealed partial class ShellViewModel
             Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
             return;
         }
-        // A question or a cover over the editor goes back to it
+        // A question or a cover over another dialog goes back to it
         if ((Modal as IDialogOver)?.Back is { } back)
         {
             Modal = back;

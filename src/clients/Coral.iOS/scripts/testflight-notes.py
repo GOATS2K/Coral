@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Release notes for TestFlight ("What to Test"), from pull request titles (docs/pr-titles.md).
 
+  scripts/testflight-notes.py changed <build>      "yes" when HEAD has an app change that TestFlight doesn't, else "no"
   scripts/testflight-notes.py write <build>        the notes for HEAD as <build>, since the last build in TestFlight
   scripts/testflight-notes.py set <build> <file>   waits until App Store Connect has <build>, then sets its notes
 
-testflight.sh runs both. `set` also works by hand, to change the notes of a build.
-The notes list the pull requests that change src/clients/Coral.iOS, with the lines under "Changelog" in their
-descriptions. Those with the label `internal` stay out. "iOS" becomes "the app" (in_app). A build number is main's first-parent commit count
+testflight.sh runs all three. `set` also works by hand, to change the notes of a build.
+The notes list the pull requests that change what is built into the app (app-paths.txt), with the list directly under
+"Changelog" in their descriptions. Those with the label `internal` stay out. "iOS" becomes "the app" (in_app). A build number is main's first-parent commit count
 (version.sh), so the last build's number gives its commit.
 Needs ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID (App Store Connect API key), and gh signed in.
+Test: testflight.test.py.
 """
 import base64
 import json
@@ -24,7 +26,7 @@ import urllib.request
 API = "https://api.appstoreconnect.apple.com"
 BUNDLE_ID = "app.coral.ios"
 REPO = "GOATS2K/Coral"
-APP_PATH = ":/src/clients/Coral.iOS"
+PATHS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-paths.txt")
 MAX_LENGTH = 4000  # App Store Connect's limit for "What to Test"
 WAIT_MINUTES = 40
 
@@ -79,18 +81,37 @@ def last_build(before):
     return max((n for n in numbers if n < before), default=None)
 
 
+# The changes
+
+def app_paths():
+    with open(PATHS_FILE, encoding="utf-8") as f:
+        return [":/" + line.strip() for line in f if line.strip() and not line.startswith("#")]
+
+
+def app_changes(last):
+    """The subjects of the app's changes in HEAD after build `last`; only HEAD's without one."""
+    commits = run("git", "rev-list", "--first-parent", "--reverse", "HEAD").split()
+    start = commits[last - 1] if last and last <= len(commits) else None
+    return run("git", "log", "--first-parent", "--format=%s", *([f"{start}..HEAD"] if start else ["-1"]),
+               "--", *app_paths()).splitlines()
+
+
 # The notes
 
 def changelog(body):
-    """The bullets under a "Changelog" heading in a pull request's description."""
+    """The list directly under a "Changelog" heading in a pull request's description. It ends at the first other text."""
     lines, on = [], False
     for line in (body or "").splitlines():
         if re.match(r"^\s*(#+\s*|\*\*)?Changelog(\*\*)?:?(\*\*)?\s*$", line, re.I):
             on = True
-        elif on and re.match(r"^\s*(#|<!--)", line):
-            on = False
-        elif on and (m := re.match(r"^\s*[-*]\s+(.+)", line)):
+        elif not on or not line.strip():
+            continue
+        elif m := re.match(r"^\s*[-*]\s+(.+)", line):
             lines.append(m[1].strip())
+        elif lines and re.match(r"^\s+[^\s<#]", line):  # an indented line goes on with the bullet above it
+            lines[-1] += " " + line.strip()
+        else:
+            on = False
     return lines
 
 
@@ -115,14 +136,8 @@ def compose(changes):
 
 
 def write(build):
-    last = last_build(build)
-    since = None
-    if last:
-        commits = run("git", "rev-list", "--first-parent", "--reverse", "HEAD").split()
-        since = commits[last - 1]
-    log = run("git", "log", "--first-parent", "--format=%s", f"{since}..HEAD" if since else "-1", "--", APP_PATH)
     changes = []
-    for subject in log.splitlines():
+    for subject in app_changes(last_build(build)):
         m = re.match(r"Merge pull request #(\d+) ", subject) or re.search(r"\(#(\d+)\)$", subject)
         if not m:
             continue
@@ -157,7 +172,11 @@ def set_notes(build, text):
 
 def main():
     args = sys.argv[1:]
-    if len(args) == 2 and args[0] == "write":
+    if len(args) == 2 and args[0] == "changed":
+        build = int(args[1])
+        last = last_build(build + 1)  # `build` itself counts: a second run uploads nothing
+        print("yes" if last is None or app_changes(last) else "no")
+    elif len(args) == 2 and args[0] == "write":
         print(write(int(args[1])))
     elif len(args) == 3 and args[0] == "set":
         with open(args[2], encoding="utf-8") as f:

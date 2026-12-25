@@ -132,7 +132,13 @@ final class DownloadsAwake {
     /// Music playing here, or Play on's silence: iOS keeps Coral running for them.
     private var keptRunning: Bool {
         guard let p = downloads.app?.player else { return false }
-        return !p.paused || p.silence.holding
+        return Self.keptRunning(playing: !p.paused, stuck: p.waiting && p.error != nil, silence: p.silence.holding)
+    }
+
+    /// `stuck`: the track's link or file failed before any sound came, so no audio keeps Coral running. A track that
+    /// only loads isn't stuck: a track change off screen never moves the transfers.
+    static func keptRunning(playing: Bool, stuck: Bool, silence: Bool) -> Bool {
+        silence || (playing && !stuck)
     }
 
     /// Coral left the screen. With no task keeping it running, iOS suspends it in a few seconds.

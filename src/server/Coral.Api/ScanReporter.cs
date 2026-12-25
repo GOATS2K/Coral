@@ -38,15 +38,17 @@ public class ScanReporter : IScanReporter
 {
     private readonly ConcurrentDictionary<Guid, ScanJobProgress> _scanJobs = new();
     private readonly IHubContext<LibraryHub, ILibraryHubClient> _hubContext;
+    private readonly LibraryHubAdmins _admins;
 
     private readonly TrackListCache? _trackList;
 
     private readonly MergedNamesCache? _mergedNames;
 
-    public ScanReporter(IHubContext<LibraryHub, ILibraryHubClient> hubContext, TrackListCache? trackList = null,
-        MergedNamesCache? mergedNames = null)
+    public ScanReporter(IHubContext<LibraryHub, ILibraryHubClient> hubContext, LibraryHubAdmins admins,
+        TrackListCache? trackList = null, MergedNamesCache? mergedNames = null)
     {
         _hubContext = hubContext;
+        _admins = admins;
         _trackList = trackList;
         _mergedNames = mergedNames;
     }
@@ -254,19 +256,31 @@ public class ScanReporter : IScanReporter
         return _scanJobs.Values.ToList();
     }
 
-    private Task EmitProgress(ScanJobProgress progress) =>
-        _hubContext.Clients.All.LibraryScanProgress(ScanProgressDto.From(progress));
+    /// <summary>Sends one event to every client: admins get full, everyone else withoutPath.</summary>
+    private Task Emit<T>(T full, T withoutPath, Func<ILibraryHubClient, T, Task> send)
+    {
+        var admins = _admins.ConnectionIds;
+        return Task.WhenAll(
+            send(_hubContext.Clients.Clients(admins), full),
+            send(_hubContext.Clients.AllExcept(admins), withoutPath));
+    }
+
+    private Task EmitProgress(ScanJobProgress progress)
+    {
+        var scan = ScanProgressDto.From(progress);
+        return Emit(scan, scan.WithoutPath(), (client, s) => client.LibraryScanProgress(s));
+    }
 
     private async Task EmitScanComplete(ScanCompleteDto scanComplete)
     {
         // The apps load the library again: the Tracks list must too.
         _trackList?.Clear();
         _mergedNames?.Clear();
-        await _hubContext.Clients.All.LibraryScanComplete(scanComplete);
+        await Emit(scanComplete, scanComplete.WithoutPath(), (client, s) => client.LibraryScanComplete(s));
     }
 
     private async Task EmitScanFailed(ScanFailedDto scanFailed)
     {
-        await _hubContext.Clients.All.LibraryScanFailed(scanFailed);
+        await Emit(scanFailed, scanFailed.WithoutPath(), (client, s) => client.LibraryScanFailed(s));
     }
 }

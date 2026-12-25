@@ -1,0 +1,241 @@
+using System.Buffers.Binary;
+using System.Text;
+using CliWrap;
+
+namespace Coral.Services.Tests.Tagging;
+
+/// <summary>
+/// Made-up music files for the tag writer: two seconds of a tone in each format Coral writes, with tags, other apps'
+/// data and a cover. MP3 tags are built frame by frame, so the tests hold frames no encoder writes (PRIV, GEOB).
+/// </summary>
+internal static class TagFixtures
+{
+    /// <summary>Serato-like data: base64 of "application/octet-stream", then binary.</summary>
+    public const string SeratoValue = "YXBwbGljYXRpb24vb2N0ZXQtc3RyZWFtAABTZXJhdG8gTWFya2VyczIAAQFBUUZEVDB4UFVn";
+
+    /// <summary>A small PNG of one colour, as a cover.</summary>
+    public static async Task<byte[]> Picture(string directory, string colour, string size = "8x8")
+    {
+        var path = Path.Combine(directory, $"{colour}-{Guid.NewGuid():N}.png");
+        await Ffmpeg(["-f", "lavfi", "-i", $"color={colour}:s={size}", "-frames:v", "1", path]);
+        var bytes = await File.ReadAllBytesAsync(path);
+        File.Delete(path);
+        return bytes;
+    }
+
+    private static async Task Ffmpeg(params string[] args) =>
+        await Cli.Wrap("ffmpeg").WithArguments(["-hide_banner", "-loglevel", "error", "-nostdin", .. args, "-y"]).ExecuteAsync();
+
+    private static readonly string[] Tone = ["-f", "lavfi", "-i", "sine=frequency=440:duration=2"];
+
+    private static string[] Metadata(Dictionary<string, string> tags) => tags.SelectMany(t => new[] { "-metadata", $"{t.Key}={t.Value}" }).ToArray();
+
+    /// <summary>Vorbis comment tags every Vorbis-comment fixture has.</summary>
+    public static Dictionary<string, string> VorbisTags() => new()
+    {
+        ["TITLE"] = "Moon Song",
+        ["ARTIST"] = "Moon Band feat. Star",
+        ["ALBUM"] = "Orbits",
+        ["ALBUMARTIST"] = "Moon Band",
+        ["DATE"] = "2021-05",
+        ["GENRE"] = "Ambient",
+        ["TRACKNUMBER"] = "3/12",
+        ["DISCNUMBER"] = "1",
+        ["LABEL"] = "Tide Records",
+        ["mood"] = "calm",
+        ["SERATO_MARKERS_V2"] = SeratoValue,
+    };
+
+    public static async Task<string> Flac(string directory, string name = "a.flac")
+    {
+        var path = Path.Combine(directory, name);
+        var cover = Path.Combine(directory, $"{name}.png");
+        await File.WriteAllBytesAsync(cover, await Picture(directory, "red"));
+        await Ffmpeg([.. Tone, "-i", cover, "-map", "0:a", "-map", "1", "-c:a", "flac", "-c:v", "copy", "-disposition:v", "attached_pic",
+            .. Metadata(VorbisTags()), path]);
+        File.Delete(cover);
+        return path;
+    }
+
+    public static async Task<string> Ogg(string directory, string codec, string name)
+    {
+        var path = Path.Combine(directory, name);
+        var picture = Convert.ToBase64String(FlacPictureBlock(await Picture(directory, "red")));
+        var tags = VorbisTags();
+        tags["METADATA_BLOCK_PICTURE"] = picture;
+        string[] encoder = codec == "opus" ? ["-c:a", "libopus", "-b:a", "48k"] : ["-c:a", "libvorbis", "-q:a", "2"];
+        await Ffmpeg([.. Tone, .. encoder, .. Metadata(tags), path]);
+        return path;
+    }
+
+    public static async Task<string> Wav(string directory)
+    {
+        var path = Path.Combine(directory, "a.wav");
+        await Ffmpeg([.. Tone, path]);
+        return path;
+    }
+
+    /// <summary>An MP3 with no tag, to put a built one in front of.</summary>
+    private static async Task<byte[]> BareMp3(string directory)
+    {
+        var path = Path.Combine(directory, $"bare-{Guid.NewGuid():N}.mp3");
+        await Ffmpeg([.. Tone, "-c:a", "libmp3lame", "-b:a", "64k", "-write_id3v2", "0", "-write_xing", "0", path]);
+        var bytes = await File.ReadAllBytesAsync(path);
+        File.Delete(path);
+        return bytes;
+    }
+
+    /// <summary>An MP3 with an ID3v2 tag of the version, holding text, comment, PRIV, GEOB and picture frames.</summary>
+    public static async Task<string> Mp3(string directory, int version, string name = "a.mp3", bool v1 = false, bool repeated = false, bool totals = false)
+    {
+        var png = await Picture(directory, "red");
+        List<byte[]> frames = version == 2
+            ?
+            [
+                Frame22("TT2", Text("Moon Song")),
+                Frame22("TP1", Text("Moon Band")),
+                Frame22("TAL", Text("Orbits")),
+                Frame22("TYE", Text("2021")),
+                Frame22("TDA", Text("1405")),
+                Frame22("TCO", Text("Ambient")),
+                Frame22("TRK", Text("3/12")),
+                Frame22("TXX", [0, .. "MOOD"u8, 0, .. "calm"u8]),
+                Frame22("COM", [0, .. "eng"u8, .. "iTunNORM"u8, 0, .. " 00001633 000013EB"u8]),
+                Frame22("PIC", [0, .. "PNG"u8, 3, 0, .. png]),
+                Frame22("GEO", [0, .. "application/octet-stream"u8, 0, 0, .. "Serato Markers2"u8, 0, 1, 1, 0, 0, 7]),
+            ]
+            :
+            [
+                Frame("TIT2", Text("Moon Song"), version),
+                Frame("TPE1", Utf16("Moon Band ✦"), version),
+                Frame("TALB", Text("Orbits"), version),
+                .. (version == 4
+                    ? new[] { Frame("TDRC", Text("2021-05-14"), version) }
+                    : [Frame("TYER", Text("2021"), version), Frame("TDAT", Text("1405"), version)]),
+                Frame("TCON", Text("Ambient"), version),
+                Frame("TRCK", Text("3/12"), version),
+                Frame("TPUB", Text("Tide Records"), version),
+                Frame("TXXX", [0, .. "MOOD"u8, 0, .. "calm"u8], version),
+                Frame("COMM", [0, .. "eng"u8, 0, .. "A comment"u8], version),
+                Frame("COMM", [0, .. "eng"u8, .. "iTunNORM"u8, 0, .. " 00001633 000013EB"u8], version),
+                // Binary with zero bytes, which ATL writes back cut at the first one
+                Frame("PRIV", [.. "WM/MediaClassPrimaryID"u8, 0, 0xBC, 0x7D, 0x00, 0x00, 0x23, 0xE3], version),
+                Frame("GEOB", [0, .. "application/octet-stream"u8, 0, 0, .. "Serato Markers2"u8, 0, 1, 1, 0, 0, 7], version),
+                Frame("APIC", [0, .. "image/png"u8, 0, 3, 0, .. png], version),
+            ];
+
+        // The total in TRCK and again in a tag of its own, as some programs write it
+        if (totals)
+        {
+            byte[] total = [0, .. "TRACKTOTAL"u8, 0, .. "12"u8];
+            frames.Add(version == 2 ? Frame22("TXX", total) : Frame("TXXX", total, version));
+        }
+        if (repeated && version != 2)
+        {
+            // One label under two names with two values, two comments in two languages, a second front cover, an ISRC twice
+            frames.Add(Frame("TXXX", [0, .. "LABEL"u8, 0, .. "Other Org"u8], version));
+            // One tag as a frame and as a TXXX of the same name, as some programs write it
+            frames.Add(Frame("TSRC", Text("XX-AAA-21-00001"), version));
+            frames.Add(Frame("TXXX", [0, .. "ISRC"u8, 0, .. "XX-AAA-21-00002"u8], version));
+            frames.Add(Frame("COMM", [0, .. "deu"u8, 0, .. "Ein Kommentar"u8], version));
+            frames.Add(Frame("APIC", [0, .. "image/png"u8, 0, 3, .. "second"u8, 0, .. await Picture(directory, "green")], version));
+        }
+        var area = frames.SelectMany(f => f).Concat(new byte[256]).ToArray();
+        var header = new byte[10];
+        "ID3"u8.CopyTo(header);
+        header[3] = (byte)version;
+        Synchsafe(header.AsSpan(6), area.Length);
+
+        var audio = await BareMp3(directory);
+        var path = Path.Combine(directory, name);
+        var file = header.Concat(area).Concat(audio).ToList();
+        if (v1)
+        {
+            var tag = new byte[128];
+            "TAG"u8.CopyTo(tag);
+            "Moon Song"u8.CopyTo(tag.AsSpan(3));
+            "Moon Band"u8.CopyTo(tag.AsSpan(33));
+            "Orbits"u8.CopyTo(tag.AsSpan(63));
+            "2021"u8.CopyTo(tag.AsSpan(93));
+            tag[126] = 3;
+            tag[127] = 255;
+            file.AddRange(tag);
+        }
+        await File.WriteAllBytesAsync(path, file.ToArray());
+        return path;
+    }
+
+    /// <summary>
+    /// An ID3v2.3 tag written unsynchronised (a zero byte after each 0xFF), full to its last byte: what is read is
+    /// shorter than the size in its header.
+    /// </summary>
+    public static async Task<string> UnsynchronisedMp3(string directory)
+    {
+        byte[] area = [.. Frame("TIT2", Text("Moon Song"), 3), .. Frame("PRIV", [.. "app"u8, 0, .. Enumerable.Repeat((byte)0xFF, 20)], 3)];
+        return await Mp3Of(directory, area.SelectMany(b => b == 0xFF ? new byte[] { b, 0 } : [b]).ToArray(), flags: 0x80);
+    }
+
+    /// <summary>An MP3 whose picture frame ends inside its header.</summary>
+    public static Task<string> DamagedPictureMp3(string directory) =>
+        Mp3Of(directory, [.. Frame("TIT2", Text("Moon Song"), 3), .. Frame("APIC", [0, .. "image/png"u8, 0], 3)]);
+
+    private static async Task<string> Mp3Of(string directory, byte[] area, byte flags = 0)
+    {
+        var header = new byte[10];
+        "ID3"u8.CopyTo(header);
+        header[3] = 3;
+        header[5] = flags;
+        Synchsafe(header.AsSpan(6), area.Length);
+        var path = Path.Combine(directory, "a.mp3");
+        await File.WriteAllBytesAsync(path, [.. header, .. area, .. await BareMp3(directory)]);
+        return path;
+    }
+
+    private static byte[] Text(string text) => [0, .. Encoding.Latin1.GetBytes(text)];
+    private static byte[] Utf16(string text) => [1, 0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)];
+
+    private static byte[] Frame(string id, byte[] body, int version)
+    {
+        var header = new byte[10];
+        Encoding.ASCII.GetBytes(id).CopyTo(header, 0);
+        if (version == 4)
+            Synchsafe(header.AsSpan(4), body.Length);
+        else
+            BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(4), (uint)body.Length);
+        return [.. header, .. body];
+    }
+
+    private static byte[] Frame22(string id, byte[] body) =>
+        [.. Encoding.ASCII.GetBytes(id), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length, .. body];
+
+    private static void Synchsafe(Span<byte> b, int value)
+    {
+        b[0] = (byte)((value >> 21) & 0x7F);
+        b[1] = (byte)((value >> 14) & 0x7F);
+        b[2] = (byte)((value >> 7) & 0x7F);
+        b[3] = (byte)(value & 0x7F);
+    }
+
+    private static byte[] FlacPictureBlock(byte[] png)
+    {
+        var mime = "image/png"u8.ToArray();
+        var block = new List<byte>();
+        void U32(uint v)
+        {
+            var b = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(b, v);
+            block.AddRange(b);
+        }
+        U32(3);
+        U32((uint)mime.Length);
+        block.AddRange(mime);
+        U32(0);
+        U32(1);
+        U32(1);
+        U32(24);
+        U32(0);
+        U32((uint)png.Length);
+        block.AddRange(png);
+        return block.ToArray();
+    }
+}

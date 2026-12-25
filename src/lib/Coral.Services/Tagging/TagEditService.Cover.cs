@@ -82,9 +82,10 @@ public partial class TagEditService
             var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
             if (saved > 0)
             {
-                var waiting = tracks.Where(IsWaiting).ToHashSet();
+                // Files that wait get this cover later. For Folder and Only Coral this choice replaces an older one that waits
+                var waiting = saveTo == CoverTarget.Files ? tracks.Where(IsWaiting).ToHashSet() : [];
                 var inCoral = saveTo == CoverTarget.Coral || !ScanShows(tracks.Except(waiting), name);
-                foreach (var track in chosen.Except(waiting))
+                foreach (var track in chosen)
                 {
                     // What the file holds after the write
                     if (saveTo == CoverTarget.Files && name != null)

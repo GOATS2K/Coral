@@ -80,6 +80,7 @@ become a JPEG (`ArtworkImage.SaveAsJpeg`), because many players read only those 
 - A file that is playing or in use waits, as a tag does. The waiting row keeps the hash of the cover picture the file had
   at the save (empty for none). When the file is free and its cover has the same hash, Coral writes the new one. If it
   differs, another app changed it and the file's picture stays. A file that could not be read at the save gets the new cover.
+- A later save to Folder or Only Coral replaces a cover that still waits: the last choice stays.
 - After a waiting write the row goes, as with tags. It stays, no longer waiting, when the scan would show another picture
   (see "The scan"), or when the file's own picture stayed.
 

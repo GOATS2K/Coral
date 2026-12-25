@@ -438,6 +438,40 @@ public partial class TagEditServiceTests
         await Shows(blue);
     }
 
+    /// <summary>A cover waits for playing files, then the user picks another one: the last choice stays, and Undo goes back to the first.</summary>
+    [SkippableTheory]
+    [InlineData(CoverTarget.Coral, false)]
+    [InlineData(CoverTarget.Coral, true)]
+    [InlineData(CoverTarget.Folder, false)]
+    [InlineData(CoverTarget.Folder, true)]
+    public async Task ALaterChoice_ReplacesACoverThatWaits(CoverTarget to, bool removed)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var before = await Capture();
+        var tracks = await Tracks();
+        _playing.Update([.. tracks.Select(t => t.Id)]);
+        var blue = await Colour("blue");
+        await SaveCover(service, blue, CoverTarget.Files);
+        var last = removed ? null : await Colour("green");
+
+        await SaveCover(service, last, to);
+        _playing.Update([]);
+        await service.WriteWaiting(null, CancellationToken.None);
+        await Rescan();
+
+        await Shows(last);
+        Assert.DoesNotContain(await CoverRowsNow(), r => r.WritePending || r.Value!.Contains(CoverStore.Hash(blue)));
+        var now = await Capture();
+        Assert.All(before.Tracks, t => Assert.Equal(t.Value.Bytes, now.Tracks[t.Key].Bytes));
+
+        await Undo(service);
+        await Shows(blue);
+        await service.WriteWaiting(null, CancellationToken.None);
+        Assert.All(tracks, t => Assert.Equal(blue, CoverPlace.In(TagWriter.Read(t.AudioFile.FilePath)!.Pictures)!.Data));
+        await Shows(blue);
+    }
+
     /// <summary>A row kept by the first save (a folder image would win) must not look like another app's change to the next ones.</summary>
     [SkippableFact]
     public async Task APlayingFile_WhoseCoverWasSavedBefore_StillGetsTheNewOne()

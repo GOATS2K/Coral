@@ -493,7 +493,7 @@
               <TextBlock Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"
                          IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <DockPanel Margin="0,20,0,0">
-                <Button DockPanel.Dock="Left" Classes="plain dlgRemove" Content="Remove folder" Command="{Binding RemoveCommand}" IsVisible="{Binding CanBeRemoved}" />
+                <Button DockPanel.Dock="Left" Classes="plain dlgRemove" Content="Remove folder" Command="{Binding RemoveCommand}" IsEnabled="{Binding !Busy}" />
                 <c:DialogButtons>
                   <Button Classes="plain dlgButton cancel" Content="Cancel"
                           Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />

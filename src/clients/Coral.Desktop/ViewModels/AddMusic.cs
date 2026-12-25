@@ -18,19 +18,9 @@ public sealed partial class PickedFolder(string path, AlbumsWithoutName names) :
     /// <summary>Why its tracks couldn't be counted.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken))] private string? _countFailed;
 
-    /// <summary>The folders of Coral inside this one, which it can be combined with.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanCombine), nameof(CombineNote))] private IReadOnlyList<string> _inside = [];
-    /// <summary>The user chose Combine: Done takes the folders inside into this one.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanCombine), nameof(CombineNote), nameof(Error), nameof(HasError), nameof(Spoken))] private bool _combined;
-    public bool CanCombine => Inside.Count > 0 && !Combined;
-    public string? CombineNote => Combined && Inside.Count > 0
-        ? $"Coral combines it with {(Inside.Count == 1 ? System.IO.Path.GetFileName(Inside[0].Replace('\\', '/').TrimEnd('/')) : $"{Inside.Count} folders")}. Plays, favourites and playlists stay."
-        : null;
-    [RelayCommand] private void Combine() => Combined = true;
-
     /// <summary>"Counting · 3,165", then "4,009 tracks".</summary>
     public string Detail => Count is { Done: true } c ? ModelExtensions.Count(c.Found, "track") : $"Counting · {Count?.Found ?? 0:N0}";
-    public string? Error => (Combined ? null : Problem?.Message) ?? Count?.Error ?? CountFailed;
+    public string? Error => Problem?.Message ?? Count?.Error ?? CountFailed;
     public bool HasError => Error is not null;
     /// <summary>What screen readers say when the row gets the focus.</summary>
     public string Spoken => HasError ? $"{Path}. {Error}" : Path;
@@ -438,7 +428,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
 }
 
 /// <summary>"Music folder": what albums without a name are called in a folder that is in Coral.</summary>
-public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto folder, Action<MusicFolderDto> saved, Action? remove = null)
+public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto folder, Action<MusicFolderDto> saved, Action remove)
     : ObservableObject, IAlbumsWithoutNameChoice
 {
     private readonly bool _was = folder.AlbumsWithoutName == AlbumsWithoutName.UnknownAlbum;
@@ -451,10 +441,8 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
     [RelayCommand] private void UseFolderName() => UnknownAlbum = false;
     [RelayCommand] private void UseUnknownAlbum() => UnknownAlbum = true;
 
-    public bool CanBeRemoved => remove is not null;
-
     /// <summary>"Remove folder": asks first (<see cref="RemoveFolderDialog"/>).</summary>
-    [RelayCommand] private void Remove() => remove?.Invoke();
+    [RelayCommand] private void Remove() => remove();
 
     private bool CanSave() => UnknownAlbum != _was && !Busy;
 
@@ -470,30 +458,42 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
 }
 
 /// <summary>
-/// Asks before a folder leaves Coral. <paramref name="tracks"/> are its tracks, <paramref name="albums"/> the albums
-/// that have no tracks in another folder. Cancel goes back to <paramref name="back"/>.
+/// Asks before a folder leaves Coral, with what goes. Remove is off until Coral has counted. Cancel goes back to
+/// <paramref name="back"/>.
 /// </summary>
-public sealed partial class RemoveFolderDialog(string path, int tracks, int albums, Func<Task> remove, object? back) : ObservableObject
+public sealed partial class RemoveFolderDialog(ICoralApi api, MusicFolderDto folder, Func<Task> removed, object? back) : ObservableObject
 {
-    public string Path { get; } = path;
+    public string Path { get; } = folder.Path;
     public object? Back { get; } = back;
-    public bool HasTracks { get; } = tracks > 0;
 
-    public string Leaves { get; } = (tracks, albums) switch
-    {
-        (0, _) => "The files stay on the disk.",
-        (1, 0) => "1 track leaves Coral. In playlists the track stays, greyed out. The files stay on the disk.",
-        (_, 0) => $"{ModelExtensions.Count(tracks, "track")} leave Coral. In playlists the tracks stay, greyed out. The files stay on the disk.",
-        _ => $"{ModelExtensions.Count(tracks, "track")} and {ModelExtensions.Count(albums, "album")} leave Coral. In playlists the tracks stay, greyed out. The files stay on the disk.",
-    };
-
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasTracks), nameof(Leaves))] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))] private FolderRemoval? _removal;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))] private bool _busy;
     [ObservableProperty] private string? _message;
 
-    [RelayCommand]
+    public bool HasTracks => Removal is { Tracks: > 0 };
+    public string Leaves => Removal switch
+    {
+        null or { Tracks: 0 } => "The files stay on the disk.",
+        { Tracks: 1, Albums: 0 } => "1 track leaves Coral. In playlists the track stays, greyed out. The files stay on the disk.",
+        var r => $"{ModelExtensions.Count(r.Tracks, "track")}{(r.Albums > 0 ? $" and {ModelExtensions.Count(r.Albums, "album")}" : "")} leave Coral. "
+            + $"In playlists the {(r.Tracks == 1 ? "track stays" : "tracks stay")}, greyed out. The files stay on the disk.",
+    };
+
+    internal Task Count() => Guard.Run(async () => Removal = await api.CountRemoval(folder.Id), "count what a music folder has", e => Message = Guard.DialogText(e));
+
+    private bool CanConfirm() => Removal is not null && !Busy;
+
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
     private async Task Confirm()
     {
+        Busy = true;
         Message = null;
-        await Guard.Run(remove, "remove a music folder", e => Message = Guard.DialogText(e));
+        await Guard.Run(async () =>
+        {
+            await api.RemoveMusicFolder(folder.Id);
+            await removed();
+        }, "remove a music folder", e => Message = Guard.DialogText(e));
+        Busy = false;
     }
 }
 

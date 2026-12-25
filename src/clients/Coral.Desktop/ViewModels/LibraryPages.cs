@@ -140,7 +140,9 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     {
         Title = p.Name;
         // An empty playlist shows no length.
-        _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
+        var gone = p.Gone ?? [];
+        var count = p.TrackCount + gone.Count;
+        _details = $"Playlist · {ModelExtensions.Count(count, "track")}" + (count > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds + gone.Sum(g => g.DurationInSeconds))}" : "");
         if (Shell.HasDownloads && Download is null)
         {
             Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => DownloadThis().Forget(),
@@ -152,20 +154,36 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             OnPropertyChanged(nameof(Download));
         }
         Mosaic = InPlace.Covers(Mosaic, Shell.Mosaic(p.Artworks))!;
-        _saved = p.Tracks.OrderBy(t => t.Position).ToList();
+        _saved = EntriesOf(p);
         ShowEntries(_saved);
     }
+
+    /// <summary>All entries in their order, also those whose track is gone: a row moves by its place among all.</summary>
+    private List<PlaylistTrackDto> EntriesOf(PlaylistDto p)
+    {
+        var gone = p.Gone ?? [];
+        _gone = gone.ToDictionary(g => g.Id);
+        return p.Tracks.Concat(gone.Select(g => new PlaylistTrackDto { Id = g.Id, Position = g.Position, AddedAt = g.AddedAt, Track = g.AsTrack() }))
+            .OrderBy(t => t.Position).ToList();
+    }
+
+    private Dictionary<Guid, GonePlaylistTrackDto> _gone = [];
+    private List<PlaylistTrackDto> Playable() => _entries.Where(e => !_gone.ContainsKey(e.Id)).ToList();
 
     /// <summary>The rows, in this order of entries. A row plays from its place at the time of the click.</summary>
     private void ShowEntries(IReadOnlyList<PlaylistTrackDto> entries)
     {
         _entries = entries.ToList();
-        _tracks = _entries.Select(t => t.Track).ToList();
-        Tracks.ShowInstead(_entries.Select((e, i) => new TrackRowViewModel(e.Track, i, e.Track.ArtistLine(), Shell.AlbumArt(e.Track.Album.Id),
-            () => Shell.Play(_tracks, Math.Max(0, _entries.FindIndex(x => x.Id == e.Id)), Ctx, Id))
+        _tracks = Playable().Select(t => t.Track).ToList();
+        AllGone = _tracks.Count == 0 && _entries.Count > 0;
+        Tracks.ShowInstead(_entries.Select((e, i) =>
         {
-            PlaylistId = Id,
-            PlaylistTrackId = e.Id,
+            var row = _gone.TryGetValue(e.Id, out var gone) ? TrackRowViewModel.OfGone(gone, i, Shell)
+                : new TrackRowViewModel(e.Track, i, e.Track.ArtistLine(), Shell.AlbumArt(e.Track.Album.Id),
+                    () => Shell.Play(_tracks, Math.Max(0, Playable().FindIndex(x => x.Id == e.Id)), Ctx, Id));
+            row.PlaylistId = Id;
+            row.PlaylistTrackId = e.Id;
+            return row;
         }).ToList());
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));
@@ -206,7 +224,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         var entry = _entries[from];
         _entries.RemoveAt(from);
         _entries.Insert(to, entry);
-        _tracks = _entries.Select(e => e.Track).ToList();
+        _tracks = Playable().Select(e => e.Track).ToList();
         Tracks.Move(from, to);
         PlayerChanged();
         if (from == 0 || to == 0) Relight(); // the wash takes the first cover's hue
@@ -223,7 +241,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         try
         {
             var p = await Api.MovePlaylistTrack(Id, entry.Id, to);
-            _saved = p.Tracks.OrderBy(t => t.Position).ToList();
+            _saved = EntriesOf(p);
             // The newest answer: show the server's order only when it differs from the screen.
             if (version != _moveVersion) return;
             if (!_saved.Select(e => e.Id).SequenceEqual(_entries.Select(e => e.Id))) ShowEntries(_saved);
@@ -423,9 +441,11 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
     {
         FavouritesTab.Albums => _albums.Count == 0,
         FavouritesTab.Artists => _artists.Count == 0,
-        _ => _tracks.Count == 0,
+        _ => _tracks.Count == 0 && !AllGone,
     };
-    public bool ShowPlay => !TabEmpty && CanPlay;
+    /// <summary>Every track is greyed: Play and Shuffle are off.</summary>
+    [ObservableProperty] private bool _allGone;
+    public bool ShowPlay => !TabEmpty && (CanPlay || AllGone);
     public string EmptyLine => Tab switch
     {
         FavouritesTab.Albums => "No favourite albums yet. Click ♡ on any album.",
@@ -455,8 +475,12 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         var artists = Api.FavoriteArtists();
         await Task.WhenAll(tracks, albums, artists);
         _tracks = tracks.Result.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
-        Tracks.ShowInstead(_tracks.Select((t, i) => new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
-            () => Shell.Play(_tracks, i, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty)))).ToList());
+        var rows = _tracks.Select((t, i) => new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
+            () => Shell.Play(_tracks, i, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty)))).ToList();
+        // Lowest position first, so each lands on its place among all rows
+        foreach (var g in (tracks.Result.Gone ?? []).OrderBy(g => g.Position)) rows.Insert(Math.Min(g.Position, rows.Count), TrackRowViewModel.OfGone(g, g.Position, Shell));
+        AllGone = _tracks.Count == 0 && rows.Count > 0;
+        Tracks.ShowInstead(rows);
         _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
         _artists = artists.Result.Select(Shell.ArtistCell).ToList();
         IsLoaded = true;

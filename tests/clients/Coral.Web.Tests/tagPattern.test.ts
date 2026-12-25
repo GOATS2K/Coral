@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import cases from '../../Content/tagging/templates.json'
-import { readPattern, type TagFile } from '../../../src/clients/Coral.Web/src/ui/tagPattern'
+import { formatName, readPattern, templateError, type TagFile } from '../../../src/clients/Coral.Web/src/ui/tagPattern'
 import { applyCase, type Case } from '../../../src/clients/Coral.Web/src/ui/tagCleanup'
 
 // The cases the server's TagTemplate is tested against too (TagTemplateTests): the live preview and the save agree.
@@ -15,6 +15,24 @@ describe('filename to tag', () => {
       expect(out.values).toEqual(c.values)
     })
   }
+})
+
+describe('tag to filename', () => {
+  for (const c of cases.write) {
+    test(`${c.template} for ${JSON.stringify(c.tags)}`, () => {
+      const out = formatName(c.template, file(c as unknown as { file: string; tags: Record<string, string> }))
+      expect(out.empty).toEqual(c.empty)
+      if (c.name) expect(out.name).toBe(c.name)
+    })
+  }
+
+  test('says what is wrong with a template', () => {
+    expect(templateError('{track} - {title}')).toBeNull()
+    expect(templateError('{album}/{title}')).toBe('A file name cannot contain / or \\.')
+    expect(templateError('{track')).toBe('A { has no }.')
+    expect(templateError('track}')).toBe('A } has no {.')
+    expect(templateError('{} {title}')).toBe('A {} has no tag name.')
+  })
 })
 
 describe('casing', () => {

@@ -5,12 +5,15 @@ import XCTest
 
 /// Waits until `condition` is true, checking it every 0.1 s (and returning as soon as it holds), at most `timeout`.
 /// XCTest's own predicate expectations check about once a second, which made each wait last a second or more.
+/// It gives up only after a check that began past the deadline. On a slow machine one check can outlast the whole
+/// timeout (CI: 9.5 s for one query), and what it missed at its start can be there by its end.
 @discardableResult
 func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while true {
+        let last = Date() >= deadline
         if condition() { return true }
-        if Date() >= deadline { return false }
+        if last { return false }
         // The poll interval: the run loop keeps running meanwhile.
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     }

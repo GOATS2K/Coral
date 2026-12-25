@@ -11,9 +11,11 @@ import XCTest
 final class SignOutTests: XCTestCase {
     /// Notes each request's operation and answers with what the test sets.
     final class FakeServer: ClientTransport {
-        private struct State { var calls: [String] = []; var status: [String: Int] = [:]; var held: Set<String> = []; var bodies: [String: String] = [:] }
+        private struct State { var calls: [String] = []; var status: [String: Int] = [:]; var held: Set<String> = []; var bodies: [String: String] = [:]; var paths: [String: [String]] = [:] }
         private let state = Mutex(State())
         var calls: [String] { state.withLock { $0.calls } }
+        /// The paths this operation was called with, in order.
+        func paths(_ operation: String) -> [String] { state.withLock { $0.paths[operation] ?? [] } }
         /// From now on this operation gets this code.
         func answer(_ operation: String, _ status: Int, body: String = "") { state.withLock { $0.status[operation] = status; $0.bodies[operation] = body } }
         /// This operation is not answered until `release`.
@@ -21,7 +23,7 @@ final class SignOutTests: XCTestCase {
         func release(_ operation: String) { state.withLock { _ = $0.held.remove(operation) } }
 
         func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
-            state.withLock { $0.calls.append(operationID) }
+            state.withLock { $0.calls.append(operationID); $0.paths[operationID, default: []].append(request.path ?? "") }
             while state.withLock({ $0.held.contains(operationID) || $0.held.contains("*") }) { try await Task.sleep(for: .milliseconds(5)) }
             let (code, text) = state.withLock { ($0.status[operationID] ?? 204, $0.bodies[operationID] ?? "") }
             return (HTTPResponse(status: .init(code: code), headerFields: text.isEmpty ? [:] : [.contentType: "application/json"]),

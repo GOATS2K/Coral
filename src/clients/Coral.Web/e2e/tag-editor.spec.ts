@@ -233,7 +233,7 @@ type Names = { tracks: { trackId: string; fileName: string }[] }
 async function renaming(page: Page, problems: Record<string, string> = {}, answer: (body: Names) => unknown = all) {
   const server = await editor(page, all)
   const renamed: Names[] = []
-  await page.route('**/api/tracks/names/check', (route) => route.fulfill({ json: { problems, cueFiles: false } }))
+  await page.route('**/api/tracks/names/check', (route) => route.fulfill({ json: { problems } }))
   await page.route('**/api/tracks/names', (route) => {
     renamed.push(route.request().postDataJSON() as Names)
     return route.fulfill({ json: answer(renamed.at(-1)!) })

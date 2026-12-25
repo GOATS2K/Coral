@@ -54,8 +54,7 @@ public record TrackNamesDto(List<TrackNameDto> Tracks);
 public enum NameProblem { Taken, Reserved, TooLong }
 
 /// <param name="Problems">The tracks whose new name can't be used.</param>
-/// <param name="CueFiles">A .cue file is in a folder of the files; Coral leaves the names in it.</param>
-public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems, bool CueFiles);
+public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems);
 
 /// <summary>Where a cover goes: into the files, an image in the album's folder, or only into Coral.</summary>
 public enum CoverTarget { Files, Folder, Coral }

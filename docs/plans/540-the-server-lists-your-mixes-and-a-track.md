@@ -53,7 +53,9 @@ All or none, in one save:
 When another change comes between and the save runs again, `changed` is worked out again from the rows as they are then.
 
 **No** sets `NotAMix`. The lines of a tracklist stay stored. The tracklist does not show while the track is out.
-**Yes** sets `Ready` when the row has lines, so the tracklist is back as it was. Else it sets the new state `Marked`:
+**Yes** changes only `NotAMix` rows and tracks without a row. Every other state stays as it is: a tracklist that is
+`Learning`, `Waiting` or `Searching` goes on, and one the user removed stays removed.
+A `NotAMix` row with lines becomes `Ready`, so its tracklist shows again. Else the track gets the new state `Marked`:
 a user said this is a mix, and it has no tracklist yet. A track that is in Mixes only by the 30 minute rule gets
 `Marked` too, so a later genre of speech does not take it out. It is not in `changed`, because it was in Mixes already.
 
@@ -62,6 +64,7 @@ a user said this is a mix, and it has no tracklist yet. A track that is in Mixes
 - `Marked` counts as "no tracklist" wherever `NotAMix` and `Removed` do in `MixService`. Making a tracklist from it
   starts a search. The apps never get this state.
 - `POST …/offer` (Undo of a hidden offer) does the same as "yes". It no longer deletes a row, so no lines can go.
+  A `Removed` tracklist stays hidden, as its comment in `IMixService` says.
 - "No" raises `Revision` as `Removed` does. Otherwise a search that read the list before the "no" writes `Ready` over it.
 - Three comments in `MixTracklist.cs` get corrected. `NotAMix`: a user hid the offer or took the track out of Mixes,
   and it can have stored lines. `Revision`: goes up on "no" too. `State`: it also says whether the track is in Mixes,
@@ -99,6 +102,8 @@ In `MixServiceTests`, on its real SQLite database:
 - "No" on an edited tracklist, then a rescan, then "yes": the same lines. The same with a moved file.
 - "No" and "yes" without a tracklist stay after a rescan and after a move.
 - "Yes" on a track in Mixes by the 30 minute rule, then a genre of speech: it stays in Mixes. `changed` is empty.
+- "Yes", and `POST …/offer`, on a `Waiting` and on a `Removed` track with lines: the state and the lines stay. The
+  waiting search still runs. `changed` is empty. The same call marks a `NotAMix` track next to them.
 - "No" on a short track that is not in Mixes: no error, no row, and `changed` is empty.
 - Another device marks a track while the save runs: the save runs again, and `changed` fits the rows as they are then.
 - An offset of -1 and limits of 0 and 1000 answer a page.

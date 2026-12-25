@@ -74,9 +74,15 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     public Avalonia.Thickness DiscHeaderMargin => new(12, Index == 0 ? 8 : 24, 12, 0);
     public string Title => Track.Title;
     public string? Subtitle { get; private set; }
-    /// <summary>A playlist's track whose music folder is gone: the row is greyed, says why on hover, and can't play.</summary>
-    public bool Gone { get; init; }
-    public string? GoneText => Gone ? "The music folder this track belongs to is gone." : null;
+    /// <summary>A playlist's or Favourites' track that isn't in Coral now: the row is greyed, says why, and can't play.</summary>
+    public GonePlaylistTrackDto? GoneEntry { get; private set; }
+    public bool Gone => GoneEntry is not null;
+    public string? GoneText => GoneEntry is { } g ? Why(g) : null;
+    private static string Why(GonePlaylistTrackDto g) => g.FileGone ? "This track’s file is gone." : "The music folder this track belongs to is gone.";
+
+    /// <summary>A click says why, for a screen without hover.</summary>
+    public static TrackRowViewModel OfGone(GonePlaylistTrackDto g, int index, ShellViewModel shell) =>
+        new(g.AsTrack(), index, g.Artist, null, () => shell.ShowToast(new ToastViewModel(null, Why(g), null))) { GoneEntry = g };
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
     /// <summary>The artist page's rows: the track's artists as links, when they are not the page's artist alone.</summary>
     public IReadOnlyList<ArtistLink> SubtitleLinks { get; set; } = [];
@@ -91,7 +97,8 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     public Guid? PlaylistId { get; set; }
     public Guid? PlaylistTrackId { get; set; }
 
-    public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId);
+    /// <summary>Null for a greyed row: it has a menu of its own, and is never "not downloaded".</summary>
+    public TrackTarget? Target => Gone ? null : new(Track, QueueId, PlaylistId, PlaylistTrackId);
 
     [ObservableProperty] private bool _isPlaying;
     /// <summary>A playlist row being dragged: it keeps the hover fill and its handle. On the item, so a recycled row container never carries it.</summary>
@@ -115,6 +122,7 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
         QueueId = next.QueueId;
         PlaylistId = next.PlaylistId;
         PlaylistTrackId = next.PlaylistTrackId;
+        GoneEntry = next.GoneEntry;
         OnPropertyChanged(string.Empty);
         return true;
     }

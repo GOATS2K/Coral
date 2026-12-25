@@ -990,7 +990,7 @@ public sealed record MusicFolderDto
     [JsonPropertyName("scanHeld")]
     public bool? ScanHeld { get; init; }
     [JsonPropertyName("removing")]
-    public required bool Removing { get; init; }
+    public bool? Removing { get; init; }
     [JsonPropertyName("gpuOffer")]
     public GpuOfferDto? GpuOffer { get; init; }
 }
@@ -1125,7 +1125,7 @@ public sealed record PlaylistDto
     [JsonPropertyName("tracks")]
     public required IReadOnlyList<PlaylistTrackDto> Tracks { get; init; }
     [JsonPropertyName("gone")]
-    public required IReadOnlyList<GonePlaylistTrackDto> Gone { get; init; }
+    public IReadOnlyList<GonePlaylistTrackDto>? Gone { get; init; }
 }
 
 public sealed record PlaylistSummaryDto

@@ -14,7 +14,7 @@ import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbou
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
-import { AddFolder, FolderOptions, FolderPath } from '../ui/AddFolder'
+import { AddFolder, FolderOptions, FolderPath, RemoveFolder } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
@@ -362,10 +362,27 @@ export function Sessions() {
   )
 }
 
+/** A folder's row opens "Music folder". While Coral removes the folder it is no button. */
+function FolderRow({ folder, onOpen }: { folder: Schemas['MusicFolderDto']; onOpen: () => void }) {
+  const row = (
+    <>
+      <span className="ico"><I.Folder size={22} /></span>
+      <span className="title"><FolderPath path={folder.path} /></span>
+      <span className="value small num">{folderStatus(folder)}</span>
+      {!folder.removing && <span className="chev"><I.Chevron size={16} /></span>}
+    </>
+  )
+  return folder.removing
+    ? <div className="set-row with-icon">{row}</div>
+    : <button type="button" className="set-row with-icon" onClick={onOpen}>{row}</button>
+}
+
 export function MusicFolders() {
   const { folders, scanning, reload } = useMusicFolders()
   const [adding, setAdding] = useState(false)
   const [opened, setOpened] = useState<Schemas['MusicFolderDto']>()
+  const [removing, setRemoving] = useState(false)
+  const close = () => { setOpened(undefined); setRemoving(false) }
   const scan = async () => {
     try {
       await get(api.POST('/api/scan'))
@@ -381,12 +398,7 @@ export function MusicFolders() {
         <h1 className="page-title">Music folders</h1>
         <Card className="folders">
           {(folders.data ?? []).map((f) => (
-            <button key={f.id} type="button" className="set-row with-icon" onClick={() => setOpened(f)}>
-              <span className="ico"><I.Folder size={22} /></span>
-              <span className="title"><FolderPath path={f.path} /></span>
-              <span className="value small num">{folderStatus(f)}</span>
-              <span className="chev"><I.Chevron size={16} /></span>
-            </button>
+            <FolderRow key={f.id} folder={f} onOpen={() => setOpened(f)} />
           ))}
           <button type="button" className="set-row with-icon" onClick={() => setAdding(true)}>
             <span className="ico"><I.Plus size={22} /></span>
@@ -397,7 +409,8 @@ export function MusicFolders() {
           <button className="set-row centred brand" disabled={scanning} onClick={() => void scan()}>{scanning ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
         {adding && <AddFolder onClose={() => setAdding(false)} />}
-        {opened && <FolderOptions folder={opened} onClose={() => setOpened(undefined)} />}
+        {opened && !removing && <FolderOptions folder={opened} onClose={close} onRemove={() => setRemoving(true)} />}
+        {opened && removing && <RemoveFolder folder={opened} onClose={close} onCancel={() => setRemoving(false)} />}
       </div>
     </Page>
   )

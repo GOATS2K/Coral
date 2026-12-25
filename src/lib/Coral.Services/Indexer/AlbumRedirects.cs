@@ -84,7 +84,11 @@ public static class AlbumRedirects
             .Where(r => !context.Albums.Any(a => a.Id == r.FromAlbumId))
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.FromAlbumId)
             .ToListAsync(cancellationToken);
-        var albums = new Dictionary<Key, OldAlbum>();
+        // Those that left with their music folder come first: their files are back
+        var albums = (await context.RememberedAlbums.AsNoTracking().Where(r => !context.Albums.Any(a => a.Id == r.Id))
+                .OrderByDescending(r => r.UpdatedAt).ToListAsync(cancellationToken))
+            .DistinctBy(r => new Key(r.Name, r.ReleaseYear, r.DiscTotal, r.TrackTotal, r.GroupKey))
+            .ToDictionary(r => new Key(r.Name, r.ReleaseYear, r.DiscTotal, r.TrackTotal, r.GroupKey), r => new OldAlbum(r.Id, r.Id, r.CreatedAt, []));
         foreach (var row in rows)
         {
             albums.TryAdd(new Key(row.Name, row.ReleaseYear, row.DiscTotal, row.TrackTotal, row.GroupKey), OldAlbumOf(row));

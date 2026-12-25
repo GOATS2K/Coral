@@ -4,7 +4,6 @@ using Coral.Configuration.Models;
 using Coral.Database.Models;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
@@ -49,9 +48,10 @@ public class EmbeddingWorkerModelDownloadTests
 
     private sealed record TestHost(IHost Host, EmbeddingWorker Worker, IScanReporter Reporter, IEmbeddingChannel Channel);
 
-    private static TestHost BuildHost(IEmbeddingModelDownloader downloader, TimeProvider time, IEmbeddingService embeddings)
+    private static TestHost BuildHost(IEmbeddingModelDownloader downloader, TimeProvider time, IEmbeddingService embeddings, params Guid[] trackIds)
     {
         var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddLibraryWith(trackIds);
         var reporter = Substitute.For<IScanReporter>();
         var channel = new EmbeddingChannel();
         builder.Services.AddOptions<ServerConfiguration>();
@@ -60,8 +60,6 @@ public class EmbeddingWorkerModelDownloadTests
         builder.Services.AddSingleton(downloader);
         builder.Services.AddSingleton(time);
         builder.Services.AddSingleton<ITrackAnalyser>(new InferenceService(new HttpClient()));
-        var database = EmptyDatabase.Open();
-        builder.Services.AddDbContext<Coral.Database.CoralDbContext>(o => o.UseSqlite(database));
         builder.Services.AddScoped(_ => reporter);
         builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
@@ -146,12 +144,13 @@ public class EmbeddingWorkerModelDownloadTests
         var time = new SignallingTimeProvider();
         var embeddings = Substitute.For<IEmbeddingService>();
         embeddings.HasEmbeddingAsync(Arg.Any<Guid>()).Returns(true); // nothing to analyse, so no real inference runs
-        var test = BuildHost(downloader, time, embeddings);
+        var id = Guid.NewGuid();
+        var test = BuildHost(downloader, time, embeddings, id);
 
         var requestId = Guid.NewGuid();
         var track = new Track
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Title = "Queued",
             DurationInSeconds = 180,
             AudioFile = new AudioFile { FilePath = "/music/queued.flac" },
@@ -188,12 +187,13 @@ public class EmbeddingWorkerModelDownloadTests
     {
         var embeddings = Substitute.For<IEmbeddingService>();
         embeddings.HasEmbeddingAsync(Arg.Any<Guid>()).Returns(true);
-        var test = BuildHost(new FakeDownloader(failures: 0), TimeProvider.System, embeddings);
+        var id = Guid.NewGuid();
+        var test = BuildHost(new FakeDownloader(failures: 0), TimeProvider.System, embeddings, id);
 
         var requestId = Guid.NewGuid();
         var track = new Track
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Title = "Changed",
             DurationInSeconds = 180,
             AudioFile = new AudioFile { FilePath = "/music/missing-changed.flac" },
@@ -215,6 +215,33 @@ public class EmbeddingWorkerModelDownloadTests
                 await embeddings.Received().RecordFailedEmbeddingAsync(track.Id, Arg.Any<string>());
             else
                 await embeddings.DidNotReceive().RecordFailedEmbeddingAsync(Arg.Any<Guid>(), Arg.Any<string>());
+        }
+        finally
+        {
+            await test.Host.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ATrackThatLeftTheLibraryWhileItWaited_IsNotAnalysed()
+    {
+        var embeddings = Substitute.For<IEmbeddingService>();
+        var test = BuildHost(new FakeDownloader(failures: 0), TimeProvider.System, embeddings);
+        await test.Channel.GetWriter().WriteAsync(new EmbeddingJob(new Track
+        {
+            Id = Guid.NewGuid(), Title = "Gone", DurationInSeconds = 180, AudioFile = new AudioFile { FilePath = "/music/gone.flac" },
+        }, Guid.NewGuid()));
+        await test.Host.StartAsync();
+        try
+        {
+            var deadline = DateTime.UtcNow + Timeout;
+            while (test.Reporter.ReceivedCalls().All(c => c.GetMethodInfo().Name != nameof(IScanReporter.ReportEmbeddingCompleted)))
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The job never ended");
+                await Task.Delay(20);
+            }
+            await embeddings.DidNotReceiveWithAnyArgs().RecordFailedEmbeddingAsync(default, default!);
+            await embeddings.DidNotReceiveWithAnyArgs().InsertEmbeddingAsync(default, default!);
         }
         finally
         {

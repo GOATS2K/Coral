@@ -15,8 +15,9 @@ export const shownScan = (f: Folder) => {
   return s && !s.completedAt ? s : null
 }
 
-/** "1,234 tracks", "Waiting to scan", or the scan's progress. A server without phase gives "Scanning". */
+/** "1,234 tracks", "Removing", "Waiting to scan", or the scan's progress. A server without phase gives "Scanning". */
 export function folderStatus(f: Folder) {
+  if (f.removing) return 'Removing'
   const s = shownScan(f)
   if (!s) return f.scanHeld ? 'Waiting to scan' : plural(f.trackCount, 'track')
   if (s.phase === 'Waiting') return 'Waiting to scan'
@@ -25,14 +26,14 @@ export function folderStatus(f: Folder) {
 }
 
 /**
- * The music folders, refreshed every two seconds while a folder scans, waits to scan or waits for the GPU answer.
+ * The music folders, refreshed every two seconds while a folder scans, waits to scan, waits for the GPU answer or is being removed.
  * The server lists a scan from the moment it is queued, so a reload after an add shows it.
  */
 export function useFolderScans(enabled = true) {
   const [busy, setBusy] = useState(false)
   const folders = useServer(keys.musicFolders, loadMusicFolders, { enabled, refetchInterval: busy ? 2000 : false })
   const scanning = (folders.data ?? []).some((f) => shownScan(f))
-  const waiting = scanning || (folders.data ?? []).some((f) => f.scanHeld)
+  const waiting = scanning || (folders.data ?? []).some((f) => f.scanHeld || f.removing)
   if (busy !== waiting) setBusy(waiting)
   return { folders, scanning, reload: folders.reload }
 }

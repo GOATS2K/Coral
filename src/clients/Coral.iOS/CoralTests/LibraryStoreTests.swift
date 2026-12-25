@@ -60,7 +60,7 @@ final class LibraryStoreTests: XCTestCase {
     nonisolated private static func detail(_ id: String, tracks: [Int]) -> AlbumDetail {
         let a = album(id)
         return AlbumDetail(id: id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear, artworks: nil,
-                           createdAt: a.createdAt, favorited: false, tracks: tracks.map { track($0, album: id) }, genres: [])
+                           createdAt: a.createdAt, favorited: false, genres: [], tracks: tracks.map { track($0, album: id) })
     }
 
     nonisolated private static func artist(_ id: String, name: String? = nil, releases: Int32 = 1) -> ArtistListItem {
@@ -466,6 +466,49 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(app.playlists.list, "the old account's playlists stay gone")
         let l = await s.load()
         XCTAssertEqual(l.albums.map(\.id), albums.map(\.id), "every album row is written again")
+    }
+
+    // MARK: Tracks hidden from recommendations
+
+    func testHiddenTracksComeBackAfterARelaunchAndFollowEachChange() async {
+        let s = store()
+        s.send(.hidden(["t1", "t2"]))
+        let before = await s.flush().changes
+        s.send(.hidden(["t1", "t2"]))
+        do { let v = await s.flush().changes; XCTAssertEqual(v, before, "the same list writes no row") }
+        s.send(.hidden(["t2", "t3"]))
+        do { let v = await s.flush().changes - before; XCTAssertEqual(v, 2, "one row in, one row out") }
+        s.send(.hide("t4", true))
+        s.send(.hide("t2", false))
+        // A launch with no server.
+        let app = AppModel(store: await relaunch(s))
+        await app.catalog.restoring?.value
+        XCTAssertEqual(app.recommendations.hidden, ["t3", "t4"])
+    }
+
+    func testTheServersHiddenTracksWinOverTheSavedOnes() async {
+        let s = store()
+        s.send(.hidden(["old"]))
+        let app = AppModel(store: s)
+        app.recommendations.sync(["new"])
+        await app.catalog.restoring?.value
+        XCTAssertEqual(app.recommendations.hidden, ["new"])
+        let l = await s.load()
+        XCTAssertEqual(l.hidden, ["new"])
+    }
+
+    func testSignOutClearsTheHiddenTracks() async {
+        let s = store()
+        s.send(.hidden(["t1"]))
+        // It comes while the launch still loads.
+        let app = AppModel(store: s)
+        await Task.yield()
+        app.recommendations.reset()
+        app.forgetLibrary()
+        await app.catalog.restoring?.value
+        XCTAssertTrue(app.recommendations.hidden.isEmpty)
+        let l = await s.load()
+        XCTAssertTrue(l.hidden.isEmpty)
     }
 
     func testAFailedArtistListKeepsTheLastOne() async {

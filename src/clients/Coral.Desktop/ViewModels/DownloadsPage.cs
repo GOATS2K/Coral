@@ -140,7 +140,11 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Change… (or Use default): the files move to the folder; one Coral can't write changes nothing.</summary>
     public void ChangeLocation(string folder)
     {
-        if (Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
+        Shell.Guarded(() =>
+        {
+            if (Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
+            return Task.CompletedTask;
+        }).Forget();
         _shape = null;
         Rebuild();
     }

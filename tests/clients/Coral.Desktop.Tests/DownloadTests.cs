@@ -680,6 +680,36 @@ public class DownloadTests : IDisposable
         Assert.DoesNotContain("secret", log.ToString());
     }
 
+    private sealed class BrokenDisk(string directory) : DownloadFiles(directory)
+    {
+        public override string? Unwritable(string folder, bool create = true) => throw new InvalidOperationException("a bug");
+    }
+
+    /// <summary>The move runs in the worker, and what it throws comes back to the click.</summary>
+    [AvaloniaFact]
+    public async Task UseDefaultThatFailsSaysSoAndKeepsTheFolder()
+    {
+        var music = Path.Combine(_root, "other-music");
+        var store = new DownloadStore(() => _api, music, new BrokenDisk(Path.Combine(_root, "broken")), _files, TimeProvider.System);
+        var ui = await ViewShell.Create(_api, name: "use-default", downloads: store);
+        var toasts = new List<string>();
+        ui.Shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.Toast) && ui.Shell.Toast is { } toast) toasts.Add(toast.Text);
+        };
+        try
+        {
+            new DownloadsPageViewModel(ui.Shell).UseDefaultCommand.Execute(null);
+            Assert.Equal("Something went wrong.", Assert.Single(toasts));
+            Assert.Equal(music, store.Location);
+            Assert.Null(ui.Shell.Prefs.DownloadLocation);
+        }
+        finally
+        {
+            store.Close();
+        }
+    }
+
     /// <summary>The stop square is a click as any other: when it fails, a toast says so.</summary>
     [AvaloniaFact]
     public async Task AStopOnTheAlbumPageThatFailsSaysSo()

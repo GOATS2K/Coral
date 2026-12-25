@@ -17,7 +17,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Never write contrasts ("X, not Y"), reassurance lines, filler, idioms or dash asides.
 - Say "track", never "song". Use sentence case.
 - "Various Artists" is title-cased everywhere.
-- No file specs in the UI, and no monospace fonts.
+- No file specs in the UI, except the File list in Track details and the format in Download quality. No monospace fonts.
 - No grey detail text on section headers, and no subtext under titles.
 - Copy on big screens matches iOS, with "Tap" changed to "Click".
 - On desktop, "this browser" reads "this computer", and "this Mac" reads "this PC" on Windows.
@@ -463,7 +463,12 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
   - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
-  - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
+  - "File" (the same label), last, then the same list: Format, Bitrate, Sample rate, Bit depth, Channels, Size, Filename, Folder. A row shows only when its value is known. No known values: no File label.
+    - Format is the codec and "Lossless" or "Lossy": "FLAC · Lossless", "MP3 · Lossy", "AAC · Lossy". The rest reads "935 kbps", "44.1kHz", "16-bit", "Stereo" ("Mono", or the number of channels from 3), "32 MB".
+    - Filename and Folder: the label, then the whole text under it (13/18 secondary, gap 2, padding 12 16), on as many lines as it needs. The text can be selected. Folder is for admins only.
+    - Two versions of a track are never called duplicates, and nothing suggests deleting one.
+  - The title, × and the head stay. The lists scroll under them, with the scroll bar at the dialog's edge.
+  - From 768 the dialog's top is 120 and it ends at least 24 above the window's bottom. Below 768 it is centred, at least 16 from the top and bottom.
   - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
 ### Quick search

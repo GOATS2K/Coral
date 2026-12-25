@@ -53,6 +53,7 @@ export const keys = {
   quickSearch: (q: string) => ['library', 'quick-search', q] as const,
   favourites: ['library', 'favorites'] as const,
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
+  trackFile: (id: string) => ['track-file', id] as const,
   playlists: ['playlists'] as const,
   playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
   /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */

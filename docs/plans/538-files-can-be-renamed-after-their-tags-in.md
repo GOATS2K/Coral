@@ -38,7 +38,7 @@ until the build. The screenshots have the test library's real albums, with the l
 
 ### Copy
 
-Every line is #537's.
+Every line is #537's. Its line about .cue files is left out: they are not relevant to this change.
 
 | Before | After |
 |---|---|
@@ -59,7 +59,6 @@ Every line is #537's.
 | — | A { has no }. · A } has no {. · A {} has no tag name. |
 | — | Your changes are not saved. New names use the saved tags. |
 | — | Other apps, such as Rekordbox, lose renamed files. |
-| — | Coral does not change .cue files. (a .cue file is in the folder) |
 | — | Renamed 13 files. (toast, with Undo) |
 | — | 1 file not renamed · 12 files renamed. |
 | — | Coral could not rename the files. |
@@ -78,6 +77,7 @@ Every line is #537's.
 **The check.** It goes out 250 ms after the last key.
 
 - "Rename" is off until the answer for exactly these names is there. An answer for older names is dropped.
+- The app ignores `cueFiles` in the answer.
 - When it fails, the reason shows above the buttons and the button stays off. The next key or template asks again.
 
 **A name shown is always the server's.** The list says "Now …", so it needs the files as they are.
@@ -122,7 +122,8 @@ Every line is #537's.
   - `ViewModels/Menus.cs` (`CloseModal`): the question while a rename runs
   - `Api/CoralApi.cs`: `CheckNames`, `RenameFiles`
   - `Views/TagEditorView.axaml(.cs)`, `Views/Styles.axaml` (the accent edge), `Views/ModalLayer.axaml.cs` (Enter)
-- `docs/design/web/README.md`: "(web)" goes from Tag to filename, and "Desktop:" says where an error shows.
+- `docs/design/web/README.md`: "(web)" goes from Tag to filename, and "Desktop:" says where an error shows and that there is
+  no line about .cue files.
   `docs/plans/tag-editor.md`: the same.
 
 ## Tests

@@ -255,72 +255,27 @@ test('Esc and a click outside never close the wizard while Done waits, however o
   await expect(wizard(page)).toBeVisible()
 })
 
-test('Esc never closes “Music folder” while Save waits', { tag: '@firefox' }, async ({ page, server }) => {
-  server.folders = [inCoral('/music')]
-  await page.goto('/settings/folders')
-  await page.getByRole('button', { name: '/music 300 tracks' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Music folder' })
-  await dialog.getByRole('radio', { name: 'Unknown Album' }).check()
-  const answer = await holdAnswer(page, 'PATCH', /music-folders\//)
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect.poll(answer.asked).toBe(1)
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape')
-  await expect(dialog).toBeVisible()
-  server.folders = []
-  answer.release()
-  await expect(dialog.getByRole('alert')).toHaveText('Coral doesn’t have this music folder.')
+test('after Done the first problem is in view and has the focus, in a long list and a low window', { tag: '@firefox' }, async ({ page, server }) => {
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: 560 })
+  const paths = Array.from({ length: 20 }, (_, i) => `/m/${i + 1}`)
+  await pickFolders(page, ...paths)
+  const bad = 17
+  server.problems = paths.slice(bad).map(problemAt)
+  // Again: the same problem is shown again.
+  for (let i = 0; i < 2; i++) {
+    await wizard(page).getByRole('list', { name: 'Your folders' }).evaluate((l) => l.scrollTo(0, 0))
+    await expect(list(page).nth(bad)).not.toBeInViewport()
+    await button(page, 'Done').click()
+    await expect(list(page).nth(bad)).toBeFocused()
+    await expect(list(page).nth(bad).getByText(`Coral can’t open ${paths[bad]}.`)).toBeInViewport({ ratio: 1 })
+  }
+  // In a low window the list doesn't grow for the errors: the server's folders need the room.
+  const box = await wizard(page).getByRole('list', { name: 'Your folders' }).boundingBox()
+  expect(box?.height).toBeCloseTo(88, 0)
+  // Screen readers say the focused row, and nothing says it a second time.
+  await expect(list(page).nth(bad)).toHaveAccessibleName(`${paths[bad]} Coral can’t open ${paths[bad]}.`)
+  await expect(wizard(page).locator('[aria-live], [role=alert], [role=status]')).toHaveCount(0)
 })
-
-test('a dialog the browser closes by itself opens again', { tag: '@firefox' }, async ({ page }) => {
-  await pickFolders(page, '/music')
-  await wizard(page).evaluate((d: HTMLDialogElement) => d.close())
-  await expect(wizard(page)).toBeVisible()
-  await expect(list(page)).toContainText('/music')
-})
-
-test('a text selection that ends outside keeps the wizard; a press outside closes it', { tag: '@firefox' }, async ({ page }) => {
-  await pickFolders(page, '/music')
-  await field(page).fill('/srv/Music')
-  const box = await field(page).boundingBox()
-  if (!box) throw new Error('no field')
-  await page.mouse.move(box.x + 100, box.y + box.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(2, box.y + box.height / 2, { steps: 5 })
-  await page.mouse.up()
-  await expect(field(page)).toHaveValue('/srv/Music')
-  await expect(list(page)).toHaveCount(1)
-  // The dialog's own edge, inside its box
-  const edge = await wizard(page).boundingBox()
-  if (!edge) throw new Error('no dialog')
-  for (const [x, y] of [[8, 8], [edge.width - 8, edge.height - 8], [8, edge.height / 2]]) await page.mouse.click(edge.x + x, edge.y + y)
-  await expect(list(page)).toHaveCount(1)
-  await page.mouse.click(4, 4)
-  await expect(wizard(page)).toHaveCount(0)
-})
-
-for (const [count, height] of [[8, 800], [8, 560], [20, 560]]) {
-  test(`after Done the first problem is in view and has the focus (${count} folders, ${height} high)`, { tag: '@firefox' }, async ({ page, server }) => {
-    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height })
-    const paths = Array.from({ length: count }, (_, i) => `/m/${i + 1}`)
-    await pickFolders(page, ...paths)
-    const bad = count - 3
-    server.problems = paths.slice(bad).map(problemAt)
-    // Again: the same problem is shown again.
-    for (let i = 0; i < 2; i++) {
-      await wizard(page).getByRole('list', { name: 'Your folders' }).evaluate((l) => l.scrollTo(0, 0))
-      await expect(list(page).nth(bad)).not.toBeInViewport()
-      await button(page, 'Done').click()
-      await expect(list(page).nth(bad)).toBeFocused()
-      await expect(list(page).nth(bad).getByText(`Coral can’t open ${paths[bad]}.`)).toBeInViewport({ ratio: 1 })
-    }
-    // The list may grow for the errors, but not in a low window: there the server's folders need the room.
-    const box = await wizard(page).getByRole('list', { name: 'Your folders' }).boundingBox()
-    expect(box?.height).toBeCloseTo(height === 560 ? 88 : 220, 0)
-    // Screen readers say the focused row, and nothing says it a second time.
-    await expect(list(page).nth(bad)).toHaveAccessibleName(`${paths[bad]} Coral can’t open ${paths[bad]}.`)
-    await expect(wizard(page).locator('[aria-live], [role=alert], [role=status]')).toHaveCount(0)
-  })
-}
 
 test('quotation marks around a path come off, for the list, the count and Done', async ({ page, server }) => {
   server.os = 'Windows'

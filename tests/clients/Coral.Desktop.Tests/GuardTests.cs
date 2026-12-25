@@ -214,7 +214,10 @@ public class GuardTests
         Assert.Contains(Gone.Message, log.ToString());
     }
 
-    private static async Task<(ShellViewModel Shell, List<string> Toasts)> Shell(ICoralApi? api = null)
+    /// <summary>A shell, and the text of every toast it shows.</summary>
+    private sealed record Watched(ShellViewModel Shell, List<string> Toasts);
+
+    private static async Task<Watched> Shell(ICoralApi? api = null)
     {
         var ui = await ViewShell.Create(api);
         List<string> toasts = [];
@@ -222,7 +225,7 @@ public class GuardTests
         {
             if (e.PropertyName == nameof(ShellViewModel.Toast) && ui.Shell.Toast is { } toast) toasts.Add(toast.Text);
         };
-        return (ui.Shell, toasts);
+        return new Watched(ui.Shell, toasts);
     }
 
     private static async Task Until(Func<bool> condition)

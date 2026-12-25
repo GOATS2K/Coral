@@ -27,6 +27,7 @@ and plays with it. It is replaced.
 
 - An admin can remove a music folder. Coral asks first, with the number of tracks and albums.
 - No file on the disk is deleted or changed.
+- As little code as possible. Never saved on: no file is touched, and no play or playlist place is lost.
 - Coral remembers what belonged to the tracks. It returns when the same files are in Coral again.
 - Adding a parent of a folder in Coral offers to combine them. Ids, dates, plays and playlists stay as they are.
 
@@ -69,8 +70,11 @@ stays deleted. The same goes for a user.
   in the same columns as `TagOverrides`. They have their own table, so others can ask which are remembered.
   `RememberedAlbums` and `RememberedArtists`: id, key or name, added date and the users whose favourite it was.
 - `Recall` gives things back during a scan. `CreateTrackBulk`, `GetAlbumBulk` and `GetArtistBulk` ask it for the old id
-  and date. Plays, playlist places and the rest go back once the batch is saved. The memory of a track is deleted in
-  that transaction, so a stopped scan goes on without doubles.
+  and date. Each batch save brings back the tracks, their plays and the rest, and keeps the playlist places in the memory.
+  Playlist places and Liked Songs go back once, when the scan of the folder is over: in one transaction, from the lowest
+  remembered place to the highest. So it does not matter which batch a track comes in. A track's memory is deleted only
+  when its places are back too. A scan that stops early keeps them, and the next finished scan puts them back. What a
+  batch has brought back leaves the memory in the same transaction, so nothing comes back twice.
 
 The tracks are found by full path, so a parent folder brings everything back too.
 
@@ -133,6 +137,10 @@ An album with tracks in another folder stays, and is left out of the number.
    restart does it then.
 5. The scan goes on and finds the new files. House's files are known already. Tracks and albums are never deleted or
    made again, so ids, dates, plays, playlists and analysis are untouched.
+
+**The new parent is removed before that first scan.** `DELETE` clears `CombinesInto` on the smaller folders in the
+transaction that marks the parent as `Removing`, and queues a scan for them. They are in the list again and can be
+removed. Step 4 does nothing when the parent is marked `Removing`.
 
 House's albums without a name stay as they are. The choice in the wizard is for new files, and for a file of House once
 it changes. `Music folder` can regroup all of them later, as today. When a GPU answer holds the scan, House's tracks can
@@ -204,6 +212,8 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
 
 - **Services:** remove and add again, one test for each row of the table, with two users. Playlists unchanged, changed
   and deleted meanwhile, and one with the same track twice. Back through a parent folder. An album in two folders.
+- **Playlist order:** a folder with more than 50 directories, removed and added again, with a playlist and Liked Songs in
+  another order than the folder's. Both have the same order as before. The same with a scan stopped after the first batch.
 - **Files:** every file's bytes and write time are the same after removing and adding again.
 - **Another file at the same path:** other length, other size with other or empty tags: a new track with nothing of the old
   one. The first file put back gets its own memory. Changed tags of the same file: everything returns.
@@ -212,6 +222,8 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
 - **Covers (#535):** remove, restart, add again: the picture is there. The same with an unplugged drive.
 - **Combining:** ids, dates, plays, places, favourites and embeddings are equal before and after. One and three folders
   inside, one added between the two Dones, during a scan of House, after a restart, and with the drive of House unplugged.
+- **A new parent removed early:** add a parent with Combine and remove it before its first scan. The smaller folder is in
+  the list with its tracks, plays and playlists, and can be removed.
 - **Unplugged:** the case from "In the app now", which fails on main. Removing while the folder is missing.
 - **Stops:** cancelled between batches while coming back, and restarted while removing. No doubles, nothing missing.
 - **API:** the calls, 404, not an admin, a removal while this folder scans, and while another does.
@@ -232,4 +244,10 @@ None that block the build. I assumed:
 ## Size
 
 About 1,050 lines of app code: server 780, web 110, desktop 160. Without tests, the migration and generated files. About
-150 of them are on this branch.
+150 of them are on this branch. That is over 600. These parts could come in a later task:
+
+- **Combining a folder with its parent**, about 250 lines. Until then, removing the smaller folder and adding the parent
+  brings everything back.
+- **Moving the sound analysis to a second table**, about 60 lines. Without it, Coral analyses the tracks again.
+
+The rest is about 740 lines.

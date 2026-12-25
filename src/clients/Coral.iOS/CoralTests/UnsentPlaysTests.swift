@@ -20,10 +20,14 @@ final class UnsentPlaysTests: SignOutTestCase {
 
     /// Signs in, and puts plays in the list that couldn't be sent.
     private func keep(_ requests: Components.Schemas.LogPlayRequest..., heard: Int = 100) async throws {
-        try signIn()
         server.rule(offline)
+        let before = starts.count
+        try signIn()
         for r in requests { app.unsent.add(UnsentPlay(r, seconds: heard)) }
         await app.unsent.send(try XCTUnwrap(app.api))
+        // Signing in sends too. Both must have failed before the plays get through again.
+        await eventually("sent once only") { starts.count == before + 2 }
+        try? await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(app.unsent.plays.count, requests.count)
         server.rule(nil)
     }
@@ -68,7 +72,7 @@ final class UnsentPlaysTests: SignOutTestCase {
         let plays = [item(1, playlist: "p1"), item(2, seedTrack: "s1"), item(3, seedPlaylist: "p2")]
         try await keep(plays[0], plays[1], plays[2])
         let failed = starts.count
-        XCTAssertEqual(failed, 1, "went on with no network")
+        XCTAssertEqual(Set(starts.map { $0.json["id"] }), ["id1"], "went on with no network")
         try await send()
         let sent = starts.dropFirst(failed).map(\.json)
         XCTAssertEqual(sent.map { $0["id"] }, ["id1", "id2", "id3"])
@@ -94,14 +98,15 @@ final class UnsentPlaysTests: SignOutTestCase {
     }
 
     func testKeptPlaysAreSentAtTheNextLaunch() async throws {
-        try await keep(item(1, playlist: "p1"), item(2))
+        let first = item(1, playlist: "p1")
+        try await keep(first, item(2))
         _ = await library.flush()
         let failed = starts.count
         await launch()
         await eventually("not sent") { starts.count == failed + 2 && app.unsent.plays.isEmpty }
         XCTAssertEqual(starts.dropFirst(failed).map { $0.json["id"] }, ["id1", "id2"])
         XCTAssertEqual(starts.dropFirst(failed).first?.json["playlistId"], "p1")
-        XCTAssertEqual(starts.dropFirst(failed).first?.json["playedAt"], iso(item(1).playedAt))
+        XCTAssertEqual(starts.dropFirst(failed).first?.json["playedAt"], iso(first.playedAt))
     }
 
     // MARK: Once

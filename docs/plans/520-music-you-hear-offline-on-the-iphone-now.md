@@ -146,6 +146,7 @@ Then:
 ## Size
 
 About 130 lines of app code: `UnsentPlays` 80, `LibraryStore` 20, `AppModel` 20, the rest 10. Without tests.
+As built: 187 lines added and 40 removed.
 
 ## Open questions
 

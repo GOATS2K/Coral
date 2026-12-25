@@ -141,7 +141,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
         if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => DownloadThis().Forget(), () => _tracks)
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => DownloadThis().Forget(),
+                () => Shell.StopDownload(Services.DownloadScope.Playlist, Id), () => _tracks)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };

@@ -219,6 +219,9 @@ public sealed partial class ShellViewModel
     public void DownloadAlbum(AlbumDto album) =>
         StartDownload(DownloadScope.Album, album.Id, album.Name, AlbumKind(album.Type), [album.Id], SortedAlbumTracks(album));
 
+    /// <summary>The stop square on an album's or a playlist's page.</summary>
+    public void StopDownload(DownloadScope scope, Guid id) => Guarded(() => Downloads.Stop($"{scope}:{id}")).Forget();
+
     public void DownloadPlaylist(PlaylistDto p) =>
         StartDownload(DownloadScope.Playlist, p.Id, p.Name, "Playlist",
             p.Tracks.OrderBy(t => t.Position).Select(t => t.Track.Album.Id).Distinct().Take(4).ToList(),
@@ -275,17 +278,19 @@ public sealed partial class PageDownload : ObservableObject
     private readonly DownloadScope _scope;
     private readonly Guid _id;
     private readonly Action _start;
+    private readonly Action _stop;
     private readonly Func<IReadOnlyList<SimpleTrackDto>> _tracks;
 
     /// <summary>Clicked while offline (the circle needs the server).</summary>
     public Action? OfflineClick { get; init; }
 
-    public PageDownload(DownloadStore store, DownloadScope scope, Guid id, Action start, Func<IReadOnlyList<SimpleTrackDto>> tracks)
+    public PageDownload(DownloadStore store, DownloadScope scope, Guid id, Action start, Action stop, Func<IReadOnlyList<SimpleTrackDto>> tracks)
     {
         _store = store;
         _scope = scope;
         _id = id;
         _start = start;
+        _stop = stop;
         _tracks = tracks;
         _store.PropertyChanged += (_, e) =>
         {
@@ -324,7 +329,7 @@ public sealed partial class PageDownload : ObservableObject
         switch (State)
         {
             case DownloadState.None: _start(); break;
-            case DownloadState.Downloading: _store.Stop($"{_scope}:{_id}").Forget(); break;
+            case DownloadState.Downloading: _stop(); break;
         }
     }
 

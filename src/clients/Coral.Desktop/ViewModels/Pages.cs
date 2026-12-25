@@ -443,7 +443,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         Favorited = Shell.IsFavourite(Id, album.Favorited);
         if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!), () => Ordered)
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!),
+                () => Shell.StopDownload(Services.DownloadScope.Album, Id), () => Ordered)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };

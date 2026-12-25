@@ -46,10 +46,7 @@ public partial class TagEditService
     {
         var files = await FilesOf(names, cancellationToken);
         var order = InOrder(files);
-        return new NamesCheckDto(
-            files.Except(order).ToDictionary(f => f.TrackId, f => ProblemOf(f.Name) ?? NameProblem.Taken),
-            files.Select(f => Path.GetDirectoryName(f.Path)!).Distinct().Where(Directory.Exists)
-                .Any(folder => Directory.EnumerateFiles(folder).Any(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))));
+        return new NamesCheckDto(files.Except(order).ToDictionary(f => f.TrackId, f => ProblemOf(f.Name) ?? NameProblem.Taken));
     }
 
     /// <summary>Renames the files: one save, one undo, a result per file. A file whose name can't be used keeps its own.</summary>

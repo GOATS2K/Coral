@@ -61,7 +61,6 @@ Changed from what was approved before:
 | — | A { has no }. · A } has no {. · A {} has no tag name. |
 | — | Your changes are not saved. New names use the saved tags. |
 | — | Other apps, such as Rekordbox, lose renamed files. |
-| — | Coral does not change .cue files. (a .cue file is in the folder) |
 | — | Renamed 13 files. (toast, with Undo) |
 | — | 1 file not renamed · 12 files renamed. |
 | — | Coral could not rename the files. |
@@ -87,7 +86,7 @@ The editor has each file's saved tags, so the app makes the names itself while t
 ### The API (admins)
 
 - `POST /api/tracks/names/check`: track ids with their new names. It answers which names can't be used and why (`Taken`,
-  `Reserved`, `TooLong`), and whether a folder has a .cue file. The app asks 250 ms after the last key. The button is off
+  `Reserved`, `TooLong`). The app asks 250 ms after the last key. The button is off
   until the answer is there.
 - `PATCH /api/tracks/names`: the same request, and it renames. It answers with the tag editor's `TagsSaveResultDto`.
 - Undo is the existing `POST /api/tracks/tags/undo`. A rename is the user's last save, like a tag save.
@@ -181,7 +180,9 @@ I run the tests of the changed code: `Coral.Services.Tests` (Tagging, Indexer), 
 None that stop the work. I assumed:
 
 - Renaming with typed values is allowed, with the line above. The other way would be to turn the button off until Save.
-- A file next to a track with the same name (.cue, .lrc) keeps its name.
+- A file next to a track with the same name (.lrc) keeps its name.
+- Coral never changes a .cue file, and the app does not mention .cue files (decided by the user). A test checks that one next
+  to the tracks has the same name and bytes after a rename and after its Undo.
 - A rename replaces the last tag save as the one Undo takes back, as each new save does.
 
 Known limits:

@@ -8923,7 +8923,6 @@
       },
       "NamesCheckDto": {
         "required": [
-          "cueFiles",
           "problems"
         ],
         "type": "object",
@@ -8933,9 +8932,6 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/NameProblem"
             }
-          },
-          "cueFiles": {
-            "type": "boolean"
           }
         }
       },

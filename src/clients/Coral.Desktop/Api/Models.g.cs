@@ -1054,8 +1054,6 @@ public sealed record NamesCheckDto
 {
     [JsonPropertyName("problems")]
     public required IReadOnlyDictionary<string, NameProblem> Problems { get; init; }
-    [JsonPropertyName("cueFiles")]
-    public required bool CueFiles { get; init; }
 }
 
 public sealed record NeverSplitRequest

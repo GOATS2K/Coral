@@ -2908,7 +2908,6 @@ export interface components {
             problems: {
                 [key: string]: components["schemas"]["NameProblem"];
             };
-            cueFiles: boolean;
         };
         NeverSplitRequest: {
             name: string;

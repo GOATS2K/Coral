@@ -409,8 +409,7 @@ function useNameCheck(names: NewName[]) {
     return () => { stale = true; clearTimeout(wait) }
   }, [asked])
   const ready = last?.asked === asked
-  // The line about .cue files stays while the user types
-  return { ready, check: last ? { problems: ready ? last.check.problems : {}, cueFiles: last.check.cueFiles } : undefined }
+  return { ready, check: ready ? last.check : undefined }
 }
 
 /** Tag to filename: the template, and under it every new name before anything changes. */
@@ -430,7 +429,6 @@ function RenamePane({ files, template, setTemplate, menu, setMenu, check, unsave
             {problem && <li className="error" role="alert"><I.Warning size={16} />{problem}</li>}
             {unsaved && <li className="warn"><I.Warning size={16} />Your changes are not saved. New names use the saved tags.</li>}
             {count > 0 && <li>Other apps, such as Rekordbox, lose renamed files.</li>}
-            {count > 0 && check?.cueFiles && <li>Coral does not change .cue files.</li>}
           </ul>
         )}
       </section>

@@ -66,6 +66,28 @@ public partial class TagEditServiceTests
     }
 
     [SkippableFact]
+    public async Task ACueFileNextToTheTracks_KeepsItsNameAndBytes()
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        // Named after the track, and it names the track's file
+        var cue = Path.ChangeExtension(track.AudioFile.FilePath, ".cue");
+        await File.WriteAllTextAsync(cue, $"FILE \"{NameOf(track)}\" WAVE\r\n  TRACK 01 AUDIO\r\n");
+        var bytes = await File.ReadAllBytesAsync(cue);
+
+        async Task IsTheSame()
+        {
+            Assert.Equal(cue, Assert.Single(Directory.GetFiles(Folder, "*.cue")));
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(cue));
+        }
+
+        Assert.Equal(1, (await Rename(service, (track.Id, "one.flac"))).Saved);
+        await IsTheSame();
+        await Undo(service);
+        await IsTheSame();
+    }
+
+    [SkippableFact]
     public async Task ANameAnotherFileHas_AlsoInOtherCase_IsNeverTaken()
     {
         var service = await StartWith("Tide.flac");
@@ -145,9 +167,6 @@ public partial class TagEditServiceTests
 
         Assert.Equal(NameProblem.Reserved, check.Problems[one.Id]);
         Assert.Equal(NameProblem.TooLong, check.Problems[two.Id]);
-        Assert.False(check.CueFiles);
-        await File.WriteAllTextAsync(InFolder("album.CUE"), "");
-        Assert.True((await Check(service, (one.Id, "one.flac"))).CueFiles);
     }
 
     /// <summary>A file takes the name another one leaves; two that would swap their names keep them.</summary>

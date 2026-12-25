@@ -27,21 +27,18 @@ back, and when a tab opens empty. Nothing loads it during a scan.
 "First run: Home empty, scanning, and empty for a non-admin user, each with one line and one action", with no words.
 So I made pictures first, in a copy outside the repo. They are on the task, for approval with this plan.
 
+**A scan is going on** while any folder's scan is held, queued, listing or reading. Analysing does not count: the tracks
+are in, and it can take hours.
+
 What shows while there are no albums, first match wins:
 
 1. Offline: "Nothing downloaded yet" with Try again, as now.
-2. A scan waits, is held or reads a folder: the ring and the scan's line, in the place of "Loading your library…".
-3. The library is confirmed empty (below): the empty page.
-4. The library or the scans could not be read: the server's message with Try again, as now for the library.
-5. Otherwise: the ring and "Loading your library…", as now.
-
-**Confirmed empty** takes two answers in this order: a read of the scans that shows none, then a library load started
-after it that has no albums. So:
-
-- An empty album list alone, or a saved empty list from the last launch, never shows the empty page.
-- A scan that ends between two requests has its albums in the load that follows.
-- When a read of the scans fails, the page never turns to the empty page. A page that was already confirmed empty stays.
-- A scan or an album takes the confirmation away. After the last scan ends, both answers are needed again.
+2. A scan is going on: the ring and the scan's line, in the place of "Loading your library…".
+3. The library or the scans could not be read: the server's message with Try again. A failed library load wins over the
+   empty page, also when the empty page was showing.
+4. The library is confirmed empty: the empty page. Confirmed means a read of the scans with no scan going on, then a
+   library load started after it that has no albums.
+5. Otherwise: the ring and "Loading your library…", as now. A saved empty list from the last launch counts here.
 
 The empty page uses the look and position of "Nothing downloaded yet" on Albums.
 
@@ -73,24 +70,23 @@ folders. "Loading your library…" stays for a real load.
 
 ## How it works
 
-- **`FirstScan`** (new model) reads the scans, asks for the library and holds what the page shows (scan line, confirmed
-  empty, failed). The iPhone app has no library hub connection, so it asks, as Settings › Music folders does.
-  - **Admins**: `GET /api/music-folders`. It has the scans that wait, list or read, and `scanHeld` for a folder that
-    waits for the GPU answer. A held folder reads "Waiting to scan", as in Settings › Music folders.
-  - **Other users**: `GET /api/scan/active`, because the folders are for admins only. Waiting, listing and reading
-    count as a scan. Analysing does not: the tracks are in, and it can take hours.
-  - It runs only while a library tab is on screen, Coral is in front and the phone is not offline.
-  - With no albums, each round reads the scans and then loads the library. The next round comes after 2 s during a scan
-    or while nothing is confirmed, and after 10 s once the library is confirmed empty. Closing Settings starts a round
-    at once, so a folder added there shows its scan.
-  - With albums it reads the scans once when the page opens. If a scan is reading tracks, it goes on every 2 s and
-    loads the library when tracks were added, at most every 10 s, and once after the scan ended. So a first scan already
-    under way at launch is followed too, and a scan with nothing new loads nothing.
-  - Several folders: the numbers are added up.
-  - Answers after a sign-out are dropped, and sign out forgets the confirmation.
+- **`FirstScan`** (new model) asks the server in rounds. The iPhone app has no library hub connection, so it uses `Poll`,
+  as Settings › Music folders does: every 2 s while a scan is going on or nothing is confirmed, every 10 s otherwise.
+  It runs only while a library tab is on screen, Coral is in front and the phone is not offline.
+- **A round** first reads the scans, then loads the library when it has to.
+  - Everyone reads `GET /api/scan/active`. It has every scan, also the one at server start. Admins also read `scanHeld`
+    from `GET /api/music-folders`, for a folder that waits for the GPU answer.
+  - With no albums, it loads the library every round.
+  - With albums and a scan going on, it loads the library when tracks were added, at most every 10 s. It keeps asking
+    also when the next folder still waits.
+  - When the scan ends, it loads the library once more. If that load fails, the next round tries again.
+  - With albums and no scan going on, only the first round asks. The next check is when the page opens again, Coral
+    comes to the front or Settings closes.
+- **Settings closes**: a round starts at once, so a folder added there shows its scan.
+- **The line** is about one folder: the one being read, else the one listing, else "Waiting to scan".
 - **`AppModel.loadLibrary`** tells whether the load reached the server. A load skipped because another one runs
-  confirms nothing: the next round tries again.
-- **`FolderScanState`** gets an initialiser from the scans, so its words are used again.
+  confirms nothing. Sign out resets `FirstScan`, and answers after it are dropped.
+- **`FolderScanState`** gets an initialiser from a scan, so its words are used again.
 - `Catalog.loadLibrary` already compares with what is shown, so an unchanged answer redraws nothing.
 
 No server or API change. The endpoints and the generated client have what this needs.
@@ -100,14 +96,15 @@ One limit: the server tells only admins about a held folder. Until the admin ans
 
 ## Files (in `src/clients/Coral.iOS`)
 
-- `Coral/App/FirstScan.swift` (new): when to ask, the scan's line, and when the library is confirmed empty.
-- `Coral/App/FolderScan.swift`: the state of several scans.
+- `Coral/App/FirstScan.swift` (new): the rounds, the scan's line, and when the library is confirmed empty.
+- `Coral/App/FolderScan.swift`: the state of one scan.
 - `Coral/App/AppModel.swift`: owns `FirstScan`, resets it on sign out, and `loadLibrary` returns whether it loaded.
 - `Coral/App/Navigation.swift`, `Coral/UI/Settings/SettingsSheet.swift`: Settings can open on Music folders, as it
   does on Downloads.
-- `Coral/UI/EmptyLibrary.swift` (new): the empty page, and `LibraryStatus` moved here from `HubView.swift`.
+- `Coral/UI/EmptyLibrary.swift` (new): the empty page.
 - `Coral/UI/OfflineViews.swift`: `DownloadedOnlyEmpty`'s block becomes one shared view for both.
-- `Coral/UI/HubView.swift`, `Coral/UI/LibraryTabs.swift`: use it, and start `FirstScan`.
+- `Coral/UI/HubView.swift`, `Coral/UI/LibraryTabs.swift`: `LibraryStatus` picks what shows, and the
+  hub runs `FirstScan`.
 - `Coral/UI/EmptyLibraryDesign.swift` (new) and `CoralTests/Shots/ShotCases.swift`: previews and shot cases.
 - `docs/design/ios/README.md`: the pages and words above.
 
@@ -115,25 +112,26 @@ One limit: the server tells only admins about a held folder. Until the admin ans
 
 - **Unit** (`FirstScanTests`, `FolderScanTests`), with fake answers and a fake clock:
   - loading, failed, offline, a saved empty list, and confirmed empty each give the right page
+  - a failed load over the empty page shows the message
   - an empty album list with the scans unread, or their read failed, never gives the empty page
   - a scan that ends between the two requests: the music shows, with no empty page before it
-  - a held folder gives "Waiting to scan" for an admin, before and after the scan is queued
-  - a skipped library load confirms nothing
-  - sign out resets it, and a late answer changes nothing
-  - the scan's lines, several folders, and Analysing as no scan
-  - the library loads when tracks were added and at the end, and not for a scan with nothing new
+  - a scan at server start, and a held folder for an admin ("Waiting to scan"), count as a scan
+  - albums present while the next folder waits: it keeps asking
+  - one more load when the scan ends, and only that one for a scan that adds nothing
+  - Analysing is no scan, a skipped load confirms nothing, and an answer after sign out changes nothing
 - **UI** (`EmptyLibraryUITests`, against a server with no music, skipped without one like the Tracks page's test):
   the three empty pages, the pill opens Music folders, then a folder is added and the albums show with no touch.
 - **By hand, on the simulator**: an admin and another user on an empty server, a first scan of the test library,
-  a launch in the middle of that scan, the server stopped at launch and while the empty page shows, and the empty pages with the largest text and VoiceOver.
+  a launch in the middle of that scan, the server stopped at launch and while the empty page shows, and the empty pages
+  with the largest text and VoiceOver.
 - Screenshots before and after, light and dark. `scripts/lint.sh`.
 
 ## Open questions
 
-1. Are the pictures and words right? I go on with them if you approve the plan.
+1. Are the pictures and words right? The user decides on them.
 2. The design rule wants an action for other users too. I found none that helps them, so they get a line. I assume
    that is fine.
 
 ## Size
 
-About 300 lines of app code, without tests, previews and docs.
+About 180 lines of app code, without tests, previews and docs.

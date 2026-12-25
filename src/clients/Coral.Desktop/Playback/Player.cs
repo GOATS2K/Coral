@@ -335,7 +335,7 @@ public sealed partial class Player : ObservableObject
             catch (Exception x)
             {
                 // The loop goes on: without it the next track never starts.
-                Services.ErrorNet.Catch($"the engine's {e.GetType().Name}", x);
+                ErrorNet.Catch($"the engine's {e.GetType().Name}", x);
             }
         }
     }

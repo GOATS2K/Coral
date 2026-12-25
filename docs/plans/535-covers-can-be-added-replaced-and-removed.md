@@ -33,6 +33,12 @@ Approved by the user. The look and the words stay as they are. Taken over from `
   has, the line under the cover, and no Replace or Remove. A toast would be behind the tag editor.
 - An error of "Save in Coral" shows on that file's line in the not-saved dialog.
 
+### Tags typed under the cover view
+
+A cover save, its Undo and a waiting cover write change the files the open tag editor has read. So a tag save to Files
+reads them again first. A file with the same tags as the editor shows is saved. A file whose tags another app changed is
+refused, as before.
+
 ### Copy
 
 | Before | After |

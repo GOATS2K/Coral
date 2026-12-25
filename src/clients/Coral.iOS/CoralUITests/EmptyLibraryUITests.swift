@@ -1,0 +1,49 @@
+import XCTest
+
+/// The library tabs on a server with no music, and its first scan. Needs a new server with no music:
+/// CORAL_TEST_EMPTY_SERVER and CORAL_TEST_EMPTY_TOKEN (an admin's). CORAL_TEST_EMPTY_MUSIC, a folder on that server,
+/// makes the last step add it: the server is not empty after that.
+final class EmptyLibraryUITests: CoralUITestCase {
+    override func prepareLaunch() {
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = env["CORAL_TEST_EMPTY_SERVER"]
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = env["CORAL_TEST_EMPTY_TOKEN"]
+    }
+
+    func testAnEmptyLibrarySaysSoAndTheFirstScanFillsIt() async throws {
+        guard let server = env["CORAL_TEST_EMPTY_SERVER"], let token = env["CORAL_TEST_EMPTY_TOKEN"] else {
+            throw XCTSkip("Needs a server with no music: CORAL_TEST_EMPTY_SERVER and CORAL_TEST_EMPTY_TOKEN.")
+        }
+        XCTAssertTrue(app.staticTexts["Add your music"].firstMatch.appears(within: 20), "Home doesn't say it is empty")
+        XCTAssertFalse(app.staticTexts["Loading your library…"].firstMatch.exists)
+        settledShot("empty-server-home")
+        tapButton("Artists")
+        XCTAssertTrue(app.staticTexts["No artists yet"].firstMatch.appears(within: 10))
+        settledShot("empty-server-artists")
+        tapButton("Albums")
+        XCTAssertTrue(app.staticTexts["No albums yet"].firstMatch.appears(within: 10))
+        settledShot("empty-server-albums")
+
+        tapButton("Home")
+        XCTAssertTrue(app.staticTexts["Add your music"].firstMatch.appears(within: 10))
+        tapButton("Add a music folder")   // every tab has one; this taps the one on screen
+        XCTAssertTrue(app.navigationBars["Music folders"].appears(within: 10), "the pill doesn't open Music folders")
+        settledShot("empty-server-folders")
+
+        guard let music = env["CORAL_TEST_EMPTY_MUSIC"] else { return }
+        tapWhenReady(app.navigationBars["Music folders"].buttons.firstMatch, "Settings")
+        tapWhenReady(app.buttons["Done"].firstMatch, "Done")
+        var request = URLRequest(url: try XCTUnwrap(URL(string: server + "/api/music-folders")))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["path": music])
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 201)
+        // Nothing is touched from here on.
+        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Scanning' OR label == 'Waiting to scan'")).firstMatch
+        XCTAssertTrue(line.appears(within: 15), "no scan line")
+        shot("first-scan-line")
+        XCTAssertTrue(app.staticTexts["Recently added"].firstMatch.appears(within: 90), "the music doesn't appear by itself")
+        settledShot("first-scan-music")
+    }
+}

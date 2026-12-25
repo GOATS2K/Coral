@@ -24,11 +24,12 @@ struct ArtistsPage: View {
         ScrollViewReader { proxy in
           VStack(alignment: .leading, spacing: 0) {
             // Nothing downloaded: outside the list's padding so it sits where Albums' does.
-            if !index.all.isEmpty && shown.isEmpty {
+            if index.all.isEmpty {
+                LibraryStatus(section: .artists)
+            } else if shown.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
             }
             LazyVStack(alignment: .leading, spacing: 0) {
-                if index.all.isEmpty { LibraryStatus() }
                 ForEach(letters, id: \.self) { l in
                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                         .frame(height: 38, alignment: .center)
@@ -42,7 +43,7 @@ struct ArtistsPage: View {
                     }
                 }
             }
-            .padding(.top, shown.isEmpty && !index.all.isEmpty ? 0 : -16)
+            .padding(.top, shown.isEmpty ? 0 : -16)
             .padding(.trailing, 14)
           }
             .onChange(of: jump) { _, j in
@@ -148,7 +149,7 @@ struct AlbumsPage: View {
         // Downloaded only: only albums with something on the phone. Sorted and filtered once per change (AlbumOrder).
         let albums = app.catalog.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloads.localAlbums : nil)
         VStack(spacing: 0) {
-            if app.catalog.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
+            if app.catalog.albums.isEmpty { LibraryStatus(section: .albums) } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
             } else if layout == "grid" {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {

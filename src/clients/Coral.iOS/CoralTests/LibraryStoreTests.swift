@@ -52,7 +52,7 @@ final class LibraryStoreTests: XCTestCase {
         return t
     }
 
-    nonisolated private static func album(_ id: String, name: String? = nil, created: Double = 0) -> Album {
+    nonisolated static func album(_ id: String, name: String? = nil, created: Double = 0) -> Album {
         Album(id: id, name: name ?? "Album \(id)", artists: [.init(id: "ar1", name: "ar1", favorited: false)], releaseYear: 2021,
               createdAt: Date(timeIntervalSince1970: created), favorited: false)
     }

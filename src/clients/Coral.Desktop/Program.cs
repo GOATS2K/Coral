@@ -1,5 +1,6 @@
 using Avalonia;
 using Coral.Desktop.Services;
+using Coral.Desktop.ViewModels;
 using Velopack;
 
 namespace Coral.Desktop;
@@ -7,7 +8,10 @@ namespace Coral.Desktop;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static void Main(string[] args) => Run(args, BuildAvaloniaApp);
+
+    /// <param name="build">Coral.Desktop.Tests.Runner gives one that draws without a screen.</param>
+    internal static void Run(string[] args, Func<AppBuilder> build)
     {
         // Velopack first: its install and uninstall hooks run and exit here. A downloaded update is installed only
         // after the user clicks Restart (Settings › Updates), never by itself at a start.
@@ -35,6 +39,20 @@ internal static class Program
             Environment.ExitCode = UpdateFrom.FromArguments(args, Console.Out);
             return;
         }
+        // Before anything of the start that can fail, so an error there is told too.
+        LogFile? opened = null;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            var error = $"[Coral] unhandled: {e.ExceptionObject}";
+            Console.Error.WriteLine(error);
+            // The process is about to end. Before the log is open, a running Coral may own its file.
+            if (opened is null) LogFile.Launch(error);
+            else opened.Flush(TimeSpan.FromSeconds(2));
+            App.Mark?.Crashed();
+            // With no window, a message box is all the user would see. Then the next start has nothing to add.
+            if (ErrorNet.Starting && MessageBox.Show(Problems.CantStart, Problems.StartFailed(opened?.Path ?? LogFile.LaunchesPath))) App.Mark?.End();
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => ErrorNet.Unobserved(e.Exception);
         // A try copy of a task's branch keeps its built-in server's data in its own folder, however it was started.
         TryCopy.KeepServerDataApart();
         // One Coral per user: a second launch brings the first one's window forward and exits (before opening the log,
@@ -51,8 +69,19 @@ internal static class Program
             return;
         }
         App.Instance = instance;
+        try
+        {
+            opened = LogFile.Open();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Guard.Log("couldn't open the log", e);
+            MessageBox.Show(Problems.CantStart, Problems.CantWrite(AppData.Root));
+            Environment.ExitCode = 1;
+            return;
+        }
         // All of the app's diagnostics (stderr) also go to a file: on Windows there's no console to see them in.
-        using var log = LogFile.Open();
+        using var log = opened;
         Console.SetError(log.Writer);
         App.CloseFiles = () =>
         {
@@ -64,20 +93,19 @@ internal static class Program
         Console.Error.WriteLine($"[Coral] Coral Desktop starting ({Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
         if (TryCopy.Task is { } task)
             Console.Error.WriteLine($"[Coral] try copy of task {task}: data in {AppData.Root}, server data in {Environment.GetEnvironmentVariable(TryCopy.ServerDataVariable)}");
+        App.Mark = new RunMark();
+        App.LastRun = App.Mark.Begin();
         LinuxAppEntry.Update();
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        {
-            Console.Error.WriteLine($"[Coral] unhandled: {e.ExceptionObject}");
-            log.Flush(TimeSpan.FromSeconds(2)); // the process is about to end
-        };
-        TaskScheduler.UnobservedTaskException += (_, e) => Console.Error.WriteLine($"[Coral] unobserved task: {e.Exception}");
         // The library on this computer: its server starts now, beside Avalonia's own start, so Home waits less.
-        if (new PreferencesStore().Load().Library == LibraryChoice.ThisComputer)
+        App.Preferences = new PreferencesStore();
+        if (App.Preferences.Load().Library == LibraryChoice.ThisComputer)
         {
             App.Local = new ThisComputer();
             App.Local.Start().Forget();
         }
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        build().StartWithClassicDesktopLifetime(args);
+        // An error while the windows close skips the lifetime's Exit.
+        App.Mark.End();
         // Closing the app stops the built-in server cleanly: workers, databases, then the data folder's lock.
         App.StopLocal();
     }

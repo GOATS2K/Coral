@@ -126,7 +126,7 @@ struct QueueNoticeView: View {
     var body: some View {
         if let n = app.nav.queueNotice {
             HStack(spacing: 10) {
-                Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
+                if n.cover { Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle()) }
                 // Long playlist names truncate past ~220pt. The hidden-track notice's line is whole.
                 Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
                     .frame(maxWidth: n.wide ? nil : 220, alignment: .leading)
@@ -142,7 +142,7 @@ struct QueueNoticeView: View {
                     .font(.subheadline).foregroundStyle(accent.litText)
                 }
             }
-            .padding(.leading, 6).padding(.trailing, 18).frame(height: 44)
+            .padding(.leading, n.cover ? 6 : 18).padding(.trailing, 18).frame(height: 44)
             .background(Capsule().fill(.regularMaterial))
             .overlay(Capsule().strokeBorder(Theme.edge, lineWidth: 1))
             .shadow(color: .black.opacity(0.25), radius: 12, y: 6)

@@ -2432,6 +2432,35 @@ extension Components {
                 case happy
             }
         }
+        /// - Remark: Generated from `#/components/schemas/TrackPageDto`.
+        internal struct TrackPageDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackPageDto/total`.
+            internal var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TrackPageDto/tracks`.
+            internal var tracks: [Components.Schemas.SimpleTrackDto]
+            /// Creates a new `TrackPageDto`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - tracks:
+            internal init(
+                total: Swift.Int32,
+                tracks: [Components.Schemas.SimpleTrackDto]
+            ) {
+                self.total = total
+                self.tracks = tracks
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case total
+                case tracks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackSort`.
+        internal enum TrackSort: String, Codable, Hashable, Sendable, CaseIterable {
+            case title = "Title"
+            case artist = "Artist"
+            case album = "Album"
+        }
         /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
         internal struct UpdatePlayRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest/listenedSeconds`.

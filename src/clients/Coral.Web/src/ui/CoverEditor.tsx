@@ -13,17 +13,24 @@ import * as I from './icons'
 interface NewCover { url: string; name: string; width: number; height: number; bytes: number }
 type CoverChange = NewCover | null | undefined
 
-/** Reads a dropped, pasted or picked file. null: it isn't a picture. */
-async function readCover(file: File): Promise<NewCover | null> {
+/** The largest picture the server takes. */
+const maxBytes = 15 * 1024 * 1024
+
+/** Reads a dropped, pasted or picked file, or says why it can't be a cover. */
+async function readCover(file: File): Promise<NewCover | string> {
   const url = URL.createObjectURL(file)
   const img = new Image()
   img.src = url
   try {
     await img.decode()
+    if (file.size > maxBytes) {
+      URL.revokeObjectURL(url)
+      return 'This picture is too large.'
+    }
     return { url, name: file.name, width: img.naturalWidth, height: img.naturalHeight, bytes: file.size }
   } catch {
     URL.revokeObjectURL(url)
-    return null
+    return 'This file is not a picture.'
   }
 }
 
@@ -127,22 +134,26 @@ async function refreshEditorCover(albumId: string) {
   store.set(tagEditorAtom, (r) => (r?.albumId === albumId ? { ...r, artwork: artworks } : r))
 }
 
-export function CoverDialog({ saveTo, saveToValue }: { saveTo: (folder: boolean) => React.ReactNode; saveToValue: SaveTo }) {
+type SaveToControl = (value: SaveTo, onChange: (v: SaveTo) => void, folder: boolean) => React.ReactNode
+
+export function CoverDialog({ saveTo }: { saveTo: SaveToControl }) {
   const [view, setView] = useAtom(coverViewAtom)
-  return view ? <Open key={view.album.id} view={view} saveTo={saveTo(view.folder)} to={saveToValue} close={() => setView((v) => (v === view ? null : v))} /> : null
+  return view ? <Open key={view.album.id} view={view} saveTo={saveTo} close={() => setView((v) => (v === view ? null : v))} /> : null
 }
 
-function Open({ view, saveTo, to, close }: { view: CoverView; saveTo: React.ReactNode; to: SaveTo; close: () => void }) {
+function Open({ view, saveTo, close }: { view: CoverView; saveTo: SaveToControl; close: () => void }) {
   const admin = useAtomValue(userAtom)?.role === 'Admin' && !view.problem
   const [change, set] = useState<CoverChange>()
   const [busy, setBusy] = useState(false)
+  // Each time the dialog opens it starts at Files
+  const [to, setTo] = useState<SaveTo>('files')
   const { album } = view
   const total = album.tracks.length
   const whole = admin && view.fromTracks !== undefined && view.fromTracks < total && <p className="cv-whole">This cover is for all {total} tracks.</p>
   const [problem, setProblem] = useState(view.problem)
   // In the dialog: a toast would be behind it
   const take = (file: File) => {
-    if (admin) void readCover(file).then((c) => { setProblem(c ? undefined : 'This file is not a picture.'); if (c) set(c) })
+    if (admin) void readCover(file).then((c) => { setProblem(typeof c === 'string' ? c : undefined); if (typeof c !== 'string') set(c) })
   }
   const pick = (c: CoverChange) => { setProblem(undefined); set(c) }
   const over = useCoverDrop(take)
@@ -156,12 +167,11 @@ function Open({ view, saveTo, to, close }: { view: CoverView; saveTo: React.Reac
       </Dialog>
     )
   }
-  const target = to === 'folder' && !view.folder ? 'files' : to
   const save = async () => {
     setBusy(true)
     try {
       const picture = change ? await (await fetch(change.url)).blob() : null
-      const result = await saveCover(album.id, picture, target)
+      const result = await saveCover(album.id, picture, to)
       savedToast(result, 'cover')
       const failed = notSaved(result)
       if (failed.length) {
@@ -179,7 +189,7 @@ function Open({ view, saveTo, to, close }: { view: CoverView; saveTo: React.Reac
     }
   }
   return (
-    <Dialog key="edit" title={album.name} className="cover-view" onCancel={close} onConfirm={() => void save()} confirm="Save cover" confirmDisabled={busy} aside={saveTo}>
+    <Dialog key="edit" title={album.name} className="cover-view" onCancel={close} onConfirm={() => void save()} confirm="Save cover" confirmDisabled={busy} aside={saveTo(to, setTo, view.folder)}>
       {whole}
       <CoverPicker artwork={album.artworks} change={change} set={pick} take={take} problem={problem} over={over} />
     </Dialog>

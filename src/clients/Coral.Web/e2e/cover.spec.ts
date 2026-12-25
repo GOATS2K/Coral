@@ -66,6 +66,11 @@ test('a picked picture is saved for the album, and Undo takes it back', async ({
   expect(s.saves).toEqual([{ SaveTo: 'Folder', Picture: 'image/png' }])
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => s.undone()).toBe(1)
+
+  // The next time it starts at Files again
+  await page.getByRole('button', { name: 'Cover of Low Tide' }).click()
+  await pick(page)
+  await expect(view(page).getByRole('radio', { name: 'Files' })).toBeChecked()
 })
 
 for (const how of ['drop', 'paste'] as const) {
@@ -102,6 +107,10 @@ test('what goes wrong is said in the dialog, which stays open', async ({ page })
   await openCover(page)
   await view(page).locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') })
   await expect(view(page).getByRole('alert')).toHaveText('This file is not a picture.')
+  const large = Buffer.concat([Buffer.from(await picture(page, 'blue'), 'base64'), Buffer.alloc(15 * 1024 * 1024)])
+  await view(page).locator('input[type=file]').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: large })
+  await expect(view(page).getByRole('alert')).toHaveText('This picture is too large.')
+  expect(s.saves).toHaveLength(0)
   await pick(page)
   await expect(view(page).getByRole('alert')).toHaveCount(0)
   const save = view(page).getByRole('button', { name: 'Save cover' })

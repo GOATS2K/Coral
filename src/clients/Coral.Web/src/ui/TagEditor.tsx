@@ -529,7 +529,6 @@ function Failed() {
 /** The editor and the "not saved" dialog, over any page. */
 export function TagEditor() {
   const [r, setR] = useAtom(tagEditorAtom)
-  const [coverTo, setCoverTo] = useState<Target>('files')
   // A save that runs with the editor closed: its progress in a notice, until the saved notice takes its place
   const saving = useAtomValue(savingAtom)
   useEffect(() => {
@@ -541,7 +540,7 @@ export function TagEditor() {
       {/* A save that ends after the editor closed must not close another one opened meanwhile */}
       {r && <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR((cur) => (cur === r ? null : cur))} />}
       {/* From the album page, or over the editor by a click on its cover */}
-      <CoverDialog saveTo={(folder) => <SaveTo value={coverTo === 'folder' && !folder ? 'files' : coverTo} onChange={setCoverTo} folder={folder} />} saveToValue={coverTo} />
+      <CoverDialog saveTo={(value, onChange, folder) => <SaveTo value={value} onChange={onChange} folder={folder} />} />
       <Failed />
     </>
   )

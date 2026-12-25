@@ -86,6 +86,11 @@ public partial class TagEditService
                 var inCoral = saveTo == CoverTarget.Coral || !ScanShows(tracks.Except(waiting), name);
                 foreach (var track in chosen.Except(waiting))
                 {
+                    // What the file holds after the write
+                    if (saveTo == CoverTarget.Files && name != null)
+                        track.FileTags[TagKeys.Cover] = Path.GetFileNameWithoutExtension(name);
+                    else if (saveTo == CoverTarget.Files)
+                        track.FileTags.Remove(TagKeys.Cover);
                     if (inCoral)
                         SetOverride(track, TagKeys.Cover, value, pending: false, record);
                     else
@@ -173,12 +178,15 @@ public partial class TagEditService
     /// </summary>
     private async Task EndWait(EditedTrack track, List<TagOverride> rows, CancellationToken cancellationToken)
     {
-        if (rows.FirstOrDefault(r => r.Key == TagKeys.Cover) is { } cover
-            && !ScanShows((await AlbumTracks(track.Track.AlbumId, cancellationToken)).Where(t => t.Track.Id == track.Track.Id || !IsWaiting(t)),
-                CoverRows.Picture(cover.Value!)))
+        if (rows.FirstOrDefault(r => r.Key == TagKeys.Cover) is { } cover)
         {
-            cover.WritePending = false;
-            rows.Remove(cover);
+            var album = await AlbumTracks(track.Track.AlbumId, cancellationToken);
+            if (!ScanShows(album.Where(t => t.Track.Id == track.Track.Id || !IsWaiting(t)), CoverRows.Picture(cover.Value!)))
+            {
+                cover.WritePending = false;
+                cover.FileValue = album.First(t => t.Track.Id == track.Track.Id).FileTags.GetValueOrDefault(TagKeys.Cover);
+                rows.Remove(cover);
+            }
         }
         context.TagOverrides.RemoveRange(rows);
     }

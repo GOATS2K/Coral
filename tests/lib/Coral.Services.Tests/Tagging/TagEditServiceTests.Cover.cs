@@ -413,6 +413,32 @@ public partial class TagEditServiceTests
         await Shows(blue);
     }
 
+    /// <summary>A row kept by the first save (a folder image would win) must not look like another app's change to the next ones.</summary>
+    [SkippableFact]
+    public async Task APlayingFile_WhoseCoverWasSavedBefore_StillGetsTheNewOne()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var yellow = await YellowCover();
+        var service = await Start(f => File.WriteAllBytesAsync(Path.Combine(f, "cover.jpg"), yellow));
+        var track = (await Tracks())[0];
+        await SaveCover(service, await Colour("blue"), CoverTarget.Files);
+        Assert.Equal(CoverStore.Hash(await Colour("blue")), (await CoverRowsNow()).Single(r => r.TrackId == track.Id).FileValue);
+
+        // Twice: after the second save the row was kept by the end of the wait
+        foreach (var colour in new[] { "green", "gray" })
+        {
+            var picture = await Colour(colour);
+            _playing.Update([track.Id]);
+            await SaveCover(service, picture, CoverTarget.Files);
+            _playing.Update([]);
+            await service.WriteWaiting(null, CancellationToken.None);
+
+            Assert.Equal(picture, CoverPlace.In(TagWriter.Read(track.AudioFile.FilePath)!.Pictures)!.Data);
+            Assert.Equal(CoverStore.Hash(picture), (await CoverRowsNow()).Single(r => r.TrackId == track.Id).FileValue);
+            await Shows(picture);
+        }
+    }
+
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]

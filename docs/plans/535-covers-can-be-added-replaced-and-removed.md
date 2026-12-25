@@ -17,7 +17,7 @@ at once. Undo puts everything back. Everyone else can look at the cover, large.
 
 ## The design
 
-Taken over from `design/tag-editor-cover`. I changed four things after using it:
+Approved by the user. The look and the words stay as they are. Taken over from `design/tag-editor-cover`, with four changes:
 
 1. **The cover belongs to the album.** From the tag editor the dialog has the album's title. When fewer tracks than the
    whole album are open, it says "This cover is for all 13 tracks."
@@ -27,6 +27,13 @@ Taken over from `design/tag-editor-cover`. I changed four things after using it:
 4. The dialog is 16px narrower, so it fits a window 800px tall without scrolling.
 
 `folderOffered` and `saveCover` in `tagEditing.ts` are still fake, and now take the album's id.
+
+### Errors
+
+- Every error of a save shows in the cover dialog, in the place of "This file is not a picture.", and the dialog stays open.
+- "Coral could not open the cover." shows there too. The dialog opens with the album name and the small cover the tag editor
+  has, the line under the cover, and no Replace or Remove. A toast would be behind the tag editor.
+- An error of "Save in Coral" shows on that file's line in the not-saved dialog.
 
 ### Copy
 
@@ -57,14 +64,14 @@ Files that can't be written use the "1 file not saved" dialog and its reasons as
 **API** (admins)
 
 - `GET /api/albums/{id}/cover`: whether Folder is offered.
-- `PUT /api/albums/{id}/cover`: the picture and where it goes. `DELETE`: removes it.
-- Both answer with the tag editor's `TagsSaveResultDto`, which gets the save's id (its folder name in the undo store).
+- `PUT /api/albums/{id}/cover`: the picture and where it goes. Without a picture it removes the cover.
+- It answers with the tag editor's `TagsSaveResultDto`, which gets the save's id (its folder name in the undo store).
 - "Save in Coral" on files that failed sends their track ids and that save id, and joins the first save (see below).
 - Undo is the existing `POST /api/tracks/tags/undo`. A cover save is the user's last save, like a tag save.
 - The server always takes every track of the album.
 
 **The picture.** Coral decodes it whole before anything is written. JPEG and PNG are kept byte for byte. Other types
-become a JPEG, because many players read only those two. The limit is 15 MB, since a FLAC picture block holds 16 MB.
+become a JPEG (`ArtworkImage.SaveAsJpeg`), because many players read only those two. The limit is 15 MB, since a FLAC picture block holds 16 MB.
 
 **Files.** `TagChanges` gets a cover: new, removed or untouched. `FlacFile`, `Mp3File` and `OggFile` write it.
 
@@ -72,20 +79,31 @@ become a JPEG, because many players read only those two. The limit is 15 MB, sin
   booklets and every other picture stay byte for byte.
 - It goes through `SwapIn`: old tag kept, step written down, copy, check, one rename. The copy's check then also proves
   the new picture is there, every other picture is as before, and all text tags and other apps' data are the same.
-- A file that is playing or in use waits, as a tag does.
+- A file that is playing or in use waits, as a tag does. The waiting row keeps the hash of the cover picture the file had
+  at the save (empty for none). When the file is free and its cover has the same hash, Coral writes the new one. If it
+  differs, another app changed it and the file's picture stays. A file that could not be read at the save gets the new cover.
+- After a waiting write the row goes, as with tags. It stays, no longer waiting, when the scan would show another picture
+  (see "The scan"), or when the file's own picture stayed.
 
 **Folder.** Offered when the album has album tags, all its tracks are in one album folder (CD1 and CD2 count as one), no
 other album has a file there, and it is not the music folder itself.
 
-- The picture becomes `cover.jpg` or `cover.png`. An old `cover.*` leaves its place; every other image stays.
-- `TagStep` gets a second kind: an image file that is made, replaced or removed. The old image's bytes go into the undo
-  store before anything else, and the step is written down before it is made. Undo and the recovery at start use the
-  same proof as for music files: an image changed since is left as it is.
+- The picture becomes `cover.jpg` or `cover.png`. An old `cover.*` leaves its place. That means
+  the types the scan reads: .jpg, .jpeg, .png and .webp. Every other file stays, also a `cover.pdf` or `cover.psd`.
+- `TagStep` gets a second kind, for an image file. The old image's bytes go into the undo store first, and the step is
+  written down before it is made.
+- Undo and the recovery at start have their own branch for it, by the image's size, time and hash:
+  - Replaced: the old bytes come back, only while the image is exactly what the save wrote.
+  - Removed: the old image comes back, only when no file has its name now.
+  - No image before: Undo deletes the new one, only while it is exactly what the save wrote.
 
 **Only Coral.** A `TagOverride` row per track with the key `_cover` (names with "_" are kept for Coral). Its value is the id
 of the album it was chosen for and the picture's hash, with an empty hash for "removed". The picture is in a `Covers`
 folder in the data folder. So it survives rescans, and Undo works as it does for tags. The row never shows as a tag in the
 editor. No database migration.
+
+One cleanup of `Covers` runs at start, with the undo store's prune. It deletes a picture only when no row (waiting ones too)
+and no undo record names it. It is skipped while an undo record is unfinished or can't be read.
 
 **The scan** (`PickArtwork`) asks for `_cover` rows first. It looks at all tracks of the album in the database, also when it
 reads one file. After a save to Files or Folder, Coral also keeps rows on the saved tracks when the scan would show
@@ -94,16 +112,20 @@ picture. This is what keeps a half-saved album at one cover.
 
 **When a row decides for an album:**
 
-1. A row chosen for this album decides, also when a new file without a row joins the album.
-2. With no such row, rows decide only when every track of the album has one, all with the same picture (or all
-   "removed"). That is an album that got a new id because its tags changed, or a track moved to an album of its own. The
-   scan then writes the new album's id into those rows, so rule 1 holds from there.
-3. Any other row is ignored, and the album's cover is picked as if the row were not there. So a track moved into another
-   album never gives that album its cover and never takes its cover away. The row stays, so the cover is back when the
+1. A row chosen for this album decides, also when a new file without a row joins the album. When such rows differ, the
+   newest wins.
+2. With no such row, rows decide when more than half of the album's tracks have one, chosen for the same old album and with
+   the same picture (or all "removed"). That is an album that got a new id because its tags changed. The scan then writes
+   the new album's id into those rows, so rule 1 holds from there.
+3. Any other row is ignored, and the album's cover is picked as if the row were not there. So one track moved into another
+   album does not bring its cover, and does not take the other cover away. The row stays, so the cover is back when the
    move is undone.
 
-A cover save also replaces or removes rows chosen for this album on tracks that have left it, with their old values kept
-for Undo. Else such a track could bring an old cover back when it returns.
+Known limits: at exactly half (one track and one new file) a rename loses the cover. More tracks than the other album has
+bring their cover along. A track that left keeps its old row, which can show again if the track returns after a newer save to
+Files or Folder.
+
+`CoverRepair` skips albums whose cover comes from a `_cover` row, with the same lookup as the scan.
 
 **"Save in Coral" joins the first save.** `TagUndoStore.Begin` deletes the save before it, with its kept tags and images. So
 this follow-up does not call it. When the user's last save has the id sent, is finished and was not undone:
@@ -126,7 +148,7 @@ each file, with "Save in Coral". Coral's row never takes part in the grouping. T
 
 - `src/lib/Coral.Services/Tagging`: `TagModel`, `FlacFile`, `Mp3File`, `OggFile`, `VorbisComments`, `TagWriter`, `TagSteps`,
   `TagUndoStore`, `TagEditService.Steps`, `TagKeys`, `AtlOverrides` (skips the row); new `TagEditService.Cover.cs`, `CoverStore.cs`
-- `src/lib/Coral.Services`: `Indexer/IndexerService.cs` (`PickArtwork`), `ArtworkService.cs`
+- `src/lib/Coral.Services`: `Indexer/IndexerService.cs` (`PickArtwork`), `Indexer/CoverRepair.cs`, `ArtworkService.cs`
 - `src/lib/Coral.Dto/Models/TagEditorDtos.cs`; new `src/server/Coral.Api/Controllers/AlbumCoverController.cs`
 - Generated: `openapi.json`, `schema.d.ts`, Desktop's `Models.g.cs`
 - `src/clients/Coral.Web`: `CoverEditor.tsx`, `TagEditor.tsx`, `Album.tsx` (only admins get the drop outline), `tagEditing.ts`,
@@ -140,9 +162,11 @@ Server, on real files in every written format (FLAC, MP3 with ID3v2.2, 2.3, 2.4 
 - Add, replace and remove: the audio's bytes, all text tags, Serato's data and the back cover are the same after it.
 - Undo gives back the same file, byte for byte in its tag.
 - Files, with a `cover.jpg` in the folder: the new cover shows, and still shows after a full rescan.
-- Folder: replaces `cover.jpg`, Undo brings back the same bytes. An image changed since stays. Folder is refused for a
-  shared folder.
-- Only Coral: no file changes; the cover survives a rescan, an album rename, and a new file in the album after that.
+- Folder: an image replaced, removed, and none before. Undo of each gives back the folder as it was, byte for byte. An image
+  changed since stays, and so does a `cover.pdf`. Folder is refused for a shared folder.
+- Only Coral: no file changes, and the cover survives a rescan.
+- A new file joins an album with a Coral cover, then the album is renamed: the cover stays. The same with one read-only file,
+  then a rename.
 - One track of an album with a Coral cover moves into another album by its album tag: the other album keeps its cover, also
   when the row says "removed", and also when the first album had only that track. Undo of the move brings the cover back.
 - 12 of 13 files saved, then "Save in Coral" for the last: Undo gives back the 12 old tags with their pictures, the old
@@ -150,12 +174,17 @@ Server, on real files in every written format (FLAC, MP3 with ID3v2.2, 2.3, 2.4 
 - One read-only file among many: it is listed, the album stays one album with the new cover, also after that file is
   scanned again.
 - An album without album tags: Files changes nothing, Only Coral keeps it one album.
-- A playing file: the cover shows at once and is written when it is free.
-- A save cut off once, after the image step: the next start puts it back. No kill at every step.
+- A playing file: the cover shows at once and is written when it is free. When another app changed the file's cover
+  meanwhile, the file's picture stays. With a `cover.jpg` in the folder, the new cover still shows after the write.
+- The cleanup keeps a picture that a row or an Undo needs, and deletes one that nothing needs.
+- `CoverRepair` leaves a cover chosen in Coral as it is.
+- A save cut off once after the image step, with and without an image before: the next start puts it back. No kill at every
+  step.
 - A text file, a cut-off picture and one that is too large change nothing. A user who is not an admin gets 403.
 
 Web (Playwright, phone and desktop): click, pick and save; drop; paste; remove; Undo in the toast; one track open says
-"all 13 tracks" and keeps what was typed; a user who is not an admin only sees the cover; the not-saved dialog.
+"all 13 tracks" and keeps what was typed; a user who is not an admin only sees the cover; the not-saved dialog; a save that fails shows its
+error in the dialog.
 
 Then by hand on a writable copy of a few real albums, with `.kiruna/scratch-api.sh`, in Chromium and Firefox.
 
@@ -175,5 +204,6 @@ None that stop the work. I assumed:
 
 ## Size
 
-About 1,020 lines of app code: 215 for the web screens (written, on this branch), 45 more in the web app, and 760 on the server.
+About 810 lines of app code: 215 for the web screens (written, on this branch), 45 more in the web app, and 550 on the server.
+The server reuses `SwapIn`, the override rows and their Undo. The kept old image, the check of the copy and Undo stay complete.
 Generated files are not counted.

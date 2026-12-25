@@ -135,7 +135,7 @@ public class MusicFoldersController : ControllerBase
     [ProducesResponseType<ApiError<List<FolderProblem>>>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<MusicFoldersAddedDto>> AddMusicFolders([FromBody] AddMusicFoldersRequest request)
     {
-        if (request.Folders.Count == 0)
+        if (request.Folders.Count == 0 || request.Folders.Any(f => f is null))
             return BadRequest(new ApiError<List<FolderProblem>>("Choose a folder.", []));
 
         var added = await _libraryService.AddMusicFolders(

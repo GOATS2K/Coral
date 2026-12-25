@@ -549,25 +549,34 @@ public class GpuTests
     public async Task AddingAFolderWithAnOfferAsks()
     {
         var api = Gpus.Api(Gpus.Status(GpuStateDto.Available, held: 1));
-        api.AddMusicFolder("/music", Arg.Any<CancellationToken>()).Returns(Task.FromResult(new MusicFolderDto
+        GpuOfferDto? asks = null;
+        api.AddMusicFolders(Arg.Any<AddMusicFoldersRequest>(), Arg.Any<CancellationToken>()).Returns(ci => Task.FromResult(new MusicFoldersAddedDto
         {
-            Id = Guid.NewGuid(), Path = "/music", TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch, GpuOffer = new GpuOfferDto { DownloadBytes = 1_800_000_000 },
-        }));
-        api.AddMusicFolder("/other", Arg.Any<CancellationToken>()).Returns(Task.FromResult(new MusicFolderDto
-        {
-            Id = Guid.NewGuid(), Path = "/other", TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch,
+            Folders = ci.Arg<AddMusicFoldersRequest>().Folders.Select(f => new MusicFolderDto
+            {
+                Id = Guid.NewGuid(), Path = f.Path, TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch,
+            }).ToList(),
+            GpuOffer = asks,
         }));
         var ui = await ViewShell.Create(api, name: "gpu");
         var page = new MusicFoldersPageViewModel(ui.Shell);
         ui.Shell.Navigate(page);
         await Gpus.Pump(() => !page.IsLoading);
 
-        page.NewPath = "/other";
-        await page.AddCommand.ExecuteAsync(null);
+        async Task Add(string path)
+        {
+            ui.Shell.OpenAddMusic();
+            var wizard = Assert.IsType<AddMusicWizard>(ui.Shell.Modal);
+            wizard.Path = path;
+            wizard.Enter();
+            await wizard.DoneCommand.ExecuteAsync(null);
+        }
+
+        await Add("/other");
         Assert.Null(ui.Shell.Modal);
 
-        page.NewPath = "/music";
-        await page.AddCommand.ExecuteAsync(null);
+        asks = new GpuOfferDto { DownloadBytes = 1_800_000_000 };
+        await Add("/music");
         var offer = Assert.IsType<GpuOfferDialog>(ui.Shell.Modal);
         Assert.Contains("This needs 1.8 GB of space.", offer.Body);
         api.ClearReceivedCalls();

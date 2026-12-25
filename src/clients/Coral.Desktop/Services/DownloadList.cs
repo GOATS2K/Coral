@@ -384,6 +384,8 @@ internal sealed class DownloadList(string location, DownloadIndex index)
             foreach (var e in item.Entries.Where(e => CanFetch(e, now)))
             {
                 if (UrlOf(server, e.Link!) is { } url) return Fetching = new FetchJob(item.Key, e, url, FileOf(e), !HoldsDownloads);
+                // Never the link: its signature opens the file with no sign-in.
+                Console.Error.WriteLine($"[Downloads] the server sent a bad link for track {e.Track.Id}");
                 Mark(item.Key, e.Track.Id, "The server sent a bad link.");
             }
         }
@@ -400,7 +402,11 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     private static Uri? UrlOf(Uri server, string link)
     {
         try { return Playback.Player.Rebase(server, link); }
-        catch (UriFormatException) { return null; }
+        catch (UriFormatException e)
+        {
+            Console.Error.WriteLine($"[Downloads] a link that can't be read: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>Whether a download still wants the file, at the path it goes to.</summary>

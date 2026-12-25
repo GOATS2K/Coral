@@ -69,6 +69,7 @@ public sealed class SignalRLibraryHub(Uri server, Func<Task<string?>> token, Ser
         });
         connection.On<Guid>("MixChanged", events.MixChanged);
         connection.On<ScanEnd>("LibraryScanFailed", e => events.ScanEnded(e.RequestId));
+        // Can't fail: SignalR awaits this, and TellRunning logs its own failure.
         connection.Reconnected += async _ =>
         {
             events.LibraryChanged();

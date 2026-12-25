@@ -259,7 +259,7 @@ public sealed class UpdateController : IAsyncDisposable
         _download = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var token = _download.Token;
         Show(UpdateState.Downloading, release.Version, fraction: 0);
-        _ = Task.Run(async () =>
+        Task.Run(async () =>
         {
             Exception? error = null;
             try
@@ -271,7 +271,7 @@ public sealed class UpdateController : IAsyncDisposable
                 error = e;
             }
             _messages.Writer.TryWrite(new Downloaded(run, error));
-        });
+        }).Forget();
     }
 
     private void Progress(int run, UpdateRelease release, int percent) => _options.Post(() =>

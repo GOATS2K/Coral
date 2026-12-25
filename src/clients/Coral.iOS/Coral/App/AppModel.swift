@@ -68,8 +68,10 @@ final class AppModel {
     /// Home's card while the first sound analysis runs (admins).
     let analysisNotice = AnalysisNotice()
     let playlists: Playlists
-    /// Every track (the Tracks page), loaded when first needed.
+    /// The Tracks page's list and the library's count, loaded when first needed.
     let library = LibraryTracks()
+    /// Shuffle, Play and a row on the Tracks page.
+    let trackShuffle = TrackShuffle()
     /// The downloaded music shown while offline, and the saved album list and details it's built from.
     let offlineLibrary: OfflineLibrary
     /// Where the history, album details, lists and playlists are saved (nil: nothing is loaded or saved).
@@ -130,9 +132,11 @@ final class AppModel {
         reachability.startMonitor()
         favourites.app = self
         recommendations.app = self
+        recommendations.store = store
         analysisNotice.app = self
         playlists.app = self
         library.app = self
+        trackShuffle.app = self
         offlineLibrary.app = self
         #if DEBUG
         if CommandLine.arguments.contains("-uitest-reset") {
@@ -205,6 +209,7 @@ final class AppModel {
             if generation == catalog.libraryGeneration {
                 offlineLibrary.apply(details: l.details, pinned: l.pinned)
                 playlists.apply(list: l.playlists, favourites: l.favourites, details: l.playlistDetails)
+                recommendations.apply(saved: l.hidden)
             } else {
                 // The covers stay on the phone after a sign-out, and so does their list.
                 offlineLibrary.apply(details: [:], pinned: l.pinned)
@@ -247,6 +252,7 @@ final class AppModel {
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
         // Before anything of the new session: downloads a 401 left here can belong to another account.
         downloads.signedIn(id: res.user.id, name: res.user.username, lastName: defaults.string(forKey: "username"))
+        recommendations.reset()
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
         defaults.set(url.absoluteString, forKey: "server")

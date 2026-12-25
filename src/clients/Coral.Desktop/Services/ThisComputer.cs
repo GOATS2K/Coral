@@ -164,6 +164,7 @@ public sealed class ThisComputer : IAsyncDisposable
                 }
                 catch (CoralApiException x) when (x.NeedsSetup || x.Status == HttpStatusCode.Forbidden)
                 {
+                    Console.Error.WriteLine($"[Coral] signing in as the owner: {x.Message}");
                     login = await OwnerSignIn(e);
                 }
                 break;
@@ -296,12 +297,14 @@ public sealed class ThisComputer : IAsyncDisposable
             await CoralApi.Status(address, ct: timeout.Token);
             return true;
         }
-        catch (CoralApiException)
+        catch (CoralApiException e)
         {
+            Console.Error.WriteLine($"[Coral] the Coral server at {address}: {e.Message}");
             return false;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            Console.Error.WriteLine($"[Coral] the Coral server at {address} didn't answer in time");
             return false;
         }
     }
@@ -355,7 +358,7 @@ internal sealed class OwnerToken
                 return current;
             var fresh = new TaskCompletionSource<LoginResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (Interlocked.CompareExchange(ref _current, fresh.Task, current) != current) continue;
-            _ = Run(signIn, fresh);
+            Run(signIn, fresh).Forget();
             return fresh.Task;
         }
     }

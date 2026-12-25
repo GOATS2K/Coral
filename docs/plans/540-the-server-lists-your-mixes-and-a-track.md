@@ -30,7 +30,8 @@ tracklist for every track in Mixes that never had one.
 ### 1. The list
 
 `GET /api/mixes/tracks?offset=0&limit=200` (1 to 600) answers `{ total, tracks }`: `TrackDto` with its album's
-artwork, longest first, ties by id. `total` is the number for the tile.
+artwork, longest first, ties by id. `total` is the number for the tile. Out of range is no error, as in the other
+paged lists: an offset below 0 becomes 0, and the limit is kept between 1 and 600.
 
 `GET /api/mixes` also gets `inMixes`, the ids of all tracks in Mixes. The track menu shows "Remove from Mixes" or
 "Add to Mixes" from it. After the notice is gone, this is how a user puts a track back.
@@ -39,7 +40,7 @@ artwork, longest first, ties by id. `total` is the number for the tile.
 
 `PUT /api/mixes/tracks` with `{ trackIds, isMix }`, for every signed-in user, as #460's calls. It answers:
 
-- `changed`: the tracks that were not that way before. Undo sends them back with the other `isMix`.
+- `changed`: the tracks that went in or out of Mixes. Undo sends them back with the other `isMix`.
 - `more`: after "no", the other tracks of the same albums that are still in Mixes. Their number is the 2 in "Remove 2
   more from this album", and the app sends them when the user taps it. Empty after "yes".
 
@@ -47,11 +48,14 @@ All or none, in one save:
 
 - A track that is gone: 404, and nothing changes.
 - "Yes" for a track of 15 minutes or less that is not in Mixes: 400, and nothing changes. A tracklist has the same limit.
-- "No" for a track that is not in Mixes changes nothing for that track.
+- "No" for a track that is not in Mixes, a short one too, changes nothing for that track and is no error.
+
+When another change comes between and the save runs again, `changed` is worked out again from the rows as they are then.
 
 **No** sets `NotAMix`. The lines of a tracklist stay stored. The tracklist does not show while the track is out.
 **Yes** sets `Ready` when the row has lines, so the tracklist is back as it was. Else it sets the new state `Marked`:
-a user said this is a mix, and it has no tracklist yet.
+a user said this is a mix, and it has no tracklist yet. A track that is in Mixes only by the 30 minute rule gets
+`Marked` too, so a later genre of speech does not take it out. It is not in `changed`, because it was in Mixes already.
 
 ### 3. What #460's code needs for this
 
@@ -59,6 +63,9 @@ a user said this is a mix, and it has no tracklist yet.
   starts a search. The apps never get this state.
 - `POST …/offer` (Undo of a hidden offer) does the same as "yes". It no longer deletes a row, so no lines can go.
 - "No" raises `Revision` as `Removed` does. Otherwise a search that read the list before the "no" writes `Ready` over it.
+- Three comments in `MixTracklist.cs` get corrected. `NotAMix`: a user hid the offer or took the track out of Mixes,
+  and it can have stored lines. `Revision`: goes up on "no" too. `State`: it also says whether the track is in Mixes,
+  and `Removed` and "no" raise `Revision`.
 - `MixFiles` needs no change: the row already follows its file through rescans, moves and new tags, so the mark does too.
 
 ### Left out of the 510 plan
@@ -69,11 +76,13 @@ a user said this is a mix, and it has no tracklist yet.
 
 ## Files
 
-- `src/lib/Coral.Database.Models/MixTracklist.cs`: `Marked`
+- `src/lib/Coral.Database.Models/MixTracklist.cs`: `Marked`, and the three comments
 - `src/lib/Coral.Dto/Models/MixDtos.cs`: the page, the mark and its answer, `inMixes`
 - `src/lib/Coral.Services/Mixes/MixService.cs`: the rule, the list, the mark
 - `src/server/Coral.Api/Controllers/MixesController.cs`: the two calls
 - Made by the build and scripts: `openapi.json`, Coral.Web's `schema.d.ts`, Desktop's `Models.g.cs`
+- `inMixes` in tests that build the answer of `GET /api/mixes`: `src/clients/Coral.Web/e2e/mock-api.ts`, and `Fakes.cs`
+  and `MixTests.cs` in `tests/clients/Coral.Desktop.Tests`
 
 `VERSION` stays 2.1.0 (`docs/versioning.md`: only a planned release changes it). The API only gains things.
 
@@ -89,10 +98,14 @@ In `MixServiceTests`, on its real SQLite database:
 - Each state gives the row of the table above, and the offer agrees with it.
 - "No" on an edited tracklist, then a rescan, then "yes": the same lines. The same with a moved file.
 - "No" and "yes" without a tracklist stay after a rescan and after a move.
+- "Yes" on a track in Mixes by the 30 minute rule, then a genre of speech: it stays in Mixes. `changed` is empty.
+- "No" on a short track that is not in Mixes: no error, no row, and `changed` is empty.
+- Another device marks a track while the save runs: the save runs again, and `changed` fits the rows as they are then.
+- An offset of -1 and limits of 0 and 1000 answer a page.
 - "No" while a search saves its result: it stays "no", with the lines from before.
 - Undo of a hidden offer on a track with stored lines keeps the lines.
-- Several at once: `changed` leaves out the ones that were so already, `more` has only the same albums. One unknown or
-  short track: nothing changes.
+- Several at once: `changed` leaves out the ones that were so already, `more` has only the same albums. One unknown
+  track, or a "yes" with one short track: nothing changes.
 - `POST /api/mixes` on a `Marked` track starts a search.
 - #460's test for hidden offers changes at one place: it adds the speech genre before Undo, because Undo is a "yes" now.
 
@@ -100,19 +113,16 @@ By hand, on `.kiruna/scratch-api.sh`: its library has one mix, so I make some tr
 of the database. Then list, take out, undo, take out the album's others, scan, and list again. Also the size and time
 of the list next to `GET /api/tracks`. Then all .NET tests, and Coral.Web's and Desktop's mix tests.
 
-## Decided
-
-1. A tracklist counts as "yes". So a 20 minute track or a podcast that a user made a tracklist for is in Mixes. It
-   stays there when the tracklist is removed.
-2. Hiding the offer in the web or desktop app also takes the track out of Mixes. #460 stores both as `NotAMix`.
-3. Undo is exact but for two rare cases, which would need a column for the state before:
-   - The user had removed the tracklist earlier. After Undo it shows again.
-   - Coral had not found the first lines yet. After Undo a search that already runs still saves its lines. One that
-     waited has to be asked for again: Coral offers it.
-
 ## Open questions
 
-None.
+1. Does a tracklist count as "yes"? Then a 20 minute track or a podcast with a tracklist is in Mixes, and it stays there
+   when the tracklist is removed. **My choice: yes.**
+2. Does hiding the tracklist offer in the web or desktop app also take the track out of Mixes? #460 stores it as
+   `NotAMix`. **My choice: yes.**
+3. May Undo differ from before in two rare cases? **My choice: yes.** It saves a column and a migration.
+   - The user had removed the tracklist earlier. After Undo it shows again.
+   - Coral had not found the first lines yet. A search that already runs still saves its lines after Undo. One that
+     waited has to be asked for again: Coral offers it.
 
 ## Size
 

@@ -1937,7 +1937,6 @@ public partial class IndexerService : IIndexerService
     {
         library = await GetLibrary(library);
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
-        _overrides = await TagOverrideStore.ByPath(_context, library.Id, cancellationToken);
         // LastScan is set only when a scan finishes, so a first scan stopped and run again is still a first scan
         _firstScan = library.LastScan == default;
         _fileDates.Clear();
@@ -1960,6 +1959,8 @@ public partial class IndexerService : IIndexerService
         // What an earlier scan made and could not finish, then what this one may find again
         await _memory.Recall();
         await _memory.Load(library.LibraryPath);
+        // After Recall: tags it gave back count too, when a file is read again
+        _overrides = await TagOverrideStore.ByPath(_context, library.Id, cancellationToken);
         if (events.Count > 0)
             await TracksChanged(library);
         foreach (var deleteEvent in events)

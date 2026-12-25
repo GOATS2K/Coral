@@ -181,6 +181,11 @@ public interface ICoralApi
     Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default);
     /// <summary>Takes back the user's last save of tags.</summary>
     Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default);
+    /// <summary>Where the album's cover can be saved.</summary>
+    Task<AlbumCoverDto> AlbumCover(Guid albumId, CancellationToken ct = default);
+    /// <summary>A new cover for the whole album, or none. Undo is <see cref="UndoTags"/>.</summary>
+    /// <param name="trackIds">"Save in Coral": only the tracks <paramref name="saveId"/>'s save could not write.</param>
+    Task<TagsSaveResultDto> SaveAlbumCover(Guid albumId, byte[]? picture, CoverTarget saveTo, IReadOnlyList<Guid>? trackIds = null, string? saveId = null, CancellationToken ct = default);
     /// <summary>How far the user's save is ("38 of 200"), or null when none runs.</summary>
     Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default);
     /// <summary>Where changes go and the recent templates; never cached.</summary>
@@ -719,6 +724,19 @@ public sealed class CoralApi : ICoralApi
 
     public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
         Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+
+    public Task<AlbumCoverDto> AlbumCover(Guid albumId, CancellationToken ct = default) => Get<AlbumCoverDto>($"api/albums/{albumId}/cover", ct);
+
+    public Task<TagsSaveResultDto> SaveAlbumCover(Guid albumId, byte[]? picture, CoverTarget saveTo, IReadOnlyList<Guid>? trackIds = null, string? saveId = null,
+        CancellationToken ct = default) =>
+        Authorized(() =>
+        {
+            var form = new MultipartFormDataContent { { new StringContent(saveTo.ToString()), "SaveTo" } };
+            if (picture is not null) form.Add(new ByteArrayContent(picture), "Picture", "cover");
+            foreach (var id in trackIds ?? []) form.Add(new StringContent(id.ToString()), "TrackIds");
+            if (saveId is not null) form.Add(new StringContent(saveId), "SaveId");
+            return new HttpRequestMessage(HttpMethod.Put, $"api/albums/{albumId}/cover") { Content = form };
+        }, r => Read<TagsSaveResultDto>(r, ct), ct);
 
     public Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default) =>
         Authorized(() => new HttpRequestMessage(HttpMethod.Get, "api/tracks/tags/progress"),

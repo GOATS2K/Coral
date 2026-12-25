@@ -45,7 +45,7 @@ public class TagChangeTests(FirstStart first)
         }
     }
 
-    private static void CopyAlbum(string folder)
+    internal static void CopyAlbum(string folder)
     {
         var source = Directory.GetDirectories(TestFolders.Content, "Neptune - Discovery*")[0];
         var scratch = TestFolders.New("tags");
@@ -66,7 +66,7 @@ public class TagChangeTests(FirstStart first)
         if (!track.Save()) throw new IOException($"Couldn't write the tags of {file}");
     }
 
-    private static async Task Until(Func<Task<bool>> done, string what)
+    internal static async Task Until(Func<Task<bool>> done, string what)
     {
         var deadline = DateTime.UtcNow.AddMinutes(1);
         while (!await done())

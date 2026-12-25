@@ -206,7 +206,12 @@ internal sealed class MacMenu
             if (Focused is TextBox box) box.Copy();
             else (Focused as SelectableTextBlock)?.Copy();
         }, Key.C);
-        AddText(edit, "Paste", Key.V, KeyModifiers.Meta, t => t.CanPaste, t => t.Paste());
+        // Also a picture, into an open cover.
+        Add(edit, "Paste", () => _main.IsVisible && (_shell.Modal is CoverDialog || Focused is TextBox { CanPaste: true }), () =>
+        {
+            if (_shell.Modal is CoverDialog cover) PictureInput.PasteInto(cover, _main);
+            else (Focused as TextBox)?.Paste();
+        }, Key.V);
         AddText(edit, "Select All", Key.A, KeyModifiers.Meta, _ => true, t => t.SelectAll());
         edit.Add(new NativeMenuItemSeparator());
         Add(edit, "Find", () => InLibrary, InWindow(_main.Find), Key.F);

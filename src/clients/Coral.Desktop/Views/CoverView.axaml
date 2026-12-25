@@ -25,7 +25,7 @@
 
       <Panel Name="Picture" HorizontalAlignment="Center">
         <Button Name="PictureButton" Classes="plain" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch"
-                IsHitTestVisible="{Binding CanEdit}" Focusable="{Binding CanEdit}" AutomationProperties.Name="{Binding PictureName}">
+                Click="OnPick" IsHitTestVisible="{Binding CanPick}" Focusable="{Binding CanEdit}" AutomationProperties.Name="{Binding PictureName}">
           <Border CornerRadius="8" ClipToBounds="True">
             <Panel>
               <c:Cover Source="{Binding ShownCover}" Whole="True" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !HasNew}" />
@@ -43,14 +43,14 @@
         <Border Classes="dropRing" Classes.over="{Binding Over}" />
       </Panel>
 
-      <StackPanel Name="Under" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" MinHeight="32" Margin="0,16,0,0" IsVisible="{Binding HasUnder}">
+      <StackPanel Name="Under" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" MinHeight="32" Margin="0,16,0,0" IsVisible="{Binding HasUnder}" IsEnabled="{Binding !Busy}">
         <TextBlock Classes="num t13 dim" Text="{Binding Line}" LineHeight="18" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="{Binding HasLine}" />
-        <Button Name="ReplaceButton" Classes="plain smallPill" Content="{Binding ReplaceLabel}" IsVisible="{Binding ShowsPick}" />
+        <Button Name="ReplaceButton" Classes="plain smallPill" Content="{Binding ReplaceLabel}" Click="OnPick" IsVisible="{Binding ShowsPick}" />
         <Button Classes="plain smallPill" Content="Remove" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
         <Button Classes="plain smallPill" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding HasChange}" />
       </StackPanel>
 
-      <DockPanel Margin="0,20,0,0" IsVisible="{Binding HasChange}">
+      <DockPanel Margin="0,20,0,0" IsVisible="{Binding HasChange}" IsEnabled="{Binding !Busy}">
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
           <TextBlock Classes="t13 dim" Text="Save to" VerticalAlignment="Center" />
           <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}">
@@ -63,7 +63,12 @@
         </StackPanel>
         <c:DialogButtons>
           <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding $parent[UserControl;1].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-          <Button Name="SaveButton" Classes="plain dlgButton primary" Content="Save cover" />
+          <Button Name="SaveButton" Classes="plain dlgButton primary" Classes.busy="{Binding Busy}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save cover">
+            <Panel>
+              <TextBlock Classes="label" Text="Save cover" />
+              <Arc Classes="spinner" Width="18" Height="18" Stroke="{DynamicResource OnAccent}" StrokeThickness="2" IsVisible="{Binding Busy}" />
+            </Panel>
+          </Button>
         </c:DialogButtons>
       </DockPanel>
     </StackPanel>

@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -38,6 +40,12 @@ public partial class CoverView : UserControl
     {
         base.OnDataContextChanged(e);
         if (_layer is not null) Fit(_layer.Bounds.Size);
+    }
+
+    private void OnPick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is CoverDialog { CanPick: true } cover && TopLevel.GetTopLevel(this) is { } window)
+            cover.Take(() => PictureInput.Pick(window.StorageProvider)).Forget();
     }
 
     private void OnLayerSize(object? sender, SizeChangedEventArgs e) => Fit(e.NewSize);

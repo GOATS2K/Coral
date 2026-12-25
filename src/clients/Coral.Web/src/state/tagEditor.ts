@@ -7,6 +7,8 @@ import type { TagFile } from '../ui/tagPattern'
 export type TagEditorRequest = {
   title: string
   artwork?: Artwork | null
+  /** The album the files are from, whose cover can be changed; none when they are from several. */
+  albumId?: string
   files: TagFile[]
   /** Where changes go: into the files, or only in Coral. Remembered per user on the server. */
   saveTo?: 'files' | 'coral'

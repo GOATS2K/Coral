@@ -18,7 +18,7 @@ namespace Coral.Services.Tests.Tagging;
 /// the files and only into Coral, waiting writes and undo keep track ids and follow the rules of the plan.
 /// </summary>
 [Collection(nameof(DatabaseCollection))]
-public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixture), IDisposable
+public partial class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixture), IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"coral-tag-edit-{Guid.NewGuid():N}");
     private readonly Guid _user = Guid.NewGuid();
@@ -131,6 +131,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         return new TagEditService(TestDatabase.Context,
             new TagWriter(NullLogger<TagWriter>.Instance),
             _queue, _playing, new ScanNow(this), _undo, steps ?? new TagSteps(_undo, new OwnChanges(TimeProvider.System)),
+            new ArtworkService(TestDatabase.Context, NullLogger<ArtworkService>.Instance),
             NullLogger<TagEditService>.Instance, _progress);
     }
 

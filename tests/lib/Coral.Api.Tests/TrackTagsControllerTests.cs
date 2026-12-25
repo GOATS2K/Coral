@@ -11,6 +11,7 @@ public class TrackTagsControllerTests
     {
         // On the class, so a new endpoint can't be added without it
         Assert.NotNull(typeof(TrackTagsController).GetCustomAttribute<AdminOnlyAttribute>());
+        Assert.NotNull(typeof(AlbumCoverController).GetCustomAttribute<AdminOnlyAttribute>());
     }
 
     [Fact]

@@ -337,6 +337,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Every track list has them, except the Up next panel. Narrow (<768) rows leave both out.
   - Mood never shows on rows.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
+- **Picked rows** (mouse layouts only: web ≥768 and desktop): Ctrl-click (⌘-click on macOS) or Ctrl/⌘+Space adds or removes a row, Shift-click picks the range from the last picked row, Esc clears. A picked row has the Pill fill. Picking never plays; a plain click clears the pick. A right-click on a picked row opens the pick's menu: a "4 tracks" header, Play next, Add to queue, Add to playlist ›, then Edit tags (admins). Play next and Add to queue take the first 500 tracks of a bigger pick and say "Added the first 500 tracks.".
 
 ### Player bar
 
@@ -937,6 +938,20 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 - **Start radio** in the track menu replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.
 - **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play while a radio plays.
 - **Radio can't start:** the toast with the track's cover, no action. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
+
+### Tag editor
+
+Admins only. "Edit tags" in the track, album, playlist and pick menus opens one dialog (920 wide on mouse layouts, 1160 for several files, the full width on narrow): the cover, "Edit tags" over the title, the artist and "13 files" under it, then **Fill from filename**. The body scrolls; the buttons stay.
+
+- **Buttons:** "Save to" (Files · Only Coral) at the left, then Cancel and "Save". Save is on only when something would change. "Save to" is remembered per user, Web and Desktop alike; the first time it is Files. A save that takes a moment shows "Saving · 38 of 200" with a bar in its place.
+- **Fields:** every field Coral stores has its place, also when empty: Album, Album artist, Year, Genre, Label, Catalogue number, Total tracks, Disc number, Total discs, UPC, Compilation (a check box, half ticked when the files differ) and Comment; for one file also Title, Artist, Track number, Key, BPM and ISRC, for several a table of tracks (#, Title, Artist, Key, BPM, ISRC). Names sit small above dense fields. Fields that differ read "Different values". A changed field gets a light edge, never red. Year shows and saves the whole tag ("2021-05-14").
+- **Track number and total are two plain numbers**, also when the file stores them as "1/12".
+- Next to Artist, small square pills show the guests and remixers Coral reads ("Guest …", "Remixer …"), from the server, so they show what Save gives.
+- **In the track table** Ctrl ↑ and Ctrl ↓ (⌘ on macOS) go to the same column of the next track. A line under the table says so.
+- **Other tags:** every other tag with room for its value, long text in a field of several lines, then "Add tag" (Name, Value). Under it "Data from other apps", closed until clicked: only the names of what other apps keep in the files (Serato's markers). It can't be edited.
+- **Fill from filename** opens over the fields and fills them while the user types. First Find in filename and Replace with (a + adds a row), then the template with curly braces and its Templates menu (Recent, the user's own, then Ready-made), then Case: As is, Title Case, Sentence case, lower, UPPER. Coral picks the template that fits the most names until the user types one. One file shows "Filename" and "Becomes"; for several the track table comes first, each row with its cleaned-up filename, and "No match" when the template doesn't fit. "01" fills in 1. What the user typed stays. "Undo fill" takes the filled values back, "Done" keeps them; Save is the editor's own.
+- **Closing with changes** asks "Discard your changes?": Keep editing or Discard.
+- **After a save:** the toast "Saved 13 files." with Undo. A file in use counts as saved, with no message. Files that can't be saved open "1 file not saved": "12 files saved.", then each file with its reason and "Save in Coral", then Done.
 
 ### Offline on the web
 

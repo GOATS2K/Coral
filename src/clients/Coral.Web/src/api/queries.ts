@@ -138,6 +138,9 @@ export const cachedPlaylists = () => queryClient.getQueryData<PlaylistSummary[]>
 
 const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey })
 
+/** Tags changed in the tag editor: every library page, and the playlists that show those tracks. */
+export const invalidateLibrary = () => Promise.all([invalidate(keys.library), invalidate(keys.playlists)])
+
 /** A heart changed: the favourites lists and their counts. */
 export const favouritesChanged = () => invalidate(keys.favourites)
 /** Folders were added or changed: their rows show at once, with their scan. */

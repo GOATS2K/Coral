@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react'
 import { Close } from './icons'
 
 /** The open dialogs, the top one last: Esc is for that one. */
@@ -24,6 +24,8 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
 }) {
   const dismiss = onDismiss ?? onCancel
   const ref = useRef<HTMLDialogElement>(null)
+  // Its own id: a question can open over another dialog
+  const titleId = useId()
   // Only a press that starts on the backdrop closes: a text selection that ends there does not.
   const pressedOutside = useRef(false)
   // Esc as a key, before the browser's own handling: the browser closes the dialog on a second Esc, whatever the first
@@ -53,7 +55,7 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
     if (field) { field.focus(); field.select() } else d.querySelector<HTMLButtonElement>('.dlg-cancel, .dlg-close')?.focus()
   }, [])
   return (
-    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); dismiss() }}
+    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); dismiss() }}
       // The browser closed it (Back on Android): it stays open until the page takes it away.
       onClose={() => ref.current?.showModal()}
       onPointerDown={(e) => {
@@ -66,10 +68,10 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
         {step && <p className="dlg-step">{step}</p>}
         {onClose ? (
           <div className="dlg-head">
-            <h2 id="dlg-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             <button type="button" className="ib glass dlg-close" aria-label="Close" onClick={onClose}><Close size={16} /></button>
           </div>
-        ) : <h2 id="dlg-title">{title}</h2>}
+        ) : <h2 id={titleId}>{title}</h2>}
         {children}
         {!onClose && <div className="dlg-buttons">
           {aside && <span className="dlg-aside">{aside}</span>}

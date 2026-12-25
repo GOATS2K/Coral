@@ -15,17 +15,20 @@ public class ScanWorker : BackgroundService
     private readonly DataMigrationStatus _migrations;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ScanWorker> _logger;
+    private readonly Coral.Services.Tagging.TagStartup? _tagStartup;
 
     public ScanWorker(
         IScanChannel scanChannel,
         DataMigrationStatus migrations,
         IServiceScopeFactory scopeFactory,
-        ILogger<ScanWorker> logger)
+        ILogger<ScanWorker> logger,
+        Coral.Services.Tagging.TagStartup? tagStartup = null)
     {
         _scanChannel = scanChannel;
         _migrations = migrations;
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _tagStartup = tagStartup;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,6 +41,9 @@ public class ScanWorker : BackgroundService
         if (!_migrations.Completed.IsCompleted)
             _logger.LogInformation("Scans wait for the data migrations");
         await _migrations.Completed.WaitAsync(stoppingToken);
+        // The tag editor's operations a crash cut off go on or back first, here, so no scan reads a file that is about to change back
+        await RecoverTagging(stoppingToken);
+        _tagStartup?.Done();
         await QueuePendingRegroups(stoppingToken);
 
         await foreach (var job in _scanChannel.GetReader().ReadAllAsync(stoppingToken))
@@ -45,16 +51,18 @@ public class ScanWorker : BackgroundService
             IScanReporter? reporter = null;
             try
             {
-                _logger.LogInformation(
-                    "Received scan job for library {Library} (Trigger: {Trigger}, RequestId: {RequestId})",
-                    job.Library.LibraryPath,
-                    job.Trigger,
-                    job.RequestId?.ToString() ?? "none");
+                if (job.Type != ScanType.Tagging)
+                    _logger.LogInformation(
+                        "Received scan job for library {Library} (Trigger: {Trigger}, RequestId: {RequestId})",
+                        job.Library.LibraryPath,
+                        job.Trigger,
+                        job.RequestId?.ToString() ?? "none");
 
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
 
                 await ProcessScan(job, stoppingToken);
+                job.Done?.TrySetResult();
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -64,6 +72,7 @@ public class ScanWorker : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to process scan job for library {Library}", job.Library.LibraryPath);
+                job.Done?.TrySetException(ex);
 
                 if (reporter != null && job.RequestId != null)
                 {
@@ -73,6 +82,22 @@ public class ScanWorker : BackgroundService
         }
 
         _logger.LogWarning("ScanWorker stopped!");
+    }
+
+    /// <summary>The tag editor's unfinished operations, if there are any: never beside a scan, as this runs here.</summary>
+    private async Task RecoverTagging(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<Coral.Services.Tagging.TagUndoStore>() is not { } store || !store.HasUnfinished())
+                return;
+            await scope.ServiceProvider.GetRequiredService<Coral.Services.Tagging.TagEditService>().Recover(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogError(e, "Coral could not finish the tag editor's unfinished changes; it tries again before the next scan");
+        }
     }
 
     /// <summary>Regroups that were waiting or running when Coral stopped.</summary>
@@ -99,13 +124,19 @@ public class ScanWorker : BackgroundService
         switch (job.Type)
         {
             case ScanType.Index:
+                // An operation left unfinished (its drive was away) goes on or back before a scan can see its files
+                await RecoverTagging(cancellationToken);
                 await ProcessIndexScan(job, cancellationToken);
                 break;
             case ScanType.Rename:
                 await ProcessRenameScan(job, cancellationToken);
                 break;
             case ScanType.Regroup:
+                await RecoverTagging(cancellationToken);
                 await ProcessRegroup(job, cancellationToken);
+                break;
+            case ScanType.Tagging:
+                await job.Work!(cancellationToken);
                 break;
             default:
                 _logger.LogError("Unknown scan type {ScanType} for library {Library}", job.Type, job.Library.LibraryPath);

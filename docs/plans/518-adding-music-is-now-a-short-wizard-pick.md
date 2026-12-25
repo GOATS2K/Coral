@@ -225,6 +225,8 @@ For screen readers: "Folder path" → "Folder", — → "Folders", — → "Remo
   In setup, the server gone and then back, both ways.
 - `e2e/setup.spec.ts` has only what the setup page does by itself: Done and "Add music later" open Home, and "Can’t reach
   Coral" and back. The wizard's own tests are in `add-music.spec.ts`. The user wants few tests here, for CI's 15 minutes.
+- `.github/workflows/web-e2e.yml` runs the browser tests in two halves side by side: on a slow runner they passed and then
+  hit the 15 minutes. The limit and the check's name `e2e` stay.
 - "Music folder": Save sends the PATCH. Its error stays in the dialog.
 - 1280×560: the whole dialog is in the window, and the folder list has shrunk.
 - Home: the scan card with an empty library, then still above the rows when the first albums are in and tracks are left,

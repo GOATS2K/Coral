@@ -38,6 +38,21 @@ export async function readTags(trackIds: string[]) {
   return (await get(api.POST('/api/tracks/tags/read', { body: { trackIds } }))).map(tagFile)
 }
 
+/**
+ * The changes with each file's stamp as it is now, when the file still has the tags the editor shows: Coral writes a
+ * cover into a file while the editor is open (a cover save, its Undo, a waiting write). When another app changed the
+ * tags the old stamp stays, and the server refuses the file.
+ */
+export async function withFreshStamps(changes: TrackChanges[], files: TagFile[]): Promise<TrackChanges[]> {
+  const now = new Map((await readTags(changes.map((c) => c.trackId))).map((f) => [f.id, f]))
+  return changes.map((c) => {
+    const shown = files.find((f) => f.id === c.trackId)?.tags ?? {}
+    const fresh = now.get(c.trackId)
+    const same = fresh && [...new Set([...Object.keys(shown), ...Object.keys(fresh.tags)])].every((k) => shown[k] === fresh.tags[k])
+    return same ? { ...c, stamp: fresh.stamp } : c
+  })
+}
+
 export async function loadSettings(): Promise<{ saveTo: 'files' | 'coral'; recentNames: string[] }> {
   const s = await get(api.GET('/api/tracks/tags/settings'))
   return { saveTo: s.saveTo === 'Coral' ? 'coral' : 'files', recentNames: s.recentNameTemplates }

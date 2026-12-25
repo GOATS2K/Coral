@@ -154,9 +154,11 @@ test('Save in Coral for a file that failed joins the first save, and its error i
 
 test('from one track in the tag editor, the cover is for all tracks, and what is typed stays', async ({ page }) => {
   const s = await coverServer(page)
+  // Each cover save writes the file, so it has a new stamp
+  let fileTitle = 'Low Tide 1'
   await page.route('**/api/tracks/tags/read', (route) => route.fulfill({ json: [{
-    trackId: lowTide.tracks[0].id, fileName: '01.flac', folder: '', format: 'FLAC', writable: true, notWritable: null, appData: [], stamp: '1:1',
-    tags: [{ key: 'title', value: 'Low Tide 1', coralOnly: false, fileValue: null, count: 1 }, { key: 'album', value: 'Low Tide', coralOnly: false, fileValue: null, count: 1 }],
+    trackId: lowTide.tracks[0].id, fileName: '01.flac', folder: '', format: 'FLAC', writable: true, notWritable: null, appData: [], stamp: `${s.saves.length}:1`,
+    tags: [{ key: 'title', value: fileTitle, coralOnly: false, fileValue: null, count: 1 }, { key: 'album', value: 'Low Tide', coralOnly: false, fileValue: null, count: 1 }],
   }] }))
   await page.route('**/api/tracks/tags/settings', (route) => route.fulfill({ json: { saveTo: 'Files', recentNameTemplates: [] } }))
   await page.route('**/api/tracks/tags/credits/preview', (route) => route.fulfill({ json: [] }))
@@ -187,6 +189,20 @@ test('from one track in the tag editor, the cover is for all tracks, and what is
   await page.getByRole('button', { name: 'Cover', exact: true }).click()
   await expect(view(page).getByRole('alert')).toBeVisible()
   await expect(view(page).getByRole('button', { name: 'Replace' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // The typed tags are saved for the file as the cover save left it; not for one whose tags another app changed
+  const stamps: string[] = []
+  await page.route('**/api/tracks/tags', (route) => {
+    stamps.push((route.request().postDataJSON() as { tracks: { stamp: string }[] }).tracks[0].stamp)
+    return route.fulfill(stamps.length === 1 ? { status: 409, json: { error: 'The change could not be saved.' } } : { json: saved })
+  })
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+  await expect.poll(() => stamps).toEqual(['1:1'])
+  fileTitle = 'Changed elsewhere'
+  await save.click()
+  await expect.poll(() => stamps).toEqual(['1:1', '0:1'])
 })
 
 test('who is not an admin sees the cover and can’t change it', async ({ page, server }) => {

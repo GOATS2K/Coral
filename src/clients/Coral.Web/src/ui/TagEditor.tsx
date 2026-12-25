@@ -8,7 +8,7 @@ import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
 import { isMac } from '../state/quickSearch'
-import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, withFreshStamps, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, swapText, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, keyOf, patterns, readPattern, stem, titleCredits, type Credit, type TagFile } from './tagPattern'
@@ -449,7 +449,7 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const confirm = async () => {
     setBusy(true)
     try {
-      const result = await withProgress(tagSave.length, () => saveTags(tagSave, saveTo === 'coral' ? 'coral' : 'files'))
+      const result = await withProgress(tagSave.length, async () => saveTo === 'coral' ? saveTags(tagSave, 'coral') : saveTags(await withFreshStamps(tagSave, files), 'files'))
       const pattern = fill ? usedPattern(files, fill) : used
       if (pattern) void rememberNameTemplate(pattern)
       after(result, (only) => saveTags(tagSave.filter((c) => only.includes(c.trackId)), 'coral', false))

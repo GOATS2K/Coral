@@ -89,8 +89,10 @@ server is migrating this folder. Coral.Cli does not take `coral.lock`, so it doe
 - `TrackSearchText.RefreshMany` and `RefreshRows` go. `Refresh` does it for any number of tracks: it reads 500 at a
   time and writes in one transaction, or in the caller's.
 - `ReadReleaseTags`, `AlbumSearchText.Refresh` and the regroup in `IndexerService` use that.
-- Coral.Cli's two commands that empty and fill the search tables must also fill the new tables. They share one method,
-  in one transaction.
+- `ReadReleaseTags` then fills the search tables once more (`SearchIndex.Refill`). It reads files by their paths, so
+  without this, tracks with the same score would change their order in an upgrade from before #475.
+- Coral.Cli's two commands that empty and fill the search tables must also fill the new tables. They share that
+  method, in one transaction.
 
 No API, name or copy changes. `openapi.json` stays the same.
 
@@ -123,12 +125,33 @@ No API, name or copy changes. `openapi.json` stays the same.
   migration, and the refresh of all search texts (the workaround took under 4 s).
 - **In the app:** the table at the top again, and 50 searches through `/api/search` on the test library before and after.
 
+## Results
+
+28,752 tracks, main and this branch. Other work kept the machine busy, so compare the two columns and not the times alone.
+
+| | main | this branch |
+|---|---|---|
+| Edit 1 track, in SQLite | 6.3 ms | 0.05 ms |
+| Edit 1,000 tracks, in SQLite | 6.6 s | 0.23 s |
+| Scan 1,000 changed files | 47.2 s | 15.2 s |
+| Tag editor, 1,000 tracks, until search finds all | 48.9 s | 21.2 s |
+| Tag editor, 1 track, until search finds it | 2.1 s | 2.1 s |
+| Add 1,000 new files | 40.4 s | 39.4 s |
+| Write all search texts again (main: the workaround) | 2.1 to 3.8 s | 6.1 to 6.2 s |
+| The migration | | 0.1 to 0.3 s, once 2.5 s |
+
+- New files cost the same, because the insert trigger never read the whole table.
+- `kill -9` at 11 moments, 4 of them while `SearchRows` was pending or running: each next start worked, and 50 searches
+  on the search tables gave the same.
+- 50 searches through `/api/search` on the test library: the same answers from main and this branch on one database.
+  After an upgrade from a version before #475, 48 are the same. In the other two, albums with the same score are now in
+  the order they were added. Main's upgrade mixed them.
+
 ## Risks
 
 - **All search texts at once** may be slower than with the workaround: about 5 s in the prototype for 28,752 rows, against
   under 4 s. It runs once per library. If the real number is above 15 s, I say so before I remove `RefreshMany`.
-- **The tag editor (#463)** is not in main. Its branch has a migration too, so the branch merged second must make its model
-  snapshot again. It uses the same triggers, so it gets the speed with no change.
+- **The tag editor (#463)** is in main since the plan was written. This migration comes after its own.
 - **A scan has other costs.** The 2.1 s for the small library stays.
 
 ## Open questions

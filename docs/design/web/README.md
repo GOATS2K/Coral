@@ -17,7 +17,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Never write contrasts ("X, not Y"), reassurance lines, filler, idioms or dash asides.
 - Say "track", never "song". Use sentence case.
 - "Various Artists" is title-cased everywhere.
-- No file specs in the UI, and no monospace fonts.
+- No file specs in the UI, except the File list in Track details and the format in Download quality. No monospace fonts.
 - No grey detail text on section headers, and no subtext under titles.
 - Copy on big screens matches iOS, with "Tap" changed to "Click".
 - On desktop, "this browser" reads "this computer", and "this Mac" reads "this PC" on Windows.
@@ -459,12 +459,18 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
-- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens the 420 dialog titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
+- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens a 720 wide dialog (at most the window less 32) titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
   - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
   - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
-  - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
+  - "File" (the same label), last, then the same list: Format, Bitrate, Sample rate, Bit depth, Channels, Size, Audio MD5, Filename, Folder. A row shows only when its value is known. No known values: no File label.
+    - Format is the codec and "Lossless" or "Lossy": "FLAC · Lossless", "MP3 · Lossy", "AAC · Lossy". The rest reads "935 kbps", "44.1kHz" (every digit: "22.05kHz", "11.025kHz"), "16-bit", "Stereo" ("Mono", or the number of channels from 3), "32 MB".
+    - Filename and Folder: the label, then the whole text under it (13/18 secondary, gap 2, padding 12 16), on as many lines as it needs. At 720 a filename of about 95 characters fits on one line. The text can be selected. Folder is for admins only.
+    - Audio MD5 is for FLAC files: the checksum of the uncompressed audio, 32 capital letters and digits, drawn as Filename.
+    - Two versions of a track are never called duplicates, and nothing suggests deleting one.
+  - The title, × and the head stay. The lists scroll under them, with the scroll bar at the dialog's edge.
+  - From 768 the dialog's top is 120 and it ends at least 24 above the window's bottom. Below 768 it is centred, at least 16 from the top and bottom.
   - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
 ### Quick search

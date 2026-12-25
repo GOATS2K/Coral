@@ -67,6 +67,7 @@ public sealed partial class ShellViewModel
         }
     }
 
+    // Can't fail: Reachable logs every error and answers false, and Online only starts work.
     [RelayCommand]
     private async Task RetryOffline()
     {

@@ -323,6 +323,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     }
 
     /// <summary>The refresh circle ("New recommendations"): asks again; ✓ rows go and the list is back to 10.</summary>
+    // Can't fail: FetchRecommendations logs every error, and the section hides.
     [RelayCommand]
     private Task RefreshRecommendations() => Extras = FetchRecommendations();
 

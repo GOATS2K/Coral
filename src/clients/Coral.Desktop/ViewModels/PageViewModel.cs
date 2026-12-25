@@ -267,6 +267,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         if (IsLoading && !_everLoaded && Error is null) ShowLoading = true;
     }
 
+    // Can't fail: EnsureLoaded logs every error and the page shows it.
     [RelayCommand]
     private async Task TryAgain()
     {

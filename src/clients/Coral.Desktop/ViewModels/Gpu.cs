@@ -182,6 +182,7 @@ public sealed partial class GpuGroupViewModel(ShellViewModel shell, Func<bool> i
 
     private bool CanPill() => !Busy;
 
+    // Can't fail: Act goes through Guarded, and the dialogs show their own failure.
     [RelayCommand(CanExecute = nameof(CanPill))]
     private async Task Pill()
     {
@@ -468,9 +469,11 @@ public sealed partial class GpuOfferDialog : ObservableObject
     [RelayCommand(CanExecute = nameof(CanAct))]
     private void Yes() => Go(Step.Files);
 
+    // Can't fail: Run logs every error and shows the failed step.
     [RelayCommand(CanExecute = nameof(CanAct))]
     private async Task No() => await Decline();
 
+    // Can't fail: Run logs every error and shows the failed step.
     [RelayCommand(CanExecute = nameof(CanAct))]
     private async Task CancelFiles() => await Decline();
 
@@ -481,6 +484,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         Close();
     }
 
+    // Can't fail: Run logs every error and shows the failed step.
     [RelayCommand(CanExecute = nameof(CanDownload))]
     private async Task Download() => await Run(async () =>
     {
@@ -488,6 +492,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         if (Status is { } s) Status = s with { State = GpuStateDto.Downloading, Download = null };
     }, Step.Watch);
 
+    // Can't fail: Run logs every error and shows the failed step.
     [RelayCommand(CanExecute = nameof(CanAct))]
     private async Task CancelDownload()
     {
@@ -501,6 +506,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
 
     private bool CanRestart() => !Busy && _step != Step.Restarting;
 
+    // Can't fail: Attempt and Run log every error, and a step says what to do.
     [RelayCommand(CanExecute = nameof(CanRestart))]
     private async Task Restart()
     {

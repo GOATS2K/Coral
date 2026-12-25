@@ -22,9 +22,12 @@ public partial class TracklistDialogs : UserControl
         }, RoutingStrategies.Bubble);
     }
 
-    private static async Task Copy(TopLevel top, TracklistTextDialog dialog)
+    /// <summary>The window's clipboard; a test puts in one that is locked.</summary>
+    internal Func<TopLevel, IClipboard?> ClipboardOf { get; set; } = top => top.Clipboard;
+
+    private async Task Copy(TopLevel top, TracklistTextDialog dialog)
     {
-        if (top.Clipboard is not { } clipboard) return;
+        if (ClipboardOf(top) is not { } clipboard) return;
         await clipboard.SetTextAsync(dialog.Text);
         dialog.Copied = true;
     }

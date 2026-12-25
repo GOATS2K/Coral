@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Coral.Services;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Coral.Api;
@@ -11,28 +13,47 @@ public interface ILibraryHubClient
     Task MixChanged(Guid trackId);
 }
 
+/// <summary>Only admins get a music folder's path (LibraryName). For everyone else it is empty.</summary>
 public class LibraryHub : Hub<ILibraryHubClient>
 {
     private readonly IScanReporter _scanReporter;
+    private readonly IUserService _users;
+    private readonly LibraryHubAdmins _admins;
 
-    public LibraryHub(IScanReporter scanReporter)
+    public LibraryHub(IScanReporter scanReporter, IUserService users, LibraryHubAdmins admins)
     {
         _scanReporter = scanReporter;
+        _users = users;
+        _admins = admins;
+    }
+
+    public override async Task OnConnectedAsync()
+    {
+        if (Guid.TryParse(Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+            await _admins.Connected(Context.ConnectionId, userId, () => _users.IsAdmin(Context.User));
+        await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        _admins.Disconnected(Context.ConnectionId);
+        await base.OnDisconnectedAsync(exception);
     }
 
     /// <summary>
     /// Get all active scans. Useful for clients reconnecting to recover scan state.
     /// </summary>
-    public List<ScanJobProgress> GetActiveScans()
+    public async Task<List<ScanJobProgress>> GetActiveScans()
     {
-        return _scanReporter.GetActiveScans();
+        var admin = await _users.IsAdmin(Context.User);
+        return _scanReporter.GetActiveScans().Select(s => admin ? s : s.WithoutPath()).ToList();
     }
 
     /// <summary>
     /// The scans as LibraryScanProgress sends them, for a client that just connected. A queued scheduled or file watcher
     /// scan stays out, as no event told of it either.
     /// </summary>
-    public List<ScanProgressDto> GetProgress() => _scanReporter.GetActiveScans()
+    public async Task<List<ScanProgressDto>> GetProgress() => (await GetActiveScans())
         .Where(s => !(s.Quiet && s.Phase == ScanPhase.Waiting))
         .Select(ScanProgressDto.From).ToList();
 }

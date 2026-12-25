@@ -6127,6 +6127,98 @@
         }
       }
     },
+    "/api/tracks/names/check": {
+      "post": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Which new file names can't be used, and why. Nothing changes.",
+        "operationId": "CheckNames",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackNamesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamesCheckDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/names": {
+      "patch": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Renames the files of several tracks in their folders: one save, one undo, a result per file.",
+        "operationId": "RenameFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackNamesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/tags/credits/preview": {
       "post": {
         "tags": [
@@ -8821,6 +8913,28 @@
         ],
         "type": "string"
       },
+      "NameProblem": {
+        "enum": [
+          "Taken",
+          "Reserved",
+          "TooLong"
+        ],
+        "type": "string"
+      },
+      "NamesCheckDto": {
+        "required": [
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "problems": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NameProblem"
+            }
+          }
+        }
+      },
       "NeverSplitRequest": {
         "required": [
           "name"
@@ -10811,6 +10925,36 @@
           "happy": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "TrackNameDto": {
+        "required": [
+          "fileName",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackNamesDto": {
+        "required": [
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackNameDto"
+            }
           }
         }
       },

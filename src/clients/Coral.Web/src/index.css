@@ -1428,6 +1428,19 @@ body.resizing .app * { backdrop-filter: none !important; }
 .te-keys { margin: 8px 0 0; padding-left: 74px; font-size: 12px; line-height: 16px; color: var(--secondary); }
 @media (max-width: 767px) { .te-keys { display: none; } }
 
+/* Tag to filename: the template, then every new name with the old one under it */
+.tag-tabs { display: flex; gap: 8px; }
+.tag-tabs .pill[aria-expanded='true'] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+.tag-editor .te-fill .tag-pattern-wrap:last-child { margin-bottom: 0; }
+.tag-notes li.error, .tag-editor .tag-notes li.error svg { color: var(--error); }
+.te-names { list-style: none; margin: 0 0 8px; padding: 0; }
+.te-names li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; overflow-wrap: anywhere; }
+.te-names li + li { box-shadow: inset 0 .5px 0 var(--hairline); }
+.te-names .new { font-size: 14px; line-height: 20px; }
+.te-names .from { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.te-names .same .new { color: var(--secondary); }
+.te-names .from.needs { color: var(--error); }
+
 /* MARK: The cover, shown and replaced */
 .cv { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .cv-art { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }

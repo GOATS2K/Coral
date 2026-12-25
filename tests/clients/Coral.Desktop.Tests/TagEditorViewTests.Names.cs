@@ -14,7 +14,11 @@ namespace Coral.Desktop.Tests;
 public partial class TagEditorViewTests
 {
     private static readonly CoralApiException Gone = new(new ApiError { Error = "The server is gone." }, System.Net.HttpStatusCode.InternalServerError);
-    private static NamesCheckDto Problems(params (int Track, NameProblem Problem)[] list) => new() { Problems = list.ToDictionary(p => Tracks[p.Track - 1].Id.ToString(), p => p.Problem) };
+    /// <param name="Track">1 for the first track.</param>
+    private sealed record TrackProblem(int Track, NameProblem Problem);
+    private sealed record WrongTemplate(string Template, string Says);
+
+    private static NamesCheckDto Problems(params TrackProblem[] list) => new() { Problems = list.ToDictionary(p => Tracks[p.Track - 1].Id.ToString(), p => p.Problem) };
 
     /// <summary>The app with the editor open. The server's files, its answers and what it was asked are here.</summary>
     private sealed class Names : IDisposable
@@ -134,7 +138,7 @@ public partial class TagEditorViewTests
         // A late answer for older names changes nothing
         await app.Type("{title}");
         Assert.Equal(2, answers.Count);
-        answers[0].SetResult(Problems((1, NameProblem.Taken)));
+        answers[0].SetResult(Problems(new TrackProblem(1, NameProblem.Taken)));
         await Pump(() => false, TimeSpan.FromMilliseconds(100));
         Assert.False(app.RenameFiles.IsEffectivelyEnabled);
         Assert.Equal("Paper Lantern.flac", app.Shown.First());
@@ -161,7 +165,7 @@ public partial class TagEditorViewTests
     {
         using var app = await Names.Open();
         app.Files = [Tags(1) with { Tags = [.. Tags(1).Tags.Where(t => t.Key is not ("artist" or "title"))] }, Tags(2), Tags(3)];
-        app.Check = _ => Task.FromResult(Problems((2, NameProblem.Taken)));
+        app.Check = _ => Task.FromResult(Problems(new TrackProblem(2, NameProblem.Taken)));
         Press(app.Window, "Tag to filename");
         await Pump(() => app.RenameFiles.IsEffectivelyEnabled);
         Assert.Equal(["01 - Paper Lantern.flac", "02 - Quiet Harbour (feat. Guest Person).flac", "03 - Test Artist - Copper Field.flac"], app.Shown);
@@ -177,14 +181,14 @@ public partial class TagEditorViewTests
     public async Task NamesThatCannotBeUsedAndTemplatesThatAreWrongSayWhy()
     {
         using var app = await Names.Open();
-        app.Check = _ => Task.FromResult(Problems((1, NameProblem.Reserved), (2, NameProblem.TooLong)));
+        app.Check = _ => Task.FromResult(Problems(new TrackProblem(1, NameProblem.Reserved), new TrackProblem(2, NameProblem.TooLong)));
         await app.ToNames();
         Assert.Equal(["Windows cannot use the name 01 - Test Artist - Paper Lantern.flac", "The new name is too long", "Now 03 - Copper Field.flac"], app.Editor.NewNames.Select(n => n.Below));
 
-        foreach (var (template, says) in new[]
+        foreach (var (template, says) in new WrongTemplate[]
                  {
-                     ("{artist}/{title}", @"A file name cannot contain / or \."), ("{album}", "Some files would get the same name."),
-                     ("...", "The template gives no file name."), ("{title", "A { has no }."), ("title}", "A } has no {."), ("{} {title}", "A {} has no tag name."),
+                     new("{artist}/{title}", @"A file name cannot contain / or \."), new("{album}", "Some files would get the same name."),
+                     new("...", "The template gives no file name."), new("{title", "A { has no }."), new("title}", "A } has no {."), new("{} {title}", "A {} has no tag name."),
                  })
         {
             var asked = app.Checked.Count;

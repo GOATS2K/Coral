@@ -19,6 +19,9 @@ public sealed partial class TagEditorDialog
 {
     private const string NotRenamed = "Coral could not rename the files.";
 
+    /// <summary>Where a file is.</summary>
+    private sealed record FilePlace(string Folder, string FileName);
+
     /// <summary>A file with the name the template gives it. Keeps: why its name stays.</summary>
     private sealed record Named(TagFile File, TagTemplate.WriteResult New, string? Keeps)
     {
@@ -172,7 +175,7 @@ public sealed partial class TagEditorDialog
         var stuck = list.Count > 0 && list.All(x => x.New.Empty.Count > 0);
         if (list.Any(x => x.New.Empty.Count == 0 && x.New.Stem.Length == 0)) error = "The template gives no file name.";
         // Two tracks with one path are one file, in two music folders
-        else if (list.Where(x => x.Keeps is null).DistinctBy(x => (x.File.Folder, x.File.FileName)).GroupBy(x => x.Target).Any(g => g.Count() > 1))
+        else if (list.Where(x => x.Keeps is null).DistinctBy(x => new FilePlace(x.File.Folder, x.File.FileName)).GroupBy(x => x.Target).Any(g => g.Count() > 1))
             error = "Some files would get the same name.";
 
         var names = error is not null ? [] : list.Where(x => x.Changes).Select(x => new TrackNameDto { TrackId = x.File.Id, FileName = x.New.Name }).ToList();

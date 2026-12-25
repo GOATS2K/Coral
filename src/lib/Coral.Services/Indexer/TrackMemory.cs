@@ -89,7 +89,10 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
         await RememberEmptied(albumOf.ToLookup(p => p.Value, p => p.Key));
     }
 
-    /// <summary>The albums and artists that these tracks were the last of.</summary>
+    /// <summary>
+    /// The albums and artists that these tracks were the last of. An album artist who stays is written down too:
+    /// <see cref="RecallAlbumsAndArtists"/> forgets those that are still here.
+    /// </summary>
     private async Task RememberEmptied(ILookup<Guid, Guid> tracksOf)
     {
         var albumIds = tracksOf.Select(g => g.Key).ToList();
@@ -102,7 +105,8 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
             TrackIds = tracksOf[a.Album.Id].ToList(), FavoritedBy = JsonSerializer.Serialize(a.Users),
         }));
         var artists = await context.Artists.AsNoTracking()
-            .Where(a => !context.ArtistsWithRoles.Any(r => r.ArtistId == a.Id && (r.Tracks.Any() || r.Albums.Any(al => al.Tracks.Any()))))
+            // An album with other tracks can still credit them: the caller's refresh takes that credit away and deletes them
+            .Where(a => !context.ArtistsWithRoles.Any(r => r.ArtistId == a.Id && r.Tracks.Any()))
             .Select(a => new
             {
                 Artist = a,

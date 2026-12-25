@@ -219,20 +219,6 @@
             </StackPanel>
           </Border>
         </DataTemplate>
-        <!-- Design option B, the start after a crash: the 420 dialog with Show log (glass) and Continue (accent). -->
-        <DataTemplate DataType="vm:ClosedUnexpectedlyDialog">
-          <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
-            <StackPanel>
-              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Body}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
-              <c:DialogButtons Margin="0,24,0,0">
-                <Button Classes="plain dlgButton" Content="Show log" Command="{Binding ShowLogCommand}" />
-                <Button Classes="plain dlgButton primary continue" Content="Continue"
-                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-              </c:DialogButtons>
-            </StackPanel>
-          </Border>
-        </DataTemplate>
         <!-- Track details: 420px at top 120 (fits an 800 tall window), the title and a 32px close circle, no buttons.
              Head: 48px cover r6, title 15/600, artists 13 secondary. Lists: the Pill fill, r12, 44px rows with hairlines,
              values 15 secondary tabular. Mood rows: a 120x6 meter (the Slider track, the accent fill) and the percent, 40 wide. -->

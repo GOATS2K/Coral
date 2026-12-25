@@ -42,10 +42,6 @@ public class ProblemsViewTests
                 await Save(window, dir, $"problems-closed-toast-{t}");
                 shell.ShowToast(Problems.SettingsToast(() => { }));
                 await Save(window, dir, $"problems-settings-{t}");
-                shell.Toast = null;
-                shell.Modal = new ClosedUnexpectedlyDialog(() => { });
-                await Save(window, dir, $"problems-closed-dialog-{t}");
-                shell.Modal = null;
             }
 
             home.Sections.SelectMany(s => s.Cards).First(c => !c.IsPerson).OpenCommand.Execute(null);

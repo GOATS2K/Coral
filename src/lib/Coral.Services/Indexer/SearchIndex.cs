@@ -26,10 +26,13 @@ public static class SearchIndex
         if (transaction != null) await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>Empties the search tables and fills them again from the search texts, for Coral.Cli.</summary>
-    public static async Task Refill(CoralDbContext context)
+    /// <summary>
+    /// Empties the search tables and fills them again from the search texts, in one transaction. Matches with the same
+    /// score are then in the order they were added to the library.
+    /// </summary>
+    public static async Task Refill(CoralDbContext context, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlRawAsync("""
             DELETE FROM TrackSearch;
             DELETE FROM TrackSearchRows;
@@ -45,7 +48,7 @@ public static class SearchIndex
             DELETE FROM ArtistSearchRows;
             INSERT INTO ArtistSearch (id, search_text) SELECT Id, SearchText FROM Artists;
             INSERT INTO ArtistSearchRows (SearchRow, Id) SELECT rowid, id FROM ArtistSearch;
-            """);
-        await transaction.CommitAsync();
+            """, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }

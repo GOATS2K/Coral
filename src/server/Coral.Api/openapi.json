@@ -5,6 +5,140 @@
     "version": "v1"
   },
   "paths": {
+    "/api/albums/{albumId}/cover": {
+      "get": {
+        "tags": [
+          "AlbumCover"
+        ],
+        "summary": "Where the album's cover can be saved.",
+        "operationId": "AlbumCover",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumCoverDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AlbumCover"
+        ],
+        "summary": "Replaces the album's cover, or removes it when no picture is sent. A result per file.",
+        "operationId": "SaveAlbumCover",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "SaveTo": {
+                    "$ref": "#/components/schemas/CoverTarget"
+                  },
+                  "Picture": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "TrackIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "SaveId": {
+                    "type": "string"
+                  }
+                }
+              },
+              "encoding": {
+                "SaveTo": {
+                  "style": "form"
+                },
+                "Picture": {
+                  "style": "form"
+                },
+                "TrackIds": {
+                  "style": "form"
+                },
+                "SaveId": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/albums": {
       "get": {
         "tags": [
@@ -6235,6 +6369,17 @@
           }
         }
       },
+      "AlbumCoverDto": {
+        "required": [
+          "folder"
+        ],
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "boolean"
+          }
+        }
+      },
       "AlbumDto": {
         "required": [
           "artists",
@@ -6979,6 +7124,14 @@
             "type": "string"
           }
         }
+      },
+      "CoverTarget": {
+        "enum": [
+          "Files",
+          "Folder",
+          "Coral"
+        ],
+        "type": "string"
       },
       "CreatePlaylistRequest": {
         "required": [
@@ -10057,6 +10210,10 @@
             "items": {
               "$ref": "#/components/schemas/AlbumMoveDto"
             }
+          },
+          "saveId": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

@@ -437,6 +437,9 @@ public partial class IndexerService : IIndexerService
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
     {
+        // The user chose this album's cover, or none, in Coral: it stays
+        if (await CoverRows.Decide(_context, album.Id))
+            return;
         if (UnknownAlbum.Is(album.GroupKey))
             return;
         // Regrouping changes no file: an album that got no tracks keeps the cover it has
@@ -2092,6 +2095,7 @@ public partial class IndexerService : IIndexerService
         // stopped after Apply's transaction gets its search text on the next run.
         var joined = await AlbumJoins.JoinedAlbumsOf(_context, library, CancellationToken.None);
         await AlbumSearchText.Refresh(_context, joins.ChangedAlbums.Concat(joined).ToHashSet(), CancellationToken.None);
+        await CoverRows.Follow(_context, _artworkService, library.Id);
         _tracksChanged = false;
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);

@@ -66,7 +66,8 @@ public class EmbeddingWorkerStopTests
         builder.Services.AddSingleton(Substitute.For<IEmbeddingModelDownloader>());
         builder.Services.AddSingleton<ITrackAnalyser>(analyser);
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddDbContext<CoralDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        var id = Guid.NewGuid();
+        builder.Services.AddLibraryWith([id]);
         builder.Services.AddScoped(_ => Substitute.For<IScanReporter>());
         builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
@@ -75,7 +76,7 @@ public class EmbeddingWorkerStopTests
         await host.StartAsync();
         await channel.GetWriter().WriteAsync(new EmbeddingJob(new Track
         {
-            Id = Guid.NewGuid(), Title = "Busy", DurationInSeconds = 90, AudioFile = new AudioFile { FilePath = "/music/busy.flac" },
+            Id = id, Title = "Busy", DurationInSeconds = 90, AudioFile = new AudioFile { FilePath = "/music/busy.flac" },
         }, null));
         await analyser.Started.Task.WaitAsync(Limit);
         return new Setup(host, analyser, embeddings, log);

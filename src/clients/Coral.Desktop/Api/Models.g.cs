@@ -1529,6 +1529,18 @@ public sealed record TrackFileDto
     public required string Path { get; init; }
 }
 
+public sealed record TrackFileInfoDto
+{
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("sizeInBytes")]
+    public required long SizeInBytes { get; init; }
+    [JsonPropertyName("audioMd5")]
+    public string? AudioMd5 { get; init; }
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
+}
+
 public sealed record TrackKeyDto
 {
     [JsonPropertyName("camelot")]

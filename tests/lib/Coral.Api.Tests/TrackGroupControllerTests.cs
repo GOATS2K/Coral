@@ -13,7 +13,7 @@ public class TrackGroupControllerTests
 {
     private readonly ITrackGroupService _groups = Substitute.For<ITrackGroupService>();
 
-    private TracksController Tracks() => new(Substitute.For<ILibraryService>(), null!, _groups);
+    private TracksController Tracks() => new(Substitute.For<ILibraryService>(), null!, _groups, null!, null!, null!);
 
     [Fact]
     public async Task NoneOrTwo_IsABadRequest()

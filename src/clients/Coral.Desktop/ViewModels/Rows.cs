@@ -74,6 +74,9 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     public Avalonia.Thickness DiscHeaderMargin => new(12, Index == 0 ? 8 : 24, 12, 0);
     public string Title => Track.Title;
     public string? Subtitle { get; private set; }
+    /// <summary>A playlist's track whose music folder is gone: the row is greyed, says why on hover, and can't play.</summary>
+    public bool Gone { get; init; }
+    public string? GoneText => Gone ? "The music folder this track belongs to is gone." : null;
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
     /// <summary>The artist page's rows: the track's artists as links, when they are not the page's artist alone.</summary>
     public IReadOnlyList<ArtistLink> SubtitleLinks { get; set; } = [];

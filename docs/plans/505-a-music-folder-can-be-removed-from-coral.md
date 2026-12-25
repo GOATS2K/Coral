@@ -1,8 +1,8 @@
 # 505: a music folder can be removed from Coral
 
-This plan covers removing a music folder in the web and desktop apps. Everything comes back when the same files return,
-also after an unplugged drive. The designs are approved. Combining a folder with its parent is a task of its own (see
-"Next tasks").
+This plan covers removing a music folder in the web and desktop apps. In playlists its tracks stay in their place, greyed
+out. Everything comes back when the same files return, also after an unplugged drive. Combining a folder with its parent
+is a task of its own (see "Next tasks").
 
 ## In the app now
 
@@ -29,6 +29,8 @@ and plays with it. It is replaced.
 - An admin can remove a music folder. Coral asks first, with the number of tracks and albums.
 - No file on the disk is deleted or changed.
 - As little code as possible. Never saved on: no file is touched, and no play or playlist place is lost.
+- Tracks of a removed folder stay in playlists and in Favourites, greyed out, in their place. The same for a drive inside a
+  music folder that is unplugged.
 - Coral remembers what belonged to the tracks. It returns when the same files are in Coral again.
 - Adding a parent of a folder in Coral keeps today's answer, that Coral already has a folder inside it. Removing the
   smaller folder and adding the parent brings everything back.
@@ -41,9 +43,9 @@ and plays with it. It is replaced.
 | | When the folder is removed | Back? |
 |---|---|---|
 | Plays | Leave history, statistics and recommendations | Yes, with date, device, seconds heard, and the playlist they came from. The track a play was recommended from comes back with it only if Coral has that track then |
-| Favourite tracks | Leave Favourites | Yes, at their old place |
+| Favourite tracks | Stay in Favourites in their place, greyed out | The rows are normal again |
 | Favourite albums and artists | Leave when no track of theirs is left in Coral | Yes, for each user |
-| Playlists | The tracks leave and the rest close up. An empty playlist stays | Yes, at their old place (see below) |
+| Playlists | The tracks stay in their place, greyed out (see below) | The rows are normal again |
 | Hidden tracks | Leave the list | Yes |
 | Tracklists of mixes | Kept in the database, as today when a file is gone. Lines that name a track of the folder keep their text | Yes, and the lines find their track |
 | Tags saved only in Coral | Leave with the track | Yes, before the file is read, so the scan uses them |
@@ -55,19 +57,17 @@ and plays with it. It is replaced.
 | Artist merges and names never split | Stay | |
 | The choice for albums without a name | Goes with the folder | No. The wizard asks for it |
 
-**Playlists.** A playlist shows only tracks Coral has, so it has no gaps. Coral remembers each track's place in the full
-list: the tracks shown and the ones remembered. One function makes that list. It takes the tracks shown and puts the
-remembered ones in, from the lowest place to the highest, each at its number, or at the end when the list is shorter now.
+**Playlists and Favourites.** A row whose track is gone stays where it is.
 
-- **Leaving:** the tracks that leave get their number in the full list, and so do the ones already remembered.
-- **Coming back:** the new order is the full list without the tracks that are still away. Those get their number in it.
+- It shows the title, the artist and the length. The cover is the empty tile. The row is at .4, as other greyed rows.
+- Hovering says "The music folder this track belongs to is gone." On a phone a tap on the row says it in a toast.
+- It can't be played. Play, Shuffle, Next, Add to queue and downloads take the other tracks only.
+- Its menu has one item: "Remove from playlist", in Favourites "Remove from favourites".
+- "8 tracks · 31 min" counts every row, so the numbers do not jump when a drive is away.
+- With only greyed rows the page shows them, Play and Shuffle are off, and More like this is hidden.
+- The user can change the playlist meanwhile. A row moves and goes by its own id, greyed or not.
 
-An unchanged playlist is exactly as before, also when several folders or drives leave and come back at different times
-and in any order. In a changed one the places are close. Example: H1, T1, H2, T2. House leaves with places 0 and 2, then
-Techno with 1 and 3. A playlist deleted meanwhile stays deleted. The same goes for a user. Liked Songs works the same way,
-and a track liked again meanwhile is there once.
-
-**A file that was moved** meanwhile is a new track, as today.
+**A file that was moved** meanwhile is a new track, as today. Its old row stays greyed in playlists.
 
 ## How it works
 
@@ -75,20 +75,26 @@ and a track liked again meanwhile is there once.
 
 - `Remember(trackIds)` copies the table's items above to new tables, before the tracks are deleted, in the same
   transaction. `RememberedTracks`: the track's id, path, size, length, write time and dates, its artist tag and title,
-  and one JSON column for plays, playlist places and the rest. `RememberedTagOverrides`: the tags saved only in Coral,
+  and one JSON column for plays and the rest. `RememberedTagOverrides`: the tags saved only in Coral,
   in the same columns as `TagOverrides`. They have their own table, so others can ask which are remembered.
   `RememberedAlbums` and `RememberedArtists`: id, key or name, added date and the users whose favourite it was.
-  When a track is remembered already, because it was removed again before its places were back, its remembered places
-  and plays stay and only what is new is added.
+  When a track is remembered already, because it was removed again before its plays were back, its remembered plays stay
+  and only what is new is added.
 - `Recall` gives things back during a scan:
   - `CreateTrackBulk`, `GetAlbumBulk` and `GetArtistBulk` ask it for the old id and date.
   - After each batch save it runs for every memory whose track id is in `Tracks`, whoever made the track. So a stop
-    between the two transactions loses nothing: the next scan does it. It brings back plays and the rest, and keeps the
-    playlist places in the memory.
-  - Playlist places and Liked Songs go back once, when the scan of the folder is over: in one transaction, from the
-    lowest remembered place to the highest (see "Playlists"). So it does not matter which batch a track comes in.
-  - What is back leaves the memory in the same transaction, so nothing comes back twice. A track's memory is deleted only
-    when its places are back too. A scan that stops early keeps them, and the next finished scan puts them back.
+    between the two transactions loses nothing: the next scan does it. It brings back plays and the rest.
+  - The memory of a track is deleted in the same transaction, so nothing comes back twice.
+
+**Playlist rows need no memory.** `PlaylistTracks` keeps its row, with its place and the track's id. The track comes back
+with the same id, and then the row is a normal row again. Only the database's rule that deletes the row with its track
+goes: `ExcludeForeignKeyFromMigrations`, new in EF Core 11, and a migration. EF joins rows to tracks, so every query that
+reads through `Track` leaves greyed rows out. I will check each of the 10 places that read `PlaylistTracks`. A track that
+is deleted and not remembered (a second copy of a path) takes its rows along.
+
+What goes from the last plan: remembering places, the function that makes the full list, the step that puts places back
+at the end of the scan, and the rule that keeps places through a second removal. No code moves a row, so no place can be
+lost or changed, whatever leaves and returns first.
 
 The tracks are found by full path, so a parent folder brings everything back too.
 
@@ -101,7 +107,7 @@ the path and the length are equal, and also one of these:
 These are the file's own tags, never a value saved only in Coral. Where a tag was changed in Coral, the memory keeps
 `TagOverride.FileValue`. When that value is unknown, only an equal size counts.
 
-Any other file is a new track and gets nothing: no plays, places, analysis or tags. The memory stays for its own file.
+Any other file is a new track and gets nothing: no plays, analysis or tags. The greyed row stays greyed. The memory stays for its own file.
 Two files can have a memory at one path, as with two drives used at one mount point.
 
 A waiting tag change is written later only if size and write time are also equal. `WriteOneWaiting` can't check this: it
@@ -111,22 +117,17 @@ waiting mark off, and the change stays in Coral.
 **No time limit.** The question says that plays come back, and a drive can be away for years. The check above is what
 keeps an old memory from a wrong file, and a time limit would not. An entry is about 1 KB plus its plays.
 
-**Covers saved only in Coral.** #535 keeps one as a `_cover` tag row, and at start deletes every picture in Covers that no
-row or undo record names. A remembered row must count too. #535 is not on main yet:
-
-- `TagOverrideStore` gets one method that lists the `_cover` values of both tables, `TagOverrides` and
-  `RememberedTagOverrides`. The cleanup uses it.
-- The task that merges second connects the two. If that is this one, it changes the cleanup. If it is #535, its cleanup
-  must call this method.
-- Removing a folder deletes the albums' generated covers. It leaves a picture that a remembered row names.
+**Covers saved only in Coral.** #535 is on main now. It keeps a cover as a tag row and its cleanup deletes every picture in
+Covers that no row or undo record names. The cleanup must also ask `RememberedTagOverrides`. Removing a folder deletes the
+albums' generated covers and leaves a picture that a remembered row names.
 
 **Why a copy, and no "hidden" mark on the folder.** With a mark, every query for tracks, albums, search, counts and
 history must leave them out, and one that forgets shows music that can't play. With a copy, all reads stay as they are.
 
 **Embeddings.** They move to a second DuckDB table, so a search never sees them, and move back with the track.
 
-**Unplugged drives.** `DeleteMissingTracks` calls `Remember` before it deletes. A drive that comes back brings its plays
-and playlist places. This also helps when a file is deleted and restored.
+**Unplugged drives.** `DeleteMissingTracks` calls `Remember` before it deletes. Its tracks are
+greyed in playlists until the drive is back, and then its plays return. This also helps when a file is deleted and restored.
 
 **Removing.**
 
@@ -144,25 +145,41 @@ An album with tracks in another folder stays, and is left out of the number.
 
 ## API
 
-Two calls and one field are missing today. All are additions, so `VERSION` (2.1.0, not released) stays.
+Two calls and two fields are missing today. All are additions, so `VERSION` (2.1.0, not released) stays.
 
 - `GET /api/music-folders/{id}/removal` → `FolderRemoval { tracks, albums }`. `album-counts` does not fit: it includes
   albums that have tracks in another folder, and answers 404 before the first scan.
 - `DELETE /api/music-folders/{id}` → 202, or 404 with "Coral doesn’t have this music folder." (existing line). Admins
   only, as the rest of the controller. A second call answers 202 again.
 - `MusicFolderDto.removing`.
+- `PlaylistDto.gone`: the greyed rows, `{ id, position, addedAt, title, artist, durationInSeconds }`. Favourites use the
+  same `PlaylistDto`. `tracks`, `trackCount` and `durationInSeconds` stay as they are: only what can play. `position` counts
+  all rows, so `tracks` can have gaps in it.
+- `DELETE /api/favorites/tracks/{id}` and `DELETE /api/playlists/{id}/tracks/{entry}` work for a greyed row too.
+
+**Today's iPhone app** reads `tracks` and ignores fields it does not know. It shows the playlist without the greyed rows, so
+it never offers one to play. This is what it shows today when a file is gone. Two limits until its follow-up:
+
+- A playlist with only greyed rows shows its page for an empty playlist.
+- Moving a track in a playlist with greyed rows can end some places off, because the app counts only the rows it shows.
+
+**Follow-up for the iPhone (not filed):** make the API client again, show `gone` rows by `position` at .4, say the line on a
+tap, leave them out of Play, Shuffle and downloads, offer only Remove, and send places that count all rows. Keep them in
+its offline copy of the playlist.
 
 `PATCH` answers 404 for a folder that is being removed. Adding it at that moment answers `AlreadyAdded`, as today.
 
 ## The apps
 
-The design is approved, with its pictures and words. It is in code on this branch and not wired: nothing opens it yet.
+The design is in code on this branch and not wired: nothing opens it yet. "Remove folder" and "Removing" are approved. The
+playlist with greyed rows and the question's new text wait for the user.
 
 - **"Music folder"** gets "Remove folder" at the left of the buttons, in the error colour. On a phone it is above them.
 - **"Remove this folder?"** is a 420 dialog with the path, the numbers and the files line, then Cancel and Remove
   (destructive). Focus starts on Cancel. Cancel and Esc go back to "Music folder". Remove is off until the numbers are
   there. A folder with no tracks shows only the files line. An error shows above the buttons.
 - **The row** reads "Removing" and can't be opened until the folder is gone. The page asks every 2 seconds, as for scans.
+- **Playlist and Favourites:** `GoneRow` on the web, `TrackRowViewModel.Gone` in Desktop.
 - The library pages load again when the removal ends, through the same hub event as a scan's end.
 - The build takes the unwired Combine state off this branch: in `AddFolder.tsx`, `addMusic.ts`, `index.css`, `AddMusic.cs`
   and `AddMusicView.axaml`. The wizard is then as it is on main.
@@ -174,37 +191,40 @@ The design is approved, with its pictures and words. It is in code on this branc
 |---|---|---|
 | "Music folder", button | — | Remove folder |
 | Dialog, title | — | Remove this folder? |
-| Dialog, text | — | 596 tracks and 31 albums leave Coral and its playlists. The files stay on the disk. |
-| The same, one track | — | 1 track leaves Coral and its playlists. The files stay on the disk. |
+| Dialog, text | — | 596 tracks and 31 albums leave Coral. In playlists the tracks stay, greyed out. The files stay on the disk. |
+| The same, one track | — | 1 track leaves Coral. In playlists the track stays, greyed out. The files stay on the disk. |
 | The same, no tracks | — | The files stay on the disk. |
-| Dialog, second text | — | Plays, favourites and playlists come back when you add the folder again. |
+| Dialog, second text | — | Everything comes back when you add the folder again. |
 | Dialog, buttons | — | Cancel / Remove |
 | Folder row | 596 tracks | Removing |
+| Greyed row, tooltip and toast | — | The music folder this track belongs to is gone. |
+| Greyed row, menu | — | Remove from playlist / Remove from favourites (existing words) |
 
 ## Files
 
 - `src/lib/Coral.Database.Models`: `RememberedTrack.cs`, `RememberedTagOverride.cs`, `RememberedAlbum.cs`,
   `RememberedArtist.cs` (new), `MusicLibrary.cs`. `src/lib/Coral.Database`: the context and one migration.
+- Playlists: `PlaylistDto.cs`, `DtoMapper.cs`, `UserPlaylistService.cs`, `PlaylistService.cs`.
 - `src/lib/Coral.Services/Indexer/TrackMemory.cs` (new), `IndexerService.cs`, `EmbeddingService.cs`,
   `TagOverrideStore.cs`, `TagEditService.Steps.cs` (Undo leaves files outside the music folders alone),
   `LibraryService.cs`, `ScanChannel.cs`.
 - `src/server/Coral.Api`: `MusicFoldersController.cs`, `ScanWorker.cs`, `openapi.json` (from the build).
-- Web: `AddFolder.tsx`, `Settings.tsx`, `folders.ts`, `index.css` (started), `queries.ts`, `schema.d.ts` (generated).
-- Desktop: `AddMusic.cs`, `ModalLayer.axaml`, `MusicFoldersView.axaml`, `Settings.cs`, `Styles.axaml` (started),
+- Web: `GoneRow.tsx` (new), `Library.tsx`, `Hero.tsx`, `menus.tsx`, `AddFolder.tsx`, `Settings.tsx`, `folders.ts`, `index.css` (started), `queries.ts`, `schema.d.ts` (generated).
+- Desktop: `Rows.cs`, `LibraryPages.cs`, `TrackCoverRow.axaml`, `PlaylistView.axaml`, `AddMusic.cs`, `ModalLayer.axaml`, `MusicFoldersView.axaml`, `Settings.cs`, `Styles.axaml` (started),
   `CoralApi.cs`, `Menus.cs`, `LibraryScans.cs`, `Models.g.cs` (generated).
-- `docs/design/web/README.md`: the dialog, the button and the row.
+- `docs/design/web/README.md`: the dialog, the button, the folder's row and the greyed row.
 
 ## Tests
 
 - **Services:** remove and add again, one test for each row of the table, with two users. Playlists unchanged, changed
   and deleted meanwhile, and one with the same track twice. Back through a parent folder. An album in two folders.
-- **Playlist order:** a folder with more than 50 directories, removed and added again, with a playlist and Liked Songs in
-  another order than the folder's. Both have the same order as before. The same with a scan stopped after the first batch.
-- **Removed again early:** add the folder again, remove it after the first batch, add it again. The playlist and Liked Songs
-  have the same order, and every play is there once.
-- **Several folders:** a playlist and Liked Songs with H1, T1, H2, T2. Remove House, then Techno, and add the parent: the
-  same order. Also with three folders that come back one by one in every order, and with two drives inside one folder that
-  are unplugged and come back at different times.
+- **Playlists and Favourites:** H1, T1, H2, T2: remove House, then Techno, and add the parent. Every row has its id and place
+  all the time, is greyed while its track is away and normal after. A folder with more than 50 directories in another
+  order than the playlist, also with a scan stopped after the first batch. Two drives unplugged at different times. A
+  greyed row moved, removed, and one liked again meanwhile. The mosaic, More like this, downloads and counts with greyed
+  rows. A second copy of a path leaves no greyed row.
+- **Removed again early:** add the folder again, remove it after the first batch, add it again. Every play is there once.
+- **Today's iPhone app:** `tracks` has only tracks that can play, and its fields are as before.
 - **Files:** every file's bytes and write time are the same after removing and adding again.
 - **Another file at the same path:** other length, other size with other or empty tags: a new track with nothing of the old
   one. The first file put back gets its own memory. Changed tags of the same file: everything returns, also when
@@ -216,7 +236,8 @@ The design is approved, with its pictures and words. It is in code on this branc
 - **Stops:** cancelled between batches while coming back, and restarted while removing. A stop between
   the save of the tracks and `Recall`: the next scan gives everything back. No doubles, nothing missing.
 - **API:** the calls, 404, not an admin, a removal while this folder scans, and while another does.
-- **Web e2e:** numbers, Cancel, Remove, error, "Removing", phone and desktop. **Desktop:** the same as view tests.
+- **Web e2e:** numbers, Cancel, Remove, error, "Removing", greyed rows with hover and tap, Play and Next past
+  them, only greyed rows, phone and desktop. **Desktop:** the same as view tests.
 - **Speed:** 50,000 tracks with 200,000 plays, removed and back. I will report the times.
 - **By hand:** on a copy of the test library, in both apps.
 
@@ -234,6 +255,10 @@ None that block the build. I assumed:
 
 ## Size
 
-About 820 lines of app code: server 620, web 80, desktop 120. Without tests, the migration and generated files. About 100
-of them are on this branch. Moving the sound analysis to a second table (about 60 lines) could come later. Without it,
-Coral analyses the tracks again.
+About 880 lines of app code: server 550, web 140, desktop 190. Without tests, the migration and generated files. About 180
+of them are on this branch.
+
+- The server gets smaller by about 70 lines: 110 for the places go, and 40 for `gone` come.
+- The apps grow by about 130 lines for the greyed rows on two pages each.
+- Moving the sound analysis to a second table (about 60 lines) could come later. Without it, Coral analyses the tracks
+  again.

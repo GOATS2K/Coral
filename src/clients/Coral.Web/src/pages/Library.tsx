@@ -25,27 +25,33 @@ import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { clearPick, PickList } from '../lib/picking'
+import { GoneRow, type GoneTrack } from '../ui/GoneRow'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
-function TrackList({ tracks, context, all, menuFor, onPlay }: {
+function TrackList({ tracks, context, all, menuFor, onPlay, gone = [], goneMenu }: {
   tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[]; menuFor?: (t: Track, i: number) => MenuSpec
   onPlay?: (i: number) => void
+  /** The greyed rows, by position, and their menu. */
+  gone?: GoneTrack[]; goneMenu?: (t: GoneTrack) => MenuSpec
 }) {
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
   const queue = all ?? tracks
   const here = playing?.kind === context.kind && playing.id === context.id
+  const rows = tracks.map((t, i) => (
+    <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
+      onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
+  ))
+  // Lowest position first, so each lands on its place among all rows.
+  if (goneMenu) for (const g of gone) rows.splice(g.position, 0, <GoneRow key={g.id} track={g} menu={() => goneMenu(g)} />)
   return (
     <PickList.Provider value={tracks}>
     <div role="list" className="tracks">
-      {tracks.map((t, i) => (
-        <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
-          onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
-      ))}
+      {rows}
     </div>
     </PickList.Provider>
   )

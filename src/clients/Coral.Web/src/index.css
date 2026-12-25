@@ -193,6 +193,10 @@ i.split .yr { flex: none; white-space: pre; }
 .tracks .disc { height: 32px; margin: 8px 0 0; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .tracks .disc ~ .disc { margin-top: 24px; }
 .tr { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px; border-radius: 8px; cursor: default; user-select: none; }
+/* A track whose music folder is gone: the row at .4, its ··· and the tooltip at full strength. */
+.gone { display: block; position: relative; }
+.gone .dim { opacity: .4; }
+.gone .tip { left: 68px; bottom: calc(100% - 4px); }
 .tr:hover, .tr.focus { background: var(--row-hover); }
 .tr .n { width: 24px; display: flex; flex-direction: row-reverse; flex: none; color: var(--secondary); }
 /* Centred in the 24 px column. A four-digit number is a little smaller, keeps its right edge and grows into the space on its left. */

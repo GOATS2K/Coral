@@ -482,9 +482,9 @@ public sealed partial class RemoveFolderDialog(string path, int tracks, int albu
     public string Leaves { get; } = (tracks, albums) switch
     {
         (0, _) => "The files stay on the disk.",
-        (1, 0) => "1 track leaves Coral and its playlists. The files stay on the disk.",
-        (_, 0) => $"{ModelExtensions.Count(tracks, "track")} leave Coral and its playlists. The files stay on the disk.",
-        _ => $"{ModelExtensions.Count(tracks, "track")} and {ModelExtensions.Count(albums, "album")} leave Coral and its playlists. The files stay on the disk.",
+        (1, 0) => "1 track leaves Coral. In playlists the track stays, greyed out. The files stay on the disk.",
+        (_, 0) => $"{ModelExtensions.Count(tracks, "track")} leave Coral. In playlists the tracks stay, greyed out. The files stay on the disk.",
+        _ => $"{ModelExtensions.Count(tracks, "track")} and {ModelExtensions.Count(albums, "album")} leave Coral. In playlists the tracks stay, greyed out. The files stay on the disk.",
     };
 
     [ObservableProperty] private string? _message;

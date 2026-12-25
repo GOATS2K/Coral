@@ -90,6 +90,8 @@ internal partial class DownloadFiles(string directory)
         }
     }
 
+    private bool _spaceLogged;
+
     /// <summary>The drive the folder is on; null when nobody can tell.</summary>
     public virtual DriveSpace? Space(string folder)
     {
@@ -104,6 +106,9 @@ internal partial class DownloadFiles(string directory)
         }
         catch (Exception e) when (IsDiskError(e) || e is ArgumentException)
         {
+            // Once: the worker asks after every change.
+            if (!_spaceLogged) Console.Error.WriteLine($"[Downloads] free space of {folder}: {e.Message}");
+            _spaceLogged = true;
             return null;
         }
     }
@@ -121,7 +126,11 @@ internal partial class DownloadFiles(string directory)
     public virtual long Length(string path)
     {
         try { return new FileInfo(path) is { Exists: true } f ? f.Length : 0; }
-        catch (Exception e) when (IsDiskError(e)) { return 0; }
+        catch (Exception e) when (IsDiskError(e))
+        {
+            Console.Error.WriteLine($"[Downloads] size of {path}: {e.Message}");
+            return 0;
+        }
     }
 
     /// <summary>Opens a new .part file for the bytes of a download.</summary>

@@ -61,7 +61,7 @@ internal sealed class DownloadRequests(Func<ICoralApi?> current)
 
     public void Cancel(Guid? job)
     {
-        if (job is { } id && current() is { } api) _ = Cancel(api, id);
+        if (job is { } id && current() is { } api) Cancel(api, id).Forget();
     }
 
     /// <summary>Ends when these jobs are cancelled, also one that is still being made.</summary>

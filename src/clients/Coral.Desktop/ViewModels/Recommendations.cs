@@ -1,5 +1,6 @@
 using System.Net;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
@@ -48,8 +49,8 @@ public sealed partial class ShellViewModel
     private MenuEntry RecommendEntry(SimpleTrackDto t)
     {
         var entry = IsExcluded(t.Id)
-            ? new MenuEntry("Recommend this track again", Icons.Sparkle, () => _ = RecommendAgain(t))
-            : new MenuEntry("Don’t recommend this track", Icons.NoRecommend, () => _ = HideFromRecommendations(t));
+            ? new MenuEntry("Recommend this track again", Icons.Sparkle, () => RecommendAgain(t).Forget())
+            : new MenuEntry("Don’t recommend this track", Icons.NoRecommend, () => HideFromRecommendations(t).Forget());
         return entry with { Wide = true, Greyed = Offline };
     }
 
@@ -110,6 +111,7 @@ public sealed partial class ShellViewModel
             catch (CoralApiException e) when (e.Status == HttpStatusCode.NotFound)
             {
                 // Already not hidden (another device, or Undo after a refresh): only this computer's set was stale.
+                Console.Error.WriteLine($"[Coral] {t.Id} was not hidden: {e.Message}");
             }
             ok = true;
         });

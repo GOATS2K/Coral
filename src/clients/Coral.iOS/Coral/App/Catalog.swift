@@ -131,7 +131,7 @@ final class Catalog {
         artistIndex.byId[artistId]?.cover
     }
 
-    // MARK: Listening history, kept on this phone only (as in the prototype).
+    // MARK: Listening history
 
     /// A track started: the history counts it, and Recently played moves its album to the front.
     func remember(_ track: Track) {
@@ -139,6 +139,9 @@ final class Catalog {
         listening.remember(track, at: now)
         albumOrder.played(track.album.id, at: now)
     }
+
+    /// The whole history changed (cleared, or the server's came in): Recently played is sorted again.
+    func historyChanged() { albumOrder.update(albums: albums, played: listening.history.albumPlayed) }
 }
 
 /// An artist as the library shows it: grouped from the album list, like the prototype.

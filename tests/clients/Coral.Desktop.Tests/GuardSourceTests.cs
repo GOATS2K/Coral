@@ -24,6 +24,8 @@ public class GuardSourceTests
         { "catch (IOException) { return null; }", true }, { "catch (X e) when (e.Status is { } status)\n{\n    Status = null;\n}", true },
         { "catch (IOException) { throw; }", false }, { "catch (IOException e) { return e.Message; }", false },
         { "catch (IOException)\n{\n    // Not a failure: no file yet.\n    return null;\n}", false },
+        { "void Start() => Task.Run(() => { Go(); });", true }, { "{\n    Task.Run(Go);\n}", true },
+        { "void Start() => Task.Run(() => { Go(); }).Forget();", false }, { "{\n    var run = Task.Run(Go);\n}", false }, { "Task Start() => Task.Run(Go);", false },
         { "Load().Forget();", false }, { "(_, _) => Go()", false }, { "_ = new MacMenu(a);", false },
         { "catch (OperationCanceledException) { }", false }, { "catch (IOException e) { Log(e); }", false },
         { "catch (X e) when (e.Status is { } status) { return Refused(status, e); }", false },
@@ -56,6 +58,13 @@ public class GuardSourceTests
                 var last = line + m.Value.Count(c => c == '\n');
                 if (!lines[Math.Max(0, line - 1)..Math.Min(lines.Length, last + 2)].Any(l => Reasons.Any(l.Contains))) yield return $"{line + 1}: {what}";
             }
+        // Work started where nobody keeps its task: as a statement, or as all a void method does.
+        foreach (Match m in Regex.Matches(text, @"(?:\bvoid \w+\([^)]*\)\s*=>|[;{}])\s*Task\.Run\("))
+        {
+            var after = m.Index + m.Length;
+            if (!text[(after + Block(text, after, '(', ')').Length)..].StartsWith(".Forget(", StringComparison.Ordinal))
+                yield return $"{text[..after].Count(c => c == '\n') + 1}: a task nobody looks at (use .Forget())";
+        }
         foreach (Match m in Regex.Matches(text, @"\bcatch\b(?!\s*\(OperationCanceledException)(\s*\(\w[\w.]*\s*(?<e>\w+)?\))?(\s*when\s*(?<w>\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)))?\s*\{"))
         {
             var body = Block(text, m.Index + m.Length);
@@ -65,11 +74,11 @@ public class GuardSourceTests
         }
     }
 
-    /// <summary>From after a { to its }.</summary>
-    private static string Block(string text, int start)
+    /// <summary>From after a { to its } (or another pair).</summary>
+    private static string Block(string text, int start, char open = '{', char close = '}')
     {
         var end = start;
-        for (var depth = 1; end < text.Length && depth > 0; end++) depth += text[end] == '{' ? 1 : text[end] == '}' ? -1 : 0;
+        for (var depth = 1; end < text.Length && depth > 0; end++) depth += text[end] == open ? 1 : text[end] == close ? -1 : 0;
         return text[start..end];
     }
 }

@@ -645,6 +645,70 @@ public class DownloadTests : IDisposable
         Assert.Null(_player.Current);
     }
 
+    /// <summary>The signature in a download link opens the file with no sign-in: it stays out of the log.</summary>
+    [AvaloniaFact]
+    public async Task ABadLinkIsLoggedWithoutItsSignature()
+    {
+        var id = Guid.NewGuid();
+        var track = Make.Track("A", id);
+        _api.Sync(DownloadScope.Album, id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SyncJobDto
+        {
+            Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.Now, Scope = SyncJobScope.Album, ScopeId = id, Delivery = "original", Quality = "original",
+            Status = SyncJobStatus.Ready,
+            Tracks =
+            [
+                new DownloadTrackDto
+                {
+                    Track = Full(track), SearchText = "A", Status = DownloadStatus.Ready, Container = "flac", Transcoded = false,
+                    Link = "http://[bad/file/1?expires=9&signature=secret",
+                },
+            ],
+        }));
+        var stderr = Console.Error;
+        var log = new StringWriter();
+        Console.SetError(TextWriter.Synchronized(log));
+        try
+        {
+            await _store.Download(Album(id, track));
+            await Until(() => _store.Items is [{ Entries: [{ Error: not null }] }]);
+        }
+        finally
+        {
+            Console.SetError(stderr);
+        }
+        Assert.Contains($"a bad link for track {track.Id}", log.ToString());
+        Assert.DoesNotContain("secret", log.ToString());
+    }
+
+    /// <summary>The stop square is a click as any other: when it fails, a toast says so.</summary>
+    [AvaloniaFact]
+    public async Task AStopOnTheAlbumPageThatFailsSaysSo()
+    {
+        var id = Guid.NewGuid();
+        var track = Make.Track("A", id);
+        _api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AlbumDto
+        {
+            Id = id, Name = "Album", Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false, Tracks = [track], Genres = [],
+        }));
+        // The server is still making the file, so the download stays unfinished.
+        _api.Sync(DownloadScope.Album, id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SyncJobDto
+        {
+            Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.Now, Scope = SyncJobScope.Album, ScopeId = id, Delivery = "original", Quality = "original",
+            Status = SyncJobStatus.Ready,
+            Tracks = [new DownloadTrackDto { Track = Full(track), SearchText = "A", Status = DownloadStatus.Failed, Container = "flac", Transcoded = false }],
+        }));
+        var page = new AlbumPageViewModel(_shell, id);
+        await page.EnsureLoaded();
+        await _store.Download(Album(id, track));
+        await Until(() => _store.Items is [{ JobId: not null }] && page.Download!.State == DownloadState.Downloading);
+
+        // Stop cancels the server's job, and that breaks.
+        _api.Base.Returns(_ => throw new InvalidOperationException("a bug"));
+        page.Download!.ClickCommand.Execute(null);
+        await Until(() => _shell.Toast is not null);
+        Assert.Equal("Something went wrong.", _shell.Toast!.Text);
+    }
+
     [AvaloniaFact]
     public void NewPlaylistOfflineSaysWhy()
     {

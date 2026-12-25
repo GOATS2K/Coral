@@ -64,7 +64,7 @@ public sealed class ImageStore
         catch (Exception e)
         {
             // Any failure is "no cover". A cover the server doesn't have needs no stack.
-            Console.Error.WriteLine($"[Coral] image {url}: {(e is HttpRequestException ? e.Message : e)}");
+            Console.Error.WriteLine($"[Coral] image {url.AbsolutePath}: {(e is HttpRequestException ? e.Message : e)}");
             return null;
         }
     }

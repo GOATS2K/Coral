@@ -7,6 +7,30 @@ public record MixListDto
 {
     public List<MixSummaryDto> Mixes { get; init; } = [];
     public List<Guid> Suggested { get; init; } = [];
+    /// <summary>Every track in Mixes, with a tracklist or without.</summary>
+    public List<Guid> InMixes { get; init; } = [];
+}
+
+/// <summary>One page of Mixes, longest first.</summary>
+public record MixPageDto
+{
+    /// <summary>How many tracks are in Mixes.</summary>
+    public int Total { get; init; }
+    public List<TrackDto> Tracks { get; init; } = [];
+}
+
+public record MixMarkDto
+{
+    public List<Guid> TrackIds { get; init; } = [];
+    public bool IsMix { get; init; }
+}
+
+public record MixMarkedDto
+{
+    /// <summary>The tracks that went in or out of Mixes. Undo sends them with the other isMix.</summary>
+    public List<Guid> Changed { get; init; } = [];
+    /// <summary>After "no": the other tracks of the same albums that are still in Mixes.</summary>
+    public List<Guid> More { get; init; } = [];
 }
 
 public record MixSummaryDto

@@ -3671,6 +3671,121 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Removes a music folder from Coral. Its files stay. The folder reads removing until its tracks are out. Added again, the same files bring back their plays, favourites and playlist places.",
+        "operationId": "RemoveMusicFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music-folders/{id}/removal": {
+      "get": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "How many tracks and albums leave Coral when this music folder is removed. Changes nothing.",
+        "operationId": "CountRemoval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRemoval"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/music-folders/{id}/album-counts": {
@@ -7716,6 +7831,23 @@
         ],
         "type": "string"
       },
+      "FolderRemoval": {
+        "required": [
+          "albums",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "albums": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "GenreDto": {
         "required": [
           "id",
@@ -7729,6 +7861,50 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "GonePlaylistTrackDto": {
+        "required": [
+          "addedAt",
+          "artist",
+          "durationInSeconds",
+          "fileGone",
+          "id",
+          "position",
+          "title",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "durationInSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileGone": {
+            "type": "boolean"
           }
         }
       },
@@ -8601,6 +8777,7 @@
           "id",
           "lastScan",
           "path",
+          "removing",
           "scanHeld",
           "trackCount"
         ],
@@ -8631,6 +8808,9 @@
             "$ref": "#/components/schemas/AlbumsWithoutName"
           },
           "scanHeld": {
+            "type": "boolean"
+          },
+          "removing": {
             "type": "boolean"
           },
           "gpuOffer": {
@@ -9286,6 +9466,7 @@
           "createdAt",
           "description",
           "durationInSeconds",
+          "gone",
           "id",
           "name",
           "trackCount",
@@ -9330,6 +9511,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlaylistTrackDto"
+            }
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GonePlaylistTrackDto"
             }
           }
         }

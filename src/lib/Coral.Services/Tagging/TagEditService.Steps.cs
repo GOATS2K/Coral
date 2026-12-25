@@ -409,6 +409,9 @@ public partial class TagEditService
         // Coral-only rows back as they were, in reverse order (a save can touch one row twice)
         foreach (var row in Enumerable.Reverse(operation.Overrides))
         {
+            // Its music folder was removed since: there is no track to change
+            if (!await context.Tracks.AnyAsync(t => t.Id == row.TrackId, cancellationToken))
+                continue;
             var current = await context.TagOverrides.FirstOrDefaultAsync(o => o.TrackId == row.TrackId && o.Key == row.Key, cancellationToken);
             if (!row.Existed)
             {

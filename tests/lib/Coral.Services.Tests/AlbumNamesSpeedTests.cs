@@ -102,8 +102,8 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
         await using var fill = connection.CreateCommand();
         fill.CommandText = $"""
             CREATE TEMP TABLE Numbers AS WITH RECURSIVE c(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM c WHERE n < {Labels - 1}) SELECT n FROM c;
-            INSERT INTO MusicLibraries (Id, AlbumJoinsPending, AlbumNamesPending, AlbumsWithoutName, CreatedAt, LastScan, LibraryPath, LooseFilesPending, ScanHeld, UpdatedAt, WatchForChanges)
-                VALUES ('{library.ToString().ToUpperInvariant()}', 0, 0, 0, {now}, {now}, $root, 0, 0, {now}, 0);
+            INSERT INTO MusicLibraries (Removing, Id, AlbumJoinsPending, AlbumNamesPending, AlbumsWithoutName, CreatedAt, LastScan, LibraryPath, LooseFilesPending, ScanHeld, UpdatedAt, WatchForChanges)
+                VALUES (0, '{library.ToString().ToUpperInvariant()}', 0, 0, 0, {now}, {now}, $root, 0, 0, {now}, 0);
             INSERT INTO RecordLabels (Id, Name, CreatedAt, UpdatedAt) SELECT {Id("AAAAAAAA", "n")}, 'Label ' || n, {now}, {now} FROM Numbers;
             INSERT INTO Genres (Id, Name, CreatedAt, UpdatedAt) SELECT {Id("BBBBBBBB", "n")}, 'Genre ' || n, {now}, {now} FROM Numbers;
             INSERT INTO Artists (Id, Name, SearchText, CreatedAt, UpdatedAt) SELECT {Id("CCCCCCCC", "n")}, 'Artist ' || n, 'artist ' || n, {now}, {now} FROM Numbers WHERE n < {Artists};

@@ -70,20 +70,16 @@ public class EmbeddingWorkerStopTests
         builder.Services.AddSingleton(Substitute.For<IEmbeddingModelDownloader>());
         builder.Services.AddSingleton<ITrackAnalyser>(analyser);
         builder.Services.AddSingleton(TimeProvider.System);
-        var database = EmptyDatabase.Open();
-        builder.Services.AddDbContext<CoralDbContext>(o => o.UseSqlite(database));
+        var id = Guid.NewGuid();
+        builder.Services.AddLibraryWith([id]);
         builder.Services.AddScoped(_ => Substitute.For<IScanReporter>());
         builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingWorker>());
         var host = builder.Build();
-        var library = new CoralDbContext(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite(database).Options);
-        var id = Guid.NewGuid();
-        library.Tracks.Add(new Track
-        {
-            Id = id, Title = "Busy", Album = new Album { Name = "Busy" },
-            AudioFile = new AudioFile { FilePath = renamed, AudioMetadata = new AudioMetadata { Codec = "flac" }, Library = new MusicLibrary { LibraryPath = "/music" } },
-        });
+        // The track's file, by the id AddLibraryWith gives it
+        var library = host.Services.CreateScope().ServiceProvider.GetRequiredService<CoralDbContext>();
+        library.AudioFiles.Add(new AudioFile { Id = id, FilePath = renamed });
         await library.SaveChangesAsync();
         await host.StartAsync();
         await channel.GetWriter().WriteAsync(new EmbeddingJob(new Track

@@ -59,7 +59,7 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         return embeddings;
     }
 
-    private static TestHost BuildHost(IEmbeddingService embeddings)
+    private static TestHost BuildHost(IEmbeddingService embeddings, List<Guid> trackIds)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -72,9 +72,7 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         builder.Services.AddSingleton(Substitute.For<IEmbeddingModelDownloader>());
         builder.Services.AddSingleton<ITrackAnalyser>(analyser);
         builder.Services.AddSingleton(TimeProvider.System);
-        // The fake analysis finds no key or mood, so nothing is written to this database. It has no tracks.
-        var database = EmptyDatabase.Open();
-        builder.Services.AddDbContext<CoralDbContext>(o => o.UseSqlite(database));
+        builder.Services.AddLibraryWith(trackIds);
         builder.Services.AddScoped(_ => reporter);
         builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
@@ -135,7 +133,7 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         Assert.InRange(albumTracks, 2, all.Count - 1);
 
         var embeddings = Embeddings();
-        var test = BuildHost(embeddings);
+        var test = BuildHost(embeddings, await AnalysableTrackIds());
         await test.Host.StartAsync();
         try
         {
@@ -184,7 +182,7 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         _embeddings.UnionWith(all.Where(id => id != track.Id));
 
         var embeddings = Embeddings();
-        var test = BuildHost(embeddings);
+        var test = BuildHost(embeddings, await AnalysableTrackIds());
         await test.Host.StartAsync();
         try
         {

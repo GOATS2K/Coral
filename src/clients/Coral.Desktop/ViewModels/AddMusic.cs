@@ -428,7 +428,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
 }
 
 /// <summary>"Music folder": what albums without a name are called in a folder that is in Coral.</summary>
-public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto folder, Action<MusicFolderDto> saved)
+public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto folder, Action<MusicFolderDto> saved, Action remove)
     : ObservableObject, IAlbumsWithoutNameChoice
 {
     private readonly bool _was = folder.AlbumsWithoutName == AlbumsWithoutName.UnknownAlbum;
@@ -441,6 +441,9 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
     [RelayCommand] private void UseFolderName() => UnknownAlbum = false;
     [RelayCommand] private void UseUnknownAlbum() => UnknownAlbum = true;
 
+    /// <summary>"Remove folder": asks first (<see cref="RemoveFolderDialog"/>).</summary>
+    [RelayCommand] private void Remove() => remove();
+
     private bool CanSave() => UnknownAlbum != _was && !Busy;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -450,6 +453,46 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
         Message = null;
         await Guard.Run(async () => saved(await api.ChangeMusicFolder(folder.Id, UnknownAlbum ? AlbumsWithoutName.UnknownAlbum : AlbumsWithoutName.FolderName)),
             "change a music folder", e => Message = Guard.DialogText(e));
+        Busy = false;
+    }
+}
+
+/// <summary>
+/// Asks before a folder leaves Coral, with what goes. Remove is off until Coral has counted. Cancel goes back to
+/// <paramref name="back"/>.
+/// </summary>
+public sealed partial class RemoveFolderDialog(ICoralApi api, MusicFolderDto folder, Func<Task> removed, object? back) : ObservableObject, IDialogOver
+{
+    public string Path { get; } = folder.Path;
+    public object? Back { get; } = back;
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasTracks), nameof(Leaves))] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))] private FolderRemoval? _removal;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))] private bool _busy;
+    [ObservableProperty] private string? _message;
+
+    public bool HasTracks => Removal is { Tracks: > 0 };
+    public string Leaves => Removal switch
+    {
+        null or { Tracks: 0 } => "The files stay on the disk.",
+        { Tracks: 1, Albums: 0 } => "1 track leaves Coral. In playlists the track stays, greyed out. The files stay on the disk.",
+        var r => $"{ModelExtensions.Count(r.Tracks, "track")}{(r.Albums > 0 ? $" and {ModelExtensions.Count(r.Albums, "album")}" : "")} leave Coral. "
+            + $"In playlists the {(r.Tracks == 1 ? "track stays" : "tracks stay")}, greyed out. The files stay on the disk.",
+    };
+
+    internal Task Count() => Guard.Run(async () => Removal = await api.CountRemoval(folder.Id), "count what a music folder has", e => Message = Guard.DialogText(e));
+
+    private bool CanConfirm() => Removal is not null && !Busy;
+
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
+    private async Task Confirm()
+    {
+        Busy = true;
+        Message = null;
+        await Guard.Run(async () =>
+        {
+            await api.RemoveMusicFolder(folder.Id);
+            await removed();
+        }, "remove a music folder", e => Message = Guard.DialogText(e));
         Busy = false;
     }
 }

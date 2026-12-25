@@ -16,14 +16,17 @@ public class ScanWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ScanWorker> _logger;
     private readonly Coral.Services.Tagging.TagStartup? _tagStartup;
+    private readonly RunningScan _running;
 
     public ScanWorker(
         IScanChannel scanChannel,
         DataMigrationStatus migrations,
         IServiceScopeFactory scopeFactory,
         ILogger<ScanWorker> logger,
-        Coral.Services.Tagging.TagStartup? tagStartup = null)
+        Coral.Services.Tagging.TagStartup? tagStartup = null,
+        RunningScan? running = null)
     {
+        _running = running ?? new RunningScan();
         _scanChannel = scanChannel;
         _migrations = migrations;
         _scopeFactory = scopeFactory;
@@ -44,7 +47,7 @@ public class ScanWorker : BackgroundService
         // The tag editor's operations a crash cut off go on or back first, here, so no scan reads a file that is about to change back
         await RecoverTagging(stoppingToken);
         _tagStartup?.Done();
-        await QueuePendingRegroups(stoppingToken);
+        await QueuePending(stoppingToken);
 
         await foreach (var job in _scanChannel.GetReader().ReadAllAsync(stoppingToken))
         {
@@ -61,13 +64,21 @@ public class ScanWorker : BackgroundService
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
 
-                await ProcessScan(job, stoppingToken);
+                var removed = _running.Start(job.Type is ScanType.Remove or ScanType.Tagging ? Guid.Empty : job.Library.Id);
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, removed);
+                await ProcessScan(job, stop.Token);
                 job.Done?.TrySetResult();
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 _logger.LogInformation("Stopped the scan of {Library}. The next scan does the rest.", job.Library.LibraryPath);
                 return;
+            }
+            catch (OperationCanceledException) when (reporter != null)
+            {
+                _logger.LogInformation("Stopped the scan of {Library}: the folder is being removed", job.Library.LibraryPath);
+                job.Done?.TrySetCanceled();
+                await reporter.FailScan(job.RequestId, FolderRemoved);
             }
             catch (Exception ex)
             {
@@ -100,21 +111,23 @@ public class ScanWorker : BackgroundService
         }
     }
 
-    /// <summary>Regroups that were waiting or running when Coral stopped.</summary>
-    private async Task QueuePendingRegroups(CancellationToken cancellationToken)
+    private const string FolderRemoved = "The folder was removed";
+
+    /// <summary>Removals and regroups that were waiting or running when Coral stopped.</summary>
+    private async Task QueuePending(CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
-            var pending = await context.MusicLibraries.AsNoTracking().Where(l => l.AlbumNamesPending).ToListAsync(cancellationToken);
+            var pending = await context.MusicLibraries.AsNoTracking().Where(l => l.AlbumNamesPending || l.Removing).ToListAsync(cancellationToken);
             foreach (var library in pending)
-                await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()), cancellationToken);
+                await _scanChannel.Queue(new ScanJob(library, library.Removing ? ScanType.Remove : ScanType.Regroup, RequestId: Guid.NewGuid()), cancellationToken);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Never the end of the worker: the folder's next scan does the regroup
-            _logger.LogError(e, "Failed to queue the pending regroups");
+            _logger.LogError(e, "Failed to queue the pending removals and regroups");
         }
     }
 
@@ -135,6 +148,9 @@ public class ScanWorker : BackgroundService
                 await RecoverTagging(cancellationToken);
                 await ProcessRegroup(job, cancellationToken);
                 break;
+            case ScanType.Remove:
+                await ProcessRemove(job);
+                break;
             case ScanType.Tagging:
                 await job.Work!(cancellationToken);
                 break;
@@ -154,11 +170,11 @@ public class ScanWorker : BackgroundService
         await using var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
 
         var library = await context.MusicLibraries.FindAsync([job.Library.Id], cancellationToken);
-        if (library == null)
+        if (library is not { Removing: false })
         {
             // Removed while its scan waited: no "Waiting to scan" stays behind
             _logger.LogWarning("Library {LibraryId} not found", job.Library.Id);
-            await reporter.FailScan(job.RequestId, "The folder was removed");
+            await reporter.FailScan(job.RequestId, FolderRemoved);
             return;
         }
 
@@ -333,10 +349,10 @@ public class ScanWorker : BackgroundService
         var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
 
         var library = await context.MusicLibraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == job.Library.Id, cancellationToken);
-        if (library == null)
+        if (library is not { Removing: false })
         {
             _logger.LogWarning("Library {LibraryId} not found", job.Library.Id);
-            await reporter.FailScan(job.RequestId, "The folder was removed");
+            await reporter.FailScan(job.RequestId, FolderRemoved);
             return;
         }
 
@@ -345,6 +361,32 @@ public class ScanWorker : BackgroundService
         await foreach (var indexEvent in regroup)
             await reporter.ReportIndexOperation(job.RequestId, indexEvent);
         await reporter.IndexingFinished(job.RequestId);
+    }
+
+    /// <summary>Takes a folder out of Coral. Once it starts it finishes, also when Coral stops.</summary>
+    private async Task ProcessRemove(ScanJob job)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+        var reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
+        reporter.RegisterScan(job.RequestId, 0, job.Library);
+        // Pressed twice, or queued again by a restart
+        if (await context.MusicLibraries.AsNoTracking().AnyAsync(l => l.Id == job.Library.Id && l.Removing))
+        {
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<IIndexerService>().RemoveLibrary(job.Library);
+            }
+            catch
+            {
+                // Nothing was removed: an ordinary folder again
+                context.ChangeTracker.Clear();
+                await context.MusicLibraries.Where(l => l.Id == job.Library.Id).ExecuteUpdateAsync(set => set.SetProperty(l => l.Removing, false));
+                throw;
+            }
+        }
+        // The apps load the library again when they hear it
+        await reporter.CompleteScan(job.RequestId);
     }
 
     private async Task ProcessRenameScan(ScanJob job, CancellationToken cancellationToken)

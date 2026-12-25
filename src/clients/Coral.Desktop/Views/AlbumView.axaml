@@ -14,7 +14,7 @@
       <DockPanel Margin="0,8,0,32">
         <Border DockPanel.Dock="Left" Classes="headArt" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
           <Panel>
-            <Button Name="CoverButton" Classes="plain" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title, StringFormat='Cover of {0}'}">
+            <Button Name="CoverButton" Command="{Binding OpenCoverCommand}" Classes="plain" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title, StringFormat='Cover of {0}'}">
               <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" DecodeWidth="464" />
             </Button>
             <Border Name="CoverRing" Classes="dropRing" />

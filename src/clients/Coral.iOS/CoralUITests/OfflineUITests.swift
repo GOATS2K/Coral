@@ -133,7 +133,7 @@ final class OfflineUITests: CoralUITestCase {
         let notDownloaded = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'n’t downloaded'")).firstMatch
         XCTAssertTrue(notDownloaded.appears(within: 5), "no banner for a greyed track")
         shot("offline-banner-track")
-        _ = notDownloaded.disappears(within: 6)
+        closeNotice(notDownloaded, "the greyed track's banner")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["You’re offline"].appears(within: 5), "no banner for Download offline")
         shot("offline-banner-download")

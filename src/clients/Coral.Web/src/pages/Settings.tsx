@@ -14,7 +14,7 @@ import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbou
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
-import { AddFolder, FolderOptions, FolderPath } from '../ui/AddFolder'
+import { AddFolder, FolderOptions, FolderPath, RemoveFolder } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
@@ -363,7 +363,7 @@ export function Sessions() {
 }
 
 /** A folder's row opens "Music folder". While Coral removes the folder it is no button. */
-function FolderRow({ folder, onOpen }: { folder: Schemas['MusicFolderDto'] & { removing?: boolean }; onOpen: () => void }) {
+function FolderRow({ folder, onOpen }: { folder: Schemas['MusicFolderDto']; onOpen: () => void }) {
   const row = (
     <>
       <span className="ico"><I.Folder size={22} /></span>
@@ -381,6 +381,8 @@ export function MusicFolders() {
   const { folders, scanning, reload } = useMusicFolders()
   const [adding, setAdding] = useState(false)
   const [opened, setOpened] = useState<Schemas['MusicFolderDto']>()
+  const [removing, setRemoving] = useState(false)
+  const close = () => { setOpened(undefined); setRemoving(false) }
   const scan = async () => {
     try {
       await get(api.POST('/api/scan'))
@@ -407,7 +409,8 @@ export function MusicFolders() {
           <button className="set-row centred brand" disabled={scanning} onClick={() => void scan()}>{scanning ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
         {adding && <AddFolder onClose={() => setAdding(false)} />}
-        {opened && <FolderOptions folder={opened} onClose={() => setOpened(undefined)} />}
+        {opened && !removing && <FolderOptions folder={opened} onClose={close} onRemove={() => setRemoving(true)} />}
+        {opened && removing && <RemoveFolder folder={opened} onClose={close} onCancel={() => setRemoving(false)} />}
       </div>
     </Page>
   )

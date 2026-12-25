@@ -1498,6 +1498,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
+            Console.Error.WriteLine($"[Coral] search, from the saved answer: {e.Message}");
             first = await Overview(q, ct);
             saved = true;
         }

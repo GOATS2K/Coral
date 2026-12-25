@@ -231,6 +231,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         }
         catch (CoralApiException e)
         {
+            Guard.Log("quick search", e);
             if (version != _version) return;
             Loading = false;
             EnterWaiting = false;

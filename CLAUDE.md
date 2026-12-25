@@ -237,7 +237,7 @@ Read the app's design rules before you change any UI.
   - If a line needs a comment to say what it calls, rewrite the line.
   - `MacMediaSession` is older than these rules. Don't copy its style.
 
-- **Coral.Desktop, actions that can fail:** a click runs through `Shell.Guarded` or `Shell.PlayFromServer`, work nobody waits for through `.Forget()`. Both log the whole exception. Anything else says `// Can't fail: <why>` in one line. No empty catch. `EveryCommandTests` runs every command with a failing API.
+- **Coral.Desktop, actions that can fail:** a click runs through `Shell.Guarded` or `Shell.PlayFromServer`, work nobody waits for through `.Forget()`. Both log the whole exception. Anything else says `// Can't fail: <why>` in one line. No empty catch.
 
 ## Before a pull request goes to the user
 

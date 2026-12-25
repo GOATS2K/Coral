@@ -341,6 +341,9 @@ public partial class TagEditService(
             context.TagOverrides.Add(row);
             track.Overrides[key] = row;
         }
+        // A row that starts to wait is compared with the file as it is now, not as it was when the row was made
+        if (pending && !row.WritePending)
+            row.FileValue = fileValue;
         row.Value = value;
         // A second save while a write waits keeps the file's value of the first: it tells what another app changed
         row.WritePending = pending;

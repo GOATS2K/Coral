@@ -233,7 +233,9 @@ final class RemoteControl {
             queueDirty = true
             if !player.isRemote, !player.paused { localChanged(queue: true) }
         } catch {
-            Log.hub.error("playback hub register: \(String(describing: error), privacy: .public)")
+            // A bad answer names its field. The socket's own errors can hold the hub's URL, which has the token.
+            let text = error is DecodingError || error is HubError ? String(describing: error) : error.localizedDescription
+            Log.hub.error("playback hub register: \(text, privacy: .public)")
         }
     }
 

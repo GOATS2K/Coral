@@ -23,7 +23,8 @@ From reading the code:
 - **Offline, the same wrong copy:** `Player.play(tracks:at:)` leaves out what isn't downloaded, then finds the start
   track by its id.
 - **A second way to close the app:** a position near `Int.max` makes `Int(seconds * 1000)` overflow. Today's server
-  can't send it (its positions are 32 bit).
+  can't send it (its positions are 32 bit). A very large volume from a device does the same in Play on's volume row, and
+  the server does send that on.
 - **A message that can't be read:** some leave no log line at all, and the state is never asked for again. The log line
   for the others doesn't say which field is wrong.
 - `queue[i]` and `queue[(i + 1)...]` in the player trust the index. I found no message that makes it wrong today.
@@ -66,6 +67,7 @@ While the faulty device still plays, a tap on the second copy sends an id that d
 
 - `load`, the end-of-file and next-track events from mpv, and `isLastTrack` check the index against the queue.
 - Positions are kept from 0 to the largest 32 bit number, going in and out, in one helper.
+- The other device's volume is kept from 0 to 1.
 
 No new looks or texts. No server, web or desktop change (desktop is #522). No locks.
 
@@ -78,7 +80,7 @@ In `src/clients/Coral.iOS`:
 - `Coral/App/RemoteControl.swift`: reading a message, and asking once
 - `Coral/App/RemoteControl+Playing.swift`, `RemoteControl+State.swift`: use them
 - `Coral/Player/Player.swift`, `Player+Engine.swift`: the offline start, `unshuffle`, index checks
-- `CoralTests/HubMessageTests.swift` (new), and a case each in `PlayerQueueTests` and `OfflineFirstTests`
+- `CoralTests/HubMessageTests.swift` (new), with the offline start in a class of its own
 
 ## How I will test it
 

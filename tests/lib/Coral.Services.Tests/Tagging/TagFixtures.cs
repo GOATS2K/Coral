@@ -85,6 +85,13 @@ internal static class TagFixtures
         return bytes;
     }
 
+    public static async Task<string> BareMp3File(string directory)
+    {
+        var path = Path.Combine(directory, "bare.mp3");
+        await File.WriteAllBytesAsync(path, await BareMp3(directory));
+        return path;
+    }
+
     /// <summary>An MP3 with an ID3v2 tag of the version, holding text, comment, PRIV, GEOB and picture frames.</summary>
     public static async Task<string> Mp3(string directory, int version, string name = "a.mp3", bool v1 = false, bool repeated = false, bool totals = false)
     {

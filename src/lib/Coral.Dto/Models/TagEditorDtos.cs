@@ -40,7 +40,16 @@ public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool Can
 {
     /// <summary>Albums the save emptied, each with the album most of its tracks went to: the app goes there.</summary>
     public List<AlbumMoveDto> AlbumMoves { get; init; } = [];
+
+    /// <summary>A cover save: "Save in Coral" for the files that failed sends it back, and joins that save.</summary>
+    public string? SaveId { get; init; }
 }
+
+/// <summary>Where a cover goes: into the files, an image in the album's folder, or only into Coral.</summary>
+public enum CoverTarget { Files, Folder, Coral }
+
+/// <param name="Folder">The album is alone in its folder, so its cover can be an image there.</param>
+public record AlbumCoverDto(bool Folder);
 
 public enum SaveKind
 {

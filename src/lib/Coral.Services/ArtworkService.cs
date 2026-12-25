@@ -22,6 +22,10 @@ public interface IArtworkService
     Task<string> CopyFolderArtwork(string imagePath);
     Task<string?> GetArtworkPath(Guid artworkId, ArtworkSize size);
     Task DeleteArtwork(Artwork artwork);
+    /// <summary>
+    /// Makes a copy of the picture the album's cover (none: the album shows no cover), and saves the database with it.
+    /// </summary>
+    Task Show(Guid albumId, string? picture);
     /// <summary>Removes the artwork's files in the data directory; the database row is left to the caller.</summary>
     void DeleteFiles(Artwork artwork);
     Task<string[]> GetProminentColors(Guid artworkId);
@@ -375,6 +379,28 @@ public class ArtworkService : IArtworkService
             paths.Add(new ArtworkPath { Size = size, Width = pixels, Height = pixels, Path = outputFile });
         }
         return paths;
+    }
+
+    private static int _coversChanged;
+
+    /// <summary>Goes up when a cover is changed or taken back: an answer cached with artwork addresses is old then.</summary>
+    public static int CoversChanged => Volatile.Read(ref _coversChanged);
+
+    public async Task Show(Guid albumId, string? picture)
+    {
+        List<Artwork> made = [];
+        if (picture != null)
+        {
+            made = await ProcessArtworksParallel(new Dictionary<Guid, string> { [albumId] = await CopyFolderArtwork(picture) });
+            if (made.Count == 0)
+                throw new InvalidDataException($"Coral can't read the cover {picture}");
+        }
+        var old = await _context.Artworks.Where(a => a.AlbumId == albumId).ToListAsync();
+        _context.Artworks.RemoveRange(old);
+        _context.Artworks.AddRange(made);
+        await _context.SaveChangesAsync();
+        Interlocked.Increment(ref _coversChanged);
+        old.ForEach(DeleteFiles);
     }
 
     public async Task DeleteArtwork(Artwork artwork)

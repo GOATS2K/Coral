@@ -55,7 +55,9 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
     if (field) { field.focus(); field.select() } else d.querySelector<HTMLButtonElement>('.dlg-cancel, .dlg-close')?.focus()
   }, [])
   return (
-    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); dismiss() }}
+    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby={titleId}
+      // A file picker's Cancel bubbles up from its input: only the dialog's own closes it.
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); dismiss() } }}
       // The browser closed it (Back on Android): it stays open until the page takes it away.
       onClose={() => ref.current?.showModal()}
       onPointerDown={(e) => {

@@ -327,7 +327,17 @@ public sealed partial class Player : ObservableObject
         _engineVolume = Volume;
         _engine.SetVolume(Volume);
         await foreach (var e in _engine.Events.ReadAllAsync())
-            Handle(e);
+        {
+            try
+            {
+                Handle(e);
+            }
+            catch (Exception x)
+            {
+                // The loop goes on: without it the next track never starts.
+                Services.ErrorNet.Catch($"the engine's {e.GetType().Name}", x);
+            }
+        }
     }
 
     // MARK: Controls

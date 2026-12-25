@@ -723,7 +723,7 @@
   <Style Selector="Border.toast.overBar">
     <Setter Property="Margin" Value="0,0,0,108" />
   </Style>
-  <!-- One line with a glyph and a pill ("Something went wrong", Show log): the banner's sides in a 48px toast. -->
+  <!-- One line with a glyph and a pill ("Something went wrong.", Show log): the banner's sides in a 48px toast. -->
   <Style Selector="Border.toast.withPill">
     <Setter Property="Padding" Value="16,8,8,8" />
   </Style>

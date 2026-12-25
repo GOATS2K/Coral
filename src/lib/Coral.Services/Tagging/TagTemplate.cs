@@ -22,8 +22,8 @@ public record NameCleanup(IReadOnlyList<TextSwap> Swaps, TagCase Case)
 public record TemplateFile(IReadOnlyDictionary<string, string> Tags, string FileName);
 
 /// <summary>
-/// Templates with curly braces that read tags out of a file name ("{track} - {artist} - {title}"), for Fill from
-/// filename in Coral.Desktop. Coral.Web's tagPattern.ts does the same: both are tested on
+/// Templates with curly braces ("{track} - {artist} - {title}") that read tags out of a file name, and write a name from
+/// tags: Fill from filename and Tag to filename in Coral.Desktop. Coral.Web's tagPattern.ts does the same: both are tested on
 /// tests/Content/tagging/templates.json.
 /// </summary>
 public static partial class TagTemplate
@@ -89,6 +89,61 @@ public static partial class TagTemplate
         foreach (var swap in used)
             text = Regex.Replace(text, Regex.Escape(swap.Find), _ => swap.Replace, RegexOptions.IgnoreCase);
         return Regex.Replace(text, " {2,}", " ").Trim();
+    }
+
+    // MARK: Names from tags
+
+    /// <summary>A file's new name.</summary>
+    /// <param name="Stem">Without the file type; it can be empty.</param>
+    /// <param name="Empty">The keys the template needs and the file has no value for: such a file keeps its name.</param>
+    public record WriteResult(string Stem, string Name, IReadOnlyList<string> Empty);
+
+    [GeneratedRegex(@"\{([^{}]*)\}")]
+    private static partial Regex TagInBraces();
+
+    /// <summary>What a file name can't hold on Windows, macOS or Linux. Each becomes "-".</summary>
+    [GeneratedRegex(@"[\\/:*?""<>|\x00-\x1f]")]
+    private static partial Regex BadCharacter();
+
+    /// <summary>What is wrong with a template for file names, whatever the file.</summary>
+    public static string? WriteError(string template)
+    {
+        if (template.AsSpan().ContainsAny('/', '\\'))
+            return @"A file name cannot contain / or \.";
+        var rest = TagInBraces().Replace(template, "");
+        if (rest.Contains('{'))
+            return "A { has no }.";
+        if (rest.Contains('}'))
+            return "A } has no {.";
+        return TagInBraces().Matches(template).Any(m => string.IsNullOrWhiteSpace(m.Groups[1].Value)) ? "A {} has no tag name." : null;
+    }
+
+    /// <summary>A file's new name from its tags. It keeps its file type.</summary>
+    public static WriteResult Write(string template, TemplateFile file)
+    {
+        var empty = new List<string>();
+        var text = TagInBraces().Replace(template, m =>
+        {
+            var name = m.Groups[1].Value.Trim();
+            var value = NameValue(file, name);
+            if (value.Length == 0)
+                empty.Add(TagKeys.Normalize(name));
+            return value;
+        });
+        var stem = BadCharacter().Replace(text, "-").Trim().TrimEnd('.', ' ');
+        return new WriteResult(stem, stem + Path.GetExtension(file.FileName), empty.Distinct().ToList());
+    }
+
+    /// <summary>A tag's value in a file name: a track number has two digits, a year is the four digits of the date.</summary>
+    private static string NameValue(TemplateFile file, string name)
+    {
+        var key = TagKeys.Normalize(name);
+        var value = (file.Tags.GetValueOrDefault(key) ?? "").Trim();
+        if (key is TagKeys.Track or TagKeys.Disc)
+            value = value.Split('/')[0].Trim();
+        if (key == TagKeys.Track && value.Length == 1 && char.IsAsciiDigit(value[0]))
+            return "0" + value;
+        return name.Equals("year", StringComparison.OrdinalIgnoreCase) ? FourDigits().Match(value).Value : value;
     }
 
     // MARK: Casing

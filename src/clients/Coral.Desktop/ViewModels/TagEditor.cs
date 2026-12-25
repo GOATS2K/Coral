@@ -21,12 +21,14 @@ public sealed record TagFile(Guid Id, string FileName, string Stamp, IReadOnlyDi
 
     /// <summary>How many values the file stores for a tag (several frames, or two names): their values are joined.</summary>
     public IReadOnlyDictionary<string, int> Counts { get; init; } = new Dictionary<string, int>();
+    public string Folder { get; init; } = "";
     public string Stem => Path.GetFileNameWithoutExtension(FileName);
 
     public static TagFile From(TrackTagsDto t) => new(t.TrackId, t.FileName, t.Stamp,
         t.Tags.Where(x => x.Value is not null).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.Last().Value!),
         t.AppData.Select(a => a.Name).ToList())
     {
+        Folder = t.Folder,
         Counts = t.Tags.Where(x => x.Count > 1).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.Max(x => x.Count)),
     };
 }
@@ -266,7 +268,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         _saved = saved;
         Title = title;
         _cover = cover;
-        Files = tracks.Select(TagFile.From).ToList();
+        Files = _onServer = tracks.Select(TagFile.From).ToList();
         RecentNames = settings.RecentNameTemplates;
         _saveTo = settings.SaveTo == SaveTarget.Coral ? SaveTarget.Coral : SaveTarget.Files;
         Compilation = new CompilationField(Files, Changed);
@@ -284,7 +286,7 @@ public sealed partial class TagEditorDialog : ObservableObject
     public bool OneAlbum => AlbumId is not null;
     public Func<Task>? ShowCover { get; init; }
     [RelayCommand] private Task OpenCover() => ShowCover?.Invoke() ?? Task.CompletedTask;
-    public IReadOnlyList<TagFile> Files { get; }
+    public IReadOnlyList<TagFile> Files { get; private set; }
     public bool Single => Files.Count == 1;
     public bool Many => !Single;
     public IReadOnlyList<string> RecentNames { get; }
@@ -310,6 +312,16 @@ public sealed partial class TagEditorDialog : ObservableObject
 
     /// <summary>The shell's toast for a save that runs with the editor closed; null text when the save is over.</summary>
     public Action<string?, double>? SavingElsewhere { get; init; }
+
+    /// <summary>The shell's toast for a save or a rename that fails with the editor closed or behind another dialog.</summary>
+    public Action<string>? FailedElsewhere { get; init; }
+
+    private void Failed(string what, Exception e)
+    {
+        Guard.Log(what, e);
+        Error = Guard.DialogText(e);
+        FailedElsewhere?.Invoke(Error);
+    }
 
     /// <summary>Asks the server how far the save is, twice a second, from a moment after it starts until it ends.</summary>
     private async Task ShowProgress(int total, CancellationToken stop)
@@ -701,8 +713,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         }
         catch (Exception e)
         {
-            Guard.Log("tag editor save", e);
-            Error = Guard.DialogText(e);
+            Failed("tag editor save", e);
         }
         finally
         {
@@ -750,14 +761,17 @@ public sealed partial class NotSavedDialog : ObservableObject, IDialogOver
 {
     public object? Back { get; init; }
 
-    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task> saveInCoral, bool renamed = false)
+    /// <param name="saveInCoral">Null after a rename: a file's name is nothing Coral can keep for itself.</param>
+    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral)
     {
-        Title = $"{ModelExtensions.Count(failed.Count, "file")} not {(renamed ? "renamed" : "saved")}";
-        Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} {(renamed ? "renamed" : "saved")}." : null;
+        var did = saveInCoral is null ? "renamed" : "saved";
+        Title = $"{ModelExtensions.Count(failed.Count, "file")} not {did}";
+        Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} {did}." : null;
         foreach (var f in failed)
         {
             Files.Add(new NotSavedFile(f, async file =>
             {
+                if (saveInCoral is null) return;
                 try
                 {
                     await saveInCoral([file.TrackId]);
@@ -809,7 +823,12 @@ public sealed partial class ShellViewModel
             Dismiss = CloseModal,
             AlbumId = album,
             ShowCover = () => OpenCover(dialog!, album!.Value),
+            Renamed = result => TagsSaved(result, null, art),
             SavingElsewhere = (text, fraction) => SavingToast(dialog, text, fraction, art),
+            FailedElsewhere = text =>
+            {
+                if (Modal != dialog) ShowToast(new ToastViewModel(art, text, null));
+            },
         };
         Modal = dialog;
     });
@@ -829,14 +848,21 @@ public sealed partial class ShellViewModel
     /// After a save: the toast with Undo, the open page again, and the files that could not be saved in their dialog,
     /// each with Save in Coral. Files that wait count as saved: Coral writes them when they are free.
     /// </summary>
+    /// <param name="inCoral">Save in Coral; null after a rename.</param>
     /// <param name="coverOf">The album, when its cover was saved.</param>
-    internal void TagsSaved(TagsSaveResultDto result, Func<IReadOnlyList<Guid>, Task<TagsSaveResultDto>> inCoral, Uri? cover, Guid? coverOf = null)
+    internal void TagsSaved(TagsSaveResultDto result, Func<IReadOnlyList<Guid>, Task<TagsSaveResultDto>>? inCoral, Uri? cover, Guid? coverOf = null)
     {
-        SavedToast(result, cover, coverOf);
+        var text = coverOf is not null ? "Saved the cover." : $"{(inCoral is null ? "Renamed" : "Saved")} {ModelExtensions.Count(result.Saved, "file")}.";
+        SavedToast(result, text, cover, coverOf);
         var failed = result.Results.Where(r => r.Outcome == FileOutcome.NotSaved && r.Reason is { Length: > 0 }).ToList();
         if (failed.Count == 0) return;
         var open = Modal as CoverDialog;
-        var dialog = new NotSavedDialog(failed, result.Saved, async only => SavedToast(await inCoral(only), cover, coverOf)) { Back = open is null ? Modal : open.Back };
+        Func<IReadOnlyList<Guid>, Task>? saveInCoral = inCoral is null ? null : async only =>
+        {
+            var saved = await inCoral(only);
+            SavedToast(saved, coverOf is null ? $"Saved {ModelExtensions.Count(saved.Saved, "file")}." : text, cover, coverOf);
+        };
+        var dialog = new NotSavedDialog(failed, result.Saved, saveInCoral) { Back = open is null ? Modal : open.Back };
         // An open cover, and a picture picked there, stays: the files wait behind it
         if (open is null) Modal = dialog;
         else open.Back = dialog;
@@ -849,7 +875,7 @@ public sealed partial class ShellViewModel
             OpenAlbum(move.To);
     }
 
-    private void SavedToast(TagsSaveResultDto result, Uri? cover, Guid? coverOf)
+    private void SavedToast(TagsSaveResultDto result, string text, Uri? cover, Guid? coverOf)
     {
         FollowAlbums(result);
         if (coverOf is { } album && result.Saved > 0)
@@ -859,8 +885,7 @@ public sealed partial class ShellViewModel
         }
         LibraryChanged();
         if (result.Saved == 0) return;
-        ShowToast(new ToastViewModel(cover, coverOf is null ? $"Saved {ModelExtensions.Count(result.Saved, "file")}." : "Saved the cover.",
-            result.CanUndo ? () => UndoTagSave(cover, coverOf) : null));
+        ShowToast(new ToastViewModel(cover, text, result.CanUndo ? () => UndoTagSave(cover, coverOf) : null));
     }
 
     private Task UndoTagSave(Uri? cover, Guid? coverOf) => Guarded(async () =>
@@ -869,6 +894,9 @@ public sealed partial class ShellViewModel
         if (coverOf is { } album) ShowNewCover(album);
         FollowAlbums(result);
         LibraryChanged();
+        // The files of an open editor may have their old names again
+        for (var open = Modal; open is not null; open = (open as IDialogOver)?.Back)
+            if (open is TagEditorDialog editor) editor.NamesChanged().Forget();
         // A file that couldn't be put back says why (in use, no access, changed since); Undo can be tried again
         if (result.Results.FirstOrDefault(r => r.Outcome == FileOutcome.NotSaved) is { } failed)
             ShowToast(new ToastViewModel(cover, failed.Reason ?? "This file changed since.", null));

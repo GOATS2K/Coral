@@ -13,6 +13,7 @@ extension Player {
     }
 
     func load(_ i: Int, at start: Double = 0, play: Bool = true) {
+        guard queue.indices.contains(i) else { return }
         // Another track, or the same one again: the play before ends here.
         endPlay()
         loadedAt = Date()
@@ -111,7 +112,7 @@ extension Player {
     /// Shuffle turned off: back to the order the tracks were queued in, carrying on from the playing one.
     func unshuffle() {
         guard !unshuffled.isEmpty else { return refreshNext() }
-        let rank = Dictionary(uniqueKeysWithValues: unshuffled.enumerated().map { ($1, $0) })
+        let rank = Dictionary(unshuffled.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         dropPendingAuto()
         editQueue { q in
             // Tracks added while shuffled keep their order, after the rest.
@@ -236,8 +237,7 @@ extension Player {
                 buffering = false
                 Log.player.error("mpv end-file error: \(err, privacy: .public)")
                 endPlay()
-                if let i = index {
-                    let t = queue[i].track
+                if let t = current?.track {
                     couldNotPlay?(t)
                     PlayLog.add("can't play \(t.id) “\(t.title)” from \(playing.map(PlayLog.strip) ?? "?"): \(err)")
                 }
@@ -264,6 +264,7 @@ extension Player {
             TrackTiming.mark("mpv playlist-pos \(p), loaded \(loaded), index \(index.map(String.init) ?? "nil")")
             guard !canSkipError, p > 0, p < loaded.count else { return }
             let n = loaded[p]
+            guard queue.indices.contains(n) else { return }
             playing = appended
             for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
             loaded = Array(loaded[p...])

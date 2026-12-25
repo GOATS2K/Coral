@@ -30,10 +30,9 @@ final class DownloadStore: Sendable {
         case landed(File)
         /// Files taken off the phone: deleted from the folder, with their rows.
         case deleted([File])
-        /// Remove all and Sign out: every row, every file of Coral's in the folder, and an index.json still there.
+        /// Remove all and Sign out: every row, and an index.json still there. The files go after it (`deleteFiles`).
         case clear
-        /// The second look after `clear`, once the cancelled transfers have ended: files that still landed. The
-        /// downloads listed since stay.
+        /// `deleteFiles` is done: the files' rows. The downloads listed since stay.
         case clearFiles
     }
 
@@ -57,6 +56,7 @@ final class DownloadStore: Sendable {
     }
 
     private let input: AsyncStream<Command>.Continuation
+    private let folder: URL
 
     /// The app's store: Coral.sqlite and the Downloads folder.
     static let app = DownloadStore(database: Database.appFile, folder: Downloads.dir)
@@ -64,6 +64,7 @@ final class DownloadStore: Sendable {
     init(database: URL, folder: URL) {
         let (stream, input) = AsyncStream.makeStream(of: Command.self)
         self.input = input
+        self.folder = folder
         Task.detached(priority: .userInitiated) {
             let owner = Owner(database: database, folder: folder)
             for await c in stream { owner.handle(c) }
@@ -78,7 +79,18 @@ final class DownloadStore: Sendable {
     /// index.json.
     func load() async -> Loaded { await withCheckedContinuation { input.yield(.load($0)) } }
 
-    /// Waits for the changes sent before (tests).
+    /// Deletes every file of Coral's in the folder, after `clear`. With thousands of files it takes a while, so it runs
+    /// beside the changes: a download added meanwhile gets its row at once. Its rows are gone, so the files are known by
+    /// their Guids.
+    func deleteFiles() async {
+        await Task.detached(priority: .userInitiated) { [folder] in
+            for f in Owner.coralFiles(folder, listed: []) {
+                try? FileManager.default.removeItem(at: folder.appending(path: "\(f.track).\(f.container)"))
+            }
+        }.value
+    }
+
+    /// Waits for the changes sent before.
     func flush() async -> Stats { await withCheckedContinuation { input.yield(.flush($0)) } }
 
     /// Writes what was sent and closes the connection (tests, before their folder is deleted). Later changes are
@@ -252,8 +264,8 @@ private final class Owner {
     }
 
     /// Coral's own files in the folder, "<track id>.<container>": the server's ids are Guids. A listed track counts
-    /// too, whatever its id looks like. Anything else is never counted or deleted.
-    private static func coralFiles(_ folder: URL, listed: Set<String>) -> [File] {
+    /// too, whatever its id looks like (`deleteFiles` knows only the Guids). Anything else is never counted or deleted.
+    static func coralFiles(_ folder: URL, listed: Set<String>) -> [File] {
         listFolder(folder).filter { UUID(uuidString: $0.track) != nil || listed.contains($0.track) }
     }
 
@@ -316,14 +328,9 @@ private final class Owner {
         switch c {
         case .deleted(let files):
             for f in files { try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)")) }
-        case .clear, .clearFiles:
-            // With no database, the Guids alone.
-            let listed = open().flatMap { try? listedTracks($0) } ?? []
-            for f in Self.coralFiles(folder, listed: listed) {
-                try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)"))
-            }
-            // An old list the import couldn't read or delete: a later launch would bring its downloads back.
-            if case .clear = c { try? fm.removeItem(at: index) }
+        case .clear:
+            // Before the database opens: an old list would only be imported, or come back at a later launch.
+            try? fm.removeItem(at: index)
         default: break
         }
     }

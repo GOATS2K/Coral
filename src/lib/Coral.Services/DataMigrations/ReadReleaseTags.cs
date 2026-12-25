@@ -141,7 +141,9 @@ public class ReadReleaseTags : IDataMigration
         if (changed.Count > 0)
             logger.LogInformation("Updated the label, catalogue number, UPC or date of {Count} albums", changed.Count);
         await AlbumSearchText.Refresh(context, null, cancellationToken);
-        await TrackSearchText.RefreshMany(context, read, BatchSize, cancellationToken);
+        await TrackSearchText.Refresh(context, read, cancellationToken);
+        // The files are read by their paths. Tracks with the same score stay in the order they were added
+        await SearchIndex.Refill(context, cancellationToken);
         await UnusedLabels.Delete(context, cancellationToken);
 
         logger.LogInformation(

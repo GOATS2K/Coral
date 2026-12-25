@@ -62,6 +62,7 @@ public static class AlbumSearchText
             if (text != album.SearchText)
                 changes.Add(new SearchTextChange(album.Id, text));
         }
-        await SearchIndex.UpdateAlbums(context, changes, cancellationToken);
+        await SearchIndex.Write(context, changes, change => context.Albums.Where(a => a.Id == change.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.SearchText, change.Text), cancellationToken), cancellationToken);
     }
 }

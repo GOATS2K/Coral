@@ -111,6 +111,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     [ObservableProperty] private IReadOnlyList<Uri> _mosaic = [];
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     private List<SimpleTrackDto> _tracks = [];
+    /// <summary>Every row is greyed (their music folders are gone): Play and Shuffle are off.</summary>
+    [ObservableProperty] private bool _allGone;
 
     /// <summary>The download circle and the page's offline state; null in embedded mode.</summary>
     public PageDownload? Download { get; private set; }

@@ -173,10 +173,10 @@ export function RemoveFolder({ path, removal, busy, error, onRemove, onCancel }:
       onConfirm={onRemove} onCancel={busy ? ignore : onCancel}>
       <p className="af-path"><I.Folder size={18} /><FolderPath path={path} /></p>
       <p className="dlg-body">
-        {!!removal?.tracks && `${plural(removal.tracks, 'track')}${removal.albums ? ` and ${plural(removal.albums, 'album')}` : ''} ${removal.tracks + removal.albums === 1 ? 'leaves' : 'leave'} Coral and its playlists. `}
+        {!!removal?.tracks && `${plural(removal.tracks, 'track')}${removal.albums ? ` and ${plural(removal.albums, 'album')}` : ''} ${removal.tracks + removal.albums === 1 ? 'leaves' : 'leave'} Coral. In playlists ${removal.tracks === 1 ? 'the track stays' : 'the tracks stay'}, greyed out. `}
         The files stay on the disk.
       </p>
-      {!!removal?.tracks && <p className="dlg-body">Plays, favourites and playlists come back when you add the folder again.</p>}
+      {!!removal?.tracks && <p className="dlg-body">Everything comes back when you add the folder again.</p>}
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
   )

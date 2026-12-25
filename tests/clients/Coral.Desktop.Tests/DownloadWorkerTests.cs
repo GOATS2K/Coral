@@ -21,6 +21,12 @@ internal sealed class WatchedFiles(string directory) : DownloadFiles(directory)
     /// <summary>Runs before each call, on its thread: a test holds the call here.</summary>
     public Action<string>? Before { get; set; }
 
+    /// <summary>
+    /// Told of each list the app has saved. Tests read the list from here: Windows doesn't let them read downloads.json
+    /// while the app writes it.
+    /// </summary>
+    public Action<DownloadIndex>? Saved { get; init; }
+
     private void Note(string call)
     {
         Before?.Invoke(call);
@@ -28,7 +34,13 @@ internal sealed class WatchedFiles(string directory) : DownloadFiles(directory)
         Threads.Enqueue(Environment.CurrentManagedThreadId);
     }
 
-    public override string? Save(DownloadIndex index) { Note("save"); return base.Save(index); }
+    public override string? Save(DownloadIndex index)
+    {
+        Note("save");
+        if (base.Save(index) is { } problem) return problem;
+        Saved?.Invoke(index);
+        return null;
+    }
     public override HashSet<string>? Names(string folder) { Note("names"); return base.Names(folder); }
     public override string? Unwritable(string folder, bool create = true) { Note("check"); return base.Unwritable(folder, create); }
     public override DriveSpace? Space(string folder) { Note("space"); return base.Space(folder); }
@@ -50,7 +62,7 @@ public sealed class DownloadWorkerTests : IDisposable
     private string Music => Path.Combine(_root, "music");
     private int _plans;
 
-    public DownloadWorkerTests() => _files = new WatchedFiles(_root);
+    public DownloadWorkerTests() => _files = new WatchedFiles(_root) { Saved = index => _saved = index };
 
     public void Dispose()
     {
@@ -128,7 +140,9 @@ public sealed class DownloadWorkerTests : IDisposable
     }
 
     private static bool IsDownloaded(DownloadStore store, DownloadItem item) => store.State(item.Scope, item.ScopeId) == DownloadState.Downloaded;
-    private DownloadIndex Saved() => JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Path.Combine(_root, "downloads.json")), CoralApi.Json)!;
+    /// <summary>downloads.json, as the app last saved it.</summary>
+    private DownloadIndex Saved() => _saved!;
+    private volatile DownloadIndex? _saved;
 
     // MARK: A round that changes nothing waits
 

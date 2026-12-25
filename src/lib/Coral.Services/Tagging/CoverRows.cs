@@ -36,7 +36,7 @@ public static class CoverRows
         foreach (var album in rows.GroupBy(r => r.AlbumId))
         {
             var chosen = album.Where(r => r.Value.StartsWith(Value(album.Key, null))).MaxBy(r => r.UpdatedAt);
-            if (chosen != null && (chosen.HasArtwork || Picture(chosen.Value) == null))
+            if (chosen != null && chosen.HasArtwork == (Picture(chosen.Value) != null))
                 continue;
             // An Unknown Album holds files of many folders: it takes no folder's cover, which finds its folder again
             if (chosen == null && Indexer.UnknownAlbum.Is(album.First().GroupKey))

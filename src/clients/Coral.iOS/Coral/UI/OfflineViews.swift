@@ -298,28 +298,48 @@ struct FittedTitle: View {
 /// a 22/28 title and, 20pt under it, a pill that turns the filter off.
 /// No body text (the user: "Remove the subtitle copy. The button is enough.").
 struct DownloadedOnlyEmpty: View {
-    @Environment(\.colorScheme) private var scheme
     let title: String
     let action: String
     var top: CGFloat = 140
     let turnOff: () -> Void
     var body: some View {
+        EmptyBlock(symbol: "arrow.down.to.line", title: title, top: top) { EmptyBlockPill(title: action, action: turnOff) }
+    }
+}
+
+/// The centred block of an empty page: a 44pt glyph, a 22/28 title, and what goes under it.
+struct EmptyBlock<Below: View>: View {
+    let symbol: String
+    let title: String
+    var top: CGFloat = 140
+    @ViewBuilder let below: Below
+    var body: some View {
         VStack(spacing: 0) {
-            Image(systemName: "arrow.down.to.line").font(.system(size: 36, weight: .light)).foregroundStyle(Theme.accessoryDim)
+            Image(systemName: symbol).font(.system(size: 36, weight: .light)).foregroundStyle(Theme.accessoryDim)
                 .frame(width: 44, height: 44).accessibilityHidden(true)
             Text(title).font(.title2.weight(.bold)).padding(.top, 12).accessibilityAddTraits(.isHeader)
-            Button(action: turnOff) {
-                Text(action).font(.headline).foregroundStyle(Theme.fg)
-                    .padding(.horizontal, 22).frame(minHeight: 44)
-                    .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
-            }
-            .buttonStyle(PressStyle()).padding(.top, 20)
+            below
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 16)
         .padding(.top, top)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// An empty page's one pill, 20pt under the title.
+struct EmptyBlockPill: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.headline).foregroundStyle(Theme.fg)
+                .padding(.horizontal, 22).frame(minHeight: 44)
+                .background(Capsule().fill(scheme == .light ? Color(UIColor(hex: 0x111821, alpha: 0.084)) : Color.white.opacity(0.12)))
+        }
+        .buttonStyle(PressStyle()).padding(.top, 20)
     }
 }
 

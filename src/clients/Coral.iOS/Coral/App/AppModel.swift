@@ -38,6 +38,7 @@ final class AppModel {
     #if DEBUG
     func design(artists: [LibraryArtist]) { catalog.design(artists: artists) }
     func design(albums: [Album]) { catalog.design(albums: albums) }
+    func design(role: Components.Schemas.UserRole) { self.role = role }
     #endif
 
     /// What is on screen: the tab, the stacks, and the sheets and notices over everything.
@@ -70,6 +71,12 @@ final class AppModel {
     let playlists: Playlists
     /// The Tracks page's list and the library's count, loaded when first needed.
     let library = LibraryTracks()
+    /// The server's scans, for a library that is empty or fills up.
+    @ObservationIgnored private(set) lazy var firstScan = FirstScan(
+        isEmpty: { [weak self] in self?.catalog.albums.isEmpty ?? true },
+        read: { [weak self] in try await self?.readScans() ?? .init() },
+        // In a task of its own: a load goes on when its page closes.
+        load: { [weak self] in await Task { await self?.loadLibrary() ?? false }.value })
     /// Shuffle, Play and a row on the Tracks page.
     let trackShuffle = TrackShuffle()
     /// The downloaded music shown while offline, and the saved album list and details it's built from.
@@ -344,6 +351,7 @@ final class AppModel {
         recommendations.reset()
         analysisNotice.reset()
         library.reset()
+        firstScan.reset()
         Task {
             await BackgroundWork.run("sign out") {
                 await reports?.value
@@ -382,16 +390,33 @@ final class AppModel {
         await loader.load(local: local, timeout: t + 1) { try await api.run(timeout: t, call) }
     }
 
-    func loadLibrary() async {
-        guard let api, !catalog.loading else { return }
-        if role == nil {
-            let user = try? await api.run { try await $0.getCurrentUser().ok.body.json }
-            // Signed out while it loaded: this is the old user.
-            guard self.api === api else { return }
-            role = user?.role
-            // An app updated from a version that didn't save it.
-            if let user, account.userId == nil { account.save(user.id) }
-        }
+    /// Loads the user's role once.
+    private func loadRole(_ api: CoralAPI) async throws {
+        guard role == nil else { return }
+        let user = try await api.run { try await $0.getCurrentUser().ok.body.json }
+        // Signed out while it loaded: this is the old user.
+        guard self.api === api else { return }
+        role = user.role
+        // An app updated from a version that didn't save it.
+        if account.userId == nil { account.save(user.id) }
+    }
+
+    /// `FirstScan`'s read. Only admins may ask about held folders, so it needs the role.
+    private func readScans() async throws -> FirstScan.Answer {
+        guard let api else { return .init() }
+        try await loadRole(api)
+        let scans = try await api.run { try await $0.getActiveScans().ok.body.json }
+        guard role == .admin else { return .init(scans: scans) }
+        let folders = try await api.run { try await $0.getMusicFolders().ok.body.json }
+        return .init(scans: scans, held: folders.contains { $0.scanHeld == true })
+    }
+
+    /// True when the library loaded.
+    @discardableResult
+    func loadLibrary() async -> Bool {
+        guard let api, !catalog.loading else { return false }
+        try? await loadRole(api)
+        guard self.api === api else { return false }
         let loaded = await catalog.loadLibrary {
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
             // Every artist the server lists, with release counts and artwork. A server without it
@@ -400,10 +425,11 @@ final class AppModel {
             return .init(albums: all, artists: list)
         }
         // As before: only after a load that reached the server, so offline sends nothing that's sure to fail.
-        guard loaded else { return }
+        guard loaded else { return false }
         Task { await offlineLibrary.sync() }
         Task { await recommendations.load() }
         listeningRestore.run()
+        return true
     }
 
     // Offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.

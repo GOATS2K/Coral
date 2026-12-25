@@ -18,10 +18,18 @@ enum FolderScanState: Equatable, Sendable {
     /// `scan`, with no phase, and only once counted: that reads as `reading`, as before.
     init(_ folder: MusicFolder) {
         let shown = (folder.scan ?? folder.pendingScan).flatMap { $0.completedAt == nil && !$0.isFailed ? $0 : nil }
-        guard let s = shown else {
-            self = folder.scanHeld == true ? .waiting : .idle
-            return
-        }
+        self = shown.map(Self.init) ?? (folder.scanHeld == true ? .waiting : .idle)
+    }
+
+    /// The scan to show of all that are going on: one that reads, else one that lists, else one that waits. A scan
+    /// that only analyses is over here: its tracks are in the library.
+    init(_ scans: [Components.Schemas.ScanJobProgress], held: Bool) {
+        let going = scans.filter { $0.completedAt == nil && !$0.isFailed && $0.phase != .analysing }
+        let shown = going.first { $0.phase == .reading || $0.phase == nil } ?? going.first { $0.phase == .listing } ?? going.first
+        self = shown.map(Self.init) ?? (held ? .waiting : .idle)
+    }
+
+    private init(_ s: Components.Schemas.ScanJobProgress) {
         switch s.phase {
         case .waiting: self = .waiting
         case .listing: self = .listing(filesFound: Int(s.filesFound ?? 0))

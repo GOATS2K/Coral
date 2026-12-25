@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { Fragment, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { andList, isCompilation, plural, totalLength } from '../lib/format'
@@ -16,6 +16,7 @@ import { ArtistChooser } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
+import { PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
 import { MixOffer } from '../ui/Tracklist'
@@ -74,6 +75,8 @@ export function Album() {
   const paused = useAtomValue(pausedAtom)
   const [chooser, setChooser] = useState(false)
 
+  // An old id (the album was joined, split or retagged) answers with the album it leads to: show it under its own id
+  if (album.data && album.data.id !== id) return <Navigate to={`/albums/${album.data.id}`} replace />
   if (!a) return <Page title="Album" wash="plain"><PageState load={album} title="Album" label="Loading album" /></Page>
 
   const tracks = albumOrder(a.tracks)
@@ -106,6 +109,7 @@ export function Album() {
         </div>
       </div>
       <MixOffer tracks={tracks} />
+      <PickList.Provider value={tracks}>
       <div className="tracks">
         {discs.map((d) => (
           <Fragment key={d.disc}>
@@ -124,6 +128,7 @@ export function Album() {
           </Fragment>
         ))}
       </div>
+      </PickList.Provider>
       {!!similar.data?.length && (
         <Section title="Sonically similar">
           <div className="cards one-row">{similar.data.map((s) => <AlbumCard key={s.id} album={s} />)}</div>

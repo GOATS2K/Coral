@@ -29,7 +29,7 @@ public class RemoteControlControllerTests : IAsyncLifetime
     public RemoteControlControllerTests()
     {
         _coordinator = new PlaybackCoordinator(_hub, Substitute.For<IServiceScopeFactory>(),
-            NullLogger<PlaybackCoordinator>.Instance, _time);
+            NullLogger<PlaybackCoordinator>.Instance, _time, new Coral.Services.RemoteControl.PlayingTracks());
     }
 
     public Task InitializeAsync() => _coordinator.StartAsync(CancellationToken.None);

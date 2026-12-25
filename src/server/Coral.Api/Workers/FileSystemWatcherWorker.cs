@@ -15,6 +15,7 @@ namespace Coral.Api.Workers;
 public class FileSystemWatcherWorker : BackgroundService
 {
     private readonly IScanChannel _scanChannel;
+    private readonly Coral.Services.Tagging.OwnChanges _ownChanges;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptions<ServerConfiguration> _serverConfig;
     private readonly ILogger<FileSystemWatcherWorker> _logger;
@@ -25,8 +26,10 @@ public class FileSystemWatcherWorker : BackgroundService
         IScanChannel scanChannel,
         IServiceScopeFactory scopeFactory,
         IOptions<ServerConfiguration> serverConfig,
-        ILogger<FileSystemWatcherWorker> logger)
+        ILogger<FileSystemWatcherWorker> logger,
+        Coral.Services.Tagging.OwnChanges ownChanges)
     {
+        _ownChanges = ownChanges;
         _scanChannel = scanChannel;
         _scopeFactory = scopeFactory;
         _serverConfig = serverConfig;
@@ -153,7 +156,7 @@ public class FileSystemWatcherWorker : BackgroundService
                     libraryId, libraryPath);
             }
 
-            var watcher = new LibraryWatcher(libraryId, libraryPath, _debounceSeconds, _scanChannel, _logger);
+            var watcher = new LibraryWatcher(libraryId, libraryPath, _debounceSeconds, _scanChannel, _logger, _ownChanges);
             if (_libraryWatchers.TryAdd(libraryId, watcher))
             {
                 watcher.Start();
@@ -228,6 +231,8 @@ public class FileSystemWatcherWorker : BackgroundService
         private readonly IScanChannel _scanChannel;
         private readonly ILogger _logger;
         private readonly FileSystemWatcher _watcher;
+        // Paths the tag editor changed: Coral updated the library itself (see OwnChanges)
+        private readonly Coral.Services.Tagging.OwnChanges _ownChanges;
         private readonly ConcurrentDictionary<string, DirectoryEventTracker> _directoryTrackers = new();
 
         public LibraryWatcher(
@@ -235,8 +240,10 @@ public class FileSystemWatcherWorker : BackgroundService
             string libraryPath,
             int debounceSeconds,
             IScanChannel scanChannel,
-            ILogger logger)
+            ILogger logger,
+            Coral.Services.Tagging.OwnChanges ownChanges)
         {
+            _ownChanges = ownChanges;
             _libraryId = libraryId;
             _libraryPath = libraryPath;
             _debounceSeconds = debounceSeconds;
@@ -272,6 +279,8 @@ public class FileSystemWatcherWorker : BackgroundService
 
         private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
         {
+            if (_ownChanges.Contains(e.FullPath))
+                return;
             try
             {
                 // Check if this is a directory event
@@ -324,6 +333,8 @@ public class FileSystemWatcherWorker : BackgroundService
 
         private void OnRenamed(object sender, RenamedEventArgs e)
         {
+            if (_ownChanges.Contains(e.FullPath) || _ownChanges.Contains(e.OldFullPath))
+                return;
             try
             {
                 // Check if this is a directory rename

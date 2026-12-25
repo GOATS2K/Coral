@@ -1,4 +1,5 @@
 using Avalonia.Platform.Storage;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Views;
 
@@ -25,7 +26,7 @@ internal static class FolderPicker
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] choose folders: {e.Message}");
+            Guard.Log("choose folders", e);
             return [];
         }
     }

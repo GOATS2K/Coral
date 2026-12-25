@@ -61,9 +61,10 @@ public sealed class ImageStore
                 return width > 0 ? Bitmap.DecodeToWidth(ms, width, BitmapInterpolationMode.HighQuality) : new Bitmap(ms);
             });
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ArgumentException or InvalidOperationException)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] image {url.AbsolutePath}: {e.Message}");
+            // Any failure is "no cover". A cover the server doesn't have needs no stack.
+            Console.Error.WriteLine($"[Coral] image {url.AbsolutePath}: {(e is HttpRequestException ? e.Message : e)}");
             return null;
         }
     }

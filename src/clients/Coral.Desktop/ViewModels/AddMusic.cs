@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -137,7 +138,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
     partial void OnPathChanged(string value)
     {
         PathOrChosenChanged();
-        _ = List(TypingPause);
+        List(TypingPause).Forget();
     }
 
     /// <summary>
@@ -188,43 +189,36 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
 
     private async Task Open()
     {
-        _ = List(TimeSpan.Zero);
+        List(TimeSpan.Zero).Forget();
         await Ask(async ct =>
         {
             _inCoral = await _api.MusicFolders(ct) ?? [];
             _os = (await _api.SystemInfo(ct))?.Os;
             PathOrChosenChanged();
-        }, e => Console.Error.WriteLine($"[Coral] add music: {e.Message}"));
+        }, "read the music folders");
     }
 
     /// <summary>
-    /// One request. A gone server shows the setup's "Can’t reach Coral" or the app's offline card; the server's own
-    /// line goes to <paramref name="failed"/>.
+    /// One request. A gone server shows the setup's "Can’t reach Coral" or the app's offline card; any other failure goes
+    /// to <paramref name="failed"/>. Nothing shows once the request is no longer wanted.
     /// </summary>
-    private async Task Ask(Func<CancellationToken, Task> request, Action<CoralApiException> failed, CancellationToken? until = null)
+    /// <param name="what">For the log.</param>
+    private Task Ask(Func<CancellationToken, Task> request, string what, Action<Exception>? failed = null, CancellationToken? until = null)
     {
         var ct = until ?? _closed.Token;
-        try
+        return Guard.Run(() => request(ct), what, e =>
         {
-            await request(ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (CoralApiException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (CoralApiException e)
-        {
-            if (e.Unreachable && _unreachable is not null)
+            if (ct.IsCancellationRequested) return;
+            var unreachable = e is CoralApiException { Unreachable: true };
+            if (unreachable && _unreachable is not null)
             {
                 _away = true;
                 _unreachable();
                 return;
             }
-            failed(e);
-            if (e.Unreachable) _shell.Failed(e);
-        }
+            failed?.Invoke(e);
+            if (unreachable) _shell.GoOffline();
+        });
     }
 
     // MARK: The server's folder list
@@ -243,11 +237,11 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
             var folders = path.Length == 0 ? await _api.RootDirectories(ct) : await _api.ListDirectories(path, ct);
             ct.ThrowIfCancellationRequested();
             Show(folders, folders.Count == 0 ? "No folders in here." : null);
-        }, e =>
+        }, "list the server's folders", e =>
         {
-            Show([], e.Message);
+            Show([], Guard.DialogText(e));
             // The server was away: the list comes when it is back.
-            if (e.Unreachable) _ = List(RetryAway);
+            if (e is CoralApiException { Unreachable: true }) List(RetryAway).Forget();
         }, listing.Token);
 
         void Show(IReadOnlyList<string> folders, string? note)
@@ -271,7 +265,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
 
     /// <summary>The system's window. One folder goes in the field; several are listed until Add.</summary>
     [RelayCommand]
-    private async Task ChooseFolders()
+    private Task ChooseFolders() => _shell.Guarded(async () =>
     {
         if (_shell.PickFolders is not { } pick || await pick() is not { Count: > 0 } folders || _closed.IsCancellationRequested) return;
         Chosen.Clear();
@@ -281,7 +275,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
             Path = "";
             foreach (var f in folders) Chosen.Add(f);
         }
-    }
+    });
 
     private bool CanAdd() => Picking && !Busy;
 
@@ -294,13 +288,13 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
             if (InCoral(path) || OnList(path)) continue;
             var folder = new PickedFolder(path, names);
             Picked.Add(folder);
-            _ = Count(folder);
+            Count(folder).Forget();
         }
         ListChanged();
         Chosen.Clear();
         Path = "";
         UnknownAlbum = false;
-        _ = List(TimeSpan.Zero);
+        List(TimeSpan.Zero).Forget();
     }
 
     [RelayCommand]
@@ -325,10 +319,11 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
     {
         while (!_closed.IsCancellationRequested && Picked.Contains(folder) && !folder.Counted)
         {
-            if (!Busy && !_away)
-                await Ask(async ct => folder.Count = await _api.CountMusic(folder.Path, ct), e =>
+            // While the server is away nobody asks: the offline watch says when it is back.
+            if (!Busy && !_away && !_shell.Offline)
+                await Ask(async ct => folder.Count = await _api.CountMusic(folder.Path, ct), "count a folder's music", e =>
                 {
-                    if (!e.Unreachable) folder.CountFailed = e.Message;
+                    if (e is not CoralApiException { Unreachable: true }) folder.CountFailed = Guard.DialogText(e);
                 });
             if (!folder.Counted) await Task.Delay(CountEvery);
         }
@@ -354,56 +349,48 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
     {
         Busy = true;
         Message = null;
-        try
+        MusicFoldersAddedDto? added = null;
+        Exception? failure = null;
+        await Guard.Run(async () => added = await _api.AddMusicFolders(new AddMusicFoldersRequest
         {
-            var added = await _api.AddMusicFolders(new AddMusicFoldersRequest
-            {
-                Folders = Picked.Select(f => new AddMusicFolderRequest { Path = f.Path, AlbumsWithoutName = f.Names }).ToList(),
-            }, _closed.Token);
-            _added(added);
-        }
-        catch (OperationCanceledException)
+            Folders = Picked.Select(f => new AddMusicFolderRequest { Path = f.Path, AlbumsWithoutName = f.Names }).ToList(),
+        }, _closed.Token), "add music folders", e => failure = e);
+        if (added is not null) Finish(added);
+        else if (failure is not null && !_closed.IsCancellationRequested) await NotAdded(failure);
+        Busy = false;
+    }
+
+    private void Finish(MusicFoldersAddedDto? added) => Guard.Attempt(() => _added(added), "show the added music folders");
+
+    private async Task NotAdded(Exception e)
+    {
+        switch (e)
         {
-        }
-        catch (CoralApiException e) when (e.Unreachable && _unreachable is not null)
-        {
-            _lost = _away = true;
-            _unreachable();
-        }
-        catch (CoralApiException e) when (e.Unreachable)
-        {
-            if (await Arrived()) return;
-            Message = e.Message;
-            _shell.Failed(e);
-        }
-        catch (CoralApiException e) when (e.FolderProblems is { Count: > 0 } problems)
-        {
-            foreach (var f in Picked) f.Problem = problems.FirstOrDefault(p => p.Path == f.Path);
-            Refused?.Invoke();
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-        }
-        finally
-        {
-            Busy = false;
+            case CoralApiException { Unreachable: true } when _unreachable is not null:
+                _lost = _away = true;
+                _unreachable();
+                break;
+            case CoralApiException { Unreachable: true }:
+                if (await Arrived()) return;
+                Message = Guard.DialogText(e);
+                _shell.GoOffline();
+                break;
+            case CoralApiException { FolderProblems: { Count: > 0 } problems }:
+                foreach (var f in Picked) f.Problem = problems.FirstOrDefault(p => p.Path == f.Path);
+                Refused?.Invoke();
+                break;
+            default:
+                Message = Guard.DialogText(e);
+                break;
         }
     }
 
     /// <summary>Done got no answer: Coral may have added the folders all the same.</summary>
     private async Task<bool> Arrived()
     {
-        try
-        {
-            await ReadInCoral();
-        }
-        catch (Exception e) when (e is CoralApiException or OperationCanceledException)
-        {
-            return false;
-        }
+        if (!await Guard.Run(ReadInCoral, "read the music folders after Done")) return false;
         if (!Picked.All(f => InCoral(f.Path))) return false;
-        _added(null);
+        Finish(null);
         return true;
     }
 
@@ -426,11 +413,11 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
             _lost = false;
             if (Picked.All(f => InCoral(f.Path)))
             {
-                _added(null);
+                Finish(null);
                 return;
             }
         }
-        _ = List(TimeSpan.Zero);
+        List(TimeSpan.Zero).Forget();
     }
 
     /// <summary>The wizard is gone: its requests end, and nothing more is added.</summary>
@@ -461,18 +448,9 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
     {
         Busy = true;
         Message = null;
-        try
-        {
-            saved(await api.ChangeMusicFolder(folder.Id, UnknownAlbum ? AlbumsWithoutName.UnknownAlbum : AlbumsWithoutName.FolderName));
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-        }
-        finally
-        {
-            Busy = false;
-        }
+        await Guard.Run(async () => saved(await api.ChangeMusicFolder(folder.Id, UnknownAlbum ? AlbumsWithoutName.UnknownAlbum : AlbumsWithoutName.FolderName)),
+            "change a music folder", e => Message = Guard.DialogText(e));
+        Busy = false;
     }
 }
 
@@ -509,7 +487,7 @@ public sealed partial class ShellViewModel
     internal void MusicAdded(MusicFoldersAddedDto? added)
     {
         if (added is { GpuOffer: { } offer }) OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, ReloadFolders);
-        else if (added is null) _ = CheckHeldScans();
+        else if (added is null) CheckHeldScans().Forget();
         if (CurrentPage is MusicFoldersPageViewModel page && added is not null) page.Changed(added.Folders);
         ReloadFolders();
     }
@@ -517,6 +495,6 @@ public sealed partial class ShellViewModel
     /// <summary>The page that shows the folders' scans.</summary>
     private void ReloadFolders()
     {
-        if (CurrentPage is HomePageViewModel or MusicFoldersPageViewModel) _ = CurrentPage.Reload();
+        if (CurrentPage is HomePageViewModel or MusicFoldersPageViewModel) CurrentPage.Reload().Forget();
     }
 }

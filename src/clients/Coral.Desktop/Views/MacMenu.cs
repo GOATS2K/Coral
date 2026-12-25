@@ -283,7 +283,7 @@ internal sealed class MacMenu
         {
             var item = new NativeMenuItem(row.Name);
             Check(item, row.IsActive);
-            item.Click += (_, _) => _ = _shell.PlayOn.PlayOn(row.Id);
+            item.Click += (_, _) => _shell.PlayOn.PlayOn(row.Id).Forget();
             _playOn.Add(item);
         }
     }

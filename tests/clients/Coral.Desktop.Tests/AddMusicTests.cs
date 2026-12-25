@@ -236,6 +236,24 @@ public class AddMusicTests : IDisposable
         shell.Offline = false;
     }
 
+    /// <summary>An error Coral has no words for never ends the app: the wizard says so and stays.</summary>
+    [AvaloniaFact]
+    public async Task AnUnexpectedErrorShowsInTheWizard()
+    {
+        _api.RootDirectories(Arg.Any<CancellationToken>()).Returns(Task.FromException<IReadOnlyList<string>>(new InvalidOperationException("no")));
+        _api.CountMusic("/srv/a", Arg.Any<CancellationToken>()).Returns(Task.FromException<FolderCount>(new InvalidOperationException("no")));
+        _api.AddMusicFolders(Arg.Any<AddMusicFoldersRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MusicFoldersAddedDto>(new InvalidOperationException("no")));
+        var (shell, wizard) = await Open();
+        await Gpus.Pump(() => wizard.DirectoriesNote == "Something went wrong.");
+        Pick(wizard, "/srv/a");
+        await Gpus.Pump(() => wizard.Picked[0].Error == "Something went wrong.");
+        await wizard.DoneCommand.ExecuteAsync(null);
+        Assert.Equal("Something went wrong.", wizard.Message);
+        Assert.Same(wizard, shell.Modal);
+        Assert.True(wizard.DoneCommand.CanExecute(null));
+    }
+
     [AvaloniaFact]
     public async Task ABusyWizardStaysOpen()
     {

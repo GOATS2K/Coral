@@ -55,7 +55,9 @@ public sealed class Lighting
     public bool IsLight => _app.ActualThemeVariant == ThemeVariant.Light;
 
     /// <summary>The playing track's cover (null: nothing playing → coral).</summary>
-    public async void SetNow(Uri? cover)
+    public void SetNow(Uri? cover) => ShowNow(cover).Forget();
+
+    private async Task ShowNow(Uri? cover)
     {
         _nowUrl = cover;
         var c = await ImageStore.Shared.Colors(cover);
@@ -65,7 +67,9 @@ public sealed class Lighting
     }
 
     /// <summary>The open page's cover; null makes the page follow the playing cover.</summary>
-    public async void SetPage(Uri? cover)
+    public void SetPage(Uri? cover) => ShowPage(cover).Forget();
+
+    private async Task ShowPage(Uri? cover)
     {
         _pageUrl = cover;
         _pageOwn = cover is not null;

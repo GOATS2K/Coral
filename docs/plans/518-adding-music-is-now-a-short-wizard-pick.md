@@ -149,9 +149,9 @@ the form's place as today, and the picked folders are there when it is back.
 - Enter adds while the field holds a new folder. With an "In Coral" or "Added" folder in it, Enter does nothing. Only an
   empty field makes it Done. The web does the same. Esc and a click outside close the dialog.
 
-**With #522** (one way to run actions that can fail in Desktop), built beside this task: whichever merges second takes the
-other in. Changes to the setup and Music folders pages stay small until then. Once #522 is in main, the setup, the Music
-folders page and the wizard use its `Guard`. It was not in main at this branch's last merge.
+**#522 is in main** (one way to run actions that can fail in Desktop), and this branch uses it: the wizard's requests, Done and
+Save run through `Guard`, "Choose folders" through `Shell.Guarded`, and work nobody waits for through `.Forget()`. An error
+Coral has no words for reads "Something went wrong." where the server's line would be.
 
 **With "Use this computer"** (`Shell.UsesThisComputer`, in Settings and in setup), the box of the folder list holds a
 button "Choose folders" (picture 2), which opens the system's picker.

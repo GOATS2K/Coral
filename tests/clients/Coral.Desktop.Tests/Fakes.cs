@@ -168,9 +168,11 @@ internal sealed class FakeHub : Coral.Desktop.Playback.IPlaybackHub
     }
 
     public bool? CanPlay { get; private set; }
+    public int Registers { get; private set; }
     public Task<PlaybackSnapshotDto> Register(bool canPlay, bool supportsVolume)
     {
         CanPlay = canPlay;
+        Registers++;
         return Task.FromResult(Snapshot);
     }
     public Task ReportState(PlaybackStateReportDto state) { States.Add(state); return Task.CompletedTask; }

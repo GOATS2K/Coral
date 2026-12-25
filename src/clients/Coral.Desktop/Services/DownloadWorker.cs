@@ -120,7 +120,7 @@ internal sealed class DownloadWorker
             DeleteJob delete => Task.FromResult(Delete(delete, stop.Token)),
             _ => throw new InvalidOperationException($"{job}"),
         }));
-        _ = running.End.ContinueWith(_ => _loop.Post(() => Finish(running)), TaskScheduler.Default);
+        running.End.ContinueWith(_ => _loop.Post(() => Finish(running)), TaskScheduler.Default).Forget();
     }
 
     /// <summary>Waits for the job's end and tells the list. Once: a move has waited for it already when its message comes.</summary>

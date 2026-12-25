@@ -35,6 +35,9 @@ class CoralUITestCase: XCTestCase {
         // UIKit's animations off (UITestProbe): each step's wait for the app to go idle is shorter. CORAL_TEST_ANIMATIONS=1
         // keeps them, to watch a run or to test an animation.
         if env["CORAL_TEST_ANIMATIONS"] != "1" { app.launchEnvironment["CORAL_UITEST_ANIMATIONS"] = "off" }
+        // A notice stays until closeNotice or the next one, so a test sees it however slow the Mac is. In the environment,
+        // which a test's own launchArguments don't replace.
+        app.launchEnvironment["CORAL_UITEST_NOTICES"] = "stay"
         if reset, !Self.startsOnSignIn, let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env) {
             app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
             app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
@@ -84,6 +87,13 @@ class CoralUITestCase: XCTestCase {
     @discardableResult
     func waitForValue(of element: XCUIElement, toLeave old: String, timeout: TimeInterval = 10) -> Bool {
         waitUntil(timeout: timeout) { element.exists && (element.value as? String ?? "") != old }
+    }
+
+    /// Closes a notice with a tap. In UI tests a notice stays until then (CORAL_UITEST_NOTICES): close it before a step
+    /// it could cover, and before checking for another notice with the same text.
+    func closeNotice(_ notice: XCUIElement, _ what: String) {
+        tapWhenReady(notice, what)
+        XCTAssertTrue(notice.disappears(within: 10), "\(what) stayed after a tap")
     }
 
     /// See XCUIApplication.settle.

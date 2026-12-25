@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -115,7 +116,7 @@ public sealed partial class LibraryScans : ObservableObject
         var scans = All.ToList();
         if (_held.Count == 0 && !scans.Any(s => !s.IndexingDone && !(s.Counted && s.ExpectedTracks == 0)))
         {
-            _ = HideSoon(++_hiding);
+            HideSoon(++_hiding).Forget();
             if (Line is null) return;
         }
         else _hiding++;

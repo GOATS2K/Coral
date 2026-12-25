@@ -465,7 +465,7 @@ public class SearchPagingTests : IDisposable
         // The files are there already, so nothing has to download.
         var music = Directory.CreateDirectory(Path.Combine(_root, "music")).FullName;
         foreach (var t in _tracks) File.WriteAllBytes(Path.Combine(music, $"{t.Id}.flac"), [1, 2, 3, 4]);
-        _store.Download(new DownloadItem(DownloadScope.Album, album, "Reef", "Album", [], "original", null, [], DateTimeOffset.Now));
+        await _store.Download(new DownloadItem(DownloadScope.Album, album, "Reef", "Album", [], "original", null, [], DateTimeOffset.Now));
         await Reached(() => _store.LocalTracks().Count() == 1200);
         var ui = await Shell();
         var page = await Open(ui, SearchFilter.All);
@@ -489,12 +489,12 @@ public class SearchPagingTests : IDisposable
         _api.ClearReceivedCalls();
 
         store.Offline = true;
-        store.Resume();
+        await store.Resume();
         _ = _api.DidNotReceiveWithAnyArgs().Sync(default, default, default!);
 
         store.Offline = false;
         await Reached(() => store.Find("2016").Count == 1);
-        store.Resume();
+        await store.Resume();
         _ = _api.Received(1).Sync(DownloadScope.Track, track.Id, "original", Arg.Any<CancellationToken>());
         _ = _api.ReceivedWithAnyArgs(1).CancelSync(default);
         Assert.Contains("2016 ambient", File.ReadAllText(index));
@@ -525,14 +525,14 @@ public class SearchPagingTests : IDisposable
         _api.Sync(DownloadScope.Track, track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new CoralApiException(new ApiError { Error = "Not found." }, HttpStatusCode.NotFound));
 
-        store.Resume();
+        await store.Resume();
         await Reached(() => _api.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(ICoralApi.Sync)));
         Assert.Equal([track.Id], store.Find("reef tidal").Select(t => t.Id));
         Assert.Empty(store.Find("2016"));
 
         // Back on the server the download came from.
         _api.Sync(DownloadScope.Track, track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(right));
-        store.Resume();
+        await store.Resume();
         await Reached(() => store.Find("2016").Count == 1);
     }
 
@@ -551,7 +551,7 @@ public class SearchPagingTests : IDisposable
                 },
             ],
         }));
-        _store.Download(new DownloadItem(DownloadScope.Track, t.Id, t.Title, "Track", [], "original", null, [new DownloadEntry(t.Simple())], DateTimeOffset.Now));
+        await _store.Download(new DownloadItem(DownloadScope.Track, t.Id, t.Title, "Track", [], "original", null, [new DownloadEntry(t.Simple())], DateTimeOffset.Now));
         await Reached(() => _store.Local(t.Id) is not null);
     }
 }

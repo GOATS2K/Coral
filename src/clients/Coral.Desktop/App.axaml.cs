@@ -80,6 +80,7 @@ public partial class App : Application
             };
             // Every way out comes by here. A restart from inside Coral and SIGTERM don't raise ShutdownRequested.
             desktop.Exit += (_, _) => _engine?.Dispose();
+            desktop.Exit += (_, _) => downloads.Close();
             // Linux and macOS: SIGTERM (logout, `kill`) closes the app as its window does, so the built-in server
             // stops cleanly (Program disposes it once the lifetime ends).
             if (!OperatingSystem.IsWindows())
@@ -115,14 +116,14 @@ public partial class App : Application
                 SaveChecked = at => Dispatcher.UIThread.Post(() => shell.SavePrefs(shell.Prefs with { UpdateChecked = at })),
                 ServerVersion = shell.UpdateServerVersion,
                 Expected = resume?.Expected,
-                OpenRelease = url => Dispatcher.UIThread.Post(() => _ = main.Launcher.LaunchUriAsync(new Uri(url))),
+                OpenRelease = url => Dispatcher.UIThread.Post(() => main.Launcher.LaunchUriAsync(new Uri(url)).Forget()),
                 // Only from the Restart button.
                 Restart = release => Dispatcher.UIThread.Post(() => CloseToRestart(release.Version)),
             });
-            desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
+            desktop.ShutdownRequested += (_, _) => _updates.DisposeAsync().AsTask().Forget();
             if (!OperatingSystem.IsWindows()) desktop.Exit += (_, e) => EndHere(e.ApplicationExitCode);
-            _ = player.Run();
-            _ = shell.Start();
+            player.Run().Forget();
+            shell.Start().Forget();
         }
         base.OnFrameworkInitializationCompleted();
     }

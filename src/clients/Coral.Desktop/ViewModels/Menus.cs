@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
@@ -135,11 +136,11 @@ public sealed partial class ShellViewModel
         {
             menu.Add(new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))));
             // Not on queue rows, as web's queueMenu. Offline it needs the server, so it greys (#120).
-            menu.Add(new("Start radio", Icons.Radio, () => _ = StartRadio(t)) { Greyed = Offline });
+            menu.Add(new("Start radio", Icons.Radio, () => StartRadio(t).Forget()) { Greyed = Offline });
         }
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
-        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
         menu.Add(MenuEntry.Separator);
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
@@ -154,7 +155,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
-        if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseTrack(t)));
+        if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseTrack(t).Forget()));
         menu.Add(RecommendEntry(t));
         if (inQueue)
         {
@@ -164,7 +165,7 @@ public sealed partial class ShellViewModel
         else if (target is { PlaylistId: { } pid, PlaylistTrackId: { } ptid })
         {
             menu.Add(MenuEntry.Separator);
-            menu.Add(new("Remove from playlist", Icons.Trash, () => _ = RemoveFromPlaylist(pid, ptid)) { Destructive = true });
+            menu.Add(new("Remove from playlist", Icons.Trash, () => RemoveFromPlaylist(pid, ptid).Forget()) { Destructive = true });
         }
         return menu;
     }
@@ -185,7 +186,7 @@ public sealed partial class ShellViewModel
         if (HasDownloads) menu.Add(DownloadEntry(new TrackTarget(t)));
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
-        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
         menu.Add(RecommendEntry(t));
@@ -245,11 +246,11 @@ public sealed partial class ShellViewModel
         var fav = IsFavourite(a.Id, a.Favorited);
         List<MenuEntry> menu =
         [
-            new("Play next", Icons.PlayNext, () => _ = QueueAlbum(a.Id, next: true, cover)),
-            new("Add to queue", Icons.AddToQueue, () => _ = QueueAlbum(a.Id, next: false, cover)),
+            new("Play next", Icons.PlayNext, () => QueueAlbum(a.Id, next: true, cover).Forget()),
+            new("Add to queue", Icons.AddToQueue, () => QueueAlbum(a.Id, next: false, cover).Forget()),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
-            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Album, a.Id, !fav)),
+            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()),
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
         // Artist and no separator (each track's own artist is in its track menu).
@@ -260,8 +261,8 @@ public sealed partial class ShellViewModel
             menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
         }
         if (CanShowFiles || (IsAdmin && !Offline)) menu.Add(MenuEntry.Separator);
-        if (CanShowFiles) menu.Add(new(FileReveal.MenuLabel, Icons.Folder, () => _ = ShowAlbumFile(a.Id, cover)));
-        if (IsAdmin && !Offline) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseAlbum(a, cover)));
+        if (CanShowFiles) menu.Add(new(FileReveal.MenuLabel, Icons.Folder, () => ShowAlbumFile(a.Id, cover).Forget()));
+        if (IsAdmin && !Offline) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseAlbum(a, cover).Forget()));
         return menu;
     }
 
@@ -271,10 +272,10 @@ public sealed partial class ShellViewModel
         var fav = IsFavourite(a.Id, a.Favorited);
         return
         [
-            new("Play next", Icons.PlayNext, () => _ = QueueArtist(a.Id, next: true)),
-            new("Add to queue", Icons.AddToQueue, () => _ = QueueArtist(a.Id, next: false)),
+            new("Play next", Icons.PlayNext, () => QueueArtist(a.Id, next: true).Forget()),
+            new("Add to queue", Icons.AddToQueue, () => QueueArtist(a.Id, next: false).Forget()),
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
-            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Artist, a.Id, !fav)),
+            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Artist, a.Id, !fav).Forget()),
             ..(IsAdmin && !Offline ? [MenuEntry.Separator, MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
         ];
     }
@@ -282,8 +283,8 @@ public sealed partial class ShellViewModel
     /// <summary>Playlist header ···: Rename, Add to queue, then Delete playlist.</summary>
     public IReadOnlyList<MenuEntry> PlaylistMenu(PlaylistTarget p) =>
     [
-        new("Rename", Icons.Rename, () => _ = OpenRename(p.Id)),
-        new("Add to queue", Icons.AddToQueue, () => _ = QueuePlaylist(p.Id)),
+        new("Rename", Icons.Rename, () => OpenRename(p.Id).Forget()),
+        new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
         ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
         MenuEntry.Separator,
         new("Delete playlist", Icons.Trash, () => OpenDelete(p.Id, p.Name)) { Destructive = true },
@@ -299,10 +300,10 @@ public sealed partial class ShellViewModel
     /// <summary>Add to playlist ›: New playlist, a separator, then the playlists, most recently changed first.</summary>
     private IReadOnlyList<MenuEntry> PlaylistChoices(Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks)
     {
-        List<MenuEntry> list = [new("New playlist", Icons.Plus, () => _ = NewPlaylistWith(tracks))];
+        List<MenuEntry> list = [new("New playlist", Icons.Plus, () => NewPlaylistWith(tracks).Forget())];
         if (Playlists.Count > 0) list.Add(MenuEntry.Separator);
         list.AddRange(Playlists.OrderByDescending(p => p.Playlist.UpdatedAt)
-            .Select(p => new MenuEntry(p.Name, null, () => _ = AddToPlaylist(p.Playlist.Id, p.Name, tracks)) { Mosaic = p.Mosaic }));
+            .Select(p => new MenuEntry(p.Name, null, () => AddToPlaylist(p.Playlist.Id, p.Name, tracks).Forget()) { Mosaic = p.Mosaic }));
         return list;
     }
 
@@ -346,16 +347,15 @@ public sealed partial class ShellViewModel
         {
             tracks = await Api!.RadioForTrack(t.Id);
         }
-        catch (CoralApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] start radio for {t.Id}: {(int?)e.Status} {e.Message}");
-            if (e.Unreachable) GoOffline();
-            RadioFailed(t, none: e.Status == System.Net.HttpStatusCode.NotFound);
+            Guard.Log($"start radio for {t.Id}", e);
+            Tell(e, RadioText(none: e is CoralApiException { Status: System.Net.HttpStatusCode.NotFound }), AlbumArt(t.Album.Id));
             return;
         }
         if (tracks.Count == 0)
         {
-            RadioFailed(t, none: true);
+            ShowToast(new ToastViewModel(AlbumArt(t.Album.Id), RadioText(none: true), null));
             return;
         }
         Player.Shuffle = false;
@@ -365,7 +365,7 @@ public sealed partial class ShellViewModel
     }
 
     private MenuEntry ShowFileEntry(SimpleTrackDto t) =>
-        new(FileReveal.MenuLabel, Icons.Folder, () => _ = ShowTrackFile(t.Id, AlbumArt(t.Album.Id)));
+        new(FileReveal.MenuLabel, Icons.Folder, () => ShowTrackFile(t.Id, AlbumArt(t.Album.Id)).Forget());
 
     /// <summary>
     /// Show in Explorer: the music files are on this computer. With the built-in server always; with a Coral server
@@ -390,10 +390,10 @@ public sealed partial class ShellViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] file of track {trackId}: {e.Message}");
+            Guard.Log($"file of track {trackId}", e);
             if (e is CoralApiException { Unreachable: true })
             {
-                GoOffline();
+                Tell(e, cover: cover);
                 return;
             }
             path = null;
@@ -416,12 +416,12 @@ public sealed partial class ShellViewModel
         {
             first = SortedAlbumTracks(await Api!.Album(albumId)).FirstOrDefault();
         }
-        catch (CoralApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] album {albumId}: {(int?)e.Status} {e.Message}");
-            if (e.Unreachable)
+            Guard.Log($"album {albumId}", e);
+            if (e is CoralApiException { Unreachable: true })
             {
-                GoOffline();
+                Tell(e, cover: cover);
                 return;
             }
             first = null;
@@ -449,23 +449,13 @@ public sealed partial class ShellViewModel
         await Analyse(() => Api!.AnalyseAlbum(a.Id),
             n => n == 0 ? "No tracks to analyse." : $"Analysing {n} {(n == 1 ? "track" : "tracks")}.", cover, $"album {a.Id}");
 
-    private async Task Analyse(Func<Task<AnalysisQueuedDto>> request, Func<int, string> text, Uri? cover, string what)
+    private Task Analyse(Func<Task<AnalysisQueuedDto>> request, Func<int, string> text, Uri? cover, string what) => Guard.Run(async () =>
     {
-        try
-        {
-            var queued = await request();
-            ShowToast(new ToastViewModel(cover, text(queued.Tracks), null));
-        }
-        catch (CoralApiException e)
-        {
-            Console.Error.WriteLine($"[Coral] analyse {what}: {(int?)e.Status} {e.Message}");
-            if (e.Unreachable) GoOffline();
-            else ShowToast(new ToastViewModel(cover, e.Message, null));
-        }
-    }
+        var queued = await request();
+        ShowToast(new ToastViewModel(cover, text(queued.Tracks), null));
+    }, $"analyse {what}", e => Tell(e, cover: cover));
 
-    private void RadioFailed(SimpleTrackDto t, bool none) =>
-        ShowToast(new ToastViewModel(AlbumArt(t.Album.Id), none ? "No similar tracks yet" : "Can’t start radio. Try again.", null));
+    private static string RadioText(bool none) => none ? "No similar tracks yet" : "Can’t start radio. Try again.";
 
     private async Task QueueAlbum(Guid id, bool next, Uri? cover) =>
         await Guarded(async () => QueueTracks(SortedAlbumTracks(await Api!.Album(id)), next, cover));
@@ -543,7 +533,7 @@ public sealed partial class ShellViewModel
 
     private void RefreshPlaylistPage(Guid playlistId)
     {
-        if (CurrentPage is PlaylistPageViewModel p && p.Id == playlistId) _ = p.Reload();
+        if (CurrentPage is PlaylistPageViewModel p && p.Id == playlistId) p.Reload().Forget();
     }
 
     // MARK: Favourites
@@ -588,7 +578,7 @@ public sealed partial class ShellViewModel
     {
         Toast = toast;
         ++_toastVersion;
-        if (!toast.Sticky && !_toastHovered) _ = ExpireToast(_toastVersion);
+        if (!toast.Sticky && !_toastHovered) ExpireToast(_toastVersion).Forget();
     }
 
     /// <summary>
@@ -629,7 +619,7 @@ public sealed partial class ShellViewModel
     {
         _toastHovered = held;
         ++_toastVersion;
-        if (!held && Toast is { Sticky: false }) _ = ExpireToast(_toastVersion);
+        if (!held && Toast is { Sticky: false }) ExpireToast(_toastVersion).Forget();
     }
 
     private async Task ExpireToast(int version)
@@ -644,7 +634,7 @@ public sealed partial class ShellViewModel
     {
         var undo = Toast?.UndoAction;
         Toast = null;
-        if (undo is not null) await undo();
+        if (undo is not null) await Guarded(undo);
     }
 
     // MARK: Modals (artist chooser, dialogs)
@@ -676,17 +666,25 @@ public sealed partial class ShellViewModel
 
     // MARK: Failures
 
-    /// <summary>Runs a server call; a failure undoes what <paramref name="rollback"/> undoes and is reported.</summary>
-    public async Task Guarded(Func<Task> call, Action? rollback = null)
+    /// <summary>
+    /// Runs what the user asked for. A failure undoes what <paramref name="rollback"/> undoes, is logged, and its toast says why.
+    /// </summary>
+    /// <param name="failed">The action's own failure line; null says what went wrong.</param>
+    public Task Guarded(Func<Task> call, Action? rollback = null, string? failed = null, [CallerMemberName] string what = "")
     {
-        try
+        var api = Api;
+        return Guard.Run(call, what, e =>
         {
-            await call();
-        }
-        catch (CoralApiException e)
-        {
-            rollback?.Invoke();
-            Failed(e);
-        }
+            // The library was closed meanwhile (switched or signed out): its failure says nothing about the new one.
+            if (e is not CoralApiException || Api == api) Tell(e, failed);
+        }, rollback);
+    }
+
+    /// <summary>The toast for something the user asked for that failed, once per click. None while the server restarts on purpose.</summary>
+    internal void Tell(Exception e, string? failed = null, Uri? cover = null)
+    {
+        if (e is CoralApiException && ServerRestarting) return;
+        if (e is CoralApiException { Unreachable: true }) GoOffline();
+        ShowToast(new ToastViewModel(cover, failed ?? Guard.Text(e), null));
     }
 }

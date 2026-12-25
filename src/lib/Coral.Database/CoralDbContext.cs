@@ -46,6 +46,9 @@ public class CoralDbContext : DbContext
     public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
     public DbSet<AlbumMove> AlbumMoves { get; set; } = null!;
 
+    // The tag editor
+    public DbSet<TagOverride> TagOverrides { get; set; } = null!;
+    public DbSet<TagEditorSetting> TagEditorSettings { get; set; } = null!;
     // The tunes of the library's mixes
     public DbSet<MixTracklist> MixTracklists { get; set; } = null!;
     public DbSet<MixTune> MixTunes { get; set; } = null!;
@@ -94,6 +97,12 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<DataMigration>().HasKey(m => m.Id);
         modelBuilder.Entity<AlbumRedirect>().HasKey(r => r.FromAlbumId);
         modelBuilder.Entity<AlbumRedirect>().HasIndex(r => r.ToAlbumId);
+        modelBuilder.Entity<TagOverride>().HasIndex(o => new { o.TrackId, o.Key }).IsUnique();
+        modelBuilder.Entity<TagOverride>()
+            .HasOne(o => o.Track).WithMany().HasForeignKey(o => o.TrackId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<TagEditorSetting>().HasIndex(s => s.UserId).IsUnique();
+        modelBuilder.Entity<TagEditorSetting>()
+            .HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         // A scan and a regroup look for the album of a key once per new album
         modelBuilder.Entity<Album>().HasIndex(a => a.GroupKey);
 

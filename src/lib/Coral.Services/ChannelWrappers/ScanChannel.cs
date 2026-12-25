@@ -28,14 +28,19 @@ public record ScanJob(
     List<FileRename>? Renames = null,   // For Rename type
     // Queued by GpuRuntimeService.ReleaseHeldScans before it clears MusicLibrary.ScanHeld: it runs even if the flag is
     // still set when the worker takes it.
-    bool ReleasedFromHold = false
+    bool ReleasedFromHold = false,
+    // Completed when the scan has finished (the tag editor waits for it, so the library shows a save at once)
+    TaskCompletionSource? Done = null,
+    // For Tagging: the tag editor's work, run here so no scan runs beside it
+    Func<CancellationToken, Task>? Work = null
 );
 
 public enum ScanType
 {
     Index,   // Regular library indexing (full or incremental)
     Rename,  // Handle file renames to preserve metadata
-    Regroup  // Group the files without an album name again, after the folder's choice for them changed
+    Regroup, // Group the files without an album name again, after the folder's choice for them changed
+    Tagging  // The tag editor's work (saves, undo, recovery): never beside a scan
 }
 
 public enum ScanTrigger

@@ -51,6 +51,7 @@ I opened the web app on the test library (`http://coral:5000`) at 1280 × 800 an
 - The order at the end is Size, Audio MD5, Filename, Folder, so the rows that can wrap are together.
 - The dialog is 720 px wide on big screens (it was 420), as the tracklist dialog is. On phones, and for even longer
   filenames, the filename still wraps so all of it shows.
+- Saving tags (#394) writes the file, so its size changes. Track details then asks for the file again.
 - `lib/audioFormat.ts`: the codec names, the lossless list (moved from `player/stream.ts`) and the text of each value.
 
 The design came first, with real values from the test library's database in the query cache. The request replaced them.
@@ -108,14 +109,11 @@ AAC, PCM, Opus, Vorbis, WavPack, APE, DSD, WMA. Any other codec shows in capital
 
 ## Open questions
 
-- **A path that other API answers give today.** Any signed-in user can start a scan and read its progress, and both answers
-  have the music folder's path. This is older than this task and isn't in Track details. I plan to leave it out here and
-  fix it on its own (first under Next tasks). Say so if you want it in this task.
+- A path that scan answers gave to every user: fixed on main by #396.
 - A user who isn't an admin sees the full filename, as the task says.
 
 ## Next tasks
 
-- Server: scan answers give the music folder's path to admins only.
 - Desktop app: the File section, with the same API and words. Its Download quality rounds sample rates to one decimal, as
   the iPhone app's does. The File section must not.
 - iPhone app: the same.

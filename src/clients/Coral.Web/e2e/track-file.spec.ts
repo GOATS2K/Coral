@@ -33,6 +33,10 @@ test.beforeEach(async ({ page, server }) => {
 
 async function details(page: Page, n: number, isMobile: boolean) {
   await page.goto(`/albums/${lowTide.id}`)
+  return open(page, n, isMobile)
+}
+
+async function open(page: Page, n: number, isMobile: boolean) {
   const row = page.getByRole('listitem', { name: `Low Tide ${n}`, exact: true })
   const item = page.getByRole('menuitem', { name: 'Track details' })
   // Again when the scroll into view closed the menu (see key-bpm.spec.ts).
@@ -91,6 +95,17 @@ test('the format shows before the server answers, and when it fails', async ({ p
   const failed = await details(page, 1, isMobile)
   await expect.poll(count).toBe(1)
   await expect(labels(failed)).toHaveText(['Format', 'Bitrate', 'Sample rate', 'Bit depth', 'Channels'])
+})
+
+test('saving tags refreshes the file', async ({ page, server, isMobile }) => {
+  const dialog = await details(page, 1, isMobile)
+  await expect(value(dialog, 'Size')).toHaveText('32 MB')
+  await page.keyboard.press('Escape')
+  // What the tag editor does after a save (savedToast): the file on disk is another size now.
+  server.files.set(lowTide.tracks[0].id, { fileName: flacName, sizeInBytes: 35_000_000, audioMd5: md5, folder })
+  await page.evaluate(() => import('/src/api/queries.ts').then((m: { invalidateLibrary: () => Promise<unknown> }) => m.invalidateLibrary()))
+  await open(page, 1, isMobile)
+  await expect(value(dialog, 'Size')).toHaveText('35 MB')
 })
 
 test('lists ask for no file', async ({ page, server }) => {

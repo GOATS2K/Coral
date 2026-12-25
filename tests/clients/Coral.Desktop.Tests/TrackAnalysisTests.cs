@@ -182,7 +182,8 @@ public class TrackAnalysisTests
         var t = Tagged;
         var menu = shell.TrackMenu(new TrackTarget(t));
         var labels = Labels(menu);
-        Assert.Equal(labels.IndexOf("Track details") + 1, labels.IndexOf("Analyse again"));
+        Assert.Equal(labels.IndexOf("Track details") + 1, labels.IndexOf("Edit tags"));
+        Assert.Equal(labels.IndexOf("Edit tags") + 1, labels.IndexOf("Analyse again"));
         Assert.Equal("—", labels[labels.IndexOf("Track details") - 1]);
         Assert.Contains("Track details", Labels(shell.PlayerBarMenu(t)));
         // A queue row has it too.

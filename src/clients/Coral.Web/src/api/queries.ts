@@ -53,7 +53,8 @@ export const keys = {
   quickSearch: (q: string) => ['library', 'quick-search', q] as const,
   favourites: ['library', 'favorites'] as const,
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
-  trackFile: (id: string) => ['track-file', id] as const,
+  /** Under 'library': saving tags writes the file, so its size changes. */
+  trackFile: (id: string) => ['library', 'track-file', id] as const,
   playlists: ['playlists'] as const,
   playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
   /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */
@@ -134,6 +135,9 @@ export const cachedPlaylists = () => queryClient.getQueryData<PlaylistSummary[]>
 // MARK: what each change refreshes. "Invalidate" refetches mounted queries now and the others on their next open.
 
 const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey })
+
+/** Tags changed in the tag editor: every library page, and the playlists that show those tracks. */
+export const invalidateLibrary = () => Promise.all([invalidate(keys.library), invalidate(keys.playlists)])
 
 /** A heart changed: the favourites lists and their counts. */
 export const favouritesChanged = () => invalidate(keys.favourites)

@@ -554,7 +554,12 @@ public sealed partial class ShellViewModel : ObservableObject
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] [NotifyPropertyChangedFor(nameof(RailSection))] private PageViewModel? _currentPage;
 
-    partial void OnCurrentPageChanged(PageViewModel? value) => LightPlaylistRow();
+    partial void OnCurrentPageChanged(PageViewModel? value)
+    {
+        LightPlaylistRow();
+        // A pick belongs to the page it was made on.
+        ClearPick();
+    }
 
     private void LightPlaylistRow()
     {

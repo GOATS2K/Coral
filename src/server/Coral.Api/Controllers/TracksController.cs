@@ -50,6 +50,20 @@ public class TracksController : ControllerBase
         return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
     }
 
+    /// <summary>The most ids one call gives: a pick of the whole library.</summary>
+    public const int MaxIds = 100_000;
+
+    [HttpGet]
+    [Route("ids")]
+    [EndpointSummary("The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range " +
+        "over rows that have not loaded. Ids only. Every signed-in user.")]
+    [ProducesResponseType<List<Guid>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<Guid>>> TrackIds(TrackSort sort = TrackSort.Title, string? find = null,
+        int offset = 0, int count = 500)
+    {
+        return Ok(await _libraryService.GetTrackIds(sort, find, Math.Max(offset, 0), Math.Clamp(count, 1, MaxIds)));
+    }
+
     [HttpGet]
     [Route("shuffle")]
     [EndpointSummary("Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. " +

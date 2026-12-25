@@ -34,6 +34,7 @@ import { PlaylistDialogs } from './ui/PlaylistDialogs'
 import { TrackDetailsDialog } from './ui/TrackDetails'
 import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
+import { TagEditor } from './ui/TagEditor'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -115,6 +116,7 @@ function Shell() {
       <PlaylistDialogs />
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
+      <TagEditor />
       <HeldScanOffer />
       <QuickSearch />
     </div>

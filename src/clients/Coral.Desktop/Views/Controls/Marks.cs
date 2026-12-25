@@ -27,17 +27,20 @@ public sealed class Radio : Control
     }
 }
 
-/// <summary>A 20px r5 checkbox mark (Also merge): a 1.5px outline; on, an accent fill with a tick.</summary>
+/// <summary>A 20px r5 checkbox mark (Also merge): a 1.5px outline; on, an accent fill with a tick; mixed, the fill with a dash.</summary>
 public sealed class Check : Control
 {
     public static readonly StyledProperty<bool> OnProperty = AvaloniaProperty.Register<Check, bool>(nameof(On));
     public static readonly StyledProperty<IBrush?> AccentProperty = AvaloniaProperty.Register<Check, IBrush?>(nameof(Accent));
     public static readonly StyledProperty<IBrush?> TickProperty = AvaloniaProperty.Register<Check, IBrush?>(nameof(Tick));
     public static readonly StyledProperty<IBrush?> RingProperty = AvaloniaProperty.Register<Check, IBrush?>(nameof(Ring));
+    public static readonly StyledProperty<bool> MixedProperty = AvaloniaProperty.Register<Check, bool>(nameof(Mixed));
 
-    static Check() => AffectsRender<Check>(OnProperty, AccentProperty, TickProperty, RingProperty);
+    static Check() => AffectsRender<Check>(OnProperty, AccentProperty, TickProperty, RingProperty, MixedProperty);
 
     public bool On { get => GetValue(OnProperty); set => SetValue(OnProperty, value); }
+    /// <summary>Half ticked (the tag editor's Compilation, when the files differ).</summary>
+    public bool Mixed { get => GetValue(MixedProperty); set => SetValue(MixedProperty, value); }
     public IBrush? Accent { get => GetValue(AccentProperty); set => SetValue(AccentProperty, value); }
     public IBrush? Tick { get => GetValue(TickProperty); set => SetValue(TickProperty, value); }
     public IBrush? Ring { get => GetValue(RingProperty); set => SetValue(RingProperty, value); }
@@ -48,7 +51,12 @@ public sealed class Check : Control
 
     public override void Render(DrawingContext context)
     {
-        if (On)
+        if (Mixed)
+        {
+            context.DrawRectangle(Accent, null, new RoundedRect(new Rect(0, 0, 20, 20), 5));
+            context.DrawLine(new Pen(Tick, 2, lineCap: PenLineCap.Round), new Point(6, 10), new Point(14, 10));
+        }
+        else if (On)
         {
             context.DrawRectangle(Accent, null, new RoundedRect(new Rect(0, 0, 20, 20), 5));
             context.DrawGeometry(null, new Pen(Tick, 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), TickPath);

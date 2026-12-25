@@ -87,7 +87,8 @@ public partial class ModalLayer : UserControl
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (Shell?.Modal is not { } modal) return;
-        if (e.Key == Key.Escape)
+        // An open menu takes its own Esc first
+        if (e.Key == Key.Escape && !MenuHost.IsOpen)
         {
             Shell.CloseModalCommand.Execute(null);
             e.Handled = true;
@@ -107,6 +108,8 @@ public partial class ModalLayer : UserControl
                 case MergeWizardDialog d when d.MergeCommand.CanExecute(null): d.MergeCommand.Execute(null); break;
                 case GpuFilesDialog d when d.DownloadCommand.CanExecute(null): d.DownloadCommand.Execute(null); break;
                 case GpuOfferDialog d: d.Confirm(); break;
+                case TagEditorDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
+                case NotSavedDialog: Shell.CloseModalCommand.Execute(null); break;
             }
             e.Handled = true;
         }

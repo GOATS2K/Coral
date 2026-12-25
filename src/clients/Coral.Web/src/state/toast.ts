@@ -14,6 +14,8 @@ export interface Toast {
   detail?: string
   action?: { label: string; onClick: () => void }
   sticky?: boolean
+  /** A bar under the text, from 0 to 1 (a save that runs). */
+  progress?: number
   /** For dismissing a sticky banner by what it's about. */
   tag?: string
 }

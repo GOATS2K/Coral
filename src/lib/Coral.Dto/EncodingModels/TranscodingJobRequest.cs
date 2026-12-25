@@ -19,10 +19,12 @@ public enum TranscodeOutput
 /// <param name="Output">HLS or a single file.</param>
 /// <param name="SegmentType">HLS only: fMP4 or MPEG-TS segments.</param>
 /// <param name="Bitrate">The bitrate in kbps for lossy formats; null for lossless formats and Remux.</param>
+/// <param name="Start">Where the output begins, in seconds of the track.</param>
 public record TranscodingJobRequest(
     Track SourceTrack,
     string SourceCodec,
     OutputFormat Format,
     TranscodeOutput Output,
     HlsSegmentType SegmentType = HlsSegmentType.Fmp4,
-    int? Bitrate = null);
+    int? Bitrate = null,
+    int Start = 0);

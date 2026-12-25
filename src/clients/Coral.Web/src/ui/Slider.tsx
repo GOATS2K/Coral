@@ -4,11 +4,16 @@ import { useRef, useState } from 'react'
  * A 4px bar with a knob on hover. Drag or click to set; arrow keys step. A seek slider sets the value once, when the
  * drag ends. A `live` one (volume) sets it at every move.
  */
-export function Slider({ value, max, onChange, label, valueText, className = '', step, live = false }: {
+export function Slider({ value, max, onChange, label, valueText, className = '', step, live = false, marks, nameAt }: {
   value: number; max: number; onChange: (v: number) => void; label: string; valueText?: string; className?: string; step?: number; live?: boolean
+  /** Small gaps in the bar, where a mix's tunes begin. */
+  marks?: number[]
+  /** What is there: shown above the bar under the mouse. */
+  nameAt?: (v: number) => string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<number | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
   const shown = drag ?? value
   const pct = max > 0 ? Math.min(100, Math.max(0, (shown / max) * 100)) : 0
   const at = (x: number) => {
@@ -27,7 +32,8 @@ export function Slider({ value, max, onChange, label, valueText, className = '',
       className={`slider ${className}${drag !== null ? ' active' : ''}`}
       role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)} aria-valuetext={valueText}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); follow(at(e.clientX)) }}
-      onPointerMove={(e) => drag !== null && follow(at(e.clientX))}
+      onPointerMove={(e) => { if (drag !== null) follow(at(e.clientX)); if (nameAt && e.pointerType === 'mouse') setHover(at(e.clientX)) }}
+      onPointerLeave={() => setHover(null)}
       onPointerUp={(e) => { if (drag !== null && (!live || at(e.clientX) !== drag)) onChange(at(e.clientX)); setDrag(null) }}
       onPointerCancel={() => setDrag(null)}
       onKeyDown={(e) => {
@@ -38,6 +44,8 @@ export function Slider({ value, max, onChange, label, valueText, className = '',
     >
       <div className="rail-bg" />
       <div className="fill" style={{ width: `${pct}%` }} />
+      {marks?.map((m) => m > 0 && <span key={m} className="mark" style={{ left: `${(100 * m) / max}%` }} />)}
+      {nameAt && hover !== null && <span className="slider-tip num" style={{ left: `${(100 * hover) / max}%` }}>{nameAt(hover)}</span>}
       <div className="knob" style={{ left: `${pct}%` }} />
     </div>
   )

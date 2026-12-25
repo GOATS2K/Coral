@@ -75,6 +75,9 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     public string Title => Track.Title;
     public string? Subtitle { get; private set; }
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
+    /// <summary>The artist page's rows: the track's artists as links, when they are not the page's artist alone.</summary>
+    public IReadOnlyList<ArtistLink> SubtitleLinks { get; set; } = [];
+    public bool HasSubtitleLinks => SubtitleLinks.Count > 0;
     public Uri? Cover { get; private set; }
     public bool HasCover => Cover is not null;
     /// <summary>Empty for a Tracks row whose page hasn't loaded.</summary>
@@ -98,6 +101,7 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
         Track = next.Track;
         Index = next.Index;
         Subtitle = next.Subtitle;
+        SubtitleLinks = next.SubtitleLinks;
         Cover = next.Cover;
         Number = next.Number;
         DiscHeader = next.DiscHeader;

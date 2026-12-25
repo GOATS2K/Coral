@@ -365,11 +365,31 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public string ArtistLine => Album?.ArtistLine() ?? "";
     /// <summary>A compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
     public bool ArtistLinks => Album is { } a && !a.IsCompilation() && a.Artists.Any(x => !x.IsVariousArtists());
-    private string _details = "";
-    /// <summary>Offline: "&lt;year&gt; · N of M tracks downloaded".</summary>
-    public string Details => Download is { Offline: true } d && Album is { } a
-        ? string.Join(" · ", new[] { a.ReleaseYear > 0 ? a.ReleaseYear.ToString() : null, $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded" }.OfType<string>())
-        : _details;
+    /// <summary>Offline: "14 May 2021 · N of M tracks downloaded".</summary>
+    public string Details => DetailsText(fullMonth: false);
+    /// <summary>The start of <see cref="Details"/>, which gets shorter when the line doesn't fit; empty offline.</summary>
+    public string DetailsGenre => Album is { } a && Download is not { Offline: true } ? MainGenre(a) ?? "" : "";
+    /// <summary>The rest of <see cref="Details"/>, which stays whole: " · 14 May 2021 · 8 tracks · 39 min".</summary>
+    public string DetailsAfterGenre => Details[DetailsGenre.Length..];
+    /// <summary><see cref="Details"/> with the month's full name, for screen readers.</summary>
+    public string SpokenDetails => DetailsText(fullMonth: true);
+
+    private string DetailsText(bool fullMonth) => Album is not { } a ? ""
+        : Download is { Offline: true } d
+            ? ModelExtensions.DotLine(ReleaseDateText(a, fullMonth), $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded")
+            : DetailsLine(a, fullMonth);
+
+    private static string ReleaseDateText(AlbumDto a, bool fullMonth) =>
+        ReleaseDate.Of(a)?.Text(System.Globalization.CultureInfo.CurrentCulture, fullMonth) ?? "";
+
+    private void DetailsChanged()
+    {
+        OnPropertyChanged(nameof(Details));
+        OnPropertyChanged(nameof(DetailsGenre));
+        OnPropertyChanged(nameof(DetailsAfterGenre));
+        OnPropertyChanged(nameof(SpokenDetails));
+    }
+
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<CardSection> Sections { get; } = [];
 
@@ -406,6 +426,15 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
     }
 
+    /// <summary>"This looks like a mix.": long tracks that have no tracklist yet; null without any.</summary>
+    [ObservableProperty] private MixOfferViewModel? _offer;
+
+    private void RefreshOffer()
+    {
+        var ids = Tracks.Select(t => t.Track.Id).Where(Shell.IsOffered).ToList();
+        if (!ids.SequenceEqual(Offer?.TrackIds ?? [])) Offer = ids.Count > 0 ? new MixOfferViewModel(Shell, ids) : null;
+    }
+
     private bool _hooked;
     private CardSection? _similar, _moreBy;
 
@@ -414,14 +443,13 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         var album = await Fetch();
         Album = album;
         Favorited = Shell.IsFavourite(Id, album.Favorited);
-        _details = DetailsLine(album);
         if (Shell.HasDownloads && Download is null)
         {
             Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!), () => Ordered)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };
-            Download.Changed += () => OnPropertyChanged(nameof(Details));
+            Download.Changed += DetailsChanged;
             OnPropertyChanged(nameof(Download));
         }
         var tracks = album.Tracks.AlbumOrder();
@@ -446,13 +474,15 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ArtistLine));
         OnPropertyChanged(nameof(ArtistLinks));
+        RefreshOffer();
         // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
         Download?.Refresh();
-        OnPropertyChanged(nameof(Details));
+        DetailsChanged();
         PlayerChanged();
         if (!_hooked)
         {
             _hooked = true;
+            Shell.MixesChanged += RefreshOffer;
             Shell.Player.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
@@ -505,7 +535,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var others = a.Releases.Where(r => r.Id != album.Id).NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             _moreBy = others.Count > 0
-                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name))
+                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenArtist(artist.Id, artist.Name, atDiscography: true))
                 : null;
             ShowSections();
         }
@@ -515,16 +545,22 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
     }
 
-    /// <summary>"Drum & Bass · 2021 · 8 tracks · 39 min"; the genre leads when more than half the tracks share it.</summary>
-    internal static string DetailsLine(AlbumDto album)
+    /// <summary>"Drum & Bass · 14 May 2021 · 8 tracks · 39 min"; the genre leads when more than half the tracks share it.</summary>
+    internal static string DetailsLine(AlbumDto album, bool fullMonth = false)
     {
         var parts = new List<string>();
-        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
-        if (genre is not null && genre.Count() * 2 > album.Tracks.Count) parts.Add(genre.Key);
-        if (album.ReleaseYear > 0) parts.Add(album.ReleaseYear.ToString());
+        if (MainGenre(album) is { } genre) parts.Add(genre);
+        if (ReleaseDateText(album, fullMonth) is { Length: > 0 } date) parts.Add(date);
         parts.Add(ModelExtensions.Count(album.Tracks.Count, "track"));
         parts.Add(ModelExtensions.Length(album.Tracks.Sum(t => t.DurationInSeconds)));
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>The genre more than half the tracks share, or null.</summary>
+    private static string? MainGenre(AlbumDto album)
+    {
+        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
+        return genre is not null && genre.Count() * 2 > album.Tracks.Count ? genre.Key : null;
     }
 
     /// <summary>
@@ -600,34 +636,95 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 /// <summary>Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
 public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, string name) : PageViewModel(shell)
 {
-    public override double WashHeight => 560;
+    public override double WashHeight => 600;
+    /// <summary>No artist pictures: the Wash takes the newest release's colour, in an even gradient.</summary>
+    public override bool EvenWash => true;
+    /// <summary>Back from an album: the same view, type, sort and scroll position.</summary>
+    public override bool KeepsPlace => true;
+    public override Uri? LightingCover => _newest is { } a ? Shell.AlbumArt(a.Id, "Medium") : null;
     public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Artists;
     public Guid Id { get; } = id;
+    /// <summary>Opened at the Discography heading (the album page's See discography), once its releases show.</summary>
+    public bool AtDiscography { get; set; }
     [ObservableProperty] private string _name = name;
     [ObservableProperty] private bool _favorited;
+    /// <summary>"2 albums · 26 EPs · 27 singles": the artist's own releases.</summary>
+    [ObservableProperty] private string _counts = "";
+    private SimpleAlbumDto? _newest;
     private PlaybackContext Ctx => new(PlaybackContextKind.Artist, Id, Name);
-    public ObservableCollection<CardSection> Releases { get; } = [];
-    public ObservableCollection<CardSection> AppearsOn { get; } = [];
+    /// <summary>The discography: every type of release under its heading (All), or one type.</summary>
+    public ObservableCollection<ArtistReleaseSection> Releases { get; } = [];
+    public ObservableCollection<DiscographyFilter> Filters { get; } = [];
+    public bool HasFilters => Filters.Count > 0;
+    public bool HasReleases => Releases.Count > 0;
+    /// <summary>Types 72 apart in the list, where the last release brings them; 48 in the grid, where the last card row brings 24.</summary>
+    public Avalonia.Thickness TypeGap => new(0, 0, 0, ListView ? 0 : 24);
+    /// <summary>The sections were made again for a pick, the sort, the view or the width (never while the artist
+    /// loads): the page keeps the pills where they are.</summary>
+    public event Action? Regrouped;
+    private bool _loading;
+    /// <summary>Card columns: covers 180 wide at least.</summary>
+    [ObservableProperty] private int _gridColumns = 6;
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
     public ObservableCollection<TrackRowViewModel> MostPlayedRight { get; } = [];
     public bool HasMostPlayed => MostPlayedLeft.Count > 0;
     private List<SimpleTrackDto> _mostPlayed = [];
     private ArtistDto? _artist;
+    private string? _filter;
+    private string? _shown;
+    /// <summary>Releases per request of the discography.</summary>
+    internal const int DiscographyPageSize = 20;
+    /// <summary>The request page each release is on: the server lists them by type, each type newest first.</summary>
+    private Dictionary<Guid, int> _pageOf = [];
+    /// <summary>The pages asked for, by number. Only the UI thread reads and writes it.</summary>
+    private readonly Dictionary<int, Task<IReadOnlyList<AlbumDto>?>> _pages = [];
+    /// <summary>The server has no discography request.</summary>
+    private bool _noPages;
 
     public override bool ShowsLibrary => true;
+    public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
+    public override bool HasViewSwitch => true;
+
+    private bool _viewSet;
+    private bool _hooked;
 
     protected override async Task Load()
     {
+        // The list (every release with its tracks) is the default; the grid is the compact view. The choice is remembered.
+        if (!_viewSet) { ListView = !Shell.Prefs.ArtistGrid; _viewSet = true; }
+        if (!_hooked)
+        {
+            // Pause and Play elsewhere (the player bar, a key) show on the releases' circles.
+            _hooked = true;
+            Shell.Player.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) PlayerChanged();
+            };
+        }
+        // The first releases' tracks come with the artist, in one wait. A refresh asks again.
+        _pages.Clear();
+        if (!_noPages) _pages[0] = LoadPage(0);
         var artist = await Api.Artist(Id);
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
-        var releases = artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
-        Releases.ShowInstead(releases.Count > 0 ? [new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name))] : []);
-        var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
-            .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
-        AppearsOn.ShowInstead(appears.Count > 0 ? [new CardSection("Appears on", appears)] : []);
+        var groups = Discography.Groups(artist);
+        var types = groups.Select(g => g.Title).ToList();
+        _pageOf = [];
+        foreach (var release in groups.SelectMany(g => Discography.Newest(g.Albums))) _pageOf.TryAdd(release.Id, _pageOf.Count / DiscographyPageSize);
+        int Count(string title) => groups.FirstOrDefault(g => g.Title == title)?.Albums.Count ?? 0;
+        Counts = string.Join(" · ", new[] { ModelExtensions.Count(Count("Albums"), "album"), ModelExtensions.Count(Count("EPs"), "EP"),
+            ModelExtensions.Count(Count("Singles"), "single") }.Where(x => !x.StartsWith("0 ")));
+        _newest = Discography.Newest(artist.Releases).FirstOrDefault();
+        Relight();
+        Filters.Clear();
+        if (types.Count >= 2)
+            foreach (var title in types.Prepend("All")) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == (_filter ?? "All") });
+        OnPropertyChanged(nameof(HasFilters));
+        _loading = true;
+        try { Resort(); }
+        finally { _loading = false; }
         try
         {
             var most = await Api.MostPlayedArtistTracks(Id, 10);
@@ -645,23 +742,133 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         }
     }
 
-    /// <summary>Every track of the artist's releases, newest release first.</summary>
-    private async Task<List<SimpleTrackDto>> AllTracks()
+    private void Pick(DiscographyFilter f)
+    {
+        var filter = f.Title == "All" ? null : f.Title;
+        if (filter == _filter) return;
+        _filter = filter;
+        foreach (var x in Filters) x.IsSelected = x == f;
+        Resort();
+    }
+
+    /// <summary>
+    /// A release with its tracks, for its block in the list: it asks for the whole page of 20 releases it is on, so the
+    /// blocks after it come with the same request. A server without the discography request, or a release that is on
+    /// no page (the library changed), loads the album on its own.
+    /// </summary>
+    internal async Task<AlbumDto> Release(Guid id)
+    {
+        if (!_noPages && _pageOf.TryGetValue(id, out var number))
+        {
+            if (!_pages.TryGetValue(number, out var page)) _pages[number] = page = LoadPage(number);
+            var albums = await page;
+            // A page that failed is asked for again the next time.
+            if (albums is null && _pages.TryGetValue(number, out var now) && now == page) _pages.Remove(number);
+            if (albums?.FirstOrDefault(a => a.Id == id) is { } found) return found;
+        }
+        return await Api.Album(id);
+    }
+
+    /// <summary>A page of releases with their tracks; null when it failed.</summary>
+    private async Task<IReadOnlyList<AlbumDto>?> LoadPage(int number)
+    {
+        try { return (await Api.Discography(Id, number * DiscographyPageSize, DiscographyPageSize))?.Data ?? []; }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] discography page {number}: {e.Message}");
+            // An older server has no such request (404): each release loads on its own from now on.
+            if (e.Status == System.Net.HttpStatusCode.NotFound) _noPages = true;
+            return null;
+        }
+    }
+
+    /// <summary>A block came near the window: its tracks load once. A failure shows on the block, with Try again.</summary>
+    internal async Task LoadBlock(ReleaseTracksViewModel block)
+    {
+        try { await block.Load(); PlayerChanged(); }
+        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] release {block.Title}: {e.Message}"); }
+    }
+
+    public override void Resort()
+    {
+        if (_viewSet && Shell.Prefs.ArtistGrid == ListView) Shell.SavePrefs(Shell.Prefs with { ArtistGrid = !ListView });
+        if (_artist is null) return;
+        var groups = Discography.Groups(_artist);
+        var columns = GridColumnsFor(Shell.ContentWidth);
+        // A refresh with nothing new keeps every section, block and card, so nothing on screen moves or loads again.
+        var key = string.Join("|", groups.Where(g => _filter is null || g.Title == _filter)
+            .Select(g => $"{g.Title}:{string.Join(",", Ordered(g.Albums).Select(a => $"{a.Id}/{a.Name}/{a.ReleaseYear}"))}")
+            .Prepend($"{ListView}/{_filter}/{CurrentSort}/{columns}/{groups.Count}"));
+        if (key == _shown && Releases.Count > 0) return;
+        _shown = key;
+        List<ArtistReleaseSection> sections = [];
+        foreach (var group in groups.Where(g => _filter is null || g.Title == _filter))
+        {
+            var sorted = Ordered(group.Albums).ToList();
+            var own = group.Title is "Albums" or "EPs" or "Singles";
+            // Own releases sit under their type's heading, so their line starts with the year.
+            string? By(SimpleAlbumDto a) => own ? null : a.Type == AlbumType.Compilation ? "Compilation" : a.ArtistLine();
+            var title = group.Title;
+            List<object> rows = [];
+            var cut = false;
+            if (ListView)
+            {
+                foreach (var a in sorted)
+                {
+                    var block = new ReleaseTracksViewModel(Shell, a, Id, By(a), Release);
+                    rows.Add(block);
+                }
+            }
+            else
+            {
+                // In All, a long type shows its first two rows, then See all.
+                cut = _filter is null && groups.Count > 1 && sorted.Count > columns * 2;
+                var shown = cut ? sorted.Take(columns * 2) : sorted;
+                var cards = shown.Select(a => Shell.AlbumCard(a, own ? (a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "") : null)).ToList();
+                rows.AddRange(cards.Chunk(columns).Select(c => new ArtistCardRow(c)));
+            }
+            sections.Add(new ArtistReleaseSection(title, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == title))));
+        }
+        OnPropertyChanged(nameof(TypeGap));
+        Releases.Clear();
+        foreach (var s in sections) Releases.Add(s);
+        OnPropertyChanged(nameof(HasReleases));
+        GridColumns = columns;
+        if (!_loading) Regrouped?.Invoke();
+    }
+
+    private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => Discography.Ordered(r, CurrentSort);
+
+    /// <summary>Covers 180 wide at least, 24 apart, inside the 32 gutters, as the web's auto-fill: one column in a
+    /// content column as narrow as 420.</summary>
+    internal static int GridColumnsFor(double contentWidth) => Math.Max(1, (int)((contentWidth - 2 * 32 + 24) / (180 + 24)));
+
+    /// <summary>A dragged bar: the grid takes the columns the new width holds (the list has no columns).</summary>
+    public override void WidthChanged()
+    {
+        if (!ListView && GridColumnsFor(Shell.ContentWidth) != GridColumns) Resort();
+    }
+
+    /// <summary>
+    /// Every track of the artist's releases, newest release first. An artist with no releases of their own plays what
+    /// the page shows (Featured in, Appears in…), in its order, at most 30 releases.
+    /// </summary>
+    private async Task<IReadOnlyList<SimpleTrackDto>> AllTracks()
     {
         if (_artist is null) return [];
-        var albums = await Task.WhenAll(_artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Select(r => Api.Album(r.Id)));
+        IEnumerable<SimpleAlbumDto> list = _artist.Releases.Count > 0
+            ? _artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text)
+            : Discography.Groups(_artist).Where(g => _filter is null || g.Title == _filter).SelectMany(g => Ordered(g.Albums)).Take(30);
+        var albums = await Task.WhenAll(list.Select(r => Release(r.Id)));
         return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 
+    // The albums come from the server: a failure shows its toast, and the queue stays as it was.
     [RelayCommand]
-    private async Task Play()
-    {
-        Shell.Player.Shuffle = false;
-        Shell.Play(await AllTracks(), 0, Ctx);
-    }
+    private Task Play() => Shell.PlayFromServer(AllTracks, 0, Ctx, shuffleOff: true);
 
     [RelayCommand]
-    private async Task ShufflePlay() => Shell.Player.ShufflePlay((await AllTracks()).Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    private Task ShufflePlay() => Shell.PlayFromServer(AllTracks, 0, Ctx, shuffleOff: false, shuffle: true);
 
     [RelayCommand]
     private async Task ToggleFavorite()
@@ -676,7 +883,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public override void PlayerChanged()
     {
         var current = Shell.Player.Current?.Track.Id;
-        foreach (var row in MostPlayedLeft.Concat(MostPlayedRight)) row.IsPlaying = row.Track.Id == current;
+        var releases = Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).ToList();
+        foreach (var row in MostPlayedLeft.Concat(MostPlayedRight).Concat(releases.SelectMany(r => r.Rows))) row.IsPlaying = row.Track.Id == current;
+        foreach (var release in releases) release.PlayerChanged();
     }
 }
 

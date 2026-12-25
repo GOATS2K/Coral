@@ -352,6 +352,6 @@ public class ArtistNamesTests
         _shell.IsAdmin = true;
         var menu = _shell.ArtistMenu(target);
         Assert.Equal("Merge with…", menu[^1].Label);
-        Assert.Equal("Discography", menu[^2].Label);
+        Assert.True(menu[^2].IsSeparator);
     }
 }

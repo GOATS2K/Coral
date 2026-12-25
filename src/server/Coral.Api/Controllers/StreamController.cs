@@ -55,6 +55,8 @@ public class StreamController : ControllerBase
     /// <param name="codecs">Comma-separated codecs the client decodes (flac, alac, pcm, aac, mp3, opus, vorbis).
     /// Default: whatever the delivery carries.</param>
     /// <param name="quality">lossless (default; WAV/AIFF become FLAC), original (the stored audio) or aac:&lt;kbps&gt; (lossless sources only).</param>
+    /// <param name="start">Where a converted HLS stream may begin, in seconds of the track, so a time far into it plays at
+    /// once. The answer's start says where it does begin. A copied stream always has the whole track.</param>
     /// <response code="422">The client can't take this track with these options, e.g. a lossy source in a codec it doesn't decode.</response>
     [HttpGet]
     [Route("tracks/{trackId}")]
@@ -67,7 +69,8 @@ public class StreamController : ControllerBase
         Guid trackId,
         [FromQuery] string? delivery,
         [FromQuery] string? codecs,
-        [FromQuery] string? quality)
+        [FromQuery] string? quality,
+        [FromQuery] int start = 0)
     {
         var parsed = DeliveryResolver.Parse(delivery, codecs, quality, isDownload: false);
         if (parsed.Options == null)
@@ -83,7 +86,7 @@ public class StreamController : ControllerBase
 
         try
         {
-            return await _deliveryService.CreateStream(planned.Track!, planned.Plan!, parsed.Options, LinkContext());
+            return await _deliveryService.CreateStream(planned.Track!, planned.Plan!, parsed.Options, LinkContext(), start);
         }
         catch (EncoderUnavailableException ex)
         {

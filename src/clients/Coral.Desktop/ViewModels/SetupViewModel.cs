@@ -171,6 +171,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
+            Guard.Log("setup folders", e);
             GoDown();
         }
         catch (Exception e)

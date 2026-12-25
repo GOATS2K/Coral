@@ -179,6 +179,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
+            Guard.Log("sign in", e);
             ServerProblem = true;
             Message = "Can’t reach this server";
         }
@@ -189,6 +190,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.Status is HttpStatusCode.Unauthorized)
         {
+            Console.Error.WriteLine($"[Coral] sign in: {e.Message}");
             PasswordProblem = true;
             Message = "Username or password is incorrect";
         }

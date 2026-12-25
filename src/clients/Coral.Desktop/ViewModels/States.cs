@@ -94,6 +94,8 @@ public sealed partial class ShellViewModel
         }
         catch (CoralApiException e)
         {
+            // Every 5 seconds while the server is gone: the message is enough.
+            Console.Error.WriteLine($"[Coral] reach the server: {e.Message}");
             return !e.Unreachable;
         }
         catch (Exception e)

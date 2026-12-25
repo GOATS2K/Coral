@@ -149,6 +149,38 @@ public class GuardTests
         Assert.Equal(SaveResult.Saved, await shell.EditTunes(mix.Track.Id, t => t, "Edited"));
     }
 
+    /// <summary>These show their own failure, and it is in the log too.</summary>
+    [AvaloniaTheory]
+    [InlineData("quick search")]
+    [InlineData("reach the server")]
+    public async Task What_shows_its_own_failure_also_logs_it(string what)
+    {
+        var api = Make.Api();
+        api.Search("", default, 0, default).ReturnsForAnyArgs<SearchResult>(_ => throw Gone);
+        var (shell, _) = await Shell(api);
+        api.Me(default).ReturnsForAnyArgs<UserDto>(_ => throw Gone);
+        var stderr = Console.Error;
+        var log = new StringWriter();
+        Console.SetError(TextWriter.Synchronized(log));
+        try
+        {
+            if (what == "quick search")
+            {
+                var search = new QuickSearchViewModel(shell);
+                shell.Modal = search;
+                search.Query = "one";
+                await Until(() => search.Error is not null);
+            }
+            else await shell.RetryOfflineCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            Console.SetError(stderr);
+        }
+        Assert.Contains($"[Coral] {what}: ", log.ToString());
+        Assert.Contains(Gone.Message, log.ToString());
+    }
+
     private static async Task<(ShellViewModel Shell, List<string> Toasts)> Shell(ICoralApi? api = null)
     {
         var ui = await ViewShell.Create(api);

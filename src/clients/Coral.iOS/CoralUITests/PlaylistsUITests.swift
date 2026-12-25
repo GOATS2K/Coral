@@ -31,6 +31,7 @@ final class PlaylistsUITests: CoralUITestCase {
         shot("pl-addto")
         tapWhenReady(target, "the new playlist in Add to playlist")
         XCTAssertTrue(target.disappears(within: 10), "Add to playlist stayed open")
+        closeNotice(app.staticTexts["Added to \(name)"], "the Added to playlist notice")
 
         // It's in the playlist: back to the Playlists tab's root (the new playlist's page is still on its stack).
         // The row counts once it's hittable: the Playlists tab's list stays loaded behind the Search tab, so the

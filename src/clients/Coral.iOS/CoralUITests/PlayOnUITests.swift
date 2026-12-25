@@ -82,6 +82,7 @@ final class PlayOnUITests: CoralUITestCase {
         // Transfer failed: the sheet closes so the banner isn't under it.
         XCTAssertTrue(app.staticTexts["play-on-title"].disappears(within: 3), "Play on stayed open after the failure")
         shot("play-on-transfer-failed")
+        closeNotice(banner("Couldn’t play on saturn"), "the Couldn't play banner")
         fake("deaf off")
 
         // Went offline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.

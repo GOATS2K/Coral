@@ -92,7 +92,8 @@ that finds no music file left in the file's own directory, gives the folder's te
 
 **Playlist rows need no memory.** `PlaylistTracks` keeps its row, with its place and the track's id. The track comes back
 with the same id, and then the row is a normal row again. Only the database's rule that deletes the row with its track
-goes: `ExcludeForeignKeyFromMigrations`, new in EF Core 11, and a migration. EF joins rows to tracks, so every query that
+goes: `ExcludeForeignKeyFromMigrations`, new in EF Core 11, and a migration in plain SQL (on SQLite, EF's own puts the
+rule back; `PlaylistRowsMigrationTests` guards it). EF joins rows to tracks, so every query that
 reads through `Track` leaves greyed rows out. I will check each of the 10 places that read `PlaylistTracks`. A track that
 is deleted and not remembered (a second copy of a path) takes its rows along.
 
@@ -175,7 +176,7 @@ its offline copy of the playlist.
 
 ## The apps
 
-The design is approved, with its pictures and words. It is in code on this branch and not wired: nothing opens it yet.
+The design is approved, with its pictures and words. 
 
 - **"Music folder"** gets "Remove folder" at the left of the buttons, in the error colour. On a phone it is above them.
 - **"Remove this folder?"** is a 420 dialog with the path, the numbers and the files line, then Cancel and Remove
@@ -261,6 +262,8 @@ None that block the build. I assumed:
 
 About 890 lines of app code: server 560, web 140, desktop 190. Without tests, the migration and generated files. About 180
 of them are on this branch.
+
+As built: 1,071 lines (server 715, web 162, desktop 194), and 158 lines went.
 
 - The server gets smaller by about 70 lines: 110 for the places go, and 40 for `gone` come.
 - The apps grow by about 130 lines for the greyed rows on two pages each.

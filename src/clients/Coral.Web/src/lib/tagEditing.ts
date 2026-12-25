@@ -8,7 +8,8 @@ import type { TagFile } from '../ui/tagPattern'
 
 /** The tag editor's calls to the server: reading, saving, undo and the user's settings. */
 
-export type SaveTo = 'files' | 'coral'
+/** Folder is for a cover only: an image next to the files. */
+export type SaveTo = 'files' | 'folder' | 'coral'
 export type FileResult = Schemas['FileResultDto']
 export type SaveResult = Schemas['TagsSaveResultDto']
 
@@ -68,6 +69,13 @@ export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral', r
   return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to), remember } }))
 }
 
+// DESIGN ONLY: the server has no cover endpoints yet. These two answer as it will.
+/** Whether "Folder" can be offered for a cover: the tracks are one album, alone in its folder. */
+export const folderOffered = (trackIds: string[]) => Promise.resolve(trackIds.length > 1)
+/** A new cover (a picture), or none (null), for the tracks. */
+export const saveCover: (trackIds: string[], picture: Blob | null, to: SaveTo) => Promise<SaveResult> = (trackIds) =>
+  Promise.resolve({ results: [], saved: trackIds.length, canUndo: true, albumMoves: [] })
+
 /** The save that runs, and how far it is: "Saving · 38 of 200". */
 export type Saving = { done: number; total: number }
 export const savingAtom = atom<Saving | null>(null)
@@ -103,11 +111,11 @@ function followAlbums(result: SaveResult) {
 }
 
 /** The toast after a save, with Undo. Files that wait count as saved: Coral writes them when they are free. */
-export function savedToast(result: SaveResult) {
+export function savedToast(result: SaveResult, kind: 'tags' | 'cover' = 'tags') {
   void invalidateLibrary()
   followAlbums(result)
   if (!result.saved) return
-  showToast({ text: `Saved ${plural(result.saved, 'file')}.`, undo: result.canUndo ? () => void undoLast() : undefined })
+  showToast({ text: kind === 'cover' ? 'Saved the cover.' : `Saved ${plural(result.saved, 'file')}.`, undo: result.canUndo ? () => void undoLast() : undefined })
 }
 
 async function undoLast() {

@@ -76,6 +76,7 @@ The reasons in "1 file not renamed" are the ones a tag save has ("This file is i
 The editor has each file's saved tags, so the app makes the names itself while the user types, as Fill from filename does
 (`formatName` in `tagPattern.ts`). It sends the names it shows, so a file never gets a name nobody saw.
 
+- A WAV, M4A or AIFF without a title has an empty Title in the editor. Before, the editor showed its file name there.
 - Saved tags are what Coral shows: the file's, with the values that are only in Coral in their place.
 - A track number has two digits, `{year}` has four. Characters a name can't hold (`/ \ : * ? " < > |`) become "-", also
   when they come from a tag ("AC/DC"). Spaces and dots at the end go. The file type stays as it is.
@@ -154,7 +155,8 @@ Server, with real files in a temporary music folder (`TagEditServiceTests.Names.
 - A name another file has, also in other case: that file stays, byte for byte, and both keep their names.
 - Two new names that differ only in case: refused, and nothing changes.
 - A changed case only (`tide.flac` to `Tide.flac`), a chain (1 takes the name of 2, 2 gets a new one), and a circle.
-- A file without tags that is an album of its own: the album keeps its id and its favourite.
+- A file without tags that is an album of its own: the album keeps its id and its favourite, also after a scan. Its name is
+  the file's name, so it follows. With a title the name stays.
 - A file in two music folders: both tracks stay.
 - A file made between the check and the rename is not overwritten.
 - `/`, `\`, `..` and another file type are refused. An M4A is renamed.

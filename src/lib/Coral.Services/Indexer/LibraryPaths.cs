@@ -43,6 +43,10 @@ public static class LibraryPaths
         return folder.Length > prefix.Length && Comparer.Equals(folder[..prefix.Length], prefix);
     }
 
+    /// <summary>Whether one of these folders is another one of them, or inside it. All normalized.</summary>
+    public static bool Overlap(IReadOnlyList<string> folders) => folders.Where((folder, i) =>
+        folders.Where((other, j) => i != j && (Comparer.Equals(folder, other) || IsInside(folder, other))).Any()).Any();
+
     /// <summary>The library of this folder, in any spelling of its path (a library stored before paths had one spelling too).</summary>
     public static async Task<MusicLibrary?> FindLibrary(this CoralDbContext context, string path)
     {

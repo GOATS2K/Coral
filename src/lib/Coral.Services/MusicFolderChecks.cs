@@ -4,7 +4,9 @@ using Coral.Services.Indexer;
 namespace Coral.Services;
 
 /// <summary>A folder to add to Coral.</summary>
-public record NewMusicFolder(string Path, AlbumsWithoutName AlbumsWithoutName = AlbumsWithoutName.FolderName);
+/// <param name="CombineWith">The folders of Coral inside it that its first scan takes in, as <see cref="FolderProblem.Folders"/> named them.</param>
+public record NewMusicFolder(string Path, AlbumsWithoutName AlbumsWithoutName = AlbumsWithoutName.FolderName,
+    IReadOnlyList<string>? CombineWith = null);
 
 /// <summary>Why a folder can't be added.</summary>
 public enum FolderProblemReason
@@ -21,7 +23,8 @@ public enum FolderProblemReason
 
 /// <param name="Path">The folder as the client spelled it.</param>
 /// <param name="Message">The reason as a sentence, to show as it is.</param>
-public record FolderProblem(string Path, FolderProblemReason Reason, string Message);
+/// <param name="Folders">Of ContainsMusicFolder: the folders inside, when it can be combined with them. Add it again with them as combineWith.</param>
+public record FolderProblem(string Path, FolderProblemReason Reason, string Message, IReadOnlyList<string>? Folders = null);
 
 /// <summary>Whether folders can be added to Coral: one problem for each folder that can't.</summary>
 public static class MusicFolderChecks
@@ -73,9 +76,12 @@ public static class MusicFolderChecks
             if (stored.Find(s => LibraryPaths.IsInside(path, s)) is { } outer)
                 return new(asked, FolderProblemReason.InsideMusicFolder,
                     $"This folder is inside {outer}. Coral already has that folder.");
-            if (stored.Find(s => LibraryPaths.IsInside(s, path)) is { } inner)
-                return new(asked, FolderProblemReason.ContainsMusicFolder,
-                    $"Coral already has {inner}, which is inside this folder.");
+            var inside = stored.FindAll(s => LibraryPaths.IsInside(s, path));
+            var overlap = LibraryPaths.Overlap(inside);
+            if (overlap || inside.Except(folders[index].CombineWith ?? [], LibraryPaths.Comparer).Any())
+                return new(asked, FolderProblemReason.ContainsMusicFolder, overlap || inside.Count == 1
+                    ? $"Coral already has {inside[0]}, which is inside this folder."
+                    : $"Coral already has {inside.Count} folders inside this folder.", overlap ? null : inside);
             if (paths.Take(index).Contains(path, LibraryPaths.Comparer))
                 return new(asked, FolderProblemReason.Repeated, "This folder is in the list twice.");
             if (paths.Find(p => p != null && LibraryPaths.IsInside(path, p)) is { } listed)

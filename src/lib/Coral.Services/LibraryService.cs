@@ -940,7 +940,7 @@ namespace Coral.Services
             }
             return new AddFoldersResult(libraries, [], hold);
 
-            Task<List<string>> StoredPaths() => _context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
+            Task<List<string>> StoredPaths() => _context.MusicLibraries.OrderBy(l => l.LibraryPath).Select(l => l.LibraryPath).ToListAsync(cancellationToken);
         }
 
         public async Task<bool> SetAlbumsWithoutName(Guid libraryId, AlbumsWithoutName choice)

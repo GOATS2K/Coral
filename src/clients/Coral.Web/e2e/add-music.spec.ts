@@ -146,6 +146,47 @@ test('problems show at their folders, and the list stays', async ({ page, server
   await expect(list(page)).toHaveCount(3)
 })
 
+test('Combine takes the folders inside into this one with the next Done', async ({ page, server }) => {
+  await pickFolders(page, '/music', '/srv')
+  const contains = (message: string, folders?: string[]) => ({ path: '/music', reason: 'ContainsMusicFolder' as const, message, folders })
+  // Folders that overlap can't be combined: the line alone
+  server.problems = [contains('Coral already has /music/House, which is inside this folder.')]
+  await button(page, 'Done').click()
+  await expect(list(page).nth(0)).toContainText('Coral already has /music/House, which is inside this folder.')
+  await expect(button(page, 'Combine')).toHaveCount(0)
+
+  server.problems = [contains('Coral already has /music/House, which is inside this folder.', ['/music/House'])]
+  await button(page, 'Done').click()
+  await button(page, 'Combine').click()
+  await expect(list(page).nth(0)).toContainText('Coral combines it with House. Plays, favourites and playlists stay.')
+  await expect(list(page).nth(0)).toContainText('4,009 tracks')
+  await expect(button(page, 'Done')).toBeFocused()
+
+  // Another folder came meanwhile: asked again
+  server.problems = [contains('Coral already has 2 folders inside this folder.', ['/music/House', '/music/Techno'])]
+  await button(page, 'Done').click()
+  await expect(list(page).nth(0)).toContainText('Coral already has 2 folders inside this folder.')
+  await expect(list(page).nth(0)).not.toContainText('Coral combines')
+  await button(page, 'Combine').click()
+  await expect(list(page).nth(0)).toContainText('Coral combines it with 2 folders. Plays, favourites and playlists stay.')
+  server.problems = []
+  await button(page, 'Done').click()
+  await expect(wizard(page)).toHaveCount(0)
+  expect(server.batches.map((b) => b.map((f) => f.combineWith))).toEqual([
+    [undefined, undefined], [undefined, undefined], [['/music/House'], undefined], [['/music/House', '/music/Techno'], undefined],
+  ])
+})
+
+test('✕ takes a folder with Combine off the list', async ({ page, server }) => {
+  await pickFolders(page, '/music')
+  server.problems = [{ path: '/music', reason: 'ContainsMusicFolder', message: 'Coral already has /music/House, which is inside this folder.', folders: ['/music/House'] }]
+  await button(page, 'Done').click()
+  await button(page, 'Combine').click()
+  await button(page, 'Remove /music').click()
+  await expect(list(page)).toHaveCount(0)
+  expect(server.batches).toHaveLength(1)
+})
+
 test('Enter on “Unknown Album” adds the folder in the field', { tag: '@firefox' }, async ({ page, server }) => {
   await pickFolders(page, '/music')
   await field(page).fill('/srv')

@@ -23,7 +23,9 @@ export function FolderPath({ path, id }: { path: string; id?: string }) {
 }
 
 /** "Your folders": the path and the count, or why Coral can't add the folder. */
-function YourFolders({ picked, refused, onRemove }: { picked: PickedFolder[]; refused: number; onRemove: (path: string) => void }) {
+function YourFolders({ picked, refused, onRemove, onCombine }: {
+  picked: PickedFolder[]; refused: number; onRemove: (path: string) => void; onCombine: (path: string) => void
+}) {
   // Done came back with problems: the first one gets the focus, in view (the list may be longer than its box). Screen
   // readers say the focused row, so the list itself is no live region.
   const list = useRef<HTMLUListElement>(null)
@@ -36,11 +38,19 @@ function YourFolders({ picked, refused, onRemove }: { picked: PickedFolder[]; re
   return (
     <ul ref={list} className="af-added" aria-label="Your folders">
       {picked.map((f, i) => (
-        <li key={f.path} {...(f.error && { className: 'bad', tabIndex: -1, 'aria-labelledby': `af-path-${i} af-error-${i}` })}>
+        <li key={f.path} className={f.combineWith ? 'noted' : undefined} {...(f.error && { className: 'bad', tabIndex: -1, 'aria-labelledby': `af-path-${i} af-error-${i}` })}>
           <I.Folder size={18} />
-          {f.error ? <span className="what"><FolderPath path={f.path} id={`af-path-${i}`} /><span className="af-error" id={`af-error-${i}`}>{f.error}</span></span> : (
+          {f.error ? <span className="what"><FolderPath path={f.path} id={`af-path-${i}`} /><span className="af-error" id={`af-error-${i}`}>{f.error}</span>
+            {f.canCombine && <button type="button" className="pill text small" onClick={(e) => {
+              onCombine(f.path)
+              // Done is next, in the dialog and on the setup page
+              e.currentTarget.form?.querySelector<HTMLButtonElement>('button:not([type=button])')?.focus()
+            }}>Combine</button>}</span> : (
             <>
-              <FolderPath path={f.path} />
+              {f.combineWith ? (
+                <span className="what"><FolderPath path={f.path} />
+                  <span className="af-note">Coral combines it with {f.combineWith.length === 1 ? lastPart(f.combineWith[0]) : `${f.combineWith.length} folders`}. Plays, favourites and playlists stay.</span></span>
+              ) : <FolderPath path={f.path} />}
               <span className="num">{f.counted ? plural(f.tracks, 'track') : `Counting · ${f.tracks.toLocaleString('en-GB')}`}</span>
             </>
           )}
@@ -83,7 +93,7 @@ function Content({ m }: { m: AddMusic }) {
       {m.picked.length > 0 && (
         <>
           <p className="dlg-label">Your folders</p>
-          <YourFolders picked={m.picked} refused={m.refused} onRemove={m.remove} />
+          <YourFolders picked={m.picked} refused={m.refused} onRemove={m.remove} onCombine={m.combine} />
           <p className="dlg-label">Add another folder</p>
         </>
       )}

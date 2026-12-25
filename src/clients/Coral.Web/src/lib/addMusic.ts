@@ -10,7 +10,12 @@ type Problem = Schemas['FolderProblem']
 export type Names = Schemas['AlbumsWithoutName']
 
 /** A folder picked in the wizard. Coral only counts its tracks; nothing is added before Done. */
-export interface PickedFolder { path: string; names: Names; tracks: number; counted: boolean; error?: string }
+export interface PickedFolder { path: string; names: Names; tracks: number; counted: boolean; error?: string
+  /** Coral has folders inside this one, and it can be combined with them. */
+  canCombine: boolean
+  /** The user chose Combine: Done takes these folders into this one. */
+  combineWith?: string[]
+}
 
 /** A path as it is typed or pasted: Windows' "Copy as path" puts quotation marks around it. */
 const typedPath = (p: string) => p.trim().replace(/^"(.*)"$/, '$1').trim()
@@ -56,7 +61,7 @@ const retryAway = 3000
 const isUnreachable = (e: unknown) => e instanceof APIError && e.status === 0
 const text = (e: unknown) => (e ? (e instanceof Error ? e.message : 'Something went wrong.') : undefined)
 
-interface Picked { path: string; names: Names; problem?: Problem }
+interface Picked { path: string; names: Names; problem?: Problem; combineWith?: string[] }
 
 /**
  * The state of the wizard that adds music, the same in the dialog and in the first setup. Add only puts a folder on
@@ -125,6 +130,10 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
   }
   const remove = (p: string) => { if (!busy) change(picked.filter((f) => f.path !== p)) }
 
+  const combine = (p: string) => {
+    if (!busy) setPicked(picked.map((f) => f.path === p ? { ...f, problem: undefined, combineWith: f.problem?.folders ?? undefined } : f))
+  }
+
   /** With no answer from Done: whether Coral has the folders all the same. */
   const arrived = async () => {
     const now = await loadMusicFolders()
@@ -139,7 +148,7 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
     setBusy(true)
     setMessage(undefined)
     try {
-      const { folders } = await get(api.POST('/api/music-folders/batch', { body: { folders: picked.map((f) => ({ path: f.path, albumsWithoutName: f.names })) } }))
+      const { folders } = await get(api.POST('/api/music-folders/batch', { body: { folders: picked.map((f) => ({ path: f.path, albumsWithoutName: f.names, combineWith: f.combineWith })) } }))
       foldersAdded(folders)
       // Busy until the wizard is gone: setup's page stays until the app has loaded.
       return onAdded()
@@ -172,7 +181,7 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
   }
 
   return {
-    path, setPath, go, names, setNames, add, remove, known, message, busy, refused, done, down, back,
+    path, setPath, go, names, setNames, add, remove, combine, known, message, busy, refused, done, down, back,
     /** A folder is in the field and not on the list yet: Add is the next step. */
     picking: !!at && !known,
     picked: picked.map((f, i): PickedFolder => {
@@ -181,6 +190,7 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
       return {
         path: f.path, names: f.names, tracks: count?.found ?? 0, counted: !!count?.done,
         error: f.problem?.message ?? count?.error ?? (isUnreachable(failed) ? undefined : text(failed)),
+        canCombine: !!f.problem?.folders, combineWith: f.combineWith,
       }
     }),
     dirs: dirs.error ? undefined : dirs.data,

@@ -51,10 +51,12 @@ public record MusicFolderDto
 public record GpuOfferDto(long DownloadBytes);
 
 /// <param name="AlbumsWithoutName">How files without an album name are grouped. FolderName when left out.</param>
+/// <param name="CombineWith">The music folders inside this one to combine it with: the folders of the ContainsMusicFolder problem. Left out, a folder with music folders inside can't be added.</param>
 public record AddMusicFolderRequest(string Path,
-    [EnumDataType(typeof(AlbumsWithoutName), ErrorMessage = UnknownChoice.Message)] AlbumsWithoutName? AlbumsWithoutName = null)
+    [EnumDataType(typeof(AlbumsWithoutName), ErrorMessage = UnknownChoice.Message)] AlbumsWithoutName? AlbumsWithoutName = null,
+    List<string>? CombineWith = null)
 {
-    internal NewMusicFolder ToAdd() => new(Path, AlbumsWithoutName ?? Database.Models.AlbumsWithoutName.FolderName);
+    internal NewMusicFolder ToAdd() => new(Path, AlbumsWithoutName ?? Database.Models.AlbumsWithoutName.FolderName, CombineWith);
 }
 
 public record AddMusicFoldersRequest(List<AddMusicFolderRequest> Folders);

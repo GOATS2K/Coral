@@ -1481,7 +1481,7 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .af-added li + li { box-shadow: inset 0 1px 0 var(--hairline); }
 .af-added svg { flex: none; color: var(--secondary); }
 .af-added .folder-path { padding-block: 10px; }
-.af-added li.bad .folder-path { padding: 0; }
+.af-added li:is(.bad, .noted) .folder-path { padding: 0; }
 .af-added li:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 10px; }
 .af-added .num { flex: none; font-size: 13px; color: var(--secondary); }
 .af-path-row { display: flex; gap: 8px; }
@@ -1510,11 +1510,14 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 @media (max-height: 620px) { .af-added, .af-added:has(.bad) { max-height: 88px; margin-bottom: 12px; } .af-browse + .dlg-label { margin-top: 12px; } .add-folder .dlg-buttons { margin-top: 12px; } }
 @media (max-width: 480px) { .add-folder .dlg-choice { flex-wrap: wrap; column-gap: 12px; row-gap: 0; padding-block: 6px; } .add-folder .dlg-choice > .ell:not(.rel) { flex: 1 0 calc(100% - 30px); } .add-folder .dlg-choice .rel { flex: 1 0 100%; max-width: none; padding-left: 30px; } }
 /* A folder Coral can't add: its line under the path, in the count's place. */
-.af-added li.bad { padding-block: 10px; align-items: flex-start; }
-.af-added li.bad svg { margin-top: 1px; }
-.af-added li.bad .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.af-added li.bad .ib { margin-block: -6px; }
-.af-added li.bad .ib svg { margin: 0; }
+.af-added li:is(.bad, .noted) { padding-block: 10px; align-items: flex-start; }
+.af-added:has(li .pill) { flex-shrink: 0; }
+.af-added li:is(.bad, .noted) svg { margin-top: 1px; }
+.af-added .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.af-added .what .pill { align-self: flex-start; margin-top: 6px; }
+.af-note { font-size: 13px; line-height: 18px; color: var(--secondary); overflow-wrap: anywhere; }
+.af-added li:is(.bad, .noted) .ib { margin-block: -6px; }
+.af-added li:is(.bad, .noted) .ib svg { margin: 0; }
 .af-error { font-size: 13px; line-height: 18px; color: var(--error); overflow-wrap: anywhere; }
 .af-added .ib { width: 32px; height: 32px; flex: none; }
 /* The same wizard on the setup page: glass in place of the dialog's fields, and the page's own button. */

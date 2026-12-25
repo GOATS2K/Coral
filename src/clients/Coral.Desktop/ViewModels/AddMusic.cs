@@ -14,9 +14,17 @@ public sealed partial class PickedFolder(string path, AlbumsWithoutName names) :
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Detail), nameof(Error), nameof(HasError), nameof(Spoken))] private FolderCount? _count;
     /// <summary>Why Done couldn't add it.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken))] private FolderProblem? _problem;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken), nameof(CanCombine), nameof(CombineNote))] private FolderProblem? _problem;
     /// <summary>Why its tracks couldn't be counted.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken))] private string? _countFailed;
+
+    /// <summary>The folders of Coral inside this one that Done takes into it: the user chose Combine.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CombineNote))] private IReadOnlyList<string>? _combineWith;
+    public bool CanCombine => Problem?.Folders is not null;
+    public string? CombineNote => CombineWith is not { } folders || Problem is not null ? null
+        : $"Coral combines it with {(folders.Count == 1 ? AddMusicWizard.LastPart(folders[0]) : $"{folders.Count} folders")}. Plays, favourites and playlists stay.";
+
+    public void Combine() => (CombineWith, Problem) = (Problem?.Folders, null);
 
     /// <summary>"Counting · 3,165", then "4,009 tracks".</summary>
     public string Detail => Count is { Done: true } c ? ModelExtensions.Count(c.Found, "track") : $"Counting · {Count?.Found ?? 0:N0}";
@@ -184,7 +192,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
         return cut > 0 ? new PathParts(path[..cut], path[cut..]) : new PathParts("", path);
     }
 
-    private static string LastPart(string path) =>
+    internal static string LastPart(string path) =>
         path.Split(IsWindowsPath(path) ? ['\\', '/'] : ['/'], StringSplitOptions.RemoveEmptyEntries) is [.., var last] ? last : path;
 
     private async Task Open()
@@ -353,7 +361,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
         Exception? failure = null;
         await Guard.Run(async () => added = await _api.AddMusicFolders(new AddMusicFoldersRequest
         {
-            Folders = Picked.Select(f => new AddMusicFolderRequest { Path = f.Path, AlbumsWithoutName = f.Names }).ToList(),
+            Folders = Picked.Select(f => new AddMusicFolderRequest { Path = f.Path, AlbumsWithoutName = f.Names, CombineWith = f.CombineWith }).ToList(),
         }, _closed.Token), "add music folders", e => failure = e);
         if (added is not null) Finish(added);
         else if (failure is not null && !_closed.IsCancellationRequested) await NotAdded(failure);

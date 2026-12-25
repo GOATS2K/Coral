@@ -6650,6 +6650,13 @@
           },
           "albumsWithoutName": {
             "$ref": "#/components/schemas/AlbumsWithoutName"
+          },
+          "combineWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         }
       },
@@ -7799,6 +7806,13 @@
           },
           "message": {
             "type": "string"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         }
       },

@@ -187,6 +187,12 @@ public class ScanWorker : BackgroundService
             return;
         }
 
+        if (await indexer.TakeInFoldersInside(library, cancellationToken))
+        {
+            await reporter.CompleteScan(job.RequestId);
+            return;
+        }
+
         await reporter.ScanStarted(job.RequestId, library, job.Trigger);
         var files = await ListFiles(scanner, reporter, library, job, cancellationToken);
         _logger.LogInformation("Expecting {ExpectedTracks} tracks to process", files.Count);

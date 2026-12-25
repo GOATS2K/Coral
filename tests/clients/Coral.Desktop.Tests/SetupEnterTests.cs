@@ -42,7 +42,7 @@ public class SetupEnterTests
         {
             await Settle();
             var box = window.GetVisualDescendants().OfType<TextBox>()
-                .First(t => t.IsEffectivelyVisible && (step == SetupStep.Account ? t.Name == "UsernameBox" : t.Watermark == setup.FolderPlaceholder));
+                .First(t => t.IsEffectivelyVisible && (step == SetupStep.Account ? t.Name == "UsernameBox" : t.Watermark == "Choose a folder, or type its path"));
             box.Focus();
             await Settle();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");

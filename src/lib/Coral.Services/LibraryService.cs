@@ -18,6 +18,8 @@ namespace Coral.Services
         /// <summary>The tracks with these ids that exist, by id.</summary>
         public Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds);
         public Task<Track?> GetTrack(Guid trackId);
+        /// <summary>The track's file, without the track. Null: no such track.</summary>
+        public Task<TrackFile?> GetTrackFile(Guid trackId);
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
         /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
@@ -131,6 +133,11 @@ namespace Coral.Services
                 .ThenInclude(a => a.AudioMetadata)
                 .FirstOrDefaultAsync(t => t.Id == trackId);
         }
+
+        public Task<TrackFile?> GetTrackFile(Guid trackId) => _context.Tracks
+            .Where(t => t.Id == trackId)
+            .Select(t => new TrackFile(t.AudioFile.FilePath, (long)t.AudioFile.FileSizeInBytes, t.AudioFile.Codec))
+            .FirstOrDefaultAsync();
 
         public async Task<TrackDto?> GetTrackDto(Guid trackId)
         {

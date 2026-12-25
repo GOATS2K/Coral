@@ -187,17 +187,10 @@ internal sealed class MacMenu
     {
         var file = AddMenu("File");
         Add(file, "New Playlist", () => InLibrary && !_shell.Offline, InWindow(() => _shell.NewPlaylistCommand.Execute(null)), Key.N);
-        Add(file, "Add Music Folder…", () => InLibrary && _shell is { IsAdmin: true, Offline: false }, InWindow(AddMusicFolder));
+        Add(file, "Add Music Folder…", () => InLibrary && _shell is { IsAdmin: true, Offline: false }, InWindow(_shell.OpenAddMusic));
         Add(file, "Downloads", () => InLibrary, InWindow(() => _shell.GoDownloadsCommand.Execute(null)), update: i => i.IsVisible = _shell.HasDownloads);
         file.Add(new NativeMenuItemSeparator());
         Add(file, "Close Window", () => AnyWindow, _main.CloseShown, Key.W);
-    }
-
-    /// <summary>As Home's "Add a music folder".</summary>
-    private void AddMusicFolder()
-    {
-        if (_shell.UsesThisComputer && _shell.PickFolder is not null) _shell.PickAndAddFolder().Forget();
-        else _shell.Navigate(new MusicFoldersPageViewModel(_shell));
     }
 
     private void AddEdit()

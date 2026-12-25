@@ -116,9 +116,11 @@ public class AccessTests
     [Theory]
     [InlineData("POST", "api/music-folders", """{ "path": "/", "albumsWithoutName": 7 }""")]
     [InlineData("POST", "api/music-folders/batch", """{ "folders": [{ "path": "/", "albumsWithoutName": 7 }] }""")]
+    [InlineData("POST", "api/music-folders/batch", """{ "folders": [null] }""")]
+    [InlineData("POST", "api/music-folders/batch", """{ "folders": [{ "path": "" }] }""")]
     [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11", """{ "albumsWithoutName": 7 }""")]
     [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11", """{ "albumsWithoutName": "Other" }""")]
-    public async Task AnUnknownChoice_Answers400(string method, string path, string body)
+    public async Task ABadRequest_Answers400(string method, string path, string body)
     {
         await using var coral = await LibraryFixture.Start();
         using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };

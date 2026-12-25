@@ -53,10 +53,17 @@ and plays with it. It is replaced.
 | Artist merges and names never split | Stay | |
 | The choice for albums without a name | Goes with the folder | No. The wizard asks for it |
 
-**Playlists.** A playlist shows only tracks Coral has, so it has no gaps. Coral remembers each track's place. Coming
-back, tracks go in from the lowest place to the highest, each at its old number, or at the end when the list is shorter
-now. An unchanged playlist is exactly as before. In a changed one the places are close. A playlist deleted meanwhile
-stays deleted. The same goes for a user.
+**Playlists.** A playlist shows only tracks Coral has, so it has no gaps. Coral remembers each track's place in the full
+list: the tracks shown and the ones remembered. One function makes that list. It takes the tracks shown and puts the
+remembered ones in, from the lowest place to the highest, each at its number, or at the end when the list is shorter now.
+
+- **Leaving:** the tracks that leave get their number in the full list, and so do the ones already remembered.
+- **Coming back:** the new order is the full list without the tracks that are still away. Those get their number in it.
+
+An unchanged playlist is exactly as before, also when several folders or drives leave and come back at different times
+and in any order. In a changed one the places are close. Example: H1, T1, H2, T2. House leaves with places 0 and 2, then
+Techno with 1 and 3. A playlist deleted meanwhile stays deleted. The same goes for a user. Liked Songs works the same way,
+and a track liked again meanwhile is there once.
 
 **A file that was moved** meanwhile is a new track, as today.
 
@@ -72,7 +79,7 @@ stays deleted. The same goes for a user.
 - `Recall` gives things back during a scan. `CreateTrackBulk`, `GetAlbumBulk` and `GetArtistBulk` ask it for the old id
   and date. Each batch save brings back the tracks, their plays and the rest, and keeps the playlist places in the memory.
   Playlist places and Liked Songs go back once, when the scan of the folder is over: in one transaction, from the lowest
-  remembered place to the highest. So it does not matter which batch a track comes in. A track's memory is deleted only
+  remembered place to the highest (see "Playlists"). So it does not matter which batch a track comes in. A track's memory is deleted only
   when its places are back too. A scan that stops early keeps them, and the next finished scan puts them back. What a
   batch has brought back leaves the memory in the same transaction, so nothing comes back twice.
 
@@ -214,6 +221,9 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
   and deleted meanwhile, and one with the same track twice. Back through a parent folder. An album in two folders.
 - **Playlist order:** a folder with more than 50 directories, removed and added again, with a playlist and Liked Songs in
   another order than the folder's. Both have the same order as before. The same with a scan stopped after the first batch.
+- **Several folders:** a playlist and Liked Songs with H1, T1, H2, T2. Remove House, then Techno, and add the parent: the
+  same order. Also with three folders that come back one by one in every order, and with two drives inside one folder that
+  are unplugged and come back at different times.
 - **Files:** every file's bytes and write time are the same after removing and adding again.
 - **Another file at the same path:** other length, other size with other or empty tags: a new track with nothing of the old
   one. The first file put back gets its own memory. Changed tags of the same file: everything returns.

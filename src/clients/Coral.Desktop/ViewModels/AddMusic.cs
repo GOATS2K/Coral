@@ -478,13 +478,21 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
 
 public sealed partial class ShellViewModel
 {
+    private bool _addMusicWaits;
+
     /// <summary>
     /// The wizard over the page the user is on: Settings › Music folders, Home, the Mac menu, and the first start with
-    /// an empty library.
+    /// an empty library. Another dialog open at the time (on a first start, the one that says why nothing plays) goes
+    /// first: the wizard opens when it closes.
     /// </summary>
     internal void OpenAddMusic()
     {
         if (Api is null) return;
+        if (Modal is not null)
+        {
+            _addMusicWaits = true;
+            return;
+        }
         AddMusicWizard? wizard = null;
         wizard = new AddMusicWizard(this, added =>
         {

@@ -48,7 +48,9 @@ public class AddMusicTests : IDisposable
     private static CoralApiException Failed(string error, params FolderProblem[] problems) =>
         new(new ApiError { Error = error }, HttpStatusCode.BadRequest) { FolderProblems = problems };
 
-    private async Task<(ShellViewModel Shell, AddMusicWizard Wizard)> Open(bool thisComputer = false, DeviceOs os = DeviceOs.Linux)
+    private sealed record Opened(ShellViewModel Shell, AddMusicWizard Wizard);
+
+    private async Task<Opened> Open(bool thisComputer = false, DeviceOs os = DeviceOs.Linux)
     {
         _api.SystemInfo(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SystemInfoDto { CpuCores = 4, MaxConcurrentInstances = 2, Os = os }));
         var ui = await ViewShell.Create(_api, name: "add-music");
@@ -56,7 +58,7 @@ public class AddMusicTests : IDisposable
         ui.Shell.OpenAddMusic();
         var wizard = Assert.IsType<AddMusicWizard>(ui.Shell.Modal);
         await wizard.Opening;
-        return (ui.Shell, wizard);
+        return new Opened(ui.Shell, wizard);
     }
 
     private static void Pick(AddMusicWizard wizard, params string[] paths)
@@ -159,8 +161,11 @@ public class AddMusicTests : IDisposable
         Pick(wizard, "/srv/b");
         wizard.Enter();
         await Gpus.Pump(() => shell.Modal is null);
-        Assert.Equal([("/srv/a", AlbumsWithoutName.UnknownAlbum), ("/srv/b", AlbumsWithoutName.FolderName)],
-            Assert.Single(_batches).Folders.Select(f => (f.Path, f.AlbumsWithoutName!.Value)));
+        Assert.Equal(
+            [
+                new AddMusicFolderRequest { Path = "/srv/a", AlbumsWithoutName = AlbumsWithoutName.UnknownAlbum },
+                new AddMusicFolderRequest { Path = "/srv/b", AlbumsWithoutName = AlbumsWithoutName.FolderName },
+            ], Assert.Single(_batches).Folders);
     }
 
     [AvaloniaFact]
@@ -294,6 +299,22 @@ public class AddMusicTests : IDisposable
         await _api.Received().CountMusic(Path.Join(home, "/Music"), Arg.Any<CancellationToken>());
         await wizard.DoneCommand.ExecuteAsync(null);
         Assert.Equal(Path.Join(home, "/Music"), Assert.Single(Assert.Single(_batches).Folders).Path);
+    }
+
+    /// <summary>A first start where libmpv didn't load: its dialog stays, and the wizard comes after it.</summary>
+    [AvaloniaFact]
+    public async Task TheWizardWaitsForTheDialogThatIsOpen()
+    {
+        var ui = await ViewShell.Create(_api, name: "add-music");
+        var noAudio = new AudioEngineDialog(new Playback.AudioEngineFailure(Playback.AudioEngineProblem.NotFound, "libmpv-2.dll", []), () => { });
+        ui.Shell.Modal = noAudio;
+        ui.Shell.OpenAddMusic();
+        Assert.Same(noAudio, ui.Shell.Modal);
+        ui.Shell.CloseModalCommand.Execute(null);
+        Assert.IsType<AddMusicWizard>(ui.Shell.Modal);
+        // Once: closing the wizard opens no other.
+        ui.Shell.CloseModalCommand.Execute(null);
+        Assert.Null(ui.Shell.Modal);
     }
 
     /// <summary>Home's button opens the wizard over Home, with every server.</summary>

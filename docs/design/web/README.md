@@ -1027,7 +1027,7 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - "Use this computer" / "Listen to music on your computer."
   - "Connect to a server" / "Sign in to your Coral server." It opens the sign-in page.
   - It shows when nothing was chosen yet. Someone who used a server before (a server is remembered) gets the sign-in page.
-- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the wizard that adds music over it (see "Adding music"). Cancel leaves Home's empty library.
+- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the wizard that adds music over it (see "Adding music"). When the audio engine's dialog shows, the wizard opens after it closes. Cancel leaves Home's empty library.
   - When a Coral server already has the data folder and answers, Desktop signs in to it with local sign-in and starts no server. When that server refuses local sign-in, the sign-in page opens with its address, the Password ring and "Enter your username and password".
 - **Later starts** open Home at once. The server starts beside the window, and the pages load when it is up.
 - **Problems** replace the two rows, in the "Can’t reach Coral" layout (title 22/28 700, line 15/20 secondary 8 below, the card button "Try again" 24 below, which reads "Trying…"), then plain 15px links in the wash's secondary colour:

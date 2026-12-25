@@ -635,9 +635,17 @@ public sealed partial class ShellViewModel : IServerRestartHost
 
     partial void OnModalChanged(object? value)
     {
-        if (value is not null || _pendingOffer is not { } p) return;
-        _pendingOffer = null;
-        OpenGpuOffer(p.Bytes, p.Start, p.Closed);
+        if (value is not null) return;
+        if (_pendingOffer is { } p)
+        {
+            _pendingOffer = null;
+            OpenGpuOffer(p.Bytes, p.Start, p.Closed);
+        }
+        else if (_addMusicWaits)
+        {
+            _addMusicWaits = false;
+            OpenAddMusic();
+        }
     }
 
     /// <summary>

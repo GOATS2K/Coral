@@ -2219,6 +2219,7 @@ export interface components {
         AddMusicFolderRequest: {
             path: string;
             albumsWithoutName?: components["schemas"]["AlbumsWithoutName"];
+            combineWith?: string[] | null;
         };
         AddMusicFoldersRequest: {
             folders: components["schemas"]["AddMusicFolderRequest"][];
@@ -2547,6 +2548,7 @@ export interface components {
             path: string;
             reason: components["schemas"]["FolderProblemReason"];
             message: string;
+            folders?: string[] | null;
         };
         FolderProblemListApiError: {
             error: string;

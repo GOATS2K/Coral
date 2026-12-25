@@ -32,11 +32,14 @@ public static class CoverRows
     {
         var rows = await context.TagOverrides.AsNoTracking()
             .Where(o => o.Key == TagKeys.Cover && o.Track.AudioFile.LibraryId == libraryId)
-            .Select(o => new { o.Id, o.Track.AlbumId, Value = o.Value!, o.UpdatedAt, HasArtwork = o.Track.Album.Artwork != null }).ToListAsync();
+            .Select(o => new { o.Id, o.Track.AlbumId, Value = o.Value!, o.UpdatedAt, HasArtwork = o.Track.Album.Artwork != null, o.Track.Album.GroupKey }).ToListAsync();
         foreach (var album in rows.GroupBy(r => r.AlbumId))
         {
             var chosen = album.Where(r => r.Value.StartsWith(Value(album.Key, null))).MaxBy(r => r.UpdatedAt);
             if (chosen != null && (chosen.HasArtwork || Picture(chosen.Value) == null))
+                continue;
+            // An Unknown Album holds files of many folders: it takes no folder's cover, which finds its folder again
+            if (chosen == null && Indexer.UnknownAlbum.Is(album.First().GroupKey))
                 continue;
             var same = album.GroupBy(r => r.Value).MaxBy(g => g.Count())!;
             if (chosen == null && same.Count() * 2 <= await context.Tracks.CountAsync(t => t.AlbumId == album.Key))

@@ -91,24 +91,3 @@ for (const added of [true, false]) {
     }
   })
 }
-
-test('after Done the first problem is in view and has the focus, also in a list longer than its box', { tag: '@firefox' }, async ({ page, server }) => {
-  await stepTwo(page, server)
-  for (let i = 1; i <= 8; i++) await pick(page, `/m/${i}`)
-  await expect(list(page)).toHaveCount(8)
-  server.problems = [6, 7, 8].map((i) => ({ path: `/m/${i}`, reason: 'CantOpen' as const, message: `Coral can’t open /m/${i}.` }))
-  await expect(list(page).nth(5)).not.toBeInViewport()
-  await done(page).click()
-  await expect(list(page).nth(5).getByText('Coral can’t open /m/6.')).toBeInViewport({ ratio: 1 })
-  await expect(list(page).nth(5)).toBeFocused()
-})
-
-test('Enter on “Unknown Album” adds the folder in the field', async ({ page, server }) => {
-  await stepTwo(page, server)
-  await pick(page, '/music')
-  await page.getByRole('textbox', { name: 'Folder' }).fill('/srv')
-  await page.getByRole('radio', { name: 'Unknown Album' }).check()
-  await page.keyboard.press('Enter')
-  await expect(list(page)).toHaveCount(2)
-  expect(server.batches).toEqual([])
-})

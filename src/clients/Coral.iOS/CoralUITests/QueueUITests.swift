@@ -47,7 +47,9 @@ final class QueueUITests: CoralUITestCase {
         }
         // Autoplay lines up its track once More like this has loaded.
         XCTAssertTrue(app.buttons.matching(identifier: "similar-row").firstMatch.appears(within: 20), "no More like this rows")
-        scrollTo(app.buttons["np-next"], up: false, swipes: 8)
+        // By the header: after a short scroll Next counts as hittable under it, and a tap on it hits the header.
+        tapWhenReady(app.buttons["Back to the top"].firstMatch, "the header's Back to the top")
+        settle()
         for _ in 0..<(count - 1) {
             let old = title.label
             app.buttons["np-next"].tap()

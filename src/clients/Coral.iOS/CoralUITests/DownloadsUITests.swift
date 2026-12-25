@@ -1,6 +1,7 @@
 import XCTest
 
-/// Downloads: an album, a track, Downloaded only, and the download Live Activity.
+/// Downloads: an album, a track, Downloaded only, and the download Live Activity. Downloads that go on without Coral on
+/// screen: BackgroundDownloadsUITests.
 final class DownloadsUITests: CoralUITestCase {
     /// Download an album from its page (asking for the quality), then see it in Settings → Downloads.
     func testDownloadAlbum() throws {
@@ -31,96 +32,6 @@ final class DownloadsUITests: CoralUITestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", albumName)).firstMatch.appears(within: 10),
                       "\(albumName) isn't in Settings → Downloads")
         shot("dl-page")
-    }
-
-    /// An album download goes on with Coral in the background and the screen locked: the Lock Screen's Live
-    /// Activity ends when the last file lands, and the album is on the phone when Coral opens again. The simulator
-    /// keeps Coral running a while after Home (it was 45 s and more), so a test can't wait for the suspension;
-    /// testAlbumFinishesAfterCoralIsClosed covers a download with Coral not running. Use an album that takes a
-    /// while: CORAL_TEST_ALBUM, and CORAL_TEST_QUALITY=aac for a lossless one, so the server transcodes.
-    func testAlbumFinishesInTheBackground() throws {
-        let albumName = try startAlbumDownload()
-        lockScreen()
-        XCTAssertTrue(waitUntil(timeout: 15) { self.coralBar() },
-                      "no download card on the Lock Screen (did the album finish first? The server keeps its transcodes: pick another)")
-        shot("bg-locked")
-        // The activity ends only when the queue is empty: the last file landed while Coral was in the background.
-        let ended = waitUntil(timeout: 300) { !self.coralBar() }
-        shot("bg-ended")
-        XCTAssertTrue(ended, "the download card stayed on the Lock Screen")
-        XCTAssertNotEqual(app.state, .runningForeground)
-        app.activate()
-        XCTAssertTrue(app.buttons["Downloaded. Remove \(albumName) from this iPhone"].appears(within: 5),
-                      "\(albumName) isn't on the phone after the background download")
-        shot("bg-done")
-    }
-
-    /// Coral closed by the system (not swiped away) while an album downloads: iOS finishes the files and launches
-    /// Coral in the background for the session's events, which records them and ends the Live Activity. The next
-    /// launch lists the album.
-    func testAlbumFinishesAfterCoralIsClosed() throws {
-        let albumName = try startAlbumDownload()
-        lockScreen()
-        XCTAssertTrue(waitUntil(timeout: 15) { self.coralBar() }, "no download card on the Lock Screen")
-        app.terminate()
-        // A Live Activity outlives the app; only Coral, relaunched for the session, ends it.
-        let ended = waitUntil(timeout: 300) { !self.coralBar() }
-        shot("closed-ended")
-        XCTAssertTrue(ended, "the download card stayed on the Lock Screen")
-        app.launchArguments = []
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        openAlbum(albumName)
-        XCTAssertTrue(app.buttons["Downloaded. Remove \(albumName) from this iPhone"].appears(within: 5),
-                      "\(albumName) isn't listed after the next launch")
-        shot("closed-done")
-    }
-
-    /// Signs in and starts the album's download (AAC 320 with CORAL_TEST_QUALITY=aac); returns its name.
-    private func startAlbumDownload() throws -> String {
-        signIn()
-        let albumName = try albumToPlay()
-        openAlbum(albumName)
-        let circle = app.buttons["Download \(albumName)"].firstMatch
-        XCTAssertTrue(circle.appears(within: 10), "no download circle on the album page")
-        circle.tap()
-        let confirm = app.buttons["download-confirm"]
-        XCTAssertTrue(confirm.appears(within: 10), "no quality sheet after the download circle")
-        if env["CORAL_TEST_QUALITY"] == "aac" {
-            tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "AAC 320")).firstMatch, "AAC 320 in the quality sheet")
-        }
-        confirm.tap()
-        let downloading = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Downloading \(albumName)")).firstMatch
-        XCTAssertTrue(downloading.appears(within: 15), "the album didn't start downloading")
-        return albumName
-    }
-
-    /// Home, then the Lock Screen (allowing Live Activities the first time).
-    private func lockScreen() {
-        XCUIDevice.shared.press(.home)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
-        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        for b in ["Allow", "Always Allow"] where springboard.buttons[b].appears(within: 2) { springboard.buttons[b].tap() }
-    }
-
-    /// Whether the screen shows the download card's coral bar (#FF6B5E).
-    private func coralBar() -> Bool {
-        guard let cg = XCUIScreen.main.screenshot().image.cgImage, let data = cg.dataProvider?.data,
-              let p = CFDataGetBytePtr(data) else { return false }
-        let bpp = cg.bitsPerPixel / 8
-        var hits = 0
-        for y in stride(from: cg.height / 2, to: cg.height, by: 2) {
-            for x in stride(from: 0, to: cg.width, by: 2) {
-                let o = y * cg.bytesPerRow + x * bpp
-                // BGRA or RGBA: the bar is the only strong red with low green and blue on the Lock Screen.
-                let (a, g, c) = (Int(p[o]), Int(p[o + 1]), Int(p[o + 2]))
-                let (r, b) = cg.bitmapInfo.contains(.byteOrder32Little) ? (c, a) : (a, c)
-                if r > 215, (80...135).contains(g), (65...125).contains(b) { hits += 1 }
-            }
-        }
-        return hits > 150
     }
 
     /// After Download from a track's ···, the menu offers Remove download,

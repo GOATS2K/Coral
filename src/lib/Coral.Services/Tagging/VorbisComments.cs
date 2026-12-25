@@ -108,6 +108,15 @@ internal sealed class VorbisComments
     private static bool IsAppData(NativeEntry e) =>
         e.Raw != null && (AppDataDetector.IsAppData(e.Value) || VorbisNaming.Instance.Comparer.Equals(e.Name, "COVERART"));
 
+    /// <summary>Puts a new cover in the cover's place, or removes it (Ogg).</summary>
+    public void Apply(CoverChange cover)
+    {
+        var entries = CoverPlace.Put(Entries, e => IsPicture(e) ? FlacPicture.Parse(Convert.FromBase64String(e.Value)).Type : null,
+            cover.Picture is { } picture ? new NativeEntry(VorbisNaming.PictureName, Convert.ToBase64String(FlacPicture.ToBytes(picture))) : null);
+        Entries.Clear();
+        Entries.AddRange(entries);
+    }
+
     /// <summary>Applies text changes. Other apps' data and pictures can't be changed through text.</summary>
     public void Apply(IReadOnlyDictionary<string, string?> changes)
     {

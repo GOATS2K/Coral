@@ -4,6 +4,9 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.Services;
 
+/// <summary>What <see cref="DownloadFiles.Check"/> says about two folders. Unknown: one can't be read or written now.</summary>
+internal enum FolderCheck { Unknown, SameFolder, SameDrive, OtherDrive }
+
 /// <summary>
 /// The disk for downloads: downloads.json, and the files in the download folder. Only <see cref="DownloadWorker"/> and its
 /// jobs call it, off the window's thread (and the store once, to read the list before the window shows). The folder can
@@ -90,6 +93,47 @@ internal partial class DownloadFiles(string directory)
         }
     }
 
+    private const string CheckName = ".coral-check-";
+
+    /// <summary>
+    /// Whether two paths are one folder (a link, a network drive's letter), and whether a rename is enough between them. A
+    /// small empty folder in <paramref name="to"/> tells: it shows up in the other one, or can be moved there.
+    /// </summary>
+    public virtual FolderCheck Check(string from, string to)
+    {
+        try
+        {
+            // A folder that is gone isn't made again.
+            if (!Directory.Exists(from) || !Directory.Exists(to)) return FolderCheck.Unknown;
+            // What a crash left.
+            foreach (var old in new[] { from, to }.SelectMany(f => Directory.GetDirectories(f, CheckName + "*"))) Directory.Delete(old);
+            var name = CheckName + Guid.NewGuid().ToString("N");
+            string here = Path.Combine(to, name), there = Path.Combine(from, name);
+            Directory.CreateDirectory(here);
+            try
+            {
+                if (Directory.Exists(there)) return FolderCheck.SameFolder;
+                try { Directory.Move(here, there); }
+                catch (Exception e) when (IsDiskError(e))
+                {
+                    Console.Error.WriteLine($"[Downloads] {to} is on another drive than {from}: {e.Message}");
+                    return FolderCheck.OtherDrive;
+                }
+                return FolderCheck.SameDrive;
+            }
+            finally
+            {
+                if (Directory.Exists(here)) Directory.Delete(here);
+                if (Directory.Exists(there)) Directory.Delete(there);
+            }
+        }
+        catch (Exception e) when (IsDiskError(e))
+        {
+            Console.Error.WriteLine($"[Downloads] can't check {from} and {to}: {e.Message}");
+            return FolderCheck.Unknown;
+        }
+    }
+
     private bool _spaceLogged;
 
     /// <summary>The drive the folder is on; null when nobody can tell.</summary>
@@ -138,6 +182,16 @@ internal partial class DownloadFiles(string directory)
 
     /// <summary>Moves a file to its place, over an older one.</summary>
     public virtual void Move(string from, string to) => File.Move(from, to, overwrite: true);
+
+    /// <summary>Copies a file of the user's downloads to a .part file. When it ends, the bytes are on the drive.</summary>
+    public virtual async Task Copy(string from, string part, CancellationToken stop)
+    {
+        if (new FileInfo(from).LinkTarget is not null) throw new IOException("It is a link.");
+        await using var source = File.OpenRead(from);
+        await using var target = File.Create(part);
+        await source.CopyToAsync(target, stop);
+        target.Flush(flushToDisk: true);
+    }
 
     /// <summary>For tests: how one file is deleted.</summary>
     public Func<string, string?> DeleteFile { get; set; } = Delete;

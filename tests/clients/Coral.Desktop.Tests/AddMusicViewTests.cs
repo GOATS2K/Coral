@@ -184,6 +184,28 @@ public class AddMusicViewTests
         }
     }
 
+    /// <summary>A long name in the server's folder list is cut at its end: the tooltip has all of it.</summary>
+    [AvaloniaFact]
+    public async Task ANameInTheFolderListHasATooltip()
+    {
+        const string name = "Break & Total Science - Gun Finger & Acquiesce (2022) [TRIII001] [WEB FLAC] [24 bit]";
+        var api = Gpus.Api(Gpus.Status(GpuStateDto.None));
+        api.RootDirectories(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>(["/srv/" + name]));
+        var ui = await ViewShell.Create(api, name: "add-music-view");
+        var window = ui.Window(1040, 720);
+        try
+        {
+            ui.Shell.OpenAddMusic();
+            Button? Row() => window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("dir") && b.IsEffectivelyVisible);
+            await Gpus.Pump(() => Row() is not null);
+            Assert.Equal(name, ToolTip.GetTip(Row()!));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>A long path: its start is cut, and the folder's own name is whole.</summary>
     [AvaloniaTheory]
     [InlineData("Untrue", 1)]

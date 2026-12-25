@@ -390,7 +390,9 @@ public class EmbeddingWorker : BackgroundService
 
             try
             {
-                await _embeddingService.RecordFailedEmbeddingAsync(track.Id, ex.Message);
+                // Not when it left the library, with its drive or its music folder: it is analysed when it is back
+                if (await InLibraryAsync(track.Id))
+                    await _embeddingService.RecordFailedEmbeddingAsync(track.Id, ex.Message);
             }
             catch (Exception recordEx)
             {

@@ -1424,6 +1424,11 @@ body.resizing .app * { backdrop-filter: none !important; }
 .te-keys { margin: 8px 0 0; padding-left: 74px; font-size: 12px; line-height: 16px; color: var(--secondary); }
 @media (max-width: 767px) { .te-keys { display: none; } }
 
+/* Tag to filename, with folders in the template: the folder over the names that go there */
+.te-names .te-folder { flex-direction: row; align-items: flex-start; gap: 8px; padding: 20px 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.te-names .te-folder:first-child { padding-top: 8px; }
+.te-names .te-folder svg { flex: none; margin-top: 2px; color: var(--secondary); }
+
 /* MARK: The cover, shown and replaced */
 .cv { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .cv-art { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }

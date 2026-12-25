@@ -82,7 +82,7 @@ public sealed class CoverGlow : Control
     /// <summary>Light reaches full strength 60% down the header: (8 + .6 × 232 − 96) / 480.</summary>
     private const double HeaderFull = (8 + 0.6 * 232 - 96) / 480.0;
 
-    protected override async void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property != SourceProperty) return;
@@ -91,7 +91,11 @@ public sealed class CoverGlow : Control
         _band = null; // the last cover's glow doesn't linger
         _key = _wanted = null;
         InvalidateVisual();
-        if (url is null) return;
+        if (url is not null) LoadCover(url).Forget();
+    }
+
+    private async Task LoadCover(Uri url)
+    {
         // A small image scaled up and blurred looks the same as blurring the full one, at a fraction of the cost.
         var bmp = await ImageStore.Shared.Get(url, 96);
         if (Source != url || bmp is null) return;
@@ -126,7 +130,9 @@ public sealed class CoverGlow : Control
     private sealed record BandKey(SKImage Cover, SKSizeI Size, float Scale, bool Light);
 
     /// <summary>Makes the band on a worker thread (the blur takes tens of ms at 2×), then shows it if still wanted.</summary>
-    private async void Build(BandKey key)
+    private void Build(BandKey key) => BuildBand(key).Forget();
+
+    private async Task BuildBand(BandKey key)
     {
         _wanted = key;
         var image = await Task.Run(() =>

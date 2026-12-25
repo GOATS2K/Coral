@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
@@ -88,7 +89,7 @@ public sealed partial class ArtistNamesPageViewModel(ShellViewModel shell) : Pag
         {
             Show(await Api.ArtistNames());
         }
-        catch (CoralApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             Shell.Failed(e);
         }
@@ -205,14 +206,8 @@ public sealed partial class MergeArtistsDialog : ObservableObject
     private async Task Confirm()
     {
         Error = null;
-        try
-        {
-            await _confirm(Kept.Artist, Options.Where(o => !o.Selected).Select(o => o.Artist).ToList());
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
+        await Guard.Run(() => _confirm(Kept.Artist, Options.Where(o => !o.Selected).Select(o => o.Artist).ToList()), "merge artists",
+            e => Error = MergeWizardDialog.MergeFailed(e));
     }
 }
 
@@ -263,16 +258,10 @@ public sealed partial class MakeOneArtistDialog(TogetherSuggestion? suggestion, 
     private async Task Confirm()
     {
         Error = null;
-        try
-        {
-            IReadOnlyList<Guid> also = AlsoMerge && suggestion?.OtherSpelling is { } o ? [o.Id] : [];
-            await confirm(Name.Trim(), also);
-        }
-        catch (CoralApiException e)
-        {
-            // No tag contains the name, so nothing is saved. PROVISIONAL: the backend's 404 for it.
-            Error = e.Status == System.Net.HttpStatusCode.NotFound ? NoTags(Name.Trim()) : e.Message;
-        }
+        IReadOnlyList<Guid> also = AlsoMerge && suggestion?.OtherSpelling is { } o ? [o.Id] : [];
+        // No tag contains the name, so nothing is saved. PROVISIONAL: the backend's 404 for it.
+        await Guard.Run(() => confirm(Name.Trim(), also), "make one artist", e =>
+            Error = e is CoralApiException { Status: System.Net.HttpStatusCode.NotFound } ? NoTags(Name.Trim()) : Guard.DialogText(e));
     }
 }
 
@@ -357,7 +346,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 // Not only CoralApiException: anything else left the task faulted with nobody looking, so no rows and no word.
-                Console.Error.WriteLine($"[Coral] merge wizard: search \"{query}\" failed: {e.Message}");
+                Console.Error.WriteLine($"[Coral] merge wizard: search \"{query}\" failed: {e}");
             }
         }
         if (version != _version) return;
@@ -422,7 +411,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
             Changing.Clear();
             Unchanged.Clear();
             Step = 3;
-            try
+            await Guard.Run(async () =>
             {
                 var p = await _previewOf(kept, Others(kept));
                 foreach (var r in p.Releases) (r.Changes ? Changing : Unchanged).Add(Row(r, p.KeptName));
@@ -430,16 +419,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
                 OnPropertyChanged(nameof(HasChanging));
                 OnPropertyChanged(nameof(HasUnchanged));
                 OnPropertyChanged(nameof(UnchangedLabel));
-            }
-            catch (CoralApiException e)
-            {
-                Error = e.Message;
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Console.Error.WriteLine($"[Coral] merge wizard: preview failed: {e}");
-                Error = "Couldn’t load the releases.";
-            }
+            }, "merge wizard: preview", e => Error = OwnLine(e, "Couldn’t load the releases."));
         }
         NextCommand.NotifyCanExecuteChanged();
         MergeCommand.NotifyCanExecuteChanged();
@@ -469,20 +449,13 @@ public sealed partial class MergeWizardDialog : ObservableObject
     private async Task Merge()
     {
         Error = null;
-        try
-        {
-            await _merge(Kept!, Others(Kept!));
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Console.Error.WriteLine($"[Coral] merge wizard: merge failed: {e}");
-            Error = "Couldn’t merge these artists.";
-        }
+        await Guard.Run(() => _merge(Kept!, Others(Kept!)), "merge wizard: merge", e => Error = MergeFailed(e));
     }
+
+    /// <summary>The dialog's own line for every failure. An unreachable server keeps its longer line, which says what to check.</summary>
+    internal static string MergeFailed(Exception e) => OwnLine(e, "Couldn’t merge these artists.");
+
+    private static string OwnLine(Exception e, string line) => e is CoralApiException { Unreachable: true } ? e.Message : line;
 }
 
 public sealed partial class ShellViewModel
@@ -518,7 +491,7 @@ public sealed partial class ShellViewModel
             case ArtistPageViewModel p when keep is not null && gone.Any(g => g.Id == p.Id):
                 OpenArtist(keep.Id, keep.Name);
                 break;
-            case ArtistPageViewModel or ArtistsPageViewModel or DiscographyPageViewModel:
+            case ArtistPageViewModel or ArtistsPageViewModel:
                 await CurrentPage.Reload();
                 break;
         }
@@ -545,7 +518,7 @@ public sealed partial class ShellViewModel
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    Console.Error.WriteLine($"[Coral] merge wizard: merged, but the reload failed: {e.Message}");
+                    Console.Error.WriteLine($"[Coral] merge wizard: merged, but the reload failed: {e}");
                 }
             });
     }
@@ -559,5 +532,5 @@ public sealed partial class ShellViewModel
         OpenMergeWizard(source, null);
     });
 
-    internal MenuEntry MergeWithEntry(ArtistTarget a) => new("Merge with…", Icons.Merge, () => _ = MergeWith(a));
+    internal MenuEntry MergeWithEntry(ArtistTarget a) => new("Merge with…", Icons.Merge, () => MergeWith(a).Forget());
 }

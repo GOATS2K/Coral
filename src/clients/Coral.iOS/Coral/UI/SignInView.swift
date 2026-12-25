@@ -92,7 +92,8 @@ struct SignInView: View {
                     }
                     .padding(.top, 97)
                     .padding(.bottom, 39)
-                    .transition(Self.crossfade)
+                    // With Reduce Motion the form takes its new place at once, so the large header can't fade out over it.
+                    .transition(reduceMotion ? .asymmetric(insertion: Self.crossfade, removal: .identity) : Self.crossfade)
                 }
                 form
             }

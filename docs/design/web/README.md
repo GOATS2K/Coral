@@ -17,7 +17,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Never write contrasts ("X, not Y"), reassurance lines, filler, idioms or dash asides.
 - Say "track", never "song". Use sentence case.
 - "Various Artists" is title-cased everywhere.
-- No file specs in the UI, and no monospace fonts.
+- No file specs in the UI, except the File list in Track details and the format in Download quality. No monospace fonts.
 - No grey detail text on section headers, and no subtext under titles.
 - Copy on big screens matches iOS, with "Tap" changed to "Click".
 - On desktop, "this browser" reads "this computer", and "this Mac" reads "this PC" on Windows.
@@ -205,7 +205,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground. On the designs the stops are `hsl(h 40% 35%)`, `hsl(h−2 36% 30%)`, `hsl(h−6 30% 19%)`, then the ground. The hue drifts 2 and 6 degrees down the wash.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground.
-- **Wash heights:** Home 520px, album and playlist 640px, artist 560px, Queue and Discography 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
+- **Artist page wash:** the newest release's colour, with no blurred cover behind it. Dark is an even gradient: the top colour at 0, mixed into the ground at 78% (22% down), 48% (46%), 20% (72%), then the ground. Light keeps the light wash.
+- **Wash heights:** Home 520px, album and playlist 640px, artist 600px (at least 62% of the window on the web), Queue 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
 - **Coral wash** (sign-in, setup, no music, empty playlist): hue 5. Dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 283, `hsl(359 30% 19%)` at 441, the ground at 630 (640 on the empty playlist). Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 346, the ground at 630.
 
 ### Cover glow
@@ -336,6 +337,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Every track list has them, except the Up next panel. Narrow (<768) rows leave both out.
   - Mood never shows on rows.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
+- **Picked rows** (mouse layouts only: web ≥768 and desktop): Ctrl-click (⌘-click on macOS) or Ctrl/⌘+Space adds or removes a row, Shift-click picks the range from the last picked row, Esc clears. A picked row has the Pill fill. Picking never plays; a plain click clears the pick. A right-click on a picked row opens the pick's menu: a "4 tracks" header, Play next, Add to queue, Add to playlist ›, then Edit tags (admins). Play next and Add to queue take the first 500 tracks of a bigger pick and say "Added the first 500 tracks.".
 
 ### Player bar
 
@@ -351,10 +353,10 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Previous:** restarts the track only after it has played 3 s since the change. Ignore a late position report from the track before, so Previous goes back.
 - **Links:**
   - The artwork opens the track's album.
-  - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
+  - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, or search (with the query restored). A discography context (from another app) opens the artist page. If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
   - Each artist name is its own link to that artist, so no chooser is needed. The artist line stays the artist while another device plays.
   - The title and artist names underline on hover, 3px under the text, and the artwork darkens to `brightness(.85)`. Each has a focus ring. Tab order: artwork, title, artists, ···.
-- **Title tooltip:** names the place, for example "Playing from Late night rollers". An album, playlist or artist context uses its name. Favourites, Tracks, Search and Discography use those words. A radio reads "Playing from <track title> radio". Screen readers get "Playing from …" as the link's description.
+- **Title tooltip:** names the place, for example "Playing from Late night rollers". An album, playlist or artist context uses its name. Favourites, Tracks and Search use those words. A discography context uses the artist's name. A radio reads "Playing from <track title> radio". Screen readers get "Playing from …" as the link's description.
   - Look: padding 8 12, r8, 13/18 in the text colour, the Menu glass with its .5px edge and the level 2 shadow. It sits 8 above the title, its left edge on the title's left edge.
 - **The ··· menu** ("More options for <title>"): 300px, right-aligned to the ···, anchored above it and kept 8px from the window edge. The ··· is a 36px button with the glyph in the secondary colour. Right-click on the player bar's track opens the same menu. Rows:
   - Add to queue
@@ -416,7 +418,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
   - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
-- **Artist:** Play next, Add to queue, Download (desktop), Add to favourites, a separator, then Discography. For admins, a separator and "Merge with…" (merge glyph) come last.
+- **Artist:** Play next, Add to queue, Download (desktop), Add to favourites. For admins, a separator and "Merge with…" (merge glyph) come last.
 - **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
 
@@ -426,7 +428,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - Albums: Recently added / Title / Artist / Year.
 - Artists: Name / Most releases (`releaseCount`, highest first, ties by name. The server sorts, so it holds across pages).
 - Tracks: Title / Artist / Album.
-- Discography: Newest / Oldest / Title.
+- Artist page discography: Newest / Oldest / Title.
 - Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 54 from the window top (4 under the button, as for every menu opened from a button).
 
 ### Toasts and banners
@@ -444,6 +446,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
+  - Desktop: a toast with a glyph and a pill can have one line ("Something went wrong."). It is 48px high with the banner's sides: padding 8 8 8 16.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
 
 ### Dialogs
@@ -456,12 +459,18 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
-- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens the 420 dialog titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
+- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens a 720 wide dialog (at most the window less 32) titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
   - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
   - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
-  - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
+  - "File" (the same label), last, then the same list: Format, Bitrate, Sample rate, Bit depth, Channels, Size, Audio MD5, Filename, Folder. A row shows only when its value is known. No known values: no File label.
+    - Format is the codec and "Lossless" or "Lossy": "FLAC · Lossless", "MP3 · Lossy", "AAC · Lossy". The rest reads "935 kbps", "44.1kHz" (every digit: "22.05kHz", "11.025kHz"), "16-bit", "Stereo" ("Mono", or the number of channels from 3), "32 MB".
+    - Filename and Folder: the label, then the whole text under it (13/18 secondary, gap 2, padding 12 16), on as many lines as it needs. At 720 a filename of about 95 characters fits on one line. The text can be selected. Folder is for admins only.
+    - Audio MD5 is for FLAC files: the checksum of the uncompressed audio, 32 capital letters and digits, drawn as Filename.
+    - Two versions of a track are never called duplicates, and nothing suggests deleting one.
+  - The title, × and the head stay. The lists scroll under them, with the scroll bar at the dialog's edge.
+  - From 768 the dialog's top is 120 and it ends at least 24 above the window's bottom. Below 768 it is centred, at least 16 from the top and bottom.
   - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
 ### Quick search
@@ -510,7 +519,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 ### Pills and segments
 
 - **Glass pill:** the Pill fill with the glass pill edge. Small pills are 32 tall, padding 0 16, full radius, 13/600 (Sessions Sign out, Rename, Recommend again, Change, Merge).
-- **Segment pills** (search scopes, Favourites, Discography): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
+- **Segment pills** (search scopes, Favourites, the artist page's types): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
 - **Segmented control** (Appearance): a group with padding 2, gap 2, full radius, the Pill fill. Each segment is 30 tall, padding 0 12, full radius, 13/600. The selected one uses the Selected segment colours.
 - **Grid/list switch:** a group with padding 2, gap 2, full radius, the Row hover fill. Each button is 32px. The selected one has the Pill fill with the glass pill edge and a text-colour glyph. The other has a secondary glyph. The sort button is 36px with the glyph in the text colour.
 - **Show more:** a 40px pill in the Pill fill with the glass pill edge, padding 0 24, 15/600, left-aligned, 8 under the rows.
@@ -578,8 +587,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Web first run** (`/api/auth/status` → requiresSetup): two steps.
   - Step indicator: gap 8, 24 below. Active: a 20×6 pill, full radius, `#FF8A7F` (light `#7C403C`). Inactive: a round 6px dot, `rgba(255,255,255,.28)` (light `rgba(17,24,33,.2)`). The step title is 22/28 700, centred, 16 below.
   1. "Create the admin account": Username and Password, then Continue. This calls register.
-  2. "Add your music": one list of folders, each row showing its track count or its scan ("Waiting to scan", "Scanning", "Scanning · 12,400 files found", "Scanning · 3,240 of 8,300"), then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
-  - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
+  2. "Add your music": the wizard that adds music (see "Adding music"), on the page. Done goes to Home, which shows the scan. "Add music later" under it goes there without music.
 - **Desktop sign-in:** inside the window chrome. Server is a field group of its own. The card or the group with Username and Password is 12 under it. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - Last, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
   - An unreachable server gives a ring on Server and "Can’t reach this server".
@@ -588,23 +596,35 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
 - **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.
   - Step 1: Username and Password in the sign-in field group, "Continue", then a plain "Change server" that goes back to the sign-in page. A refused name rings Username and shows the server's line. The session is saved as soon as the account is made, so a restart opens Home signed in, and Home's "Add your music" covers the rest.
-  - Step 2: the folder rows, the add row and "Done". Done opens Home. When the server runs on this computer, a 32px folder button ("Choose folder") opens the system's folder picker, and the picked folder is added at once. Rows read "Waiting to scan" from the add (also while the scan waits for the GPU answer), then "Scanning", "Scanning · 12,400 files found" while the files are listed, and "Scanning · n of m" while the tracks are read. The GPU offer opens over this step, as in Settings › Music folders.
+  - Step 2: the wizard that adds music (see "Adding music") in a 480px column, "Done" (the card button), and a plain "Add music later". Both open Home. The GPU offer opens over Home.
   - Set up by someone else meanwhile: back to the sign-in page with its note.
-  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username and the typed folder path stay. The password is cleared.
-- **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. In the desktop app on the user's own Linux computer it is "~/Music", and a typed "~" means their home folder. It is a placeholder only. Nothing is pre-filled.
+  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username, the picked folders and the typed path stay. The password is cleared.
+- **Adding music:** one wizard, the same in Settings › Music folders, on Home, in the Mac menu, on Desktop's first start (as a dialog, "Add your music") and in setup's step 2 (on the page).
+  - "Your folders" (a 13/18 600 label), once a folder is picked: a list in the field fill, r10. Rows are at least 44 tall: an 18px folder, the path 15px (see "A long path"), "Counting · 3,165" and then "4,009 tracks" 13px tabular secondary, and a 32px ✕. The list grows to 176, then scrolls (Desktop 220). Then the label "Add another folder", 20 below.
+  - The path field ("Choose a folder, or type its path"), with a 40px Add pill 8 to its right. Add is the accent button while the field holds a new folder, and Done steps back to the glass fill. Add reads "Added" for a folder on the list and "In Coral" for one that is in Coral, and is off. Enter adds. With an empty field it is Done.
+  - The server's folders: 8 under the field, 216 tall, in the field fill, r10, padding 4. Rows are 36 tall, r7: "Up one folder" (secondary, a back arrow), then the folders by name, 15px with an 18px folder. A click puts the folder in the field and lists it. A typed path is listed 250 ms after the last key. "No folders in here." and the server's reason for a missing or closed folder are 14px secondary.
+  - "Albums without a name", while a folder is picked: "Use the folder’s name" (Such as “Downloads”) or "Unknown Album" (One for each artist), two 44px radio rows with the note 13px secondary at the right. On a phone the note is under the label.
+  - Add only puts the folder on the list. Done adds them all at once, or none. Cancel, Esc and a click outside add nothing. Done doesn't wait for the counts, and is off while the list is empty. While Done waits for the server, the dialog stays open.
+  - A folder Coral can't add: the reason under its path, 13/18 in the error colour, wrapped, in the count's place. The ✕ stays on the path's line. The list then grows to 220. Any other failure is a 13/18 line in the error colour above the buttons. The list stays.
+  - After a Done with problems, the first folder with one gets the focus and scrolls into view: a 2px ring in the text colour, r10. Screen readers say its path and its line once.
+  - **A long path** (here, in Settings › Music folders and in "Music folder"): its start is cut with "…". The folder's own name is always whole, and wraps when it needs more room; the row grows. The tooltip and screen readers have the whole path.
+  - Quotation marks around a pasted path come off.
+  - While Done or Save waits, Esc and a click outside do nothing, however often. A click outside closes a dialog only when the press also began outside.
+  - The dialog is 540 wide. In a low window its folder list gives way first, down to 44, and "Your folders" is 88 at most. The setup page scrolls.
+  - **Desktop with "Use this computer":** the system's folder window takes the place of the server's list. The box holds a "Choose folders" pill (32 above and below). One chosen folder goes in the field. Several are listed in the box with their paths, the pill under them, and the choice is for all of them. A typed "~" is the user's home folder. Every other server shows its own folder list, also one on the same computer.
 - **Can't reach Coral (web, before sign-in):**
   - Trigger: on the sign-in, setup and first-user pages, `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.
   - The state replaces the form. The logo and "Coral" stay, then "Can’t reach Coral" (22/28, 700), then "The server isn’t answering. It may be starting up or offline." (15/20 secondary, 8 under the title), then a full-width accent "Try again" button, 24 under the line, which reads "Trying…" while it runs. It uses `role="alert"`. It has no glyph, because the logo sits above it.
   - It retries on its own every 10 s. When the server answers, the form returns with the typed username kept. The password is cleared.
   - Development builds only (`import.meta.env.DEV`): under the button, a hairline card in 13/18 secondary reads "**Development build**" (in the text colour) and then "The API proxy points at <target>. Set CORAL_API to your Coral server, then restart bun dev." <target> is the proxy target that Vite logs. The card is 24 under the button, padding 12 16, r12, the Card fill with an inset 1px hairline.
-  - "Couldn’t reach the server." never shows as an inline form error. The wrong-password line stays as it is.
+  - "Couldn’t reach the server." never shows as an inline form error on these pages. It may show above the buttons in the dialogs "Add your music" and "Music folder". The wrong-password line stays as it is.
   - Contrast, measured on rendered pixels: the secondary line is 5.1:1 dark and 5.2:1 light, and the dev card is 6.0:1 dark and 6.4:1 light.
 - **Sign out:** clear the session, show the sign-in screen, and stay there. Never sign in again on its own, even when local-network sign-in would allow it. The next sign-in happens only when the user presses Sign in.
 
 ### Home
 
 - Card rows with section headers and See all.
-- **No music on the server:** a coral wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Add the folder on the server that has your music. Coral adds new files from it." A 50px accent pill, "Add a music folder", opens Settings › Music folders. Non-admins see the same text without the button, plus "Ask the server’s admin to add one."
+- **No music on the server:** a coral wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Add the folder on the server that has your music. Coral adds new files from it." A 50px accent pill, "Add a music folder", opens the wizard over Home (see "Adding music"). Non-admins see the same text without the button, plus "Ask the server’s admin to add one."
   - Wash: dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 279, `hsl(359 30% 19%)` at 434, the ground at 620. Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 341, the ground at 620.
   - Illustration: a 130×120 box with 32 below. Four shapes, back to front:
     - a 64px square, r12, at (4, 0), `#2A313A` dark / `#3A434E` light;
@@ -615,8 +635,9 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
 - **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
 - **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
-- **Scan card** (desktop): while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
+- **Scan card:** while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
   - "Waiting to scan" while the scan is queued or waits for the GPU answer, "Scanning" and then "Scanning · 12,400 files found" while the files are listed, then "Scanning · 3,240 of 8,300 tracks" and the ring fills. Until the files are counted the app's 22px spinner (the loading state's) turns in the ring's place. The numbers of several folders are added up.
+  - On the web it stays above the rows until all tracks are in, also when the first albums show. An admin's Home also reads the folders, so a second folder held for the GPU answer shows "Waiting to scan". On a phone the line stays beside the ring.
   - A folder's first scan shows from the moment the folder is added. A rescan shows only once it has found files to read, so a rescan with nothing new shows no card.
   - The card and the empty library ("Add your music") never show together.
   - Everyone sees it. It goes away when all tracks are in, not when the sound analysis is done. It doesn't show for the few files the file watcher picks up, or for a scheduled scan until it has found something new.
@@ -625,7 +646,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - It appears when analysis runs, at least 100 tracks wait, and fewer tracks are analysed than wait. A few new tracks, or a new folder on a big library, don't bring it up.
   - Once it appeared it stays until no track waits, also after a reload or a restart. It goes after a minute without analysis, and comes back when analysis does.
   - ✕ closes it for good on this browser (desktop: on this computer, per server).
-  - Desktop: never with the scan card. It shows once the scan card is gone.
+  - Never with the scan card. It shows once the scan card is gone.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search
@@ -672,31 +693,36 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - iOS uses the same field and copy.
 - **Various Artists is never an artist:** the server leaves it out of the artist list and its sorts, on every client. Compilations stay under Albums and on each real artist's page under Appears in.
 
-### Discography
-
-- Reached from See discography. The h1 (24 below), then the filter pills, then sections with 22/700 headers. The wash is the newest release's hue and 600 tall. The top bar has sort plus the grid/list switch.
-- **Pills:** All, then one per type the artist has releases of, in the type order. Segment pill style. The pill row has 32 below.
-- **Types and order:** Albums, EPs, Singles, Featured in, Remixer in, Appears in. A type with no releases gets no pill and no section. There's no separate Compilations type: compilations the artist is on go under Appears in.
-- **All**, the default, lists every type under its 22/700 heading, in that order. Sections are 32 apart.
-- **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing. All goes back.
-- Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
-- **Fewer than 2 types:** no pill row, because All and the single type would show the same thing.
-- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", for example "Charli Brix · 2023". Compilations read "Compilation · year". Mini albums are listed under EPs and read "EP · year", like iOS's type label, so a card's word matches its pill. "<main artist>" is the release's full artist line ("A, B · 2019", trimmed with the year kept), like iOS's artist line. A remixed compilation reads "Various Artists · year".
-- Web and desktop keep the All pill. iOS shows ✕ plus the chosen chip, where ✕ means All. The behaviour is the same.
-- If iOS settles a detail differently, web and desktop follow it after a new approval.
-
 ### Album page
 
 - The page header, then the track list at full width. The list has no width cap.
-- **Details line:** starts with the genre when more than half the tracks share it. Until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …".
-- **More by <artist>** follows the iOS album page rules: at most 4 releases, See discography.
+- **Details line:** starts with the genre when more than half the tracks share it. Until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …". Then the release date with the parts Coral knows, in the language and order of the user's system: "14 May 2021", "May 2021" or "2021". Month names are short, and screen readers get the full name. On the web a line that doesn't fit wraps between its parts. In the desktop app the genre gets shorter and ends in "…"; the rest stays whole. Grids, lists and the artist page show the year.
+- **More by <artist>** follows the iOS album page rules: at most 4 releases, See discography. See discography opens the artist page at its Discography heading.
 - **Separator:** between Sonically similar and More by <artist>, a 1 px rule in the divider colour (dark rgba(255,255,255,.08), light rgba(17,24,33,.10)) across the content width, 32 px above the next heading. It's decorative (aria-hidden).
 - **Compilations:** a compilation is type Compilation, or has more than 3 album artists in the Main role. Remixers and featured artists never count, so a remix album with 1 Main artist and 27 remixers is no compilation. Its artist line reads "Various Artists" as plain text with no link. Each track shows its own artists.
 - **Artist line with 2+ artists:** opens the artist chooser dialog.
 
 ### Artist page
 
-- The artist header, then "Your most played" in two columns, then the sections with See discography.
+The whole discography is on the artist page. Web and desktop draw it the same way (desktop, wide window and tablet).
+The Discography page is gone: its old address opens the artist page.
+- **Header:** no artist pictures, so the name stands alone at the left, phones too: 64/72 700 (phones 34/40; desktop draws it in an 80 line so descenders show, with the 72 line's place), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
+- Then "Your most played" in two columns, as before, then **Discography** (28/36 700; not on phones).
+- **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. On phones the pills scroll sideways. Desktop keeps the sort and the switch in the top bar, and the pills above the types. Once the pills scroll under the top bar, a 56px pill bar (the ground and a hairline) with the same pills stays under it, and the small bar goes under the pill bar.
+- **A pick keeps the bar in place:** a pill, See all, the sort or the view while the bar is stuck scrolls the page so the bar stays where it is, over the start of the new list.
+- **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order. Pills: All, then one per type the artist has, segment pill style. A type with no releases gets no pill and no section. Compilations the artist is on go under Appears in, mini albums under EPs. Fewer than 2 types: no pills. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release. A picked type shows only its releases, without a heading. The active pill again does nothing.
+- **List (the default):** one line per release, then all its tracks. Releases and types are 72 apart (phones 48).
+  - The line: the 128px cover (phones 88), r8. Beside it, 20 apart: the title, 28/36 700 (phones 20/26), its top at the cover's top edge; under it the line, 13/18 secondary, "2015 · 26 tracks · 2 h 12 min". At the cover's bottom edge, the icons: Play (a 36px glass circle), Shuffle, heart and ···, 36px each, secondary, 4 apart. A hairline 16 below the cover.
+  - Phones leave out the icons and show a 44px glass Play circle at the right of the line, under the thumb. A tap on the cover or title opens the album.
+  - Other artists by name, each a link in the text colour: an own release with others reads "with SpectraSoul · 2021 · …". A release by other artists names them ("Riya · 2016 · …"); a compilation reads "Compilation · …".
+  - The tracks: the album page's numbered 52px rows, 16 below the hairline. A row names its artists, as links, when they are not the page's artist alone (for someone else's release: not that release's artists). The hover reaches 12 past the cover's edge and past the times, r8, and nothing cuts it off.
+  - **Small bar:** while a release's tracks scroll under the top bar, a 64px bar on the ground with a hairline shows its 44px cover (r4), the title (17/22 600) and a 40px glass Play. The next release's bar takes its place.
+- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title; other artists' releases their artist line, compilations "Compilation". In All, a type with more than two rows shows two rows and See all, which picks its pill (phones: one row that scrolls sideways, then See all). A click on a cover opens the album page, as on the Albums page. Right-click and ··· open the album's menu. A long type draws 200 covers at a time.
+- **The view** opens as the list. The choice is remembered (web: in this browser; desktop: with the other display settings).
+- **300 releases:** releases load their tracks, 20 releases a request, 2,400px before they come on screen, and are drawn 1,200px before. The first 20 come with the artist. A release out of reach is one box of its real height: its line, 52 a track, 32 a disc heading (8 above the first, 24 above the next), or the height it had when drawn. So nothing jumps, the scroll bar is right, and Back finds the same release at the same place.
+- **A release that fails** says why, with Try again, in its tracks' space. Play and Shuffle load the tracks themselves.
+- **Keys:** Tab reaches the bar, each release's links and Play, and its rows. Up and Down move between the tracks of all releases, and a row they reach is never behind the bars. In the grid a cover is a link.
+- **Back from an album** returns to the same view, type, sort and scroll position (web: per history entry; desktop: back and forward).
 
 ### Playlist page
 
@@ -829,8 +855,9 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **Rename this device:** the Rename pill opens the dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default.
   - The dialog is 420 wide, top 260. The footnote is 13/18 secondary, 8 under the field.
   - Rename fails: the dialog stays open and "Couldn’t rename this browser. Try again." ("this computer" on desktop) replaces the footnote, in the error colour.
-- **Music folders page:** the setup folder list (path, count or the scan: "Waiting to scan", "Scanning · 12,400 files found", "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
-  - Rows are 52 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
+- **Music folders page:** a card with a row for each folder (path, count or the scan: "Waiting to scan", "Scanning · 12,400 files found", "Scanning · n of m", and a chevron), then the row "Add a music folder" (a plus), which opens the wizard (see "Adding music"). Then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
+  - A click on a folder opens the 540 dialog "Music folder": the path 15px secondary with an 18px folder (a long one as in "Adding music"), "Albums without a name" with the wizard's two choices, Cancel / Save. Save is off until the choice changes. The row then shows the scan. An error stays in the dialog, above the buttons.
+  - Rows are at least 52 tall with the path 15px. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
 - **Sound analysis time left:** while tracks are analysed, one 15px secondary line under the bar, 8 below it: "About 2 h 45 min left" (the total length format: "About 39 min left", "About 2 h left"). The server sends it from the speed of the last 10 minutes. No line until it knows.
 - **GPU** (admins only, Sound analysis page): a group under "Tracks at once", shown only when the server has an NVIDIA GPU the GPU files can use, or is a Mac with Apple Silicon. Header "GPU". One card in the Sound analysis progress style (padding 16): the GPU's name 17/600 with a small glass pill at the right (32 tall), then one 15px secondary line 8 below.
   - Available: "Download 2 GB of files to use it." (the pinned download size) and "Download", which opens Files to download.
@@ -842,7 +869,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - A Mac with Apple Silicon (`builtIn`): the chip's name ("Apple M1 Pro"). In use: the check and "Analysis runs on this GPU." Not used: "Coral can’t use this GPU. Analysis runs on the CPU." No pill and no footer: there are no files.
   - Remove opens the 420 dialog "Remove the files?", "Analysis runs on the CPU after Coral restarts.", Cancel / Remove (destructive).
 - **Files to download:** a dialog 520 wide, top 120 (24 below 768). "Coral downloads these files from their owners." Then a list in the Pill fill, r12, padding 0 16, rows 12 above and below with hairlines between: the title 15/600 and the size 15px secondary at the right, what it does 13/18 secondary, then "Owner · source" 13/18 secondary. The list scrolls inside the dialog. Cancel / Download.
-- **GPU offer:** after a music folder is added (first-run setup and Music folders), when the folder has more than 1,000 audio files and the server has a usable NVIDIA GPU with no GPU files, the scan waits and the 420 dialog asks once:
+- **GPU offer:** after music folders are added, once the wizard is closed, when the folder has more than 1,000 audio files and the server has a usable NVIDIA GPU with no GPU files, the scan waits and the 420 dialog asks once:
   - "Use your GPU?" "Coral can scan your library faster with your GPU. This needs 2 GB of space. Coral must restart once." No / Yes. No scans on the CPU and never asks again.
   - No, Cancel and the download's Cancel are answers: only their buttons give them. Esc and a click outside do nothing in the offer, its Files to download and the download.
   - Yes opens Files to download. Cancel there counts as No.
@@ -918,6 +945,20 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 - **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play while a radio plays.
 - **Radio can't start:** the toast with the track's cover, no action. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
 
+### Tag editor
+
+Admins only. "Edit tags" in the track, album, playlist and pick menus opens one dialog (920 wide on mouse layouts, 1160 for several files, the full width on narrow): the cover, "Edit tags" over the title, the artist and "13 files" under it, then **Fill from filename**. The body scrolls; the buttons stay.
+
+- **Buttons:** "Save to" (Files · Only Coral) at the left, then Cancel and "Save". Save is on only when something would change. "Save to" is remembered per user, Web and Desktop alike; the first time it is Files. A save that takes a moment shows "Saving · 38 of 200" with a bar in its place.
+- **Fields:** every field Coral stores has its place, also when empty: Album, Album artist, Year, Genre, Label, Catalogue number, Total tracks, Disc number, Total discs, UPC, Compilation (a check box, half ticked when the files differ) and Comment; for one file also Title, Artist, Track number, Key, BPM and ISRC, for several a table of tracks (#, Title, Artist, Key, BPM, ISRC). Names sit small above dense fields. Fields that differ read "Different values". A changed field gets a light edge, never red. Year shows and saves the whole tag ("2021-05-14").
+- **Track number and total are two plain numbers**, also when the file stores them as "1/12".
+- Next to Artist, small square pills show the guests and remixers Coral reads ("Guest …", "Remixer …"), from the server, so they show what Save gives.
+- **In the track table** Ctrl ↑ and Ctrl ↓ (⌘ on macOS) go to the same column of the next track. A line under the table says so.
+- **Other tags:** every other tag with room for its value, long text in a field of several lines, then "Add tag" (Name, Value). Under it "Data from other apps", closed until clicked: only the names of what other apps keep in the files (Serato's markers). It can't be edited.
+- **Fill from filename** opens over the fields and fills them while the user types. First Find in filename and Replace with (a + adds a row), then the template with curly braces and its Templates menu (Recent, the user's own, then Ready-made), then Case: As is, Title Case, Sentence case, lower, UPPER. Coral picks the template that fits the most names until the user types one. One file shows "Filename" and "Becomes"; for several the track table comes first, each row with its cleaned-up filename, and "No match" when the template doesn't fit. "01" fills in 1. What the user typed stays. "Undo fill" takes the filled values back, "Done" keeps them; Save is the editor's own.
+- **Closing with changes** asks "Discard your changes?": Keep editing or Discard.
+- **After a save:** the toast "Saved 13 files." with Undo. A file in use counts as saved, with no message. Files that can't be saved open "1 file not saved": "12 files saved.", then each file with its reason and "Save in Coral", then Done.
+
 ### Offline on the web
 
 Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the server" card. Desktop with a server on another machine has the offline mode in "Offline on desktop".
@@ -973,6 +1014,7 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 | Window | Minimize ⌘M, Zoom, Mini Player ⇧⌘M, Coral ⌘0, Bring All to Front |
 
 - Titles use the Mac's capitals ("New Playlist") and its "…" on items that ask for more or open Settings.
+- Add Music Folder… opens the wizard over the page the user is on.
 - Items that can't work are grey: library items while signed out or with a dialog open, player items with no track, New Playlist and Add Music Folder… while offline.
 - A command that needs the window (a page, a dialog, search) opens it first.
 - **While the user types,** Space and ⌘ with an arrow belong to the text field, so their menu items show no shortcut. In a dialog, a menu and the mini player, Space presses the focused button.
@@ -1007,7 +1049,7 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - "Use this computer" / "Listen to music on your computer."
   - "Connect to a server" / "Sign in to your Coral server." It opens the sign-in page.
   - It shows when nothing was chosen yet. Someone who used a server before (a server is remembered) gets the sign-in page.
-- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the system's folder picker ("Choose folder"). The picked folder is added and scans. Cancel leaves Home's empty library.
+- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the wizard that adds music over it (see "Adding music"). When the audio engine's dialog shows, the wizard opens after it closes. Cancel leaves Home's empty library.
   - When a Coral server already has the data folder and answers, Desktop signs in to it with local sign-in and starts no server. When that server refuses local sign-in, the sign-in page opens with its address, the Password ring and "Enter your username and password".
 - **Later starts** open Home at once. The server starts beside the window, and the pages load when it is up.
 - **Problems** replace the two rows, in the "Can’t reach Coral" layout (title 22/28 700, line 15/20 secondary 8 below, the card button "Try again" 24 below, which reads "Trying…"), then plain 15px links in the wash's secondary colour:
@@ -1019,9 +1061,9 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - No Play on control, no Downloads and no offline mode (it is a server on this computer).
   - Settings: no Sessions row (only this computer connects), no Streaming quality (tracks play from their files), no Sign out (the owner signs in with no password). The Library row switches.
   - Account: no "Change password" card while the user has no password.
-  - Music folders: the add row has setup's 32px folder button ("Choose folder"). A picked folder is added at once.
-  - Home's empty library reads "Choose the folder that has your music. Coral adds new files from it." and "Add a music folder" opens the folder picker.
-  - Home with no albums while a folder's first scan waits, is held for the GPU answer or runs shows the scan card (desktop) and no "Add your music", until the first albums are in.
+  - The wizard that adds music has "Choose folders" in place of the server's folder list (see "Adding music").
+  - Home's empty library reads "Choose the folder that has your music. Coral adds new files from it."
+  - Home with no albums while a folder's first scan waits, is held for the GPU answer or runs shows the scan card and no "Add your music", until the first albums are in.
 - **Music folder gone** (the folder isn't on this disk, checked on open and every 30 s): Home shows a notice in the offline card's look (56 tall, r12, a 22px warning glyph in the error colour, 15/600 text, a "Music folders" dialog button): "Can’t find the music folder <path>." or "Can’t find <n> music folders.". In Music folders the row's count reads "Can’t find this folder" in the error colour. Both go when the folder is back.
 - **Switching** (Settings › Library): to a server opens its saved session, else the sign-in page. To this computer runs "Use this computer". The built-in server stops when Desktop uses a server. Nothing is deleted: the server's session and both libraries stay.
 - **Signing in** to the library on this computer needs nothing from the user and stores no token: the app signs in as the owner when it connects (the API's local sign-in), again when the connection changes, and again after a 401. Only this device's id and the owner's name are kept with the preferences, so Settings › Sessions shows this computer once.
@@ -1073,7 +1115,7 @@ With a server on another machine, when the server can't be reached.
   - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Only downloaded music plays until Coral reaches the server.", with Try again and Settings buttons (Settings opens Settings with the focus on Library, and the popover closes). The pill's accessibility label carries the same text.
   - The popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again and Settings 16 below, 12 apart. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
 - **Every list and page shows the whole collection:** the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
-- On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded". A playlist page reads "Playlist · N of M tracks downloaded".
+- On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "14 May 2021 · N of M tracks downloaded", with the parts of the date Coral knows. A playlist page reads "Playlist · N of M tracks downloaded".
 - With nothing downloaded on the page, Play and Shuffle are disabled at .4. Play then takes the Pill fill in place of the accent.
 - More like this and Sonically similar hide, since they need the server. The download circle and server-only actions dim to .4.
 - Search under Tracks, Albums or Artists lists the results saved on this computer. The count is of the rows shown. The line under it, 13px in the same colour, reads "Offline. These are the saved results." All shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
@@ -1126,6 +1168,16 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
   - **LoadFailed:** title "Coral can’t load libmpv". Body: "Coral needs libmpv to play music. It didn’t load, so music can’t play on this computer. You can browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
   - **StartFailed:** title "Coral can’t start libmpv". Body: "Coral needs libmpv to play music. It didn’t start, so music can’t play on this computer. You can browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
 - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
+
+### Errors
+
+For an error nobody expected. A failed click has its own words ("Couldn’t reach the server.").
+- All three are toasts with the 20px warning glyph and a "Show log" pill in the Pill fill, which shows coral-desktop.log selected in its folder. No stack traces on screen.
+- **Error in the window:** "Something went wrong." for 4 seconds. The app goes on. The same error shows it once per run.
+- **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays on this computer (another device’s music leaves it). A kill or a power cut shows nothing.
+- **Settings can’t be read:** "Coral can’t read your settings" / "Coral now uses the default settings.". It stays the same way.
+- **Coral can’t open its window:** the system’s message box, titled "Coral can’t start": "Coral can’t write to this folder: <path>" or "Something went wrong. The log is here: <path>".
+- Desktop toasts show over every page, sign-in and setup too, and over an open dialog.
 
 ### Not on desktop yet
 

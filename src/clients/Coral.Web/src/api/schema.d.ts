@@ -325,6 +325,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artists/{artistId}/discography": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Discography"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Artwork": {
         parameters: {
             query?: never;
@@ -1815,6 +1831,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user. */
+        get: operations["TrackIds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/shuffle": {
         parameters: {
             query?: never;
@@ -1899,6 +1932,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{trackId}/file-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins. */
+        get: operations["TrackFileInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/analyse": {
         parameters: {
             query?: never;
@@ -1910,6 +1960,127 @@ export interface paths {
         put?: never;
         /** Analyses the track again: its key, BPM, mood and embedding. A key or BPM from a tag stays. */
         post: operations["AnalyseTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/{trackId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A track's tags as the editor shows them: the file's, with the values only in Coral marked. */
+        get: operations["TrackTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes a track's tags. A tag that isn't sent stays; null removes it. */
+        patch: operations["SaveTrackTags"];
+        trace?: never;
+    };
+    "/api/tracks/tags/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The tags of several tracks, in the order asked for. */
+        post: operations["ReadTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes the tags of several tracks, each with its own changes: one save, one undo, a result per file. */
+        patch: operations["SaveTags"];
+        trace?: never;
+    };
+    "/api/tracks/tags/credits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The main artists, guests and remixers Coral reads from an artist and a title, as the scan will. */
+        post: operations["PreviewCredits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back the user's last save of tags. A file changed since is left as it is. */
+        post: operations["UndoTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far the user's save is: "38 of 200". 204 when none runs. */
+        get: operations["SaveProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's tag editor settings: where changes go, and their recent templates. */
+        get: operations["TagSettings"];
+        /** Saves the user's tag editor settings. */
+        put: operations["SaveTagSettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2023,12 +2194,31 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
             label?: components["schemas"]["LabelDto"];
             /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
             catalogNumber?: string | null;
             /** @description The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs. */
             genres: components["schemas"]["GenreDto"][];
             tracks: components["schemas"]["SimpleTrackDto"][];
+        };
+        AlbumDtoPaginatedQuery: {
+            /** Format: int32 */
+            availableRecords: number;
+            /** Format: int32 */
+            totalRecords: number;
+            /** Format: int32 */
+            resultCount: number;
+            data: components["schemas"]["AlbumDto"][];
+        };
+        AlbumMoveDto: {
+            /** Format: uuid */
+            from: string;
+            /** Format: uuid */
+            to: string;
         };
         AlbumRecommendationDto: {
             album: components["schemas"]["SimpleAlbumDto"];
@@ -2046,6 +2236,11 @@ export interface components {
         };
         ApiError: {
             error: string;
+        };
+        AppDataDto: {
+            name: string;
+            /** Format: int32 */
+            size: number;
         };
         ArtistCoCreditDto: {
             id: string;
@@ -2210,6 +2405,14 @@ export interface components {
             password: string;
             role: components["schemas"]["UserRole"];
         };
+        CreditDto: {
+            name: string;
+            role: string;
+        };
+        CreditsRequestDto: {
+            artist?: string | null;
+            title?: string | null;
+        };
         DeviceDto: {
             /** Format: uuid */
             id: string;
@@ -2259,6 +2462,16 @@ export interface components {
             albums: number;
             /** Format: int32 */
             artists: number;
+        };
+        /** @enum {string} */
+        FileOutcome: "Saved" | "Waiting" | "NotSaved";
+        FileResultDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+            outcome: components["schemas"]["FileOutcome"];
+            reason?: string | null;
+            canSaveInCoral: boolean;
         };
         FileWatcherSettings: {
             /** Format: int32 */
@@ -2798,6 +3011,17 @@ export interface components {
         };
         /** @enum {string} */
         RepeatMode: "Off" | "All" | "One";
+        /** @enum {string} */
+        SaveKind: "Tags";
+        SaveProgressDto: {
+            kind: components["schemas"]["SaveKind"];
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+        };
+        /** @enum {string} */
+        SaveTarget: "Files" | "Coral";
         ScanInitiatedDto: {
             scans: components["schemas"]["ScanRequestInfo"][];
         };
@@ -2921,6 +3145,10 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
             label?: components["schemas"]["LabelDto"];
             /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
             catalogNumber?: string | null;
@@ -3035,6 +3263,37 @@ export interface components {
             maxConcurrentInstances: number;
             os: components["schemas"]["OperatingSystem"];
         };
+        TagEditorSettingsDto: {
+            saveTo: components["schemas"]["SaveTarget"];
+            recentNameTemplates: string[];
+        };
+        TagValueDto: {
+            key: string;
+            value?: string | null;
+            coralOnly: boolean;
+            fileValue?: string | null;
+            /** Format: int32 */
+            count: number;
+        };
+        TagsBatchSaveDto: {
+            tracks: components["schemas"]["TrackTagsChangeDto"][];
+            saveTo: components["schemas"]["SaveTarget"];
+            remember: boolean;
+        };
+        TagsSaveDto: {
+            tags: {
+                [key: string]: string | null;
+            };
+            saveTo: components["schemas"]["SaveTarget"];
+            stamp?: string | null;
+        };
+        TagsSaveResultDto: {
+            results: components["schemas"]["FileResultDto"][];
+            /** Format: int32 */
+            saved: number;
+            canUndo: boolean;
+            albumMoves: components["schemas"]["AlbumMoveDto"][];
+        };
         TakeOverDto: {
             state: components["schemas"]["PlaybackStateDto"];
             queue: components["schemas"]["PlaybackQueueDto"];
@@ -3074,6 +3333,16 @@ export interface components {
         TrackFileDto: {
             path: string;
         };
+        TrackFileInfoDto: {
+            fileName: string;
+            /** Format: int64 */
+            sizeInBytes: number;
+            audioMd5?: string | null;
+            folder?: string | null;
+        };
+        TrackIdsRequestDto: {
+            trackIds: string[];
+        };
         TrackKeyDto: {
             camelot: string;
             name: string;
@@ -3094,6 +3363,26 @@ export interface components {
         };
         /** @enum {string} */
         TrackSort: "Title" | "Artist" | "Album";
+        TrackTagsChangeDto: {
+            /** Format: uuid */
+            trackId: string;
+            tags: {
+                [key: string]: string | null;
+            };
+            stamp?: string | null;
+        };
+        TrackTagsDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+            folder: string;
+            format: string;
+            writable: boolean;
+            notWritable?: string | null;
+            tags: components["schemas"]["TagValueDto"][];
+            appData: components["schemas"]["AppDataDto"][];
+            stamp: string;
+        };
         TranscodeJobDto: {
             /** Format: uuid */
             id: string;
@@ -3729,6 +4018,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtistDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Discography: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                artistId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumDtoPaginatedQuery"];
                 };
             };
             /** @description Not Found */
@@ -7255,6 +7578,31 @@ export interface operations {
             };
         };
     };
+    TrackIds: {
+        parameters: {
+            query?: {
+                sort?: components["schemas"]["TrackSort"];
+                find?: string;
+                offset?: number;
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
     Shuffle: {
         parameters: {
             query?: {
@@ -7426,6 +7774,37 @@ export interface operations {
             };
         };
     };
+    TrackFileInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackFileInfoDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     AnalyseTrack: {
         parameters: {
             query?: never;
@@ -7471,6 +7850,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TrackTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTagsDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SaveTrackTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsSaveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReadTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackIdsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTagsDto"][];
+                };
+            };
+        };
+    };
+    SaveTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsBatchSaveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PreviewCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditDto"][];
+                };
+            };
+        };
+    };
+    UndoTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SaveProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveProgressDto"];
+                };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TagSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagEditorSettingsDto"];
+                };
+            };
+        };
+    };
+    SaveTagSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagEditorSettingsDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagEditorSettingsDto"];
                 };
             };
         };

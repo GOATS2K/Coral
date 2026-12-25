@@ -21,7 +21,11 @@
           <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
             <TextBlock Classes="hero" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" />
             <TextBlock Name="ArtistLink" Text="{Binding ArtistLine}" FontSize="17" LineHeight="24" FontWeight="SemiBold" Classes.link="{Binding ArtistLinks}" />
-            <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" LineHeight="18" />
+            <!-- A line that doesn't fit shortens its genre; the date, track count and length stay whole. -->
+            <DockPanel HorizontalAlignment="Left">
+              <c:SpokenText DockPanel.Dock="Right" Classes="num t13 pageDim" Text="{Binding DetailsAfterGenre}" Spoken="{Binding SpokenDetails}" LineHeight="18" />
+              <TextBlock Classes="num t13 pageDim" Text="{Binding DetailsGenre}" LineHeight="18" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw" />
+            </DockPanel>
           </StackPanel>
           <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
             <Button AutomationProperties.Name="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
@@ -86,7 +90,7 @@
             <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
                        Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
             <!-- Padding 4 and a 32 px number column: the titles sit where a 12 padding and a 24 column put them. -->
-            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Padding="4,0,12,0" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Classes.picked="{Binding Picked}" Padding="4,0,12,0" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
               <AutomationProperties.HelpText>
                 <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
                   <Binding Path="Track" />

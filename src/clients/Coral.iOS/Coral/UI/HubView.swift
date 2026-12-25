@@ -285,7 +285,7 @@ struct HomePage: View {
                 }
             }
         }
-        .task(id: "\(app.catalog.albums.count) \(app.reachability.offline)") { pickSample() }
+        .task(id: "\(app.catalog.albums.count) \(app.reachability.offline) \(app.listening.merges)") { pickSample() }
         .task(id: app.listening.lastAlbum) { await loadDiscover() }
         // The analysis card's status reads: only while this Home is the one on screen, with the app in front.
         // A library load (the count) and coming back to the app start them again.

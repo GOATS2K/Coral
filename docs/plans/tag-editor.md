@@ -1,0 +1,77 @@
+# Tag editor
+
+Admins fix the tags of tracks, albums, playlists and picked rows in Coral.Web and Coral.Desktop. How it looks and
+behaves is in `docs/design/web/README.md`, "Tag editor". This is how it works and why. Covers, and renaming files
+after their tags, are later parts.
+
+It must never damage a file, lose a tag or another app's data, write outside the music folder, or lose a track's
+plays, favourites, playlists and analysis.
+
+## Where a change goes
+
+- **Files** (the first time) or **Only Coral**, remembered per user on the server.
+- **Only Coral** is a `TagOverride` row per track and tag, with the file's own value next to it. `AtlOverrides` puts it
+  into the file as ATL read it, in memory, before the scan uses it. So it survives rescans, and albums group by what
+  Coral shows.
+- A file Coral can't write is offered "Save in Coral" after the save, never moved there without asking.
+
+## Formats
+
+`Coral.Services/Tagging` writes FLAC, MP3 (ID3v2.2, 2.3 and 2.4, each kept as found) and Ogg Vorbis and Opus. M4A, WAV,
+AIFF and the others can only be saved in Coral.
+
+**Why Coral writes these itself and not with ATL:** changing only the title through ATL 7.22 turned ID3v2.2 and 2.3 into
+2.4, dropped Serato's GEOB frames from a 2.2 file and cut binary PRIV frames at their first zero byte. Coral's writers
+copy every frame, block or comment line nobody changed byte for byte, and write only the changed ones new. ATL still
+reads every file for the scan.
+
+- **Track and disc totals:** ID3 keeps them in the number's tag ("1/12"), Vorbis comments in a tag of their own. The
+  editor shows two numbers. A file that has the total in both places gets the new one in both: the scan reads the
+  first, and the total is part of how it tells albums apart.
+- **A tag stored several times** or under two names shows all its values and stays as stored unless it is edited.
+- **Year** keeps the whole date ("2021-05-14").
+
+## A safe save
+
+For each file, alone (`TagWriter`, `TagEditService.Steps`):
+
+1. Check: read-only, drive gone, a type left out, changed since the editor read it.
+2. Keep the old tag in the undo store, and write down the step.
+3. Make a copy in the same folder with the changed tags.
+4. Check the copy: the new values are there, every other tag, picture and app's data is as before, the audio is the same
+   byte for byte, and ATL reads the same audio.
+5. Swap the copy in, in one rename. Until then the file is never opened for writing.
+
+**Write down first, then do.** Each step is in the user's journal (`TagUndoStore`, in the data folder) before it is
+made. A start, and each save after a failed one, first takes an unfinished save back, or finishes an unfinished Undo,
+by what is on the disk. While a file's drive is away the operation waits.
+
+**Undo** is for the last save, for 7 days. It puts the old tag's bytes back, and only while the file is exactly what the
+save left.
+
+## Files in use
+
+A file that a device has open, or another program holds, counts as saved. Coral shows the change at once, keeps it as a
+row marked `WritePending`, and writes it when the file is free: `PlayingTracks` says when no device has it open, and a
+check every 5 minutes covers other programs. If another app changed the same tag meanwhile, the file's value stays.
+
+## Who does what
+
+- Everything that changes a file runs in the scan worker's queue (`ScanType.Tagging`), so no scan runs beside a save and
+  there are no locks.
+- After a save the changed files are scanned at once, and the save waits up to 20 seconds for that. Tracks keep their
+  ids. When an album got a new id, the answer says which (`AlbumMoves`) and the app goes there.
+- The file watcher ignores files Coral just changed (`OwnChanges`).
+- Everything is for admins, except `GET /api/tracks/ids`: the ids of a Shift range over rows not loaded, which everyone
+  can pick.
+
+## "feat." is always a guest
+
+"(feat. X)", "[feat. X]" and "feat. X" in a title, and "A feat. B" in the artist tag, make a guest. Before, B in the
+artist tag was a main artist. `ReadFeaturedArtists` credits the tracks already in a library again, once, from the stored
+tags. It changes only the database. Albums don't split or join by it, and a favourite artist is never removed.
+
+## Fill from filename
+
+Both apps read the names themselves (`TagTemplate.cs`, `tagPattern.ts`), so the fields fill while the user types. Both
+are tested on `tests/Content/tagging/templates.json`.

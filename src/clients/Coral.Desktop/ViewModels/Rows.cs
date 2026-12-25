@@ -75,6 +75,9 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     public string Title => Track.Title;
     public string? Subtitle { get; private set; }
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
+    /// <summary>The artist page's rows: the track's artists as links, when they are not the page's artist alone.</summary>
+    public IReadOnlyList<ArtistLink> SubtitleLinks { get; set; } = [];
+    public bool HasSubtitleLinks => SubtitleLinks.Count > 0;
     public Uri? Cover { get; private set; }
     public bool HasCover => Cover is not null;
     /// <summary>Empty for a Tracks row whose page hasn't loaded.</summary>
@@ -90,14 +93,19 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     [ObservableProperty] private bool _isPlaying;
     /// <summary>A playlist row being dragged: it keeps the hover fill and its handle. On the item, so a recycled row container never carries it.</summary>
     [ObservableProperty] private bool _dragging;
+    /// <summary>Picked with Ctrl/⌘-click or Shift-click (ShellViewModel.PickClick): the Pill fill.</summary>
+    [ObservableProperty] private bool _picked;
 
-    /// <summary>IsPlaying stays as it is: the page sets it for its rows (PlayerChanged).</summary>
+    /// <summary>IsPlaying stays as it is: the page sets it for its rows (PlayerChanged). Picked stays while it is the same track.</summary>
     public bool Become(TrackRowViewModel next)
     {
+        // A row whose page loads keeps its pick (a Shift range over rows not loaded); another track's row loses it
+        if (Track.Id != Guid.Empty && next.Track.Id != Track.Id) Picked = false;
         _play = next._play;
         Track = next.Track;
         Index = next.Index;
         Subtitle = next.Subtitle;
+        SubtitleLinks = next.SubtitleLinks;
         Cover = next.Cover;
         Number = next.Number;
         DiscHeader = next.DiscHeader;

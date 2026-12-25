@@ -43,8 +43,10 @@ filter:
     - FavoriteArtists
     - FavoriteAlbums
     - RecentlyPlayed
+    - MostPlayedAlbums
     - RecentlyAddedAlbums
-    - Tracks
+    - TrackPage
+    - Shuffle
     - SyncArtist
     - GetPlaylists
     - CreatePlaylist

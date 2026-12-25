@@ -69,8 +69,7 @@ extension LibraryOwner {
 
     /// The `history` default: its counts, album times, last album and songs. Rows already here are newer and stay.
     private func importHistory(_ db: Database) {
-        guard let defaults = defaultsSuite.map({ UserDefaults(suiteName: $0) }) ?? UserDefaults.standard,
-              let data = defaults.data(forKey: History.key) else { return }
+        guard let defaults, let data = defaults.data(forKey: History.key) else { return }
         guard let h = try? JSONDecoder().decode(History.self, from: SavedJSON.upgrade(data)) else {
             log.error("history not read. Kept.")
             return

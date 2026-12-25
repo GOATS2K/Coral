@@ -235,7 +235,12 @@ public class TabletLayoutTests
     [AvaloniaFact]
     public async Task ResizingKeepsTheSearchTextAndTheFocusedField()
     {
-        var ui = await Open(1440);
+        var api = Api();
+        api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new SearchResult
+        {
+            Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 0,
+        });
+        var ui = await Open(1440, api: api);
         try
         {
             var sidebarField = ui.Find<TextBox>("Search");

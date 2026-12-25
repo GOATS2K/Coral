@@ -348,6 +348,17 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   No Edit mode on the tab.
 - **Favourites, Tracks, Recently played, Recently added**: one shell with the page wash, "‹ Back", a 34pt title and
   the content. Tracks has "Find in tracks", a count, and Play / Shuffle.
+- **Tracks**: the server sorts and finds, and the page loads 200 rows at a time (the Loading ring under the last row
+  while more come). Letter headers: "#" first for numbers and symbols, A to Z, then a second "#" for names in other
+  scripts. An empty library says only "No tracks" in the count's place, with no Play or Shuffle. A search with no
+  match says "0 tracks".
+  - Shuffle with no text plays up to 500 random tracks, in another order each time. Tracks over 20 minutes and hidden
+    tracks stay out. With text it plays exactly the matches, up to 500, long and hidden ones included.
+  - A row plays itself, the 500 from it on and up to 100 before it. With the shuffle button on, the row plays first and
+    the rest follow in random order. Play starts at the first row, in order. Shuffle and Play turn the shuffle button off.
+  - When it fails, a Glass notice with no cover: "Can’t shuffle. Try again." or "Can’t play. Try again."
+  - Offline, Shuffle, Play and a row use the downloaded tracks, with the same rules. A row that isn’t on the phone shows
+    the "isn’t downloaded" banner.
 
 ### Search
 - The field (40pt in a 44pt row) with a clear button, Cancel in the accent beside it.

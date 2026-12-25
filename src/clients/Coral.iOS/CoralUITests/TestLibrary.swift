@@ -76,6 +76,15 @@ enum TestLibrary {
         (try get("/api/albums/all", env) as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
     }
 
+    /// The titles of the tracks with `text` in their title, album or an artist's name: what Find in tracks finds.
+    static func trackTitles(with text: String, _ env: [String: String]) throws -> [String] {
+        (try get("/api/tracks", env) as? [[String: Any]] ?? []).filter { t in
+            let album = (t["album"] as? [String: Any])?["name"] as? String ?? ""
+            let artists = (t["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+            return ([t["title"] as? String ?? "", album] + artists).contains { $0.localizedStandardContains(text) }
+        }.compactMap { $0["title"] as? String }
+    }
+
     /// A track with similar tracks on other albums: CORAL_TEST_RADIO_TRACK when set, else the first of the album's
     /// tracks whose radio has more than the seed.
     static func radioTrack(_ env: [String: String]) throws -> String {
@@ -126,6 +135,21 @@ enum TestLibrary {
         guard let token = (try? send(request) as? [String: Any])?["accessToken"] as? String else { return nil }
         cachedToken = SessionToken(value: token, made: Date())
         return token
+    }
+
+    /// Another user of the test server, made through the API: the name and the password. Skips when the token's user may
+    /// not add users.
+    static func secondUser(_ env: [String: String]) throws -> (user: String, password: String) {
+        let user = "second-\(Int.random(in: 1000...9999))", password = "second-password"
+        guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s), let token = sessionToken(env) else { throw XCTSkip(needsServer) }
+        var request = URLRequest(url: server.appending(path: "api/users"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["username": user, "password": password, "role": "User"])
+        // 201: made.
+        guard (TestHTTP.send(request).response as? HTTPURLResponse)?.statusCode == 201 else { throw XCTSkip("Couldn't add a second user to this server.") }
+        return (user, password)
     }
 
     /// A new password session through the API: its access and refresh token, for a test of the session itself

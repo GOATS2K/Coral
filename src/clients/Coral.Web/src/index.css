@@ -258,6 +258,9 @@ i.split .yr { flex: none; white-space: pre; }
 .hero h1 { font-size: 48px; line-height: 56px; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .hero .by { font-size: 17px; line-height: 24px; font-weight: 600; }
 .hero .details { font-size: 13px; line-height: 18px; color: var(--wash-secondary); }
+.hero .details .whole { white-space: nowrap; }
+/* Text for screen readers alone. */
+.spoken-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
 .hero .buttons { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
 
 /* MARK: player bar */
@@ -373,7 +376,7 @@ i.split .yr { flex: none; white-space: pre; }
 .cards.tall { row-gap: 32px; }
 .hero > .art.mosaic-art { overflow: hidden; }
 .mosaic-art .mosaic { width: 100%; height: 100%; border-radius: 0; outline: none; }
-.disco { scroll-margin-top: 72px; }
+.disco-all { scroll-margin-top: 72px; }
 .narrow-actions { display: none; }
 
 /* MARK: Narrow Now playing */
@@ -548,7 +551,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .artist-grid { grid-template-columns: minmax(0, 1fr); margin: 0 -12px; }
   .tab-row { flex-wrap: wrap; }
   .search-field.find { width: 100%; }
-  .disco { scroll-margin-top: 16px; }
+  .disco-all { scroll-margin-top: 16px; }
 }
 
 /* Artist: Your most played, two columns of up to five */
@@ -573,9 +576,6 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-row input::placeholder { color: var(--wash-secondary); }
 .auth-row.bad { box-shadow: 0 0 0 1.5px var(--error); border-radius: 12px; }
 .auth-row.bad .ico, .auth-row .warn { color: var(--error); display: flex; }
-.auth-row.folder { height: 56px; padding: 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
-.auth-row.folder:last-child { box-shadow: none; }
-.auth-row .count { font-size: 13px; color: var(--secondary); }
 .auth-sep { height: 1px; background: var(--hairline); }
 .auth-error { margin: 12px 4px 0; font-size: 15px; color: var(--error); }
 .auth-button { width: 100%; height: 50px; border-radius: 999px; font-size: 17px; font-weight: 600; background: hsl(5 85% 66%); color: #10141A; box-shadow: 0 8px 24px hsla(5, 70%, 55%, .3); }
@@ -586,7 +586,6 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-free b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; color: var(--text); }
 .auth-other { display: block; margin: 16px auto 0; padding: 4px 8px; font-size: 15px; line-height: 20px; color: var(--wash-secondary); }
 .auth-other:hover { color: var(--text); }
-.auth-add { font-size: 17px; font-weight: 600; padding: 0 12px; height: 40px; color: var(--brand-text); }
 .auth-cant { text-align: center; }
 .auth-cant h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .auth-cant > p { margin: 0 0 24px; font-size: 15px; line-height: 20px; color: var(--secondary); }
@@ -665,10 +664,6 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .set-row.account b { font-size: 17px; line-height: 22px; font-weight: 600; }
 .set-row.session { min-height: 64px; }
 .set-row.session .title > .ell { font-size: 15px; line-height: 20px; }
-.set-row.add { padding-right: 8px; }
-.set-row.add input { flex: 1; min-width: 0; height: 40px; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; outline: none; }
-.set-row.add input::placeholder { color: var(--secondary); }
-.set-row.add .pill { height: 40px; padding: 0 24px; border-radius: 999px; font-size: 15px; }
 .avatar.big { width: 52px; height: 52px; font-size: 22px; font-weight: 600; }
 .avatar.huge { width: 88px; height: 88px; font-size: 34px; font-weight: 600; }
 .set-profile { display: flex; align-items: center; gap: 24px; margin: 0 0 32px; }
@@ -719,7 +714,11 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .offline-card .msg b { font-weight: 600; }
 .offline-card .msg span { color: var(--secondary); }
 .offline-card .msg .dev { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
-.analysis-notice .ring { flex: none; }
+.offline-card .ring, .scan-card .spinner { flex: none; }
+/* The scan card: one line, so it stays centred on a phone too. */
+.scan-card.offline-card { align-items: center; flex-wrap: nowrap; padding-right: 16px; }
+.scan-card .spinner circle { stroke: var(--ring-track); }
+.scan-card .spinner path { stroke: var(--text); }
 .analysis-notice .keep { white-space: nowrap; }
 .analysis-notice .msg > .num { display: block; color: var(--secondary); }
 .analysis-notice.offline-card { padding: 8px 8px 8px 16px; }
@@ -814,6 +813,10 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 }
 
 /* MARK: Play on */
+.toast .saving, .te-progress { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.toast .saving .bar, .te-progress .bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.toast .saving .bar span, .te-progress .bar span { display: block; height: 100%; background: var(--coral); border-radius: 2px; transition: width .3s; }
+.te-progress { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .toast.banner { height: auto; padding: 12px 16px; border-radius: 12px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
 .toast.banner:has(> .toast-action) { padding-right: 12px; }
 .toast.banner .toast-icon { display: flex; color: var(--secondary); }
@@ -975,7 +978,7 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .set-row.hidden-track .hidden-art { width: 40px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; }
 .set-row.hidden-track .title > .ell + .ell { font-size: 13px; line-height: 18px; color: var(--secondary); }
 
-/* Track details: key, BPM and mood from a track's menu */
+/* Track details: key, BPM, mood and the file from a track's menu */
 .track-details .td-head { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
 .track-details .td-art, .track-details .td-art img, .track-details .td-art > div { width: 48px; height: 48px; border-radius: 6px; flex: none; }
 .track-details .td-title { display: flex; flex-direction: column; min-width: 0; }
@@ -991,7 +994,15 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .td-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .td-empty { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .td-pct { width: 40px; text-align: right; }
-@media (min-width: 768px) { dialog.dlg.track-details { margin-top: 120px; } }
+/* A filename, a folder or an MD5: the whole text under its label, on as many lines as it needs. */
+.td-row.td-long { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; height: auto; padding: 12px 16px; line-height: 20px; }
+.td-long dd { display: block; overflow-wrap: anywhere; user-select: text; font-size: 13px; line-height: 18px; }
+/* 720 wide, so a long filename fits on one line. The title, × and track stay; the lists scroll under them, with the scroll bar at the dialog's edge. */
+dialog.dlg.track-details { width: 720px; max-height: none; padding: 0; overflow: hidden; }
+.track-details form { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); padding-top: 24px; box-sizing: border-box; }
+.track-details :is(.dlg-head, .td-head) { flex: none; padding: 0 24px; }
+.track-details .td-scroll { min-height: 0; overflow-y: auto; padding: 0 24px 24px; }
+@media (min-width: 768px) { dialog.dlg.track-details { margin-top: 120px; } .track-details form { max-height: calc(100dvh - 144px); } }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
 .dlg-head h2 { margin: 0; }
 .dlg .dlg-close { width: 32px; height: 32px; color: var(--text); }
@@ -1024,6 +1035,274 @@ dialog.qs::backdrop { background: var(--scrim); }
 /* The sidebar field's hint: "Ctrl K" (⌘K on macOS), gone while the field has focus or text. */
 .search-field .kbd { font: inherit; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; }
 .search-field:focus-within .kbd { display: none; }
+
+/* MARK: Tag editor */
+dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
+.tag-tabs { align-self: flex-start; width: max-content; margin: 0 0 16px; }
+.tag-body { max-height: calc(100dvh - 400px); min-height: 240px; overflow-y: auto; }
+
+@media (max-width: 767px) {
+  dialog.dlg.tag-editor { margin-top: 64px; }
+  .tag-body { max-height: calc(100dvh - 340px); }
+}
+.tag-saveto { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.tag-pattern-wrap { position: relative; margin: 0 0 16px; }
+.ctx-menu.tag-patterns { position: absolute; top: 48px; right: 0; width: 420px; max-width: 100%; }
+.ctx-menu.tag-patterns > button.two { height: auto; min-height: 52px; padding: 8px 12px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+.ctx-menu.tag-patterns > button.two .label { width: 100%; }
+.ctx-menu .tag-p { width: 100%; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.tag-failed li { flex-direction: row; align-items: center; gap: 12px; }
+.tag-failed .tag-failed-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tag-nofit { margin-left: 12px; font-size: 13px; color: var(--error); }
+.tag-notes { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.tag-notes li { display: flex; align-items: flex-start; gap: 8px; }
+.tag-notes li svg { flex: none; margin-top: 1px; }
+.tag-notes li.warn svg { color: var(--error); }
+@media (max-width: 767px) {
+  .tag-saveto > span:first-child { display: none; }
+  .dlg.tag-editor .dlg-buttons { flex-wrap: wrap; }
+}
+.tag-pattern-field { height: auto; min-height: 36px; padding: 7px 12px; resize: none; font: inherit; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.tag-pattern-field { field-sizing: content; max-height: 96px; }
+@media (max-width: 767px) {
+  dialog.dlg.tag-editor { margin-top: 16px; padding: 16px; }
+  .tag-editor .tag-body { min-height: 0; max-height: calc(100dvh - 340px); }
+  .dlg.tag-editor .dlg-aside { flex: 1 0 100%; margin: 0 0 4px; }
+}
+@media (max-width: 767px) {
+  .ctx-menu.tag-patterns { top: auto; left: 0; right: 0; width: auto; }
+}
+/* Picked rows: Ctrl/⌘-click and Shift-click, mouse layouts only. */
+.tr.selected, .tr.selected:hover { background: var(--pill); }
+/* MARK: Tag editor, the finished look */
+dialog.dlg.tag-editor { width: 920px; max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: hidden; }
+.dlg.tag-editor form { position: relative; display: flex; flex-direction: column; min-height: min(640px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 28px 32px 24px; box-sizing: border-box; }
+.tag-editor .dlg-step, .tag-editor h2, .te-sub { margin-left: 100px; }
+.tag-editor .dlg-step { margin-bottom: 0; }
+.tag-editor h2 { margin-bottom: 0; font-size: 26px; line-height: 34px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.te-sub { margin-top: 2px; margin-bottom: 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.te-cover { position: absolute; left: 32px; top: 28px; border-radius: 8px; }
+.te-cover-art { display: block; width: 80px; height: 80px; border-radius: 8px; object-fit: cover; outline: .5px solid var(--edge); outline-offset: -.5px; }
+div.te-cover-art { display: grid; place-items: center; }
+.tag-editor .tag-tabs { margin: 28px 0 12px; }
+.te-pane { grid-area: 1 / 1; min-width: 0; }
+.tag-editor .tag-body { display: grid; align-items: start; flex: 1 1 auto; min-height: 0; max-height: none; margin: 0 -32px; padding: 8px 32px 16px; overflow-y: auto; }
+.tag-editor .dlg-buttons { margin: 0 -32px; padding: 16px 32px 0; box-shadow: inset 0 1px 0 var(--hairline); }
+.te-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+.te-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; grid-column: span 6; }
+.te-grid > :is(.te-title, .te-artist) { grid-column: 1 / -1; }
+.te-grid > :is(.te-track, .te-tracktotal, .te-disc, .te-disctotal, .te-initialkey, .te-bpm, .te-date) { grid-column: span 2; }
+.te-grid .te-genre { grid-column: span 4; }
+.te-grid > .te-label { grid-column: span 4; }
+.te-tr .te-field { grid-column: auto; }
+.te-name, .te-th, .te-others h3 { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--secondary); }
+.te-in, .te-name-in { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--field-bg); color: var(--text); font: inherit; font-size: 14px; outline: none; box-sizing: border-box; transition: box-shadow .12s, background .12s; }
+.te-in::placeholder { color: var(--secondary); font-style: italic; opacity: .8; }
+.te-in:hover { box-shadow: inset 0 0 0 1px var(--hairline); }
+.te-in:focus, .te-name-in:focus { box-shadow: 0 0 0 2px var(--accent-text); }
+/* Changed, not saved yet: a light edge and a light name. Never red, which reads as an error. */
+.te-in.changed { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 38%, transparent); }
+.te-field:has(.changed) > .te-name { color: var(--text); }
+.te-in.changed:focus { box-shadow: 0 0 0 2px var(--accent-text); }
+textarea.te-in { height: auto; max-height: 120px; padding: 7px 10px; line-height: 20px; resize: none; field-sizing: content; }
+.te-tracks { margin-top: 24px; }
+.te-tr { display: grid; grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: start; padding: 2px 0; }
+.te-th { padding: 0 0 4px; }
+.te-th span { padding: 0 10px; }
+/* The track list reads as a list: a field shows itself under the mouse or the cursor. */
+.te-tr .te-in { background: transparent; }
+.te-tr:not(.te-th):hover .te-in:not(:focus) { background: var(--row-hover); }
+.te-tr .te-in:focus { background: var(--field-bg); }
+.te-tr .te-track .te-in { text-align: right; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.te-th span:first-child { text-align: right; }
+.te-in.plain:not(:focus) { color: var(--secondary); }
+/* The field takes the frame, so the pills sit inside it, at its end. */
+.te-with { display: flex; align-items: center; gap: 6px; min-width: 0; height: 34px; padding-right: 6px; border-radius: 8px; background: var(--field-bg); transition: box-shadow .12s, background .12s; box-sizing: border-box; }
+.te-with .te-in, .te-tr:not(.te-th) .te-with .te-in:is(:focus, :not(:focus)) { flex: 1 1 60px; min-width: 60px; width: auto; background: none; box-shadow: none; text-overflow: ellipsis; }
+.te-with:hover { box-shadow: inset 0 0 0 1px var(--hairline); }
+.te-with:has(.changed) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 38%, transparent); }
+.te-with:focus-within { box-shadow: 0 0 0 2px var(--accent-text); background: var(--field-bg); }
+.te-tr .te-with:not(:focus-within) { background: none; }
+.te-tr:hover .te-with:not(:focus-within) { background: var(--row-hover); }
+.te-roles { display: flex; gap: 4px; flex: 0 4 auto; min-width: 0; overflow: hidden; }
+.te-role { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: 4px; background: var(--pill); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.te-role i { font-style: normal; font-weight: 400; color: var(--secondary); }
+.te-others { margin-top: 28px; }
+.te-others h3 { margin: 0 0 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text); }
+.te-grid.more { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.te-others .te-grid > .te-field { grid-column: auto; }
+.te-others .te-grid > .te-new { grid-column: span 2; flex-direction: row; align-items: flex-end; }
+.te-name-in { flex: 0 0 120px; }
+.te-add { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 12px 0 0 -8px; padding: 0 12px 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.te-add:hover { background: var(--row-hover); }
+/* Fill from filename: notes and the template field */
+.tag-editor .tag-notes li.warn svg { color: var(--secondary); }
+.tag-editor .tag-pattern-field { font-family: Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 14px; font-weight: 400; border-radius: 8px; }
+@media (max-width: 767px) {
+  dialog.dlg.tag-editor { width: 100vw; max-width: 100vw; margin: 24px 0 0; border-radius: 16px 16px 0 0; }
+  .dlg.tag-editor form { height: calc(100dvh - 24px); max-height: none; padding: 20px 16px 16px; }
+  .tag-editor .dlg-step, .tag-editor h2, .te-sub { margin-left: 76px; }
+  .tag-editor h2 { font-size: 20px; line-height: 26px; }
+  .te-cover { left: 16px; top: 20px; }
+  .te-cover-art { width: 60px; height: 60px; }
+  .tag-editor .tag-tabs { margin: 20px 0 8px; }
+  .tag-editor .tag-body { margin: 0 -16px; padding: 8px 16px 16px; }
+  .tag-editor .dlg-buttons { margin: 0 -16px; padding: 12px 16px 0; }
+  .te-grid > .te-field, .te-grid.single > :is(.te-genre, .te-label), .te-grid > :is(.te-genre, .te-label) { grid-column: 1 / -1; }
+  .te-grid > :is(.te-track, .te-disc, .te-date) { grid-column: span 4; }
+  .te-tr { grid-template-columns: 56px minmax(0, 1fr); } .te-tr > .te-artist, .te-th span:last-child { grid-column: 2; } .te-th span:last-child { display: none; } .te-tr > .te-artist .te-in { height: 26px; font-size: 13px; color: var(--secondary); }
+  .te-in { font-size: 16px; }
+  .te-role i { display: none; }
+}
+
+.te-template { display: flex; align-items: center; justify-content: space-between; height: 24px; margin-bottom: 4px; }
+.te-template button { display: inline-flex; align-items: center; gap: 4px; height: 24px; margin-right: -6px; padding: 0 6px 0 8px; border-radius: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--secondary); }
+.te-template button:hover, .te-template button[aria-expanded='true'] { background: var(--row-hover); color: var(--text); }
+.tag-editor .tag-pattern-field.te-in { min-height: 38px; padding: 9px 12px; line-height: 20px; }
+.tag-editor .tag-pattern-wrap { margin-bottom: 20px; }
+.tag-editor .ctx-menu.tag-patterns { top: 30px; right: 0; left: auto; width: min(560px, 100%); }
+
+/* Long text and other apps' data: the whole width. Data stays on one line and out of the way. */
+.te-others .te-grid > .te-field.wide { grid-column: 1 / -1; }
+.te-field.data { flex-direction: row; align-items: center; gap: 12px; }
+.te-field.data .te-name { flex: 0 0 150px; overflow: hidden; text-overflow: ellipsis; }
+.te-field.data .te-in { flex: 1; min-width: 0; height: 30px; font-family: Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12px; color: var(--secondary); text-overflow: ellipsis; }
+.te-others .te-grid > .te-field.x2 { grid-column: span 2; }
+.te-others .te-grid > .te-field.x3 { grid-column: span 3; }
+@media (max-width: 767px) { .te-others .te-grid > .te-field:is(.x2, .x3) { grid-column: 1 / -1; } }
+.tag-editor .ctx-menu.tag-patterns > button { height: auto; min-height: 36px; padding-block: 6px; }
+.tag-editor .ctx-menu.tag-patterns .label { white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 20px; }
+/* When the window is full, only the middle gives way. */
+.dlg.tag-editor form > :not(.tag-body) { flex-shrink: 0; }
+
+/* The fixed places. Year 2, Genre 4, Label 3, Catalogue number 3; then the numbers; then ISRC (one track), UPC, Compilation; then Comment. */
+.te-grid > .te-genre { grid-column: span 4; }
+.te-grid > .te-label, .te-grid > .te-catalognumber, .te-grid > .te-isrc, .te-grid > .te-upc { grid-column: span 3; }
+.te-grid > .te-comment { grid-column: 1 / -1; }
+.te-grid > .te-check { grid-column: span 3; flex-direction: row; align-items: center; align-self: end; gap: 8px; height: 34px; font-size: 14px; }
+.te-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+@media (min-width: 768px) {
+  dialog.dlg.tag-editor.many { width: min(1160px, calc(100vw - 32px)); }
+  .te-tr { grid-template-columns: 60px minmax(0, 6fr) minmax(0, 6fr) 56px 60px 138px; }
+}
+.te-tr :is(.te-initialkey, .te-bpm, .te-isrc) .te-in { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .te-grid > :is(.te-genre, .te-label, .te-catalognumber, .te-isrc, .te-upc) { grid-column: 1 / -1; }
+  .te-grid > :is(.te-track, .te-tracktotal, .te-disc, .te-disctotal, .te-initialkey, .te-bpm) { grid-column: span 6; }
+  .te-grid > .te-check, .te-grid > .te-date { grid-column: 1 / -1; }
+  .te-tr { grid-template-columns: 40px 56px 60px minmax(0, 1fr); } .te-tr > .te-title, .te-tr > .te-artist { grid-column: 2 / -1; } .te-tr > .te-initialkey { grid-column: 2; } .te-tr:not(.te-th) :is(.te-initialkey, .te-bpm, .te-isrc) .te-in { height: 26px; } .te-th span:nth-child(n + 3) { display: none; }
+}
+
+/* Find, Replace with, Case */
+.te-swaps { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 6px 8px; align-items: center; }
+.te-swaps .icon-btn { width: 34px; height: 34px; border-radius: 8px; color: var(--secondary); display: grid; place-items: center; }
+.te-swaps .icon-btn:hover:not(:disabled) { background: var(--row-hover); color: var(--text); }
+.te-swaps .icon-btn:disabled { opacity: .4; }
+.te-case { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.te-case .segmented button { white-space: nowrap; }
+@media (max-width: 767px) { .te-case .segmented { max-width: 100%; overflow-x: auto; } }
+
+/* MARK: Artist page discography.
+   List (the default): one line per release (cover, title, icons), then its tracks. A small bar with its cover, title
+   and Play stays at the top while its tracks scroll. Grid (compact): covers. A click opens the album page. */
+/* No artist pictures: the name stands on its own, and the music starts higher up. */
+.artist-hero { margin: 24px 0 40px; }
+.artist-hero h1 { font-size: 64px; line-height: 72px; }
+.artist-hero .details { font-size: 15px; line-height: 20px; margin-top: 4px; }
+/* Only the colour of the newest cover: an even gradient. The blurred cover, stretched over a wide window, made blotches. */
+.page:has(.artist-hero) .wash-art { display: none; }
+.page:has(.artist-hero) .wash { height: max(var(--wash-h), 62vh); }
+:root:not([data-theme='light']) .page:has(.artist-hero) .wash { background: linear-gradient(180deg, var(--wash-0) 0, color-mix(in oklab, var(--wash-0) 78%, var(--ground)) 22%, color-mix(in oklab, var(--wash-0) 48%, var(--ground)) 46%, color-mix(in oklab, var(--wash-0) 20%, var(--ground)) 72%, var(--ground) 100%); }
+.disco-all { --album-gap: 72px; }
+.disco-all.grid { --album-gap: 48px; }
+.disco-all > .h2 { margin-bottom: 8px; }
+.disco-all > .h2 h2 { font-size: 28px; line-height: 36px; }
+.disco-bar { position: sticky; top: 64px; z-index: 2; display: flex; align-items: center; gap: 16px; height: 56px; margin: 0 calc(-1 * var(--gutter)) 16px; padding: 0 var(--gutter); transition: background .2s, box-shadow .2s; }
+.disco-bar.stuck { background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); }
+/* Once the bar is stuck, the top bar above it is solid too, so no track shows through between them. */
+.page:has(.disco-bar.stuck) .topbar { background: var(--ground); backdrop-filter: none; box-shadow: none; }
+.stuck-mark { height: 0; }
+.disco-bar .chips { margin: 0; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.disco-bar .chip { flex: none; white-space: nowrap; }
+.disco-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.disco-tools > .ib { background: var(--pill); }
+.disco-type { margin: 0 0 var(--album-gap); }
+.disco-type:last-child, .disco-type > .release-block:last-child { margin-bottom: 0; }
+.disco-type > .h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 24px; }
+.disco-type > .h3 h3 { font-size: 22px; line-height: 28px; font-weight: 700; }
+.disco-type > .h3 button.link { font-size: 15px; font-weight: 600; flex: none; }
+/* Disc headings as on the album page: 8 above the first, 24 above the next. flow-root keeps the 8 inside the list, so a
+   release's height is known from its tracks and discs (lib/discography.ts tracksHeight). */
+.rt-list { display: flow-root; }
+.rt-list .disc { height: 32px; margin: 8px 0 0; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.rt-list .disc ~ .disc { margin-top: 24px; }
+.rt-skeleton { margin: 0 12px; background: linear-gradient(transparent 19px, var(--skeleton, rgba(255, 255, 255, .06)) 19px 33px, transparent 33px) 52px 0 / 200px 52px repeat-y; }
+/* List: a release block. Only the blocks near the window are drawn; the others are one box of their height (.far), so
+   3,000 tracks scroll smoothly. The block reaches to the page's edges: the rows' highlight and the small bar stick out
+   over the covers' line. Rows keep clear of the bars when the keys move to them (top bar 64, the bar 56, the small bar 64;
+   phones: the bar 52, the small bar 60). */
+.release-block { margin: 0 calc(-1 * var(--gutter)) var(--album-gap); padding: 0 var(--gutter); }
+.release-block .tr { scroll-margin: 184px 0 96px; }
+.release-block .rt-list { margin: 16px -12px 0; }
+/* One release: the title at the cover's top edge, the icons at its bottom edge, as on the album page. */
+.rb-line { display: flex; align-items: center; gap: 20px; padding: 0 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
+.rb-art { flex: none; display: block; }
+.rb-line .art { display: block; width: 128px; height: 128px; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
+.rb-line .art.art-tile { display: grid; place-items: center; }
+.rb-line .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rb-line h3 { font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.rb-line h3 a:hover, .rb-details a:hover { text-decoration: underline; }
+.rb-line .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.rb-details a { color: var(--text); }
+.rb-play { display: flex; align-items: center; gap: 4px; margin-top: auto; }
+.rb-play .ib { color: var(--secondary); }
+.rb-play .ib.glass { color: var(--text); margin-right: 4px; }
+.rb-play .ib:not(.glass):hover { background: var(--row-hover); color: var(--text); }
+.rb-play .ib.on { color: var(--accent-text); }
+.rb-line .rb-circle { display: none; }
+/* The small bar: it sits on the block's top edge and shows while the block's line is above it. */
+.rb-mini { position: sticky; top: 120px; z-index: 1; height: 0; margin: 0 calc(-1 * var(--gutter)); }
+.rb-mini > div { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 var(--gutter); background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); visibility: hidden; opacity: 0; transition: opacity .15s, visibility .15s; }
+.rb-mini > div.on { visibility: visible; opacity: 1; }
+.rb-mini-art { width: 44px; height: 44px; border-radius: 4px; flex: none; object-fit: cover; }
+.rb-mini b { font-size: 17px; line-height: 22px; font-weight: 600; }
+.rb-mini .ib.lg { width: 40px; height: 40px; }
+.rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
+.rb-link:active { opacity: .6; }
+.rb-link:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
+/* Grid. */
+.disco-all .cards.wrap { row-gap: 40px; }
+.disco-all.grid .cards.wrap { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (min-width: 768px) {
+  .rb-line .meta { align-self: stretch; margin-top: .25em; }
+  .rb-line h3 { margin-top: -7px; }
+  .rb-mini .rb-link { flex: none; max-width: calc(100% - 64px); }
+}
+@media (max-width: 767px) {
+  .artist-hero { margin: 8px 0 24px; }
+  /* No artist picture: the name, the count line and the buttons stand at the left, as on big screens. */
+  .artist-hero, .artist-hero .meta { align-items: flex-start; text-align: left; }
+  .artist-hero .buttons { justify-content: flex-start; }
+  .artist-hero h1 { font-size: 34px; line-height: 40px; }
+  .disco-all { --album-gap: 48px; }
+  .disco-all.grid { --album-gap: 40px; }
+  .disco-all > .h2 { display: none; }
+  .disco-bar { top: 0; height: 52px; gap: 8px; }
+  .disco-type { margin-bottom: 24px; }
+  .disco-type > .h3 { margin-bottom: 16px; }
+  .disco-type > .h3 h3 { font-size: 20px; line-height: 26px; }
+  .release-block .rt-list { margin-top: 8px; }
+  /* The icons go; a Play circle at the right, under the thumb. */
+  .rb-line { gap: 16px; }
+  .rb-line .art { width: 88px; height: 88px; }
+  .rb-line h3 { font-size: 20px; line-height: 26px; }
+  .rb-play { display: none; }
+  .rb-line .rb-circle { display: flex; width: 44px; height: 44px; }
+  .rb-mini { top: 52px; }
+  .release-block .tr { scroll-margin: 112px 0 160px; }
+  .rb-mini > div { height: 60px; }
+  .disco-all .cards.wrap { row-gap: 32px; }
+}
 
 /* MARK: Tracklist of a mix (design) */
 dialog.dlg.tracklist { margin: auto; width: 720px; height: min(760px, calc(100dvh - 64px)); padding: 0; }
@@ -1121,3 +1400,80 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 body.resizing .cards > * { content-visibility: auto; }
 body.resizing .card-hover { display: none; }
 body.resizing .app * { backdrop-filter: none !important; }
+
+/* Fill from filename: over the tags it fills */
+.te-fill { margin: 0 0 24px; padding: 16px; border-radius: 12px; background: var(--row-hover); }
+.te-from { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.te-from .te-name { flex: 0 0 64px; }
+.te-fill .te-swaps { margin-bottom: 12px; }
+.te-space { position: relative; display: block; min-width: 0; }
+.te-space > span { position: absolute; left: 18px; top: 0; line-height: 34px; font-size: 13px; color: var(--secondary); pointer-events: none; }
+.te-fill .tag-pattern-wrap { margin-bottom: 12px; }
+.te-fill-end { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.te-fill-buttons { display: flex; gap: 8px; }
+.te-fill .tag-notes { margin: 12px 0 0; }
+.te-file { grid-column: 2 / -1; display: flex; min-width: 0; padding: 0 10px 6px; font-size: 12px; line-height: 16px; color: var(--secondary); }
+.te-fill ~ .te-tracks { margin: 0 0 24px; }
+.te-appdata { margin-top: 12px; }
+.te-appdata summary { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--secondary); cursor: pointer; list-style: none; }
+.te-appdata summary::-webkit-details-marker { display: none; }
+.te-appdata summary:hover { background: var(--row-hover); color: var(--text); }
+.te-appdata summary svg { transform: rotate(-90deg); transition: transform .12s; }
+.te-appdata[open] summary svg { transform: none; }
+.te-appdata p { margin: 4px 0 0 22px; font-size: 13px; line-height: 18px; color: var(--secondary); overflow-wrap: anywhere; }
+.te-keys { margin: 8px 0 0; padding-left: 74px; font-size: 12px; line-height: 16px; color: var(--secondary); }
+@media (max-width: 767px) { .te-keys { display: none; } }
+
+/* MARK: Adding a music folder */
+/* A long path: its start is cut (right to left puts the dots there). The folder's name is always whole, and wraps. */
+.folder-path { position: relative; display: flex; flex: 1; min-width: 0; }
+.folder-path .above { flex: 0 1 auto; min-width: 1.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+.folder-path .name { flex: 0 0 auto; max-width: 100%; overflow-wrap: anywhere; }
+.folder-path .above + .name { max-width: calc(100% - 1.6em); }
+.set-row .title > span.folder-path { padding-block: 8px; font-size: 15px; line-height: 20px; color: var(--text); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; }
+.add-folder form { display: flex; flex-direction: column; max-height: calc(100dvh - 98px); box-sizing: border-box; }
+.add-folder form > :not(.af-browse, .af-added) { flex: none; }
+.af-added { flex: 0 1 auto; min-height: 44px; max-height: 176px; margin: 0 0 20px; padding: 0; list-style: none; overflow-y: auto; border-radius: 10px; background: var(--field-bg); }
+.af-added li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 6px 0 14px; box-sizing: border-box; font-size: 15px; line-height: 20px; }
+.af-added li + li { box-shadow: inset 0 1px 0 var(--hairline); }
+.af-added svg { flex: none; color: var(--secondary); }
+.af-added .folder-path { padding-block: 10px; }
+.af-added li.bad .folder-path { padding: 0; }
+.af-added li:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 10px; }
+.af-added .num { flex: none; font-size: 13px; color: var(--secondary); }
+.af-path-row { display: flex; gap: 8px; }
+.af-path-row .field { flex: 1; min-width: 0; margin: 0; }
+.af-browse { flex: 0 1 216px; min-height: 44px; margin: 8px 0 0; padding: 4px; overflow-y: auto; border-radius: 10px; background: var(--field-bg); }
+.af-dir { display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; padding: 0 10px; border-radius: 7px; font-size: 15px; text-align: left; color: var(--text); }
+.af-dir svg { flex: none; color: var(--secondary); }
+.af-dir:hover { background: var(--row-hover); }
+.af-dir.up { color: var(--secondary); }
+.af-none { margin: 0; padding: 10px; font-size: 14px; color: var(--secondary); }
+.af-browse + .dlg-label { margin-top: 20px; }
+.add-folder .dlg-choices { margin-bottom: 0; }
+.add-folder .dlg-choice .rel { max-width: 45%; }
+.add-folder .dlg-buttons { margin-top: 20px; }
+.af-path { display: flex; align-items: center; gap: 10px; margin: 0 0 20px; font-size: 15px; color: var(--secondary); }
+.af-path svg { flex: none; }
+/* A folder is picked: Add is the next step, so Done steps back. */
+.add-folder.picked .dlg-buttons .pill.accent { background: var(--pill); color: var(--text); box-shadow: none; }
+.af-added:has(.bad) { max-height: 220px; }
+@media (max-height: 620px) { .af-added, .af-added:has(.bad) { max-height: 88px; margin-bottom: 12px; } .af-browse + .dlg-label { margin-top: 12px; } .add-folder .dlg-buttons { margin-top: 12px; } }
+@media (max-width: 480px) { .add-folder .dlg-choice { flex-wrap: wrap; column-gap: 12px; row-gap: 0; padding-block: 6px; } .add-folder .dlg-choice > .ell:not(.rel) { flex: 1 0 calc(100% - 30px); } .add-folder .dlg-choice .rel { flex: 1 0 100%; max-width: none; padding-left: 30px; } }
+/* A folder Coral can't add: its line under the path, in the count's place. */
+.af-added li.bad { padding-block: 10px; align-items: flex-start; }
+.af-added li.bad svg { margin-top: 1px; }
+.af-added li.bad .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.af-added li.bad .ib { margin-block: -6px; }
+.af-added li.bad .ib svg { margin: 0; }
+.af-error { font-size: 13px; line-height: 18px; color: var(--error); overflow-wrap: anywhere; }
+.af-added .ib { width: 32px; height: 32px; flex: none; }
+/* The same wizard on the setup page: glass in place of the dialog's fields, and the page's own button. */
+.auth-col:has(.setup) { width: 480px !important; margin-top: 72px; }
+.setup .field, .setup .af-browse, .setup .af-added { background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+:root[data-theme='light'] .setup :is(.field, .af-browse, .af-added) { background: rgba(255, 255, 255, .55); box-shadow: inset 0 0 0 1px rgba(17, 24, 33, .10); }
+.setup .af-browse { height: 216px; }
+.setup .auth-button { margin-top: 24px; }
+.setup .auth-button.quiet { background: var(--pill); color: var(--text); box-shadow: none; }

@@ -32,12 +32,13 @@ function album(n: number, name: string): S['AlbumDto'] {
     format: { codec: 'aac', sampleRate: 44100, bitrate: 48000, channels: 1 },
     ...(n === 1 ? musical[t] : {}),
   }))
-  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, tracks, genres: [genre] }
+  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, trackCount: tracks.length, discCount: 1, tracks, genres: [genre] }
 }
 
 export const albums = [album(1, 'Low Tide'), album(2, 'Salt Marsh'), album(3, 'Harbour Lights')]
 const simple = albums.map((a): S['SimpleAlbumDto'] => ({
   id: a.id, name: a.name, artists: a.artists, type: a.type, releaseYear: a.releaseYear, createdAt: a.createdAt, favorited: a.favorited,
+  trackCount: a.trackCount, discCount: a.discCount,
 }))
 const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
 
@@ -227,7 +228,7 @@ function mixRoutes(server: MockServer): Routes {
 
 // MARK: routes
 
-type Answer = { json: unknown } | { status: number }
+type Answer = { json: unknown; status?: number } | { status: number }
 type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
   ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url) })],
@@ -291,6 +292,17 @@ function playlistRoutes(): Routes {
   ]
 }
 
+const missing = 'That folder doesn\'t exist on the server.'
+
+/** An added folder as the server answers it: its scan waits. With gpuOffer the server holds it. */
+function newFolder(f: S['AddMusicFolderRequest'], held: boolean, i: number): S['MusicFolderDto'] {
+  const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+  return {
+    id, path: f.path, trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: f.albumsWithoutName ?? 'FolderName',
+    scanHeld: held, pendingScan: held ? undefined : scanOf(id, { phase: 'Waiting' }),
+  }
+}
+
 /** Favourite albums and the session, per page, so a test can change them and see the change on another page. */
 function userRoutes(server: MockServer): Routes {
   const favourites = new Set<string>()
@@ -301,6 +313,11 @@ function userRoutes(server: MockServer): Routes {
     ['GET', /^\/api\/sound-analysis$/, () => ({ json: server.analysis })],
     // A new user's empty library: no albums until a test fills it.
     ['GET', /^\/api\/albums\/(all|recently-added)$/, () => ({ json: server.empty ? [] : simple })],
+    // The folder goes to admins only, as on the server.
+    ['GET', /^\/api\/tracks\/([^/]+)\/file-info$/, (m) => {
+      const file = server.files.get(m[1]) ?? { fileName: `${tracksById.get(m[1])?.title}.m4a`, sizeInBytes: 250_000, folder: '/music' }
+      return { json: { ...file, folder: server.role === 'Admin' ? file.folder : null } satisfies S['TrackFileInfoDto'] }
+    }],
     // Analyse again: the album's tracks from 1 to 15 minutes (Low Tide 2 only).
     ['POST', /^\/api\/tracks\/([^/]+)\/analyse$/, (m) => { server.analysed.push(m[1]); return { json: { tracks: 1 } satisfies S['AnalysisQueuedDto'] } }],
     ['POST', /^\/api\/albums\/([^/]+)\/analyse$/, (m) => {
@@ -310,20 +327,38 @@ function userRoutes(server: MockServer): Routes {
     }],
     ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup, localSignInAvailable: server.local } })],
     ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
-    ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
-    ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
-    // Adds the folder; with server.gpuOffer the add answers gpuOffer and the scan waits (the server holds it).
-    ['POST', /^\/api\/music-folders$/, (_, body) => {
-      const id = `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`
-      // As the server answers: a held scan (scanHeld), or one queued (pendingScan, phase Waiting)
-      const folder: S['MusicFolderDto'] = {
-        id, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: 'FolderName',
-        scanHeld: server.gpuOffer, pendingScan: server.gpuOffer ? null : scanOf(id, { phase: 'Waiting' }),
-      }
-      server.folders = [...server.folders, folder]
-      if (server.gpuOffer) server.gpu = { ...server.gpu, heldScans: server.gpu.heldScans + 1 }
-      return { json: server.gpuOffer ? { ...folder, gpuOffer: { downloadBytes: server.gpu.downloadBytes } } : folder }
+    ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: { cpuCores: 4, maxConcurrentInstances: 2, os: server.os } satisfies S['SystemInfoDto'] })],
+    // The wizard: the server's folders, a count that ends at the second request, and the batch call.
+    ['GET', /^\/api\/Onboarding\/root-directories$/, () => ({ json: server.disk[''] })],
+    ['GET', /^\/api\/Onboarding\/list-directories$/, (_, __, url) => {
+      const list = server.disk[url.searchParams.get('path') ?? '']
+      if (typeof list === 'string') return { status: 400, json: { error: list } }
+      return list ? { json: list } : { status: 404, json: { error: missing } }
     }],
+    ['GET', /^\/api\/music-folders\/count$/, (_, __, url) => {
+      const path = url.searchParams.get('path') ?? ''
+      server.counted.push(path)
+      const done = !server.counting && server.counted.filter((p) => p === path).length > 1
+      return { json: { path, found: done ? 4009 : 3165, done, error: server.countErrors[path] ?? null } satisfies S['FolderCount'] }
+    }],
+    ['POST', /^\/api\/music-folders\/batch$/, (_, body) => {
+      const { folders } = body as S['AddMusicFoldersRequest']
+      server.batches.push(folders)
+      if (server.problems.length) return { status: 400, json: { error: 'No folder was added.', data: server.problems } satisfies S['FolderProblemListApiError'] }
+      const added = folders.map((f, i) => newFolder(f, server.gpuOffer, server.folders.length + i))
+      server.folders = [...server.folders, ...added]
+      if (server.gpuOffer) server.gpu = { ...server.gpu, heldScans: server.gpu.heldScans + added.length }
+      return { status: 201, json: { folders: added, gpuOffer: server.gpuOffer ? { downloadBytes: server.gpu.downloadBytes } : undefined } satisfies S['MusicFoldersAddedDto'] }
+    }],
+    ['PATCH', /^\/api\/music-folders\/([^/]+)$/, (m, body) => {
+      server.changes.push(body as S['ChangeMusicFolderRequest'])
+      const folder = server.folders.find((f) => f.id === m[1])
+      if (!folder) return { status: 404, json: { error: 'Coral doesn’t have this music folder.' } }
+      const changed: S['MusicFolderDto'] = { ...folder, ...(body as S['ChangeMusicFolderRequest']), pendingScan: scanOf(folder.id, { phase: 'Waiting', trigger: 'Manual' }) }
+      server.folders = server.folders.map((f) => f.id === changed.id ? changed : f)
+      return { json: changed }
+    }],
+    ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
     // The NVIDIA GPU files: server.gpu is the status; server.gpuCalls lists the actions in order.
     ['GET', /^\/api\/gpu$/, () => ({ json: server.gpu })],
     ['POST', /^\/api\/gpu\/download$/, () => {
@@ -346,6 +381,13 @@ function userRoutes(server: MockServer): Routes {
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
       const a = albums.find((x) => x.id === m[1])
       return a ? { json: favourite(a) } : { status: 404 }
+    }],
+    // The artist's releases with their tracks, newest first, as the server pages them.
+    ['GET', /^\/api\/artists\/([^/]+)\/discography$/, (_, __, url) => {
+      const list = [...albums].reverse().map(favourite)
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      const data = list.slice(offset, offset + Number(url.searchParams.get('limit') ?? 20))
+      return { json: { data, totalRecords: list.length, resultCount: data.length, availableRecords: Math.max(0, list.length - offset - data.length) } satisfies S['AlbumDtoPaginatedQuery'] }
     }],
     ['GET', /^\/api\/favorites\/albums$/, () => ({ json: simple.filter((a) => favourites.has(a.id)).map((a) => ({ ...a, favorited: true })) })],
     ['POST', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.add(m[1]); return { status: 204 } }],
@@ -398,15 +440,32 @@ export class MockServer {
   localRefusal = 0
   localCalls = 0
   folders: S['MusicFolderDto'][] = []
+  /** The server's folders: '' lists the drives. A text is why a folder can't be opened. */
+  disk: Record<string, string[] | string> = {
+    '': ['/'], '/': ['/music', '/root', '/srv'], '/music': ['/music/big', '/music/new'], '/music/big': [], '/music/new': [], '/srv': ['/srv/Music'],
+    '/srv/Music': [], '/root': 'Coral can’t open this folder.',
+  }
+  os: S['OperatingSystem'] = 'Linux'
+  /** The counts asked for, in order. `counting` keeps them from ending. */
+  counted: string[] = []
+  counting = false
+  countErrors: Record<string, string> = {}
+  /** The batch calls (Done), and the problems the next ones answer. */
+  batches: S['AddMusicFolderRequest'][][] = []
+  problems: S['FolderProblem'][] = []
+  /** What "Music folder" saved. */
+  changes: S['ChangeMusicFolderRequest'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []
+  /** Track details' file-info by track id. Any other track answers an M4A file named after it. */
+  files = new Map<string, S['TrackFileInfoDto']>()
   /** No albums yet (a new user's Coral), until a test sets it back. */
   empty = false
   /** Sound analysis: up to date unless a test sets another status (analysisStatus). */
   analysis: S['SoundAnalysisStatusDto'] = analysisStatus(9, 0)
   /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */
   gpu: S['GpuStatusDto'] = gpuStatus('None')
-  /** Adding a music folder answers gpuOffer. */
+  /** Adding music folders answers gpuOffer. */
   gpuOffer = false
   /**
    * Gapless fixtures whose playlist is still growing: it shows this many segments and no EXT-X-ENDLIST.
@@ -469,7 +528,7 @@ async function answer(route: Route, unmocked: string[], own: Routes, server: Moc
     const m = req.method() === method ? path.match(re) : null
     if (!m) continue
     const a = fn(m, req.postDataJSON(), url)
-    return 'json' in a ? route.fulfill({ json: a.json }) : route.fulfill({ status: a.status })
+    return 'json' in a ? route.fulfill({ json: a.json, status: a.status }) : route.fulfill({ status: a.status })
   }
   unmocked.push(`${req.method()} ${path}`)
   return route.fulfill({ status: 404, json: { error: 'Not mocked' } })
@@ -553,3 +612,15 @@ export const test = base.extend<{ errors: string[]; server: MockServer }>({
 })
 
 export { expect } from '@playwright/test'
+
+/** Opens the wizard in Settings › Music folders and puts folders on its list. */
+export async function pickFolders(page: Page, ...paths: string[]) {
+  await page.goto('/settings/folders')
+  await page.getByRole('button', { name: 'Add a music folder' }).click()
+  const wizard = page.getByRole('dialog', { name: 'Add your music' })
+  for (const path of paths) {
+    await wizard.getByRole('textbox', { name: 'Folder' }).fill(path)
+    await wizard.getByRole('button', { name: 'Add', exact: true }).click()
+  }
+  return wizard
+}

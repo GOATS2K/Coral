@@ -13,6 +13,7 @@ extension Player {
     }
 
     func load(_ i: Int, at start: Double = 0, play: Bool = true) {
+        guard queue.indices.contains(i) else { return }
         // Another track, or the same one again: the play before ends here.
         endPlay()
         loadedAt = Date()
@@ -21,6 +22,10 @@ extension Player {
         generation += 1
         let gen = generation
         holdNowPlaying = true
+        // Now, before the audio session and the link: the controls show Pause and the loading ring while they load,
+        // and Play on knows that this iPhone started playing.
+        wantsPlay = play
+        paused = !play
         index = i
         position = start
         duration = Double(queue[i].track.durationInSeconds)
@@ -47,10 +52,12 @@ extension Player {
             mpv.expect(from: start)
             // TakeOver: carry on where the other device was.
             mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
-            mpv.setPause(!play)
+            // Pause or Play can have come while the link loaded.
+            mpv.setPause(!wantsPlay)
             // mpv reports pause only when it changes; after a failed track or the end of the queue it may already
-            // be unpaused, so the state is set here rather than waiting for an event that won't come.
-            paused = !play
+            // be unpaused, so the state is set here rather than waiting for an event that won't come. Set again: an
+            // event from before this load can have changed it.
+            paused = !wantsPlay
             loaded = [i]
             appendNext(gen)
             prefetchAhead()
@@ -105,7 +112,7 @@ extension Player {
     /// Shuffle turned off: back to the order the tracks were queued in, carrying on from the playing one.
     func unshuffle() {
         guard !unshuffled.isEmpty else { return refreshNext() }
-        let rank = Dictionary(uniqueKeysWithValues: unshuffled.enumerated().map { ($1, $0) })
+        let rank = Dictionary(unshuffled.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         dropPendingAuto()
         editQueue { q in
             // Tracks added while shuffled keep their order, after the rest.
@@ -126,7 +133,7 @@ extension Player {
     }
 
     /// The server's link for a track at the current quality.
-    private func link(_ track: Track) async throws -> URL? {
+    func serverLink(_ track: Track) async throws -> URL? {
         guard let api = app?.api else { return nil }
         // Original: the stored file, which mpv plays as is. A bitrate: AAC over HLS, encoded as it plays (the server
         // only converts lossless sources; MP3 and AAC files come through untouched).
@@ -147,7 +154,7 @@ extension Player {
         while wanted.count < n, let next = nextIndex(after: i), next != index {
             let track = queue[next].track
             if !wanted.contains(where: { $0.id == track.id }) {
-                wanted.append((track.id, { [weak self] in try? await self?.link(track) }))
+                wanted.append((track.id, { [weak self] in try? await self?.fetchLink(track) }))
             }
             i = next
         }
@@ -158,15 +165,15 @@ extension Player {
         if let f = app?.downloads.local(track.id) { return f }
         if app?.quality.bitrate == nil, let f = prefetch.local(track.id) { return f }
         do {
-            return try await link(track)
+            return try await fetchLink(track)
         } catch APIError.unreachable {
             // The server can't be reached; try the same track again shortly.
             self.error = "Can’t reach your Coral server. Retrying…"
             buffering = false
             let gen = generation
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(5))
-                if gen == generation, error != nil, let i = index { load(i) }
+                try? await Task.sleep(for: retryDelay)
+                if gen == generation, error != nil, let i = index { load(i, play: wantsPlay) }
             }
             return nil
         } catch {
@@ -185,8 +192,15 @@ extension Player {
             if case .idle(let i) = e { idle = i }
             return
         }
+        // The new track's link still loads: mpv holds the track before, and its events are about that one.
+        if loaded.isEmpty, !idle {
+            if case .idle(let i) = e { idle = i }
+            return
+        }
         switch e {
         case .pause(let p):
+            // mpv starts unpaused and says so before anything plays.
+            guard current != nil else { return }
             paused = p
             if p { play?.report() }
         case .timePos(let t):
@@ -223,8 +237,7 @@ extension Player {
                 buffering = false
                 Log.player.error("mpv end-file error: \(err, privacy: .public)")
                 endPlay()
-                if let i = index {
-                    let t = queue[i].track
+                if let t = current?.track {
                     couldNotPlay?(t)
                     PlayLog.add("can't play \(t.id) “\(t.title)” from \(playing.map(PlayLog.strip) ?? "?"): \(err)")
                 }
@@ -235,8 +248,8 @@ extension Player {
                 let gen = generation
                 Task { [weak self] in
                     try? await Task.sleep(for: .seconds(2.5))
-                    guard let self, gen == generation, canSkipError else { return }
-                    next()
+                    guard let self, gen == generation, canSkipError, let i = index, let n = nextIndex(after: i) else { return }
+                    load(n, play: wantsPlay)
                 }
                 loaded = []
                 mpv.command(["stop"])
@@ -251,6 +264,7 @@ extension Player {
             TrackTiming.mark("mpv playlist-pos \(p), loaded \(loaded), index \(index.map(String.init) ?? "nil")")
             guard !canSkipError, p > 0, p < loaded.count else { return }
             let n = loaded[p]
+            guard queue.indices.contains(n) else { return }
             playing = appended
             for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
             loaded = Array(loaded[p...])

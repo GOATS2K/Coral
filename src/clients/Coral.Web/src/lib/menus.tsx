@@ -17,6 +17,9 @@ import { isCompilation, isVariousArtists } from './format'
 import { go } from './nav'
 import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
 import { albumTracks, artistTracks } from './tracks'
+import { openTagEditor } from '../state/tagEditor'
+import { patterns } from '../ui/tagPattern'
+import { loadSettings, readTags } from './tagEditing'
 
 /** Menus for tracks, queue rows, albums, artists and playlists. */
 
@@ -24,13 +27,18 @@ const store = getDefaultStore()
 type Load = Track[] | (() => Promise<Track[]>)
 const tracksOf = async (load: Load) => typeof load === 'function' ? load() : load
 
+/** A pick puts at most this many tracks in the queue (the queue stays at 501 tracks or fewer, as Play does). */
+const MaxQueued = 500
+
 /** Play next / Add to queue, then the toast with Undo. */
-async function enqueue(load: Load, playNext: boolean, artwork?: Artwork | null) {
+async function enqueue(load: Load, playNext: boolean, artwork?: Artwork | null, capped = false) {
   try {
-    const tracks = await tracksOf(load)
-    if (!tracks.length) return
+    const all = await tracksOf(load)
+    if (!all.length) return
+    const tracks = capped ? all.slice(0, MaxQueued) : all
     const keys = engine.addToQueue(tracks, playNext)
-    showToast({ text: playNext ? 'Playing next' : 'Added to queue', artwork, undo: () => engine.removeManyFromQueue(keys) })
+    const text = tracks.length < all.length ? `Added the first ${MaxQueued} tracks.` : playNext ? 'Playing next' : 'Added to queue'
+    showToast({ text, artwork, undo: () => engine.removeManyFromQueue(keys) })
   } catch (e) {
     console.warn('[menu] queue', e)
   }
@@ -146,7 +154,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       !opts.mixPage && tracklistItem(t),
     ]),
   ]
-  groups.push(compact([trackDetailsItem(t), analyseTrackItem(t)]))
+  groups.push(compact([trackDetailsItem(t), editTagsItem([t]), analyseTrackItem(t)]))
   groups.push([recommendItem(t)])
   if (opts.mixPage) {
     groups.push([
@@ -181,6 +189,25 @@ function recommendItem(t: Track): MenuItem {
 
 function trackDetailsItem(t: Track): MenuItem {
   return { label: 'Track details', icon: <I.PianoKeys />, onSelect: () => openTrackDetails(t) }
+}
+
+/** Admins: the tag editor for a track, an album, a playlist or picked rows. */
+function editTagsItem(of: Track[] | (() => Promise<Track[]>), name?: string, artworks?: Artwork | null): MenuItem | false {
+  const open = async () => {
+    try {
+      const tracks = typeof of === 'function' ? await of() : of
+      const ids = tracks.map((t) => t.id)
+      const [files, settings] = await Promise.all([readTags(ids), loadSettings()])
+      patterns.recent = settings.recentNames
+      openTagEditor({
+        title: name ?? (tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`), artwork: artworks ?? artworkOf(tracks[0]),
+        files, saveTo: settings.saveTo,
+      })
+    } catch (e) {
+      showToast({ text: e instanceof Error ? e.message : 'Coral could not read the tags.' })
+    }
+  }
+  return store.get(userAtom)?.role === 'Admin' && { label: 'Edit tags', icon: <I.Pencil />, onSelect: () => void open() }
 }
 
 /** Admins: key, BPM and mood again for this track. */
@@ -246,6 +273,20 @@ export function queueMenu(q: QueueItem): MenuSpec {
   }
 }
 
+/** The menu of 2 or more picked rows (right-click on a picked row). */
+export function selectionMenu(tracks: Track[]): MenuSpec {
+  return {
+    label: `Options for ${tracks.length} tracks`,
+    groups: [
+      [{ label: `${tracks.length} tracks`, header: true },
+        { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(tracks, true, undefined, true) },
+        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(tracks, false, undefined, true) },
+        playlistItems(tracks)],
+      compact([editTagsItem(tracks)]),
+    ],
+  }
+}
+
 export function albumMenu(a: SimpleAlbum): MenuSpec {
   const load = () => albumTracks(a.id)
   return {
@@ -258,7 +299,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         favouriteItem('album', a.id, a.favorited),
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
-      compact([canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
+      compact([editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }
@@ -274,7 +315,6 @@ export function artistMenu(a: { id: string; name: string; favorited: boolean }):
         favouriteItem('artist', a.id, a.favorited),
       ],
       compact([
-        { label: 'Discography', icon: <I.Grid />, onSelect: () => go(`/artists/${a.id}/discography`) },
         // Admins only, last.
         store.get(userAtom)?.role === 'Admin' && { label: 'Merge with…', icon: <I.Merge />, onSelect: () => openMerge({ kind: 'pick', artist: { id: a.id, name: a.name } }) },
       ]),
@@ -293,6 +333,7 @@ export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'
         // Hidden while the playlist is empty.
         p.trackCount !== 0 && { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) },
       ]),
+      compact([p.trackCount !== 0 && editTagsItem(load, p.name, p.artworks.find((x) => x.small) ?? null)]),
       [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, onSelect: () => openDialog({ kind: 'delete', playlist: p }) }],
     ],
   }

@@ -14,6 +14,8 @@ public sealed class CoralApiException(ApiError error, HttpStatusCode? status = n
     public HttpStatusCode? Status { get; } = status;
     /// <summary>The server answered /api/Auth/status with requiresSetup.</summary>
     public bool NeedsSetup { get; init; }
+    /// <summary>Why the batch of music folders wasn't added: a problem for each folder that can't be.</summary>
+    public IReadOnlyList<FolderProblem>? FolderProblems { get; init; }
     public bool Unreachable => Status is null && !NeedsSetup;
     public bool Unauthorized => Status == HttpStatusCode.Unauthorized;
 
@@ -36,6 +38,8 @@ public interface ICoralApi
     Task<AlbumDto> Album(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<AlbumRecommendationDto>> RecommendationsForAlbum(Guid id, CancellationToken ct = default);
     Task<ArtistDto> Artist(Guid id, CancellationToken ct = default);
+    /// <summary>The artist's releases with their tracks, in the artist page's order, a page at a time.</summary>
+    Task<AlbumDtoPaginatedQuery> Discography(Guid id, int offset, int limit, CancellationToken ct = default);
     Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<PlaylistSummaryDto>> Playlists(CancellationToken ct = default);
     Task<FavoritesSummaryDto> FavoritesSummary(CancellationToken ct = default);
@@ -50,6 +54,8 @@ public interface ICoralApi
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
+    /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
+    Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default);
     /// <summary>
     /// Up to <paramref name="limit"/> tracks in random order. Empty Find: the library without tracks over 20 minutes
     /// and hidden tracks; else exactly the Tracks list's matches.
@@ -114,10 +120,20 @@ public interface ICoralApi
     Task ChangePassword(string current, string fresh, CancellationToken ct = default);
     Task Logout(CancellationToken ct = default);
     Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
-    /// <summary>The new folder; its <c>GpuOffer</c> is set when its scan waits for the GPU answer.</summary>
-    Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default);
+    /// <summary>
+    /// Adds every folder, or none: then the exception has a problem for each folder that can't be added. The answer's
+    /// <c>GpuOffer</c> is set when the scans wait for the GPU answer.
+    /// </summary>
+    Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default);
+    /// <summary>What albums without a name are called in a folder.</summary>
+    Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default);
+    /// <summary>The music in a folder that isn't added yet. Ask again once a second until it is done.</summary>
+    Task<FolderCount> CountMusic(string path, CancellationToken ct = default);
+    /// <summary>The server's drives, and the folders in one of its folders.</summary>
+    Task<IReadOnlyList<string>> RootDirectories(CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListDirectories(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
-    /// <summary>The server's OS (the folder placeholder follows it). Never cached.</summary>
+    /// <summary>The server's OS (paths compare by it). Never cached.</summary>
     Task<SystemInfoDto> SystemInfo(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
 
@@ -154,6 +170,22 @@ public interface ICoralApi
     /// <summary>Analyse again (admins): key, BPM and mood. Answers how many tracks are queued.</summary>
     Task<AnalysisQueuedDto> AnalyseTrack(Guid trackId, CancellationToken ct = default);
     Task<AnalysisQueuedDto> AnalyseAlbum(Guid albumId, CancellationToken ct = default);
+
+    // The tag editor (admins; others get 403).
+    /// <summary>The tags of the tracks, in the order asked for.</summary>
+    Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    /// <summary>One save, one undo, a result per file. A tag not sent stays; "" removes it.</summary>
+    /// <param name="remember">False for "Save in Coral" in the not-saved dialog: where the next save goes stays.</param>
+    Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true);
+    /// <summary>The main artists, guests and remixers Coral reads from an artist and a title, as the scan will.</summary>
+    Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default);
+    /// <summary>Takes back the user's last save of tags.</summary>
+    Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default);
+    /// <summary>How far the user's save is ("38 of 200"), or null when none runs.</summary>
+    Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default);
+    /// <summary>Where changes go and the recent templates; never cached.</summary>
+    Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default);
+    Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default);
 
     // Downloads
     /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
@@ -299,8 +331,9 @@ public sealed class CoralApi : ICoralApi
             var status = await Status(server, handler, ct);
             return !status.RequiresSetup && status.LocalSignInAvailable;
         }
-        catch (CoralApiException)
+        catch (CoralApiException e)
         {
+            Console.Error.WriteLine($"[Coral] ask {server} about signing in: {e.Message}");
             return false;
         }
     }
@@ -352,6 +385,7 @@ public sealed class CoralApi : ICoralApi
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
         {
             // Fall back to the machine name below.
+            Console.Error.WriteLine($"[Coral] this computer's name: {e.Message}");
         }
         return Environment.MachineName;
     }
@@ -385,6 +419,8 @@ public sealed class CoralApi : ICoralApi
         Get<IReadOnlyList<AlbumRecommendationDto>>($"api/albums/{id}/recommendations", ct);
 
     public Task<ArtistDto> Artist(Guid id, CancellationToken ct = default) => Get<ArtistDto>($"api/artists/{id}", ct);
+    public Task<AlbumDtoPaginatedQuery> Discography(Guid id, int offset, int limit, CancellationToken ct = default) =>
+        Get<AlbumDtoPaginatedQuery>($"api/artists/{id}/discography?offset={offset}&limit={limit}", ct);
 
     public Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default) =>
         Get<PlayedTrackDtoPaginatedQuery>($"api/history/artists/{id}/tracks?limit={limit}", ct);
@@ -415,6 +451,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
+
+    public Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default) =>
+        Get<IReadOnlyList<Guid>>($"api/tracks/ids?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&count={count}", ct);
 
     public Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}", ct);
@@ -551,8 +590,20 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default) =>
         Get<IReadOnlyList<MusicFolderDto>>("api/music-folders", ct);
 
-    public Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default) =>
-        Call<MusicFolderDto>(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }, ct);
+    public Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default) =>
+        Call<MusicFoldersAddedDto>(HttpMethod.Post, "api/music-folders/batch", request, ct);
+
+    public Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default) =>
+        Call<MusicFolderDto>(HttpMethod.Patch, $"api/music-folders/{id}", new ChangeMusicFolderRequest { AlbumsWithoutName = albumsWithoutName }, ct);
+
+    public Task<FolderCount> CountMusic(string path, CancellationToken ct = default) =>
+        Get<FolderCount>($"api/music-folders/count?path={Uri.EscapeDataString(path)}", ct);
+
+    public Task<IReadOnlyList<string>> RootDirectories(CancellationToken ct = default) =>
+        Get<IReadOnlyList<string>>("api/Onboarding/root-directories", ct);
+
+    public Task<IReadOnlyList<string>> ListDirectories(string path, CancellationToken ct = default) =>
+        Get<IReadOnlyList<string>>($"api/Onboarding/list-directories?path={Uri.EscapeDataString(path)}", ct);
 
     public Task ScanAll(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/scan"), ct);
@@ -655,6 +706,30 @@ public sealed class CoralApi : ICoralApi
     public async Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default) =>
         (await Get<ArtistListItemDtoPaginatedQuery>($"api/artists?search={Uri.EscapeDataString(query)}&limit={limit}", ct)).Data;
 
+    // MARK: Tag editor
+
+    public Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<IReadOnlyList<TrackTagsDto>>(HttpMethod.Post, "api/tracks/tags/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
+
+    public Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true) =>
+        Call<TagsSaveResultDto>(HttpMethod.Patch, "api/tracks/tags", new TagsBatchSaveDto { Tracks = changes, SaveTo = saveTo, Remember = remember }, ct);
+
+    public Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default) =>
+        Call<IReadOnlyList<CreditDto>>(HttpMethod.Post, "api/tracks/tags/credits/preview", new CreditsRequestDto { Artist = artist, Title = title }, ct);
+
+    public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
+        Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+
+    public Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Get, "api/tracks/tags/progress"),
+            async r => r.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await Read<SaveProgressDto?>(r, ct), ct);
+
+    public Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default) =>
+        Call<TagEditorSettingsDto>(HttpMethod.Get, "api/tracks/tags/settings", null, ct);
+
+    public Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default) =>
+        Send(() => Request(HttpMethod.Put, "api/tracks/tags/settings", settings), ct);
+
     // MARK: Plumbing
 
     private async Task<T> Get<T>(string path, CancellationToken ct)
@@ -677,6 +752,7 @@ public sealed class CoralApi : ICoralApi
         }
         catch (CoralApiException e) when (e.Unreachable && File.Exists(file))
         {
+            Console.Error.WriteLine($"[Coral] {path} from the saved answer: {e.Message}");
             text = await File.ReadAllTextAsync(file, ct);
             _onServedFromCache?.Invoke();
         }
@@ -805,7 +881,22 @@ public sealed class CoralApi : ICoralApi
     {
         if (response.IsSuccessStatusCode) return response;
         var text = await response.Content.ReadAsStringAsync(ct);
-        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode);
+        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode) { FolderProblems = ProblemsFrom(text, response.StatusCode) };
+    }
+
+    /// <summary>The problems of the batch call's 400; null for every other answer.</summary>
+    private static IReadOnlyList<FolderProblem>? ProblemsFrom(string body, HttpStatusCode status)
+    {
+        if (status != HttpStatusCode.BadRequest) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<FolderProblemListApiError>(body, Json)?.Data;
+        }
+        catch (JsonException)
+        {
+            // Not a failure: another call's 400, with no folder problems in it.
+            return null;
+        }
     }
 
     /// <summary>Most endpoints answer errors with ApiError ({"error": ...}); a few still send {"message": ...}.</summary>
@@ -818,8 +909,9 @@ public sealed class CoralApi : ICoralApi
                 if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
                     return new ApiError { Error = v.GetString()! };
         }
-        catch (JsonException)
+        catch (JsonException e)
         {
+            Console.Error.WriteLine($"[Coral] an error answer ({(int)status}) with no JSON: {e.Message}");
         }
         return new ApiError { Error = $"The server answered with an error ({(int)status})." };
     }

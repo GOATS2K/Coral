@@ -45,6 +45,7 @@ public static class LocalServer
         }
         catch (Exception e) when (e is SocketException or ArgumentException)
         {
+            Console.Error.WriteLine($"[Coral] is {server.IdnHost} this computer: {e.Message}");
             return false;
         }
     }
@@ -72,8 +73,9 @@ public static class LocalServer
                 .Select(a => a.Address.IsIPv4MappedToIPv6 ? a.Address.MapToIPv4() : a.Address)
                 .ToHashSet();
         }
-        catch (NetworkInformationException)
+        catch (NetworkInformationException e)
         {
+            Console.Error.WriteLine($"[Coral] this computer's addresses: {e.Message}");
             return [];
         }
     }

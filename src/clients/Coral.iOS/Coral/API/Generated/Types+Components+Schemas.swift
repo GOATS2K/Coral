@@ -70,6 +70,10 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/AlbumDto/favorited`.
             internal var favorited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/trackCount`.
+            internal var trackCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/discCount`.
+            internal var discCount: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/AlbumDto/label`.
             internal var label: Components.Schemas.LabelDto?
             /// The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
@@ -94,6 +98,8 @@ extension Components {
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
+            ///   - trackCount:
+            ///   - discCount:
             ///   - label:
             ///   - catalogNumber: The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
             ///   - genres: The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
@@ -108,6 +114,8 @@ extension Components {
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
+                trackCount: Swift.Int32? = nil,
+                discCount: Swift.Int32? = nil,
                 label: Components.Schemas.LabelDto? = nil,
                 catalogNumber: Swift.String? = nil,
                 genres: [Components.Schemas.GenreDto],
@@ -122,6 +130,8 @@ extension Components {
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
+                self.trackCount = trackCount
+                self.discCount = discCount
                 self.label = label
                 self.catalogNumber = catalogNumber
                 self.genres = genres
@@ -137,6 +147,8 @@ extension Components {
                 case artworks
                 case createdAt
                 case favorited
+                case trackCount
+                case discCount
                 case label
                 case catalogNumber
                 case genres
@@ -1756,6 +1768,10 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/favorited`.
             internal var favorited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/trackCount`.
+            internal var trackCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/discCount`.
+            internal var discCount: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/label`.
             internal var label: Components.Schemas.LabelDto?
             /// The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
@@ -1778,6 +1794,8 @@ extension Components {
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
+            ///   - trackCount:
+            ///   - discCount:
             ///   - label:
             ///   - catalogNumber: The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
             ///   - genres: The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
@@ -1791,6 +1809,8 @@ extension Components {
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
+                trackCount: Swift.Int32? = nil,
+                discCount: Swift.Int32? = nil,
                 label: Components.Schemas.LabelDto? = nil,
                 catalogNumber: Swift.String? = nil,
                 genres: [Components.Schemas.GenreDto]? = nil
@@ -1804,6 +1824,8 @@ extension Components {
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
+                self.trackCount = trackCount
+                self.discCount = discCount
                 self.label = label
                 self.catalogNumber = catalogNumber
                 self.genres = genres
@@ -1818,6 +1840,8 @@ extension Components {
                 case artworks
                 case createdAt
                 case favorited
+                case trackCount
+                case discCount
                 case label
                 case catalogNumber
                 case genres

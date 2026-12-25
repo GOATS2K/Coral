@@ -173,7 +173,7 @@ final class Player {
     /// With repeat on, Up next stays empty: it never goes back to the first track.
     var isLastTrack: Bool {
         guard let i = index, repeatMode == .off else { return false }
-        return !queue[(i + 1)...].contains { !$0.auto }
+        return !queue.dropFirst(i + 1).contains { !$0.auto }
     }
 
     /// The device another device's state came from, for the lock screen. Only shown while in remote mode.
@@ -183,7 +183,7 @@ final class Player {
     init(silentOutput: SilentOutput? = nil) {
         silence = SilentSession(output: silentOutput ?? AudioEngineSilence())
         mpv.onEvent = { [weak self] in self?.handle($0) }
-        playSink = { [weak self] in self?.app?.api.map(APIPlaySink.init) }
+        playSink = { [weak self] in self?.app.flatMap { app in app.api.map { APIPlaySink(api: $0, unsent: app.unsent) } } }
         fetchLink = { [weak self] in try await self?.serverLink($0) }
         let mpv = mpv
         equalizer.apply = { mpv.setAudioFilter($0) }
@@ -226,6 +226,7 @@ final class Player {
 
     func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
         guard !items.isEmpty else { return }
+        let start = items.indices.contains(start) ? start : 0
         starts += 1
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
@@ -244,6 +245,13 @@ final class Player {
         reseed()
     }
 
+    /// Where a queue starts when only some of its tracks can play. Counted by place, since a track can be there twice.
+    /// The first track when the chosen one can't play or the index is outside the list.
+    nonisolated static func start(at i: Int, in ids: [String], having: (String) -> Bool) -> Int {
+        guard ids.indices.contains(i), having(ids[i]) else { return 0 }
+        return ids[..<i].filter(having).count
+    }
+
     /// `seedPlaylist`: the tracks are suggestions for that playlist. A radio's tracks were recommended from its first
     /// track; their plays are sent with it as the seed.
     func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil,
@@ -255,11 +263,11 @@ final class Player {
             if let picked, app.downloads.local(picked.id) == nil, tracks.count == 1 || start > 0 {
                 return app.nav.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")
             }
+            start = Self.start(at: start, in: tracks.map(\.id)) { app.downloads.local($0) != nil }
             tracks = tracks.filter { app.downloads.local($0.id) != nil }
             guard !tracks.isEmpty else {
                 return app.nav.toast = Toast(symbol: "icloud.slash", title: "Nothing here is downloaded", detail: "It’ll play when you’re back online.")
             }
-            start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }
         let radioSeed = context?.kind == .radio ? context?.id : nil
         play(tracks.map { t in
@@ -494,7 +502,7 @@ final class Player {
 
     func seek(to seconds: Double) {
         position = seconds
-        if send(HubCommand(kind: .Seek, positionMs: Int(seconds * 1000))) { return }
+        if send(HubCommand(kind: .Seek, positionMs: HubPosition.ms(seconds))) { return }
         defer { changed?(false) }
         play?.jumped()
         wait(from: seconds)

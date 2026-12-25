@@ -274,7 +274,19 @@ internal sealed class Mp3File : ITagFormat
         return null;
     }
 
-    private static bool IsPicture(Frame frame, int version) => frame.Id == (version == 2 ? "PIC" : "APIC") && !frame.Opaque;
+    private static bool IsPicture(Frame frame, int version) => frame.Id == PictureId(version) && !frame.Opaque;
+
+    private static string PictureId(int version) => version == 2 ? "PIC" : "APIC";
+
+    /// <summary>A picture's frame: Latin-1 with no description, a JPEG or a PNG.</summary>
+    private static Frame PictureFrame(FilePicture picture, int version)
+    {
+        byte[] type = version == 2
+            ? picture.Mime == "image/png" ? "PNG"u8.ToArray() : "JPG"u8.ToArray()
+            : [.. Encoding.Latin1.GetBytes(picture.Mime), 0];
+        byte[] body = [0, .. type, (byte)picture.Type, 0, .. picture.Data];
+        return new Frame(PictureId(version), FrameBytes(PictureId(version), body, version), body, false);
+    }
 
     private static FilePicture ParsePicture(Frame frame, int version)
     {
@@ -366,6 +378,8 @@ internal sealed class Mp3File : ITagFormat
 
         // A frame Coral can't read as text (compressed, encrypted) must not get a second frame of the same name
         var opaque = tag.Frames.Where(f => f.Opaque).Select(f => f.Id).ToHashSet();
+        if (changes.Cover != null && opaque.Contains(PictureId(version)))
+            throw new UnsupportedTagFormatException("The cover is compressed or encrypted.");
         foreach (var key in changes.Tags.Keys)
         {
             if (naming.NamesOf(key).Any(n => opaque.Contains(n.Split(':')[0])))
@@ -375,10 +389,15 @@ internal sealed class Mp3File : ITagFormat
         var tags = SplitDate(changes.Tags, version, entries);
         NativeTags.Apply(entries, tags, naming);
 
+        var oldFrames = changes.Cover is { } cover
+            ? CoverPlace.Put(tag.Frames, f => IsPicture(f, version) ? ParsePicture(f, version).Type : null,
+                cover.Picture is { } picture ? PictureFrame(picture, version) : null)
+            : tag.Frames;
+
         // The frames in their old order: text frames as they are now, pictures and other frames as they were
         var frames = new List<byte[]>();
         var placed = new HashSet<NativeEntry>();
-        foreach (var frame in tag.Frames)
+        foreach (var frame in oldFrames)
         {
             var entry = entries.FirstOrDefault(e => ReferenceEquals(e.Raw, frame));
             if (entry != null)

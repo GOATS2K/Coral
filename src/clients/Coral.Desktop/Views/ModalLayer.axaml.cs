@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -29,7 +30,11 @@ public partial class ModalLayer : UserControl
             if (e.Property != ContentProperty) return;
             if (e.OldValue is GpuOfferDialog old) old.PropertyChanged -= OnOfferStep;
             if (e.NewValue is GpuOfferDialog now) now.PropertyChanged += OnOfferStep;
+            if (e.OldValue is CoverDialog oldCover) oldCover.PropertyChanged -= OnCoverStep;
+            if (e.NewValue is CoverDialog cover) cover.PropertyChanged += OnCoverStep;
         };
+        // Anywhere in the window while the cover is open
+        PictureInput.TakeDrops(this, () => Cover is { CanPick: true }, over => { if (Cover is { } c) c.Over = over; }, file => Cover?.Take(file).Forget());
     }
 
     public static readonly StyledProperty<double> ListHeightProperty = AvaloniaProperty.Register<ModalLayer, double>(nameof(ListHeight), 360);
@@ -68,7 +73,21 @@ public partial class ModalLayer : UserControl
         if (e.PropertyName == nameof(GpuOfferDialog.View)) Dispatcher.UIThread.Post(FocusFirst, DispatcherPriority.Loaded);
     }
 
+    /// <summary>
+    /// The focused button went or was greyed: without a focus, no key gets here. With a change the focus goes to Save
+    /// cover, so Enter saves it.
+    /// </summary>
+    private void OnCoverStep(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(CoverDialog.HasChange) or nameof(CoverDialog.Busy) or nameof(CoverDialog.SaveToChoices)) Dispatcher.UIThread.Post(() =>
+        {
+            if (Cover is { HasChange: true }) Dialog.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "SaveButton")?.Focus();
+            else FocusFirst();
+        }, DispatcherPriority.Loaded);
+    }
+
     private ShellViewModel? Shell => DataContext as ShellViewModel;
+    private CoverDialog? Cover => Shell?.Modal as CoverDialog;
 
     private void FocusFirst()
     {
@@ -87,6 +106,12 @@ public partial class ModalLayer : UserControl
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (Shell?.Modal is not { } modal) return;
+        if (modal is CoverDialog open && TopLevel.GetTopLevel(this) is { PlatformSettings: { } system } window && system.HotkeyConfiguration.Paste.Any(k => k.Matches(e)))
+        {
+            PictureInput.PasteInto(open, window);
+            e.Handled = true;
+            return;
+        }
         // An open menu takes its own Esc first
         if (e.Key == Key.Escape && !MenuHost.IsOpen)
         {
@@ -110,6 +135,7 @@ public partial class ModalLayer : UserControl
                 case MusicFolderDialog d when d.SaveCommand.CanExecute(null): d.SaveCommand.Execute(null); break;
                 case GpuOfferDialog d: d.Confirm(); break;
                 case TagEditorDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
+                case CoverDialog d when d.SaveCommand.CanExecute(null): d.SaveCommand.Execute(null); break;
                 case NotSavedDialog: Shell.CloseModalCommand.Execute(null); break;
             }
             e.Handled = true;

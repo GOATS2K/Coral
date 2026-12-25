@@ -648,7 +648,8 @@ public sealed partial class ShellViewModel : ObservableObject
     // MARK: Shared helpers
 
     /// <summary>An album's cover by id (the artwork endpoint needs no token; 404 when there is none).</summary>
-    public Uri? AlbumArt(Guid albumId, string size = "Small") => Api?.Resolve($"api/Artwork?albumId={albumId}&size={size}");
+    public Uri? AlbumArt(Guid albumId, string size = "Small") =>
+        Api?.Resolve($"api/Artwork?albumId={albumId}&size={size}{(_coverChanges.TryGetValue(albumId, out var changes) ? $"&v={changes}" : "")}");
 
     public Uri? Art(ArtworkDto? artwork, bool large = false) => Api?.Resolve(large ? artwork?.Original : artwork?.Medium);
 

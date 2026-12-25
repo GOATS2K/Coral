@@ -100,6 +100,7 @@ public partial class App : Application
             };
             main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes,
                 async album => shell.Api is { } api ? (await api.Album(album)).ArtistLine() : null);
+            shell.CoverChanged += () => media?.ShowAgain();
             desktop.ShutdownRequested += (_, _) =>
             {
                 // Each caught here: the error net keeps the app running, and then Coral could not be closed.

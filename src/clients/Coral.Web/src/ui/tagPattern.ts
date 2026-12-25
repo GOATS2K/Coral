@@ -1,8 +1,8 @@
 import { applyCase, hasCase, noCleanup, swapText, type Cleanup } from './tagCleanup'
 
 /*
- * Templates with curly braces, for Fill from filename: {track} - {artist} - {title}. Any tag by its name, and
- * everything else is text. Coral.Desktop's TagTemplate does the same: both are tested on
+ * Templates with curly braces, for Fill from filename and Tag to filename: {track} - {artist} - {title}. Any tag by its
+ * name, and everything else is text. Coral.Desktop's TagTemplate reads names the same way: both are tested on
  * tests/Content/tagging/templates.json.
  */
 
@@ -35,6 +35,45 @@ export function readPattern(pattern: string, f: TagFile, cleanup: Cleanup = noCl
   }).join('')
   const m = new RegExp(`^${rx}$`).exec(swapText(stem(f.path), cleanup.swaps))
   return { names, values: m ? m.slice(1).map((v, i) => keepDate(f, names[i], withoutZeros(names[i], hasCase(keyOf(names[i])) ? applyCase(v.trim(), cleanup.case) : v.trim()))) : null }
+}
+
+/** A tag's value in a file name: a track number has two digits, a year is the four digits of the date. */
+function nameValue(f: TagFile, name: string) {
+  const v = f.tags[keyOf(name)] ?? ''
+  if (keyOf(name) === 'track') return v.split('/')[0].trim().replace(/^\d$/, '0$&')
+  if (keyOf(name) === 'disc') return v.split('/')[0].trim()
+  return name.toLowerCase() === 'year' ? /\d{4}/.exec(v)?.[0] ?? '' : v.trim()
+}
+
+/** What a file name can't hold on Windows, macOS or Linux. Each becomes "-". */
+// eslint-disable-next-line no-control-regex
+const badChars = /[\\/:*?"<>|\u0000-\u001f]/g
+
+/** What is wrong with a template for file names, whatever the file. */
+export function templateError(template: string) {
+  if (/[\\/]/.test(template)) return 'A file name cannot contain / or \\.'
+  const rest = template.replace(/\{[^{}]*\}/g, '')
+  if (rest.includes('{')) return 'A { has no }.'
+  if (rest.includes('}')) return 'A } has no {.'
+  return /\{\s*\}/.test(template) ? 'A {} has no tag name.' : null
+}
+
+/** A file's new name from its tags, and the tags it needs that are empty: such a file keeps its name. */
+export function formatName(template: string, f: TagFile) {
+  const empty = new Set<string>()
+  const text = template.replace(/\{([^{}]*)\}/g, (_, name: string) => {
+    const v = nameValue(f, name.trim())
+    if (!v) empty.add(keyOf(name.trim()))
+    return v.replace(badChars, '-')
+  }).replace(badChars, '-').trim().replace(/[. ]+$/, '')
+  const now = baseName(f.path)
+  return { stem: text, name: text + (/\.[^.]+$/.exec(now)?.[0] ?? ''), empty: [...empty] }
+}
+
+/** The first template that every one of these files has the tags for: the recent ones first, then the ready-made ones. */
+export function bestRename(files: TagFile[]) {
+  const all = [...patterns.recent, ...patterns.ready.map(([, p]) => p)].filter((p) => !templateError(p))
+  return all.find((p) => files.every((f) => !formatName(p, f).empty.length)) ?? patterns.ready[0][1]
 }
 
 /** Names start numbers with a zero to sort well; the tag is the plain number: "01" is 1. "A1" stays. */

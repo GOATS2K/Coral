@@ -91,6 +91,17 @@ for (const how of ['drop', 'paste'] as const) {
   })
 }
 
+test('Cancel in the file picker keeps the dialog and the picture picked before', { tag: '@firefox' }, async ({ page }) => {
+  await coverServer(page)
+  await openCover(page)
+  await pick(page)
+  await expect(view(page).getByRole('img', { name: 'New cover' })).toBeVisible()
+  // What the browser sends when its picker is cancelled
+  await view(page).locator('input[type=file]').dispatchEvent('cancel', { bubbles: true })
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await expect(view(page).getByRole('img', { name: 'New cover' })).toBeVisible()
+})
+
 test('Remove sends no picture; Folder is offered only when the album is alone there', async ({ page }) => {
   const s = await coverServer(page, undefined, false)
   await openCover(page)

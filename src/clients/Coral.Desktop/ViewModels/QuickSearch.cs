@@ -244,7 +244,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
             if (version != _version) return;
             Loading = false;
             EnterWaiting = false;
-            ShowFailure(null);
+            ShowFailure(Guard.Text(e));
         }
         finally
         {

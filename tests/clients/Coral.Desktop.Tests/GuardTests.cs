@@ -225,6 +225,20 @@ public class GuardTests
         Assert.Contains(Gone.Message, log.ToString());
     }
 
+    /// <summary>The server answered, so quick search doesn't blame it for a bug of Coral's.</summary>
+    [AvaloniaFact]
+    public async Task Quick_search_says_something_went_wrong_for_a_bug()
+    {
+        var api = Make.Api();
+        api.Search("", default, 0, default).ReturnsForAnyArgs<SearchResult>(_ => throw new InvalidOperationException("a bug"));
+        var (shell, _) = await Shell(api);
+        var search = new QuickSearchViewModel(shell);
+        shell.Modal = search;
+        search.Query = "one";
+        await Until(() => search.Error is not null);
+        Assert.Equal("Something went wrong.", search.Error);
+    }
+
     /// <summary>A shell, and the text of every toast it shows.</summary>
     private sealed record Watched(ShellViewModel Shell, List<string> Toasts);
 

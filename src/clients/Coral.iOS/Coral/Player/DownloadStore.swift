@@ -264,7 +264,7 @@ private final class Owner {
     }
 
     /// Coral's own files in the folder, "<track id>.<container>": the server's ids are Guids. A listed track counts
-    /// too, whatever its id looks like. Anything else is never counted or deleted.
+    /// too, whatever its id looks like (`deleteFiles` knows only the Guids). Anything else is never counted or deleted.
     static func coralFiles(_ folder: URL, listed: Set<String>) -> [File] {
         listFolder(folder).filter { UUID(uuidString: $0.track) != nil || listed.contains($0.track) }
     }
@@ -329,8 +329,7 @@ private final class Owner {
         case .deleted(let files):
             for f in files { try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)")) }
         case .clear:
-            // An old list the import couldn't read or delete: a later launch would bring its downloads back.
-            _ = open()
+            // Before the database opens: an old list would only be imported, or come back at a later launch.
             try? fm.removeItem(at: index)
         default: break
         }

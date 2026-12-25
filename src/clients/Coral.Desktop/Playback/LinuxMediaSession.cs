@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Avalonia.Threading;
+using Coral.Desktop.Services;
 using Tmds.DBus.Protocol;
 
 namespace Coral.Desktop.Playback;
@@ -38,7 +39,7 @@ public sealed class LinuxMediaSession : IMediaSession, IMethodHandler
     {
         _artFolder = artFolder;
         // Off the UI thread: without DBUS_SESSION_BUS_ADDRESS, finding the bus asks the X server (XOpenDisplay).
-        _ = Task.Run(Connect);
+        Task.Run(Connect).Forget();
     }
 
     private async Task Connect()

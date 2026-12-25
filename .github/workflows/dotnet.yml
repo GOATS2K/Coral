@@ -67,6 +67,9 @@ jobs:
         tar -xzf "$dir/oasdiff.tar.gz" -C "$dir" oasdiff
         bash .github/scripts/check-api-version.test.sh
         OASDIFF="$dir/oasdiff" .github/scripts/check-api-version.sh
+    - name: Test the iOS version and TestFlight notes scripts
+      # Here and not in ios.yml: they need no Mac
+      run: python3 src/clients/Coral.iOS/scripts/testflight.test.py
     - name: Check Coral.Desktop's Models.g.cs is up to date
       # Api/generate-models.py writes Models.g.cs from the openapi.json the build wrote; the committed file must match it
       run: |

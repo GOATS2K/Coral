@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// What was played on this phone (kept on the phone only, as in the prototype), and what Home shows from it: the
+/// What was played on this phone, on top of the server's albums (`ListeningRestore`), and what Home shows from it: the
 /// album last played and the artists played most. Those change only when their value changes, so a track start
 /// redraws Home only when New to you or Favourites change.
 @MainActor @Observable
@@ -66,8 +66,6 @@ final class Listening {
         var h = history
         h.albums.merge(server.albums, uniquingKeysWith: max)
         h.artists.merge(server.artists, uniquingKeysWith: max)
-        h.songs.merge(server.songs, uniquingKeysWith: max)
-        h.songInfo.merge(server.songInfo) { mine, _ in mine }
         h.albumPlayed.merge(server.albumPlayed, uniquingKeysWith: max)
         h.lastAlbum = h.lastAlbum ?? server.lastAlbum
         history = h

@@ -19,11 +19,17 @@ From the code:
   server. It counts only in the phone's own history.
 - `LiveDownloads.refresh()` has the same gap as `wake()`, and cancelling the ticker doesn't stop it.
 
+## Scope
+
+The user made it smaller on 2026-12-25. The rule: after Sign out the next person sees nothing of the last one.
+- Plays the server doesn't have (also music heard offline) get their own task right after this one. Sign out does what it
+  did before for a play being sent at that moment.
+- The history from the server is filled from two album lists, with no requests per artist. It need not be exact.
+
 ## Goal
 
 - Sign out clears the listening history and the recent searches on the phone. Another account never sees them.
-- Plays the server doesn't have are sent first when it answers.
-- Signing in brings back what the server knows.
+- Signing in fills the history from the albums the server knows.
 - After Sign out no Live Activity appears.
 - A download queued during the delete is still there after a new start.
 - With Reduce Motion the sign-in form is never covered.
@@ -36,7 +42,7 @@ From the code:
 and the marks. The saved keys stay the same, so an updated app still knows its account. `AppModel.start` asks it once and
 then clears both the downloads and the history.
 
-| | Downloads | Listening history, recent searches, unsent plays |
+| | Downloads | Listening history, recent searches |
 | --- | --- | --- |
 | Sign out | deleted (as today) | cleared |
 | A 401, then the same account | kept | kept |
@@ -54,38 +60,23 @@ then clears both the downloads and the history.
 
 ### 3. Plays the server doesn't have
 
-- A play that can't be sent (no network, a server error, a 401) is kept in a new table, `unsent_play`, in the app's
-  database: its id, track, start time, source and seconds heard. If the server refuses it for good (400, 404, 409), it is
-  dropped.
-- Kept plays are sent when the server is back, after a library load, and at Sign out before `logout`. The server ignores
-  an id it already has, so sending twice is harmless. I checked this, and a late `playedAt`, on the coral service.
-- **Sign out when the server answers:** the plays are sent, then the session ends. The sign-in page shows at once, as today.
-- **Sign out when it doesn't answer:** the app tries once in the background and stops at the first failure. Those plays are
-  then lost, because they belong to an account that has left the phone.
-- **A 401:** they stay for the same account and are sent when it signs in again.
-- Each account has its own list. A late failure after Sign out never lands in the new user's list.
+Not in this task (see Scope).
 
-### 4. Signing in brings the history back
+### 4. Signing in fills the history
 
-- `PhoneAccount` marks that the history must be fetched when an account starts with none (after Sign out, for another
-  account, on a new phone). After the library load the app fetches it in the background. The mark goes when it is saved,
-  so a closed app tries again at the next launch.
-- It uses endpoints the server already has. `MostPlayedAlbums` and `MostPlayedArtistTracks` are new in the app's generated
-  client:
-  1. `RecentlyPlayed` (100): played albums and when, and the last album.
-  2. `MostPlayedAlbums` (100): more played albums.
-  3. `MostPlayedArtistTracks` for up to 30 artists of those albums, four at a time: play counts for songs and artists.
-- An album with no counted plays counts as one play for itself and its artists ("Various Artists" excepted). Burial in the
-  test above then comes back.
-- Plays made meanwhile are kept: for each count the higher number wins. The rows are written in one step.
-- A Sign out meanwhile drops the answer.
+- `PhoneAccount` marks that the history is missing: after Sign out, for another account, on a new phone. After the library
+  load the app fetches `RecentlyPlayed` and `MostPlayedAlbums` (100 each) once, in the background. The mark goes when the
+  history is saved, so the next launch tries again when Coral was closed in between.
+- The most played album gets the most plays, the last one gets 1, and so does an album that was only played recently.
+  An artist's place comes from their albums ("Various Artists" excepted).
+- Only the album entries of `RecentlyPlayed` fill the album dates and the last album. Its playlists don't.
+- For plays made meanwhile the higher number counts. A Sign out meanwhile drops the answer.
+- "Your most played" on artist pages starts empty: the lists have no songs.
+- `MostPlayedAlbums` is new in the app's generated client. No server change.
 
-**Missing on the server:** a list of the most played artists. So the result is close, but not exact:
-- The server counts a play after half the track or 4 minutes. The phone counts every start. The order can change.
-- "Not played yet" can show an album that was played long ago, beyond the 100 recent and 100 most played.
-- An artist heard only on compilations or in playlists can be missing.
-
-No server change here. A "most played artists" endpoint could be its own task.
+**Showing the server's lists on Home was checked, and is more code.** Home reads the history in four places (Favourites, Not
+played yet, New to you, the Recently played sort), and each would need a second source. The lists would also go after the
+first play on the phone, because it then has a history.
 
 ### 5. Live Activity
 
@@ -102,6 +93,7 @@ It is a small change, so it is in.
 - When the rows are gone, the mark changes from "rows and files" to "files only". A launch with "files only" deletes the
   files and keeps the rows. New transfers already wait for the delete, so every file there is an old one.
 - Files are then matched by their Guid name alone, since the rows are gone. The server's ids are always Guids.
+- An old `index.json` is deleted before the database opens, so its list isn't imported just to be deleted.
 
 ### 7. Sign-in header with Reduce Motion
 
@@ -117,7 +109,6 @@ Reduce Motion nothing changes. The way back (small to large) stays as it is: the
   track and disc count, its label, how a music folder names albums, a stream's start). Those that the server always sends
   are on the script's list of optional fields. Else the albums saved on the phone and the answers of an older server
   couldn't be read. The app doesn't use them yet.
-- `APIError.refused` (400 and 409) is new, so a play that is refused for good can be told from a server error.
 
 ### Copy
 
@@ -130,18 +121,15 @@ No change. The question at Sign out stays as #488 made it.
 | `Coral/App/PhoneAccount.swift` | from `Coral/Player/DownloadsAccount.swift`, with the new marks |
 | `Coral/App/AppModel.swift` | the order at Sign out, 401, sign-in and launch |
 | `Coral/App/Listening.swift`, `Catalog.swift` | `clear()`, taking the server's history, the Recently played sort |
-| `Coral/App/ListeningRestore.swift` | new: fetches the history and builds it (a plain function) |
-| `Coral/App/UnsentPlays.swift` | new: one session's unsent plays |
-| `Coral/App/LibraryStore.swift`, `LibraryImport.swift` | `unsent_play`, clearing, writing the fetched history |
+| `Coral/App/ListeningRestore.swift` | new: fetches the two lists and makes the history from them |
+| `Coral/App/LibraryStore.swift`, `LibraryImport.swift` | clearing, writing the fetched history |
 | `Coral/App/SearchModels.swift` | clears the recent searches |
-| `Coral/Player/PlayReport.swift`, `Player.swift` | hands over a play that can't be sent |
 | `Coral/Player/LiveDownloads.swift` | the two checks |
 | `Coral/Player/Downloads.swift`, `DownloadStore.swift` | rows first, then files, and the two steps of the mark |
 | `Coral/UI/SignInView.swift` | the header's transition |
 | `Coral/UI/HubView.swift` | "Not played yet" is picked again when the history comes back |
 | `Coral/App/Database.swift` | a new database that both stores open at once |
-| `Coral/API/CoralAPI.swift` | `APIError.refused` |
-| `openapi/openapi-generator-config.yaml`, `scripts/generate-client.sh`, `Coral/API/Generated` | the two operations, and the optional fields |
+| `openapi/openapi-generator-config.yaml`, `scripts/generate-client.sh`, `Coral/API/Generated` | `MostPlayedAlbums`, and the optional fields |
 | `CoralTests/SignOutTestCase.swift`, `SignOutHistoryTests.swift`, `SignInHeaderTests.swift` | new: the shared fake server and app, and the tests |
 
 ## Tests
@@ -151,10 +139,8 @@ Unit tests with the fake server of `SignOutTests`. The first ones of each group 
 - **History:** Sign out empties the lists, the rows and the recent searches. Another user after a 401 finds none. The same
   user after a 401 finds all. A Sign out during the launch's load leaves nothing. A launch with the mark clears first.
   "Remove all downloads" keeps the history. An updated app keeps its account and history.
-- **Unsent plays:** a play made offline is sent before `logout`, with its start time and seconds. With no answer it is gone,
-  and the next user's list is empty. After a 401 the same user's play is sent. A 404 drops it. It survives a relaunch.
-- **Fetching:** the history built from fixed answers. Plays made meanwhile stay. A Sign out during the fetch changes
-  nothing. A failed fetch runs again at the next launch.
+- **Fetching:** the history made from fixed lists. Plays made meanwhile stay. A Sign out during the fetch changes nothing.
+  An interrupted fetch runs again at the next launch.
 - **Live Activity:** Sign out while a cover loads leaves none, for `wake()` and for `refresh()`.
 - **Queue:** the new user's download is there after a close during the delete, and the old files are gone. Closed before
   the rows were gone: the old rows go.
@@ -169,8 +155,4 @@ tests and `scripts/lint.sh`. The new tests run three times.
 
 ## Open questions
 
-None stop the work. I assumed two things:
-
-1. **Unsent plays include music heard offline.** That needs the small list in part 3. Without it, only plays being sent at
-   that moment are sent (as today), and Sign out would delete the only record of the offline ones.
-2. **Recent searches go too.** The task doesn't name them, but the next user sees them in the same way.
+None. The user decided the scope, and that the recent searches go too.

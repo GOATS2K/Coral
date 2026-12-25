@@ -83,8 +83,6 @@ final class AppModel {
 
     /// What was played on this phone, and Home's lists from it.
     let listening: Listening
-    /// The plays the server doesn't have yet. Another account gets a list of its own.
-    @ObservationIgnored private(set) var unsent: UnsentPlays
     /// Brings the history back from the server after sign-in.
     @ObservationIgnored private let listeningRestore = ListeningRestore()
     @ObservationIgnored private var historyClears = 0
@@ -122,7 +120,6 @@ final class AppModel {
         self.transport = transport
         self.downloads = downloads ?? Downloads(transport: DownloadSession.claim())
         listening = Listening(store: store)
-        unsent = UnsentPlays(store: store)
         catalog = Catalog(listening: listening, store: store)
         playlists = Playlists(store: store)
         offlineLibrary = OfflineLibrary(store: store)
@@ -210,14 +207,11 @@ final class AppModel {
         if account.clearingHistory { clearHistory() }
         guard let store else { restored = true; return }
         // A sign-out during the load deletes these rows: the old account's lists and playlists are then not shown or
-        // kept as the next sign-in's base. The history and the unsent plays stay after a 401, so they have their own check.
+        // kept as the next sign-in's base. The history stays after a 401, so it has its own check.
         let generation = catalog.libraryGeneration, clears = listening.clears
         catalog.restoring = Task {
             let l = await store.load()
-            if clears == listening.clears {
-                listening.apply(l.history)
-                unsent.apply(l.unsent)
-            }
+            if clears == listening.clears { listening.apply(l.history) }
             await catalog.restore(albums: l.albums, artists: l.artists, signedIn: api != nil, generation: generation)
             if generation == catalog.libraryGeneration {
                 offlineLibrary.apply(details: l.details, pinned: l.pinned)
@@ -293,13 +287,11 @@ final class AppModel {
     /// signs in deletes them (`start`).
     func sessionEnded() { endSession(deletingData: false) }
 
-    /// The account's history goes, here and in the store: what was played, the recent searches, and the plays the server
-    /// doesn't have yet (Sign out still tries to send those). The mark stays until the rows are gone.
+    /// The account's history goes, here and in the store: what was played and the recent searches. The mark stays
+    /// until the rows are gone.
     private func clearHistory() {
         account.mark(clearingHistory: true)
         account.mark(historyMissing: true)
-        unsent.detach()
-        unsent = UnsentPlays(store: store)
         listening.clear()
         catalog.historyChanged()
         RecentSearches.clear()
@@ -309,15 +301,6 @@ final class AppModel {
             _ = await store?.flush()
             if this == historyClears { account.mark(clearingHistory: false) }
         }
-    }
-
-    /// The server's history came in (`ListeningRestore`). The phone has it once it is saved.
-    func takeHistory(_ history: History) async {
-        listening.merge(history)
-        catalog.historyChanged()
-        let clears = listening.clears
-        _ = await store?.flush()
-        if clears == listening.clears { account.mark(historyMissing: false) }
     }
 
     /// The app is signed out when this returns. What was heard is sent after it, before the server's session ends;
@@ -330,8 +313,6 @@ final class AppModel {
         remote?.leave()
         let reports = player?.signedOut()
         let jobs = deletingData ? downloads.deleteAll() : nil
-        // This account's unsent plays: Sign out sends them below. After a 401 they wait for the next sign-in.
-        let left = deletingData ? unsent : nil
         listeningRestore.stop()
         if deletingData { clearHistory() }
         favourites.reset()
@@ -341,7 +322,6 @@ final class AppModel {
         Task {
             await BackgroundWork.run("sign out") {
                 await reports?.value
-                await left?.send(api)
                 for job in jobs?.making ?? [] { await job.value }
                 await withTaskGroup(of: Void.self) { group in
                     for job in jobs?.ids ?? [] {
@@ -397,13 +377,7 @@ final class AppModel {
         guard loaded else { return }
         Task { await offlineLibrary.sync() }
         Task { await recommendations.load() }
-        Task {
-            // Signed out meanwhile: the list is another account's.
-            guard self.api === api else { return }
-            // First, so the server's history has them.
-            await unsent.send(api)
-            listeningRestore.run()
-        }
+        listeningRestore.run()
     }
 
     // Offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.

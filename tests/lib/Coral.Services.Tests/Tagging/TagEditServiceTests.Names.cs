@@ -324,6 +324,48 @@ public partial class TagEditServiceTests
         Assert.Equal("tide.flac", NameOf(await TrackById(track.Id)));
     }
 
+    /// <summary>
+    /// A Mac's HFS+ drive lists "é" as "e" and an accent. Here the file gets that spelling right after its rename: the
+    /// library takes it, so a scan keeps the track, and Undo and a start after a stop find the file.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANameTheDriveSpellsItsOwnWay_KeepsTheTrack(bool stop)
+    {
+        await StartWith("tide.flac");
+        var track = await File_("tide.flac");
+        var before = await Capture();
+        var (asked, listed) = ("Beyonc\u00e9.flac", "Beyonce\u0301.flac");
+        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System))
+        {
+            At = (step, _) =>
+            {
+                if (step == "rename" && OnDisk().Contains(asked, StringComparer.Ordinal))
+                    File.Move(InFolder(asked), InFolder(listed));
+                if (step == "database" && stop)
+                    throw new StepStopped(step);
+            },
+        };
+
+        if (stop)
+        {
+            await Assert.ThrowsAsync<StepStopped>(() => Rename(Service(steps), (track.Id, asked)));
+            TestDatabase.Context.ChangeTracker.Clear();
+            await Service().Recover(CancellationToken.None);
+        }
+        else
+        {
+            Assert.Equal(1, (await Rename(Service(steps), (track.Id, asked))).Saved);
+            await Rescan();
+            Assert.Equal(listed, NameOf(await TrackById(track.Id)));
+            await Undo(Service());
+        }
+        await Rescan();
+
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
     /// <summary>A stop between a file's rename and the database: the next start puts the old names back, and a scan loses no track.</summary>
     [SkippableTheory]
     [InlineData(false, "new.flac")]

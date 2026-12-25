@@ -194,6 +194,9 @@ public partial class TagEditService
                 return new TagWriteResult(TagWriteOutcome.NameTaken, Path.GetFileName(step.Target));
             return e is UnauthorizedAccessException ? new TagWriteResult(TagWriteOutcome.NoAccess) : TagWriter.SwapFailed(e, step.Path);
         }
+        // Only a name with accents can be listed otherwise
+        if (!Path.GetFileName(step.Target).IsNormalized(NormalizationForm.FormD))
+            step.Target = Listed(step.Target) ?? step.Target;
         await MovePath(step);
         step.State = TagStepState.Done;
         steps.Journal(userId, operation);
@@ -242,11 +245,26 @@ public partial class TagEditService
     /// <summary>A rename that was cut off: done when the file is under its new name, and then the library follows it.</summary>
     private async Task RecoverRename(Guid userId, TagOperation operation, TagStep step)
     {
-        var renamed = step.Old is { } old && IsAt(step.Target, old) && !IsAt(step.Path, old);
+        var target = Listed(step.Target);
+        var renamed = target != null && step.Old is { } old && old.SameAs(target) && !IsAt(step.Path, old);
         if (renamed)
+        {
+            step.Target = target!;
             await MovePath(step);
+        }
         step.State = renamed ? TagStepState.Done : TagStepState.Planned;
         steps.Journal(userId, operation);
+    }
+
+    /// <summary>
+    /// The file as its folder lists it, null when it isn't there. A Mac's HFS+ drive stores "é" as "e" and an accent:
+    /// the scan compares the library's paths with that spelling, and deletes the track of a file it doesn't find.
+    /// </summary>
+    private static string? Listed(string path)
+    {
+        var name = Path.GetFileName(path).Normalize();
+        var spelled = Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Where(f => Path.GetFileName(f).Normalize() == name).ToList();
+        return spelled.Contains(path) ? path : spelled.FirstOrDefault();
     }
 
     /// <summary>

@@ -378,8 +378,10 @@ function newNames(template: string, files: TagFile[], check?: NameCheck) {
     const { stem, name, empty } = formatName(template, f)
     const now = baseName(f.path)
     const problem = check?.problems[fileKey(f)]
-    const keeps = empty.length ? emptyLine(empty) : name !== now && problem ? nameProblem[problem](name) : null
-    return { f, now, stem, name, empty, keeps, changes: !keeps && name !== now }
+    // A Mac's HFS+ drive spells "é" as "e" and an accent: that is the same name
+    const differs = name.normalize('NFC') !== now.normalize('NFC')
+    const keeps = empty.length ? emptyLine(empty) : differs && problem ? nameProblem[problem](name) : null
+    return { f, now, stem, name, empty, keeps, changes: !keeps && differs }
   })
   // Two files never get one name: Windows and macOS ignore case
   const folder = (f: TagFile) => f.path.slice(0, f.path.length - baseName(f.path).length)

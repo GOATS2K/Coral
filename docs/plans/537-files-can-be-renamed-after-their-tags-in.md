@@ -115,6 +115,7 @@ M4A, WAV and AIFF. For each file:
 3. The path in the database changes in one transaction: every `AudioFile` row with the old path (two music folders can hold
    one file), and for a file that is an album of its own also the key made from its path (`LooseFiles.GroupKey`, on the
    album and on the track). Without that, the album would get a new id.
+   The path is the one the folder lists: a Mac's HFS+ drive spells "é" as "e" and an accent, and the scan compares with it.
 4. The step is written down as done.
 
 Track ids never change, so plays, favourites, playlists and analysis stay. After it the normal refresh reads the files again.

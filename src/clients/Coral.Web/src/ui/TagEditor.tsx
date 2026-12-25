@@ -1,16 +1,16 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { Fragment, useEffect, useState } from 'react'
-import { plural } from '../lib/format'
+import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
-import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
+import { notSavedAtom, showNotSaved, tagEditorAtom, type NameCheck, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
 import { isMac } from '../state/quickSearch'
 import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, swapText, type Case, type Cleanup, type Swap } from './tagCleanup'
-import { artistCredits, baseName, bestPattern, keyOf, patterns, readPattern, stem, titleCredits, type Credit, type TagFile } from './tagPattern'
+import { artistCredits, baseName, bestPattern, bestRename, formatName, keyOf, patterns, readPattern, stem, templateError, titleCredits, type Credit, type TagFile } from './tagPattern'
 
 /*
  * The tag editor (admins): one dialog, drawn from the files openTagEditor gets from the server. Every
@@ -355,6 +355,72 @@ function FillPane({ files, fill, setFill, menu, setMenu, onUndo, onDone }: {
   )
 }
 
+const nameProblem = {
+  Taken: (name: string) => `Another file is named ${name}`,
+  Reserved: (name: string) => `Windows cannot use the name ${name}`,
+  TooLong: () => 'The new name is too long',
+}
+
+/** "Album artist and title are empty" */
+function emptyLine(keys: string[]) {
+  const text = andList(keys.map((k) => tagName(k).toLowerCase()))
+  return `${text[0].toUpperCase()}${text.slice(1)} ${keys.length === 1 ? 'is' : 'are'} empty`
+}
+
+/** Every file's new name from its saved tags, why a file keeps its name, and what is wrong with the template. */
+function newNames(template: string, files: TagFile[], check?: NameCheck) {
+  const list = files.map((f) => {
+    const { stem, name, empty } = formatName(template, f)
+    const now = baseName(f.path)
+    const problem = check?.problems[fileKey(f)]
+    const keeps = empty.length ? emptyLine(empty) : name !== now && problem ? nameProblem[problem](name) : null
+    return { f, now, stem, name, empty, keeps, changes: !keeps && name !== now }
+  })
+  // Two files never get one name: Windows and macOS ignore case
+  const folder = (f: TagFile) => f.path.slice(0, f.path.length - baseName(f.path).length)
+  const targets = list.filter((x) => !x.keeps).map((x) => (folder(x.f) + x.name).normalize('NFC').toLowerCase())
+  const stuck = list.every((x) => x.empty.length)
+  const error = templateError(template)
+    ?? (list.some((x) => !x.empty.length && !x.stem) ? 'The template gives no file name.' : null)
+    ?? (new Set(targets).size < targets.length ? 'Some files would get the same name.' : null)
+  return { list, stuck, error, count: error ? 0 : list.filter((x) => x.changes).length }
+}
+
+/** Tag to filename: the template, and under it every new name before anything changes. */
+function RenamePane({ files, template, setTemplate, menu, setMenu, check, unsaved }: {
+  files: TagFile[]; template: string; setTemplate: (t: string) => void; menu: boolean; setMenu: (open: boolean) => void; check?: NameCheck
+  /** The editor holds typed values: the names don't have them yet */
+  unsaved: boolean
+}) {
+  const { list, stuck, error, count } = newNames(template, files, check)
+  const problem = error ?? (stuck ? `${emptyLine([...new Set(list.flatMap((x) => x.empty))])}. Fill in the tag first, or change the template.` : null)
+  return (
+    <>
+      <section className="te-fill" aria-label="Tag to filename">
+        <PatternField value={template} onChange={setTemplate} menu={menu} setMenu={setMenu} />
+        {(problem || unsaved || count > 0) && (
+          <ul className="tag-notes">
+            {problem && <li className="error" role="alert"><I.Warning size={16} />{problem}</li>}
+            {unsaved && <li className="warn"><I.Warning size={16} />Your changes are not saved. New names use the saved tags.</li>}
+            {count > 0 && <li>Other apps, such as Rekordbox, lose renamed files.</li>}
+            {count > 0 && check?.cueFiles && <li>Coral does not change .cue files.</li>}
+          </ul>
+        )}
+      </section>
+      {!error && (
+        <ul className="te-names" aria-label="New names">
+          {list.map((x) => (
+            <li key={fileKey(x.f)} className={x.changes ? '' : 'same'}>
+              <span className="new">{x.keeps ? x.now : x.name}</span>
+              <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.changes ? `Now ${x.now}` : 'Same name')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
 /** What changes in each file: shared fields for every file, a row's fields for its own. */
 function tagChanges(files: TagFile[], edits: Edits, added: NewTag[]): TrackChanges[] {
   return files.map((f) => {
@@ -393,6 +459,8 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [over, setOver] = useState<Edits>({})
   const [fill, setFill] = useState<Fill | null>(null)
   const [used, setUsed] = useState<string | null>(null)
+  // Tag to filename is open, with this template: it takes the place of the fields, which keep what was typed
+  const [rename, setRename] = useState<string | null>(null)
   const [added, setAdded] = useState<NewTag[]>([])
   const [saveTo, setSaveTo] = useState<Target>(r.saveTo ?? 'files')
   const [busy, setBusy] = useState(false)
@@ -441,7 +509,16 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     else close()
   }
 
+  const renames = rename === null ? 0 : newNames(rename, files, r.nameCheck).count
+  const showRename = (open: boolean) => {
+    if (fill) endFill(true)
+    setMenu(false)
+    setRename(open ? bestRename(files) : null)
+  }
+
   const confirm = async () => {
+    // Design only: the build renames the files here
+    if (rename !== null) return
     setBusy(true)
     try {
       const result = await withProgress(tagSave.length, () => saveTags(tagSave, saveTo))
@@ -458,18 +535,22 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
 
   return (
     <>
-      <Dialog step="Edit tags" title={r.title} onCancel={dismiss} onConfirm={() => void confirm()} confirm="Save" className={`tag-editor${files.length > 1 ? ' many' : ''}`}
-        confirmDisabled={busy || !tagSave.length}
-        aside={saving && slow ? <SavingLine s={saving} /> : <SaveTo value={saveTo} onChange={setSaveTo} />}>
+      <Dialog step="Edit tags" title={r.title} onCancel={dismiss} onBack={rename === null ? undefined : () => showRename(false)}
+        onConfirm={() => void confirm()} confirm={rename === null ? 'Save' : renames ? `Rename ${plural(renames, 'file')}` : 'Rename'} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
+        confirmDisabled={busy || !(rename === null ? tagSave.length : renames)}
+        aside={saving && slow ? <SavingLine s={saving} /> : rename === null && <SaveTo value={saveTo} onChange={setSaveTo} />}>
         <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
         <div className="te-cover"><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></div>
         <div className="tag-tabs">
-          <button type="button" className="pill small" aria-expanded={!!fill} onClick={() => (fill ? endFill(true) : setFill({ pattern: null, cleanup: noCleanup }))}>Fill from filename</button>
+          <button type="button" className="pill small" aria-expanded={!!fill} onClick={() => { setRename(null); setMenu(false); if (fill) endFill(true); else setFill({ pattern: null, cleanup: noCleanup }) }}>Fill from filename</button>
+          <button type="button" className="pill small" aria-expanded={rename !== null} onClick={() => showRename(rename === null)}>Tag to filename</button>
         </div>
         <div className="tag-body">
           <div className="te-pane">
             {fill && <FillPane files={files} fill={fill} setFill={setFill} menu={menu} setMenu={setMenu} onUndo={() => endFill(false)} onDone={() => endFill(true)} />}
-            <TagsPane files={files} edits={edits} set={set} added={added} setAdded={setAdded} fill={fill && { ...fill, pattern: patternOf(files, fill) }} />
+            {rename === null
+              ? <TagsPane files={files} edits={edits} set={set} added={added} setAdded={setAdded} fill={fill && { ...fill, pattern: patternOf(files, fill) }} />
+              : <RenamePane files={files} template={rename} setTemplate={setRename} menu={menu} setMenu={setMenu} check={r.nameCheck} unsaved={changed} />}
           </div>
         </div>
       </Dialog>
@@ -499,8 +580,8 @@ function Failed() {
     }
   }
   return (
-    <Dialog title={`${plural(n.results.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
-      {n.saved > 0 && <p className="dlg-body">{plural(n.saved, 'file')} saved.</p>}
+    <Dialog title={`${plural(n.results.length, 'file')} not ${n.renamed ? 'renamed' : 'saved'}`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
+      {n.saved > 0 && <p className="dlg-body">{plural(n.saved, 'file')} {n.renamed ? 'renamed' : 'saved'}.</p>}
       <ul className="dlg-files tag-failed">
         {stuck.map((f) => (
           <li key={f.trackId}>

@@ -196,7 +196,7 @@ internal sealed class MacMenu
     /// <summary>As Home's "Add a music folder".</summary>
     private void AddMusicFolder()
     {
-        if (_shell.UsesThisComputer && _shell.PickFolder is not null) _ = _shell.PickAndAddFolder();
+        if (_shell.UsesThisComputer && _shell.PickFolder is not null) _shell.PickAndAddFolder().Forget();
         else _shell.Navigate(new MusicFoldersPageViewModel(_shell));
     }
 
@@ -290,7 +290,7 @@ internal sealed class MacMenu
         {
             var item = new NativeMenuItem(row.Name);
             Check(item, row.IsActive);
-            item.Click += (_, _) => _ = _shell.PlayOn.PlayOn(row.Id);
+            item.Click += (_, _) => _shell.PlayOn.PlayOn(row.Id).Forget();
             _playOn.Add(item);
         }
     }

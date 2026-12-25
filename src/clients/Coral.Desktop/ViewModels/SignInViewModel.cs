@@ -2,6 +2,7 @@ using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -105,9 +106,10 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         catch (OperationCanceledException)
         {
         }
-        catch (CoralApiException)
+        catch (Exception e)
         {
             // Unreachable or an error: Sign in needs a username and password, and Submit says what went wrong.
+            Console.Error.WriteLine($"[Coral] ask about signing in: {(e is CoralApiException ? e.Message : e)}");
         }
     }
 
@@ -141,7 +143,9 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     [RelayCommand] private void TogglePassword() => ShowPassword = !ShowPassword;
 
     [RelayCommand(CanExecute = nameof(CanSubmit))]
-    private async Task Submit()
+    private Task Submit() => Guard.Run(SignIn, "sign in", e => Message = Guard.DialogText(e));
+
+    private async Task SignIn()
     {
         ServerProblem = PasswordProblem = false;
         Message = null;
@@ -176,6 +180,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
+            Guard.Log("sign in", e);
             ServerProblem = true;
             Message = "Can’t reach this server";
         }
@@ -186,16 +191,14 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.Status is HttpStatusCode.Unauthorized)
         {
+            Console.Error.WriteLine($"[Coral] sign in: {e.Message}");
             PasswordProblem = true;
             Message = "Username or password is incorrect";
         }
         catch (CoralApiException e) when (e.NeedsSetup)
         {
+            // Not a failure: the server is new.
             OpenSetup(server);
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
         }
     }
 

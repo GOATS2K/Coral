@@ -27,8 +27,8 @@ public sealed partial class DownloadRow(DownloadsPageViewModel page, DownloadIte
     public string Status { get; init; } = "";
     public string TimeLeft { get; init; } = "";
 
-    [RelayCommand] private void Stop() => page.Store.Stop(Item.Key);
-    [RelayCommand] private void Remove() => page.Store.Remove(Item.Key);
+    [RelayCommand] private void Stop() => page.Shell.Guarded(() => page.Store.Stop(Item.Key)).Forget();
+    [RelayCommand] private void Remove() => page.Shell.Guarded(() => page.Store.Remove(Item.Key)).Forget();
 }
 
 /// <summary>
@@ -41,8 +41,8 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     {
         Store = shell.Downloads;
         Store.PropertyChanged += OnStoreChanged;
-        // A folder deleted or unplugged while nothing downloads says so as soon as the page opens.
-        Store.CheckLocation();
+        // A folder deleted or unplugged while nothing downloads says so as soon as the page opens. It reads the free space too.
+        Store.CheckLocation().Forget();
         Rebuild();
     }
 
@@ -140,7 +140,11 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
     /// <summary>Change… (or Use default): the files move to the folder; one Coral can't write changes nothing.</summary>
     public void ChangeLocation(string folder)
     {
-        if (Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
+        Shell.Guarded(() =>
+        {
+            if (Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
+            return Task.CompletedTask;
+        }).Forget();
         _shape = null;
         Rebuild();
     }
@@ -153,7 +157,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         $"This removes {DownloadFormat.Size(Store.BytesOnDisk)} of music from {DownloadFormat.ThisComputer}. You can download it again later.",
         "Remove all", () =>
         {
-            Store.RemoveAll();
+            Shell.Guarded(Store.RemoveAll).Forget();
             Shell.Modal = null;
             return Task.CompletedTask;
         });
@@ -183,19 +187,7 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         }
 
         var coral = Store.BytesOnDisk;
-        var drive = DownloadFormat.Drive(Store.Location);
-        long total = 0, free = 0;
-        try
-        {
-            if (drive is not null)
-            {
-                total = drive.TotalSize;
-                free = drive.AvailableFreeSpace;
-            }
-        }
-        catch (IOException)
-        {
-        }
+        var (total, free) = Store.Space ?? new DriveSpace(0, 0);
         var other = Math.Max(0, total - free - coral);
         CoralSize = DownloadFormat.Size(coral);
         OtherSize = DownloadFormat.Size(other);

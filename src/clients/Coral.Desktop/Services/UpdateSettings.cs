@@ -26,8 +26,9 @@ public static class UpdateSettings
                      && check.TryGetProperty("Enabled", out var enabled)
                      && enabled.ValueKind == JsonValueKind.False);
         }
-        catch (JsonException)
+        catch (JsonException e)
         {
+            Console.Error.WriteLine($"[Coral] updates: couldn't read the server's settings: {e.Message}");
             return true;
         }
     }
@@ -41,6 +42,7 @@ public static class UpdateSettings
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            Console.Error.WriteLine($"[Coral] updates: couldn't open the server's settings: {e.Message}");
             return null;
         }
     }

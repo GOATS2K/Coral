@@ -28,6 +28,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\src\clients\Coral.Desktop\Coral.Desktop.csproj" />
+		<ProjectReference Include="..\Coral.Desktop.Tests.Runner\Coral.Desktop.Tests.Runner.csproj" />
 		<Using Include="Xunit" />
 	</ItemGroup>
 

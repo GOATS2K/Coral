@@ -77,11 +77,12 @@ It signs in with the Apple ID in Xcode (Settings → Accounts), or with an App S
 `ASC_KEY_ID`, `ASC_ISSUER_ID`).
 
 With a key, each build also gets release notes ("What to Test" in TestFlight): the titles of the pull requests that
-changed `src/clients/Coral.iOS` since the last build, under Features and Bug fixes, without the `internal` ones
+changed the app since the last build, and the list directly under "Changelog" in their descriptions, under Features and Bug fixes, without the `internal` ones
 (`docs/pr-titles.md`). They say "the app" where a title says "iOS". To change a build's notes, run `scripts/testflight-notes.py set <build> <file>`.
 
 The owner's Mac runs it after each iOS merge, from a Kiruna post-merge hook that is not
-in this repo.
+in this repo. With a key, nothing is uploaded when only tests, scripts or docs changed: `scripts/app-paths.txt` lists
+what is built into the app. The version's last number and the notes use the same list, and so does the hook.
 
 ## API client
 

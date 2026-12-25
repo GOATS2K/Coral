@@ -76,3 +76,78 @@ final class RecommendationsTests: XCTestCase {
         XCTAssertEqual(r.version, 0)
     }
 }
+
+/// Task 467: the hidden tracks are saved on the phone, and never for another session.
+@MainActor
+final class HiddenTracksSessionTests: TracksTestCase {
+    private var folder: URL!
+    private var store: LibraryStore!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory.appending(path: "HiddenTracks-\(UUID().uuidString)", directoryHint: .isDirectory)
+        store = LibraryStore(database: folder.appending(path: "Coral.sqlite"), offline: folder, defaults: "app.coral.ios.tests.hidden")
+        app.recommendations.store = store
+    }
+
+    override func tearDown() async throws {
+        await store.close()
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func saved() async -> Set<String> { await store.load().hidden }
+
+    func testLoadHideAndRecommendAgainAreSaved() async {
+        server.setHidden(["t1", "t2"])
+        await app.recommendations.load()
+        XCTAssertEqual(app.recommendations.hidden, ["t1", "t2"])
+        app.recommendations.hide(TracksServer.track(3), player: player)
+        await eventually("not hidden") { [self] in app.recommendations.isHidden("t3") }
+        app.recommendations.recommendAgain(TracksServer.track(1), player: player)
+        await eventually("still hidden") { [self] in !app.recommendations.isHidden("t1") }
+        let saved = await saved()
+        XCTAssertEqual(saved, ["t2", "t3"])
+    }
+
+    /// The answers come after Sign out, and after someone else signed in: they change and save nothing.
+    func testAnswersOfAnOldSessionAreDropped() async throws {
+        let r = app.recommendations
+        for (operation, ask) in [("ExcludedTracks", { Task { await r.load() } }),
+                                 ("ExcludeTrack", { r.hide(TracksServer.track(3), player: nil); return nil }),
+                                 ("IncludeTrack", { r.recommendAgain(TracksServer.track(9), player: nil); return nil })] as [(String, () -> Task<Void, Never>?)] {
+            for again in [false, true] {
+                if app.api == nil { try signIn() }
+                server.setHidden(["old"])
+                server.hold(operation)
+                let asked = server.calls.filter { $0.operation == operation }.count
+                _ = ask()
+                await eventually("nothing asked") { [self] in server.calls.filter { $0.operation == operation }.count > asked }
+                app.signOut()
+                if again { try signIn(token: "t2"); r.sync(["t9"]) }
+                let version = r.version
+                app.nav.queueNotice = nil
+                server.release(operation)
+                try await Task.sleep(for: .milliseconds(100))
+                XCTAssertEqual(r.hidden, again ? ["t9"] : [], operation)
+                XCTAssertEqual(r.version, version, operation)
+                XCTAssertNil(app.nav.queueNotice, operation)
+                let saved = await saved()
+                XCTAssertEqual(saved, again ? ["t9"] : [], operation)
+            }
+        }
+    }
+
+    /// Rows an earlier account left (Coral was closed right after Sign out) go when someone signs in, before anything is saved for them.
+    func testASignInClearsWhatAnEarlierAccountLeft() async throws {
+        app.signOut()
+        store.send(.hidden(["old"]))
+        try signIn(token: "t2")
+        app.recommendations.apply(saved: ["old"])
+        XCTAssertTrue(app.recommendations.hidden.isEmpty)
+        app.recommendations.hide(TracksServer.track(3), player: nil)
+        await eventually("not hidden") { [self] in app.recommendations.isHidden("t3") }
+        let saved = await saved()
+        XCTAssertEqual(saved, ["t3"])
+    }
+}

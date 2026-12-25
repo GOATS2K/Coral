@@ -62,7 +62,9 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>How long the volume must stay the same before it is saved, so a drag saves once.</summary>
     public static readonly TimeSpan VolumeSaveDelay = TimeSpan.FromMilliseconds(400);
 
-    private async void SaveVolume(double volume)
+    private void SaveVolume(double volume) => SaveVolumeLater(volume).Forget();
+
+    private async Task SaveVolumeLater(double volume)
     {
         var version = ++_volumeVersion;
         await Task.Delay(VolumeSaveDelay, Player.Time);
@@ -111,7 +113,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Downloads.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(DownloadStore.Version)) return;
-            var now = Downloads.LocalTracks().Count();
+            var now = Downloads.LocalTracks().Count;
             if (now == local) return;
             local = now;
             if (CurrentPage is { DownloadedOnly: true } page) page.Resort();
@@ -122,7 +124,11 @@ public sealed partial class ShellViewModel : ObservableObject
         NowPlaying = new NowPlayingViewModel(this);
         SignIn = new SignInViewModel(this);
         Player.QueueChanged += (_, _) => OnPlayerChanged();
-        MixesChanged += () => _ = LoadPlayingMix();
+        Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Player.Paused)) DismissWhenMusicPlays();
+        };
+        MixesChanged += () => LoadPlayingMix().Forget();
     }
 
     public Player Player { get; }
@@ -146,7 +152,7 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(HasDownloads));
         if (value is null || _serverIsLocal) return;
         // A host name (a LAN or MagicDNS name) may still point back at this computer.
-        _ = Task.Run(async () =>
+        Task.Run(async () =>
         {
             if (!await Services.LocalServer.IsLocalAsync(value.Base)) return;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -156,7 +162,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasDownloads));
                 CurrentPage?.Resort();
             });
-        });
+        }).Forget();
     }
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
@@ -201,7 +207,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         // An earlier version saved no owner for the downloads: written down before anything can end this session.
         var saved = _sessions.Load();
-        if (saved is not null) Downloads.Restored(saved.Username);
+        if (saved is not null) await Downloads.Restored(saved.Username);
         // The library on this computer: Home opens at once, and its requests wait for the server.
         if (Local is not null && Prefs.Library == LibraryChoice.ThisComputer)
         {
@@ -239,15 +245,18 @@ public sealed partial class ShellViewModel : ObservableObject
         await Task.CompletedTask;
     }
 
+    /// <param name="stillOpen">Whether the page that signs in is still open: it can close while the last account's downloads
+    /// leave the list, and then nothing opens.</param>
     /// <returns>Why this account can't sign in here (the last one's downloads couldn't be removed), or null.</returns>
-    internal string? SignedIn(Uri server, string typedServer, LoginResponse login)
+    internal async Task<string?> SignedIn(Uri server, string typedServer, LoginResponse login, Func<bool>? stillOpen = null)
     {
         // Before the session opens: another account's downloads are gone from the list.
-        if (Downloads.SignedIn(login.User.Id, login.User.Username) is { } problem) return problem;
+        if (await Downloads.SignedIn(login.User.Id, login.User.Username) is { } problem) return problem;
+        if (stillOpen?.Invoke() == false) return null;
         var session = new StoredSession(typedServer, login.User.Username, login.DeviceId, login.AccessToken ?? "", login.RefreshToken);
         _sessions.Save(session);
         SavePrefs(Prefs with { Server = typedServer, Library = LibraryChoice.Server });
-        _ = Local?.Stop();
+        Local?.Stop().Forget();
         Open(server, session);
         return null;
     }
@@ -284,10 +293,12 @@ public sealed partial class ShellViewModel : ObservableObject
             if (api is not null && Api == api) act();
         }
         api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
-            onTokens: t => IfOpen(() =>
+            // On the window's thread: a download can renew the token on another one, and saved there it could come just
+            // after Sign out removed the session.
+            onTokens: t => OnWindow(() => IfOpen(() =>
             {
                 if (!SigningOut) _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh });
-            }),
+            })),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(() => IfOpen(SignOut)), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
@@ -295,20 +306,27 @@ public sealed partial class ShellViewModel : ObservableObject
         Opened(api, new SignalRPlaybackHub(server, api.HubToken), new SignalRLibraryHub(server, api.HubToken), session.DeviceId);
     }
 
+    /// <summary>At once on the window's thread, else as soon as it has time.</summary>
+    private static void OnWindow(Action act)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) act();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(act);
+    }
+
     /// <summary>A signed-in API: the hub, the downloads, Home and the sidebar.</summary>
     private void Opened(CoralApi api, IPlaybackHub hub, ILibraryHub library, Guid deviceId)
     {
         Api = api;
-        _ = PlayOn.Connect(hub, deviceId);
-        _ = ListenToLibrary(library);
-        Downloads.Resume();
+        PlayOn.Connect(hub, deviceId).Forget();
+        ListenToLibrary(library).Forget();
+        Downloads.Resume().Forget();
         _history.Clear();
         _at = -1;
         GoHome();
         ResumeAfterUpdate();
-        _ = LoadSidebarThenHeldScans();
-        _ = LoadExcludedTracks();
-        _ = LoadMixes();
+        LoadSidebarThenHeldScans().Forget();
+        LoadExcludedTracks().Forget();
+        LoadMixes().Forget();
         WarnIfNoAudio();
     }
 
@@ -369,7 +387,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// waits for the server.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanSignOut))]
-    private async Task SignOutHere()
+    private Task SignOutHere() => Guarded(async () =>
     {
         if (Downloads.BytesOnDisk is not (> 0 and var bytes))
         {
@@ -381,9 +399,12 @@ public sealed partial class ShellViewModel : ObservableObject
             // The dialog stays open and shows it.
             if (await SignOutNow() is { } problem) throw new CoralApiException(new ApiError { Error = problem });
         });
-    }
+    });
 
-    private bool CanSignOut => !SigningOut;
+    private bool CanSignOut => !SigningOut && !RemovingDownloads;
+
+    /// <summary>Sign out is emptying the list of downloads, before it ends the session.</summary>
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SignOutHereCommand))] private bool _removingDownloads;
 
     /// <summary>
     /// Deletes the downloads, ends this device's session on the server, then shows the sign-in screen and stays there. It
@@ -394,9 +415,14 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task<string?> SignOutNow()
     {
         var api = Api;
-        // Both at once, so a start after closing Coral while it waits shows the sign-in page and has no downloads.
-        var cleared = Downloads.Clear();
+        // One after the other, so a start after closing Coral while it waits shows the sign-in page and has no downloads.
+        ClearResult cleared;
+        RemovingDownloads = true;
+        try { cleared = await Downloads.Clear(); }
+        finally { RemovingDownloads = false; }
         if (cleared.Problem is not null) return cleared.Problem;
+        // The server ended the session meanwhile, and the user signed in again: that session stays.
+        if (Api is not null && Api != api && !UsesThisComputer) return null;
         _sessions.Save(null);
         Modal = null;
         if (api is not null && !Offline)
@@ -420,7 +446,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // The play heard here is reported, and the download jobs end, while the session still works.
         await Task.WhenAny(Task.WhenAll(Player.EndPlay(), jobsCancelled), Task.Delay(SignOutWait / 2, Player.Time));
         try { await api.Logout(); }
-        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
+        catch (Exception e) { Guard.Log("logout", e); }
     }
 
     /// <summary>The session is over: the sign-in page. The downloads stay, for the same account's next sign-in.</summary>
@@ -436,8 +462,8 @@ public sealed partial class ShellViewModel : ObservableObject
     private void Close()
     {
         Setup = null;
-        _ = PlayOn.Disconnect();
-        _ = StopListening();
+        PlayOn.Disconnect().Forget();
+        StopListening().Forget();
         SignIn.Password = "";
         ForgetGpuOffer();
         Modal = null;
@@ -485,7 +511,7 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             var me = await api.Me();
             // The session can have ended meanwhile. The owner of the library on this computer has no downloads.
-            if (Api == api && !UsesThisComputer) Downloads.Identified(me.Id);
+            if (Api == api && !UsesThisComputer) Downloads.Identified(me.Id).Forget();
             IsAdmin = me.Role == UserRole.Admin;
         }
         catch (CoralApiException e)
@@ -584,7 +610,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         // Another Search page may have changed Recent searches since this one was built.
         if (page is SearchPageViewModel search) search.RefreshRecent();
-        _ = page.EnsureLoaded();
+        page.EnsureLoaded().Forget();
     }
 
     [RelayCommand] private void GoHome() => Navigate(new HomePageViewModel(this));
@@ -716,6 +742,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void OnPlayerChanged()
     {
+        DismissWhenMusicPlays();
         var album = Player.Current?.Track.Album.Id;
         if (album != _lastAlbum)
         {
@@ -723,7 +750,7 @@ public sealed partial class ShellViewModel : ObservableObject
             Lighting?.SetNow(album is { } id ? AlbumArt(id, "Medium") : null);
         }
         if (Player.Current is null) NowPlayingOpen = false;
-        _ = LoadPlayingMix();
+        LoadPlayingMix().Forget();
         CurrentPage?.PlayerChanged();
         NowPlaying.Refresh();
     }
@@ -748,15 +775,11 @@ public sealed partial class ShellViewModel : ObservableObject
         var n = ++_plays;
         Play(here, start, context);
         var started = Queued();
-        try
+        await Guarded(async () =>
         {
             var rest = await load();
             if (n == _plays && Player.Current is { Auto: false } && Queued().SetEquals(started)) Player.FillAround(rest.Before, rest.After);
-        }
-        catch (CoralApiException e)
-        {
-            Failed(e);
-        }
+        });
 
         HashSet<Guid> Queued() => Player.Queue.Where(q => !q.Auto).Select(q => q.Id).ToHashSet();
     }
@@ -768,12 +791,13 @@ public sealed partial class ShellViewModel : ObservableObject
     /// other play replaces the queue's first entry. Then this answer is dropped. A failed answer shows its toast and leaves
     /// the queue as it was. <paramref name="shuffle"/>: shuffle on, from a random track (Shuffle buttons).
     /// </summary>
+    /// <param name="failed">The page's own failure line; null says what went wrong.</param>
     public async Task PlayFromServer(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, int start, PlaybackContext context, bool shuffleOff,
-        bool shuffle = false)
+        bool shuffle = false, string? failed = null)
     {
         var n = ++_plays;
         var before = Player.Queue.FirstOrDefault()?.Id;
-        try
+        await Guarded(async () =>
         {
             var tracks = await load();
             if (tracks.Count == 0 || n != _plays || Player.Queue.FirstOrDefault()?.Id != before) return;
@@ -784,10 +808,6 @@ public sealed partial class ShellViewModel : ObservableObject
             }
             if (shuffleOff) Player.Shuffle = false;
             Play(tracks, start, context);
-        }
-        catch (CoralApiException e)
-        {
-            Failed(e);
-        }
+        }, failed: failed);
     }
 }

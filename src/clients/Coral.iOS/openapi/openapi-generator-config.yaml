@@ -44,7 +44,8 @@ filter:
     - FavoriteAlbums
     - RecentlyPlayed
     - RecentlyAddedAlbums
-    - Tracks
+    - TrackPage
+    - Shuffle
     - SyncArtist
     - GetPlaylists
     - CreatePlaylist

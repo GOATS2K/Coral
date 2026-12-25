@@ -1,10 +1,11 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { getDefaultStore } from 'jotai'
 import { rememberAlbums } from '../lib/albums'
+import { discographyPageSize } from '../lib/discography'
 import { favouritesAtom } from '../lib/favourite'
 import { albumsAtom } from '../state/atoms'
 import type { ScanMoved } from '../lib/libraryHub'
-import { api, get, type PlaylistSummary } from './client'
+import { api, APIError, get, type Album, type PlaylistSummary, type Schemas } from './client'
 
 /**
  * The cache of server data. A page opened again shows its data at once and refreshes in the background after 30 s.
@@ -37,6 +38,8 @@ export const keys = {
   artist: (id: string) => ['library', 'artist', id] as const,
   artistMostPlayed: (id: string) => ['library', 'artist', id, 'most-played'] as const,
   album: (id: string) => ['library', 'album', id] as const,
+  /** One page of an artist's releases with their tracks (GET /api/artists/{id}/discography). */
+  discography: (id: string, page: number) => ['library', 'artist', id, 'discography', page] as const,
   albumSimilar: (id: string) => ['library', 'album', id, 'similar'] as const,
   allAlbums: ['library', 'albums', 'all'] as const,
   recentlyAdded: ['library', 'albums', 'recently-added'] as const,
@@ -50,6 +53,8 @@ export const keys = {
   quickSearch: (q: string) => ['library', 'quick-search', q] as const,
   favourites: ['library', 'favorites'] as const,
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
+  /** Under 'library': saving tags writes the file, so its size changes. */
+  trackFile: (id: string) => ['library', 'track-file', id] as const,
   playlists: ['playlists'] as const,
   playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
   /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */
@@ -61,6 +66,8 @@ export const keys = {
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
   devices: ['devices'] as const,
   musicFolders: ['music-folders'] as const,
+  folderCount: (path: string) => ['folder-count', path] as const,
+  directories: (path: string) => ['directories', path] as const,
   soundAnalysis: ['sound-analysis'] as const,
   gpu: ['gpu'] as const,
   systemInfo: ['system-info'] as const,
@@ -77,7 +84,48 @@ export async function loadArtist(id: string) {
   return a
 }
 
+/** False once the server has no discography request (an older server answers 404): each release then loads on its own. */
+let discographyPages = true
+
+/** One page of an artist's releases with their tracks; each album goes in the cache too. */
+const discographyPage = (artistId: string, page: number) => queryClient.fetchQuery({
+  queryKey: keys.discography(artistId, page),
+  queryFn: async () => {
+    const r = await get(api.GET('/api/artists/{artistId}/discography', {
+      params: { path: { artistId }, query: { offset: page * discographyPageSize, limit: discographyPageSize } },
+    }))
+    rememberAlbums(r.data)
+    for (const a of r.data) queryClient.setQueryData(keys.album(a.id), a)
+    return r.data
+  },
+})
+
+/** The artist page asks for its first releases' tracks beside the artist, so the first screen comes with one wait. */
+export function prefetchDiscography(artistId: string) {
+  if (discographyPages) discographyPage(artistId, 0).catch(() => undefined)
+}
+
+/**
+ * One release of an artist's list with its tracks. It loads the whole page of releases the release is on, so the
+ * releases near it come with the same request, and keeps each as its album. A page that fails (other than a 404) is
+ * asked for again the next time; the release then loads on its own.
+ */
+export async function loadRelease(artistId: string, albumId: string, page: number): Promise<Album> {
+  const releases: Album[] = !discographyPages ? [] : await discographyPage(artistId, page).catch((e: unknown) => {
+    if (e instanceof APIError && e.status === 404) discographyPages = false
+    return []
+  })
+  const found = releases.find((a) => a.id === albumId)
+  if (found) return found
+  // Not on that page (the library changed since the artist loaded, an older server, an error): the album on its own.
+  const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId } } }))
+  rememberAlbums([a])
+  return a
+}
+
 export const loadPlaylists = async (): Promise<PlaylistSummary[]> => (await get(api.GET('/api/playlists'))) ?? []
+export const loadMusicFolders = () => get(api.GET('/api/music-folders'))
+export const loadSystemInfo = () => get(api.GET('/api/Onboarding/system-info'))
 export const loadExcluded = async () => (await get(api.GET('/api/recommendations/excluded-tracks'))) ?? []
 
 /** The sidebar's playlists (also Home, Playlists, the player and the menus). */
@@ -92,8 +140,18 @@ export const cachedPlaylists = () => queryClient.getQueryData<PlaylistSummary[]>
 
 const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey })
 
+/** Tags changed in the tag editor: every library page, and the playlists that show those tracks. */
+export const invalidateLibrary = () => Promise.all([invalidate(keys.library), invalidate(keys.playlists)])
+
 /** A heart changed: the favourites lists and their counts. */
 export const favouritesChanged = () => invalidate(keys.favourites)
+/** Folders were added or changed: their rows show at once, with their scan. */
+export function foldersAdded(folders: Schemas['MusicFolderDto'][]) {
+  const ids = new Set(folders.map((f) => f.id))
+  queryClient.setQueryData<Schemas['MusicFolderDto'][]>(keys.musicFolders, (old) =>
+    old && [...old.filter((f) => !ids.has(f.id)), ...folders].sort((a, b) => (a.path < b.path ? -1 : 1)))
+  void foldersChanged()
+}
 /** Music folders and the GPU files' status (its held scans) after a folder was added or a GPU answer given. */
 export const foldersChanged = () => Promise.all([invalidate(keys.musicFolders), invalidate(keys.gpu)])
 

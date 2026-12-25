@@ -8,15 +8,23 @@ extension Components {
         internal struct AddMusicFolderRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/path`.
             internal var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/albumsWithoutName`.
+            internal var albumsWithoutName: Components.Schemas.AlbumsWithoutName?
             /// Creates a new `AddMusicFolderRequest`.
             ///
             /// - Parameters:
             ///   - path:
-            internal init(path: Swift.String) {
+            ///   - albumsWithoutName:
+            internal init(
+                path: Swift.String,
+                albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil
+            ) {
                 self.path = path
+                self.albumsWithoutName = albumsWithoutName
             }
             internal enum CodingKeys: String, CodingKey {
                 case path
+                case albumsWithoutName
             }
         }
         /// - Remark: Generated from `#/components/schemas/AddPlaylistTracksRequest`.
@@ -62,10 +70,22 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/AlbumDto/favorited`.
             internal var favorited: Swift.Bool
-            /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
-            internal var tracks: [Components.Schemas.SimpleTrackDto]
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/trackCount`.
+            internal var trackCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/discCount`.
+            internal var discCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/label`.
+            internal var label: Components.Schemas.LabelDto?
+            /// The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/catalogNumber`.
+            internal var catalogNumber: Swift.String?
+            /// The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
             /// - Remark: Generated from `#/components/schemas/AlbumDto/genres`.
             internal var genres: [Components.Schemas.GenreDto]
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
+            internal var tracks: [Components.Schemas.SimpleTrackDto]
             /// Creates a new `AlbumDto`.
             ///
             /// - Parameters:
@@ -78,8 +98,12 @@ extension Components {
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
+            ///   - trackCount:
+            ///   - discCount:
+            ///   - label:
+            ///   - catalogNumber: The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///   - genres: The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
             ///   - tracks:
-            ///   - genres:
             internal init(
                 id: Swift.String,
                 name: Swift.String,
@@ -90,8 +114,12 @@ extension Components {
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
-                tracks: [Components.Schemas.SimpleTrackDto],
-                genres: [Components.Schemas.GenreDto]
+                trackCount: Swift.Int32? = nil,
+                discCount: Swift.Int32? = nil,
+                label: Components.Schemas.LabelDto? = nil,
+                catalogNumber: Swift.String? = nil,
+                genres: [Components.Schemas.GenreDto],
+                tracks: [Components.Schemas.SimpleTrackDto]
             ) {
                 self.id = id
                 self.name = name
@@ -102,8 +130,12 @@ extension Components {
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
-                self.tracks = tracks
+                self.trackCount = trackCount
+                self.discCount = discCount
+                self.label = label
+                self.catalogNumber = catalogNumber
                 self.genres = genres
+                self.tracks = tracks
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -115,8 +147,12 @@ extension Components {
                 case artworks
                 case createdAt
                 case favorited
-                case tracks
+                case trackCount
+                case discCount
+                case label
+                case catalogNumber
                 case genres
+                case tracks
             }
         }
         /// - Remark: Generated from `#/components/schemas/AlbumRecommendationDto`.
@@ -155,6 +191,11 @@ extension Components {
             case miniAlbum = "MiniAlbum"
             case album = "Album"
             case compilation = "Compilation"
+        }
+        /// - Remark: Generated from `#/components/schemas/AlbumsWithoutName`.
+        internal enum AlbumsWithoutName: String, Codable, Hashable, Sendable, CaseIterable {
+            case folderName = "FolderName"
+            case unknownAlbum = "UnknownAlbum"
         }
         /// - Remark: Generated from `#/components/schemas/ApiError`.
         internal struct ApiError: Codable, Hashable, Sendable {
@@ -799,6 +840,31 @@ extension Components {
                 case maxConcurrentInstances
             }
         }
+        /// An album's label: spellings that differ only in case and signs are one. An album's label is null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LabelDto`.
+        internal struct LabelDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LabelDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LabelDto/name`.
+            internal var name: Swift.String
+            /// Creates a new `LabelDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            internal init(
+                id: Swift.String,
+                name: Swift.String
+            ) {
+                self.id = id
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LocalLoginRequest`.
         internal struct LocalLoginRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LocalLoginRequest/device`.
@@ -953,6 +1019,8 @@ extension Components {
             internal var scan: Components.Schemas.ScanJobProgress?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/pendingScan`.
             internal var pendingScan: Components.Schemas.ScanJobProgress?
+            /// - Remark: Generated from `#/components/schemas/MusicFolderDto/albumsWithoutName`.
+            internal var albumsWithoutName: Components.Schemas.AlbumsWithoutName?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/scanHeld`.
             internal var scanHeld: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/gpuOffer`.
@@ -966,6 +1034,7 @@ extension Components {
             ///   - lastScan:
             ///   - scan:
             ///   - pendingScan:
+            ///   - albumsWithoutName:
             ///   - scanHeld:
             ///   - gpuOffer:
             internal init(
@@ -975,6 +1044,7 @@ extension Components {
                 lastScan: Foundation.Date,
                 scan: Components.Schemas.ScanJobProgress? = nil,
                 pendingScan: Components.Schemas.ScanJobProgress? = nil,
+                albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil,
                 scanHeld: Swift.Bool? = nil,
                 gpuOffer: Components.Schemas.GpuOfferDto? = nil
             ) {
@@ -984,6 +1054,7 @@ extension Components {
                 self.lastScan = lastScan
                 self.scan = scan
                 self.pendingScan = pendingScan
+                self.albumsWithoutName = albumsWithoutName
                 self.scanHeld = scanHeld
                 self.gpuOffer = gpuOffer
             }
@@ -994,6 +1065,7 @@ extension Components {
                 case lastScan
                 case scan
                 case pendingScan
+                case albumsWithoutName
                 case scanHeld
                 case gpuOffer
             }
@@ -1696,6 +1768,20 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/favorited`.
             internal var favorited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/trackCount`.
+            internal var trackCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/discCount`.
+            internal var discCount: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/label`.
+            internal var label: Components.Schemas.LabelDto?
+            /// The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/catalogNumber`.
+            internal var catalogNumber: Swift.String?
+            /// The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/genres`.
+            internal var genres: [Components.Schemas.GenreDto]?
             /// Creates a new `SimpleAlbumDto`.
             ///
             /// - Parameters:
@@ -1708,6 +1794,11 @@ extension Components {
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
+            ///   - trackCount:
+            ///   - discCount:
+            ///   - label:
+            ///   - catalogNumber: The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///   - genres: The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
             internal init(
                 id: Swift.String,
                 name: Swift.String,
@@ -1717,7 +1808,12 @@ extension Components {
                 releaseDate: Swift.String? = nil,
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
-                favorited: Swift.Bool
+                favorited: Swift.Bool,
+                trackCount: Swift.Int32? = nil,
+                discCount: Swift.Int32? = nil,
+                label: Components.Schemas.LabelDto? = nil,
+                catalogNumber: Swift.String? = nil,
+                genres: [Components.Schemas.GenreDto]? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -1728,6 +1824,11 @@ extension Components {
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
+                self.trackCount = trackCount
+                self.discCount = discCount
+                self.label = label
+                self.catalogNumber = catalogNumber
+                self.genres = genres
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1739,6 +1840,11 @@ extension Components {
                 case artworks
                 case createdAt
                 case favorited
+                case trackCount
+                case discCount
+                case label
+                case catalogNumber
+                case genres
             }
         }
         /// - Remark: Generated from `#/components/schemas/SimpleArtistDto`.
@@ -1987,6 +2093,8 @@ extension Components {
             internal var bitrate: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/StreamDto/transcoded`.
             internal var transcoded: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/StreamDto/start`.
+            internal var start: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/StreamDto/transcodeId`.
             internal var transcodeId: Swift.String?
             /// Creates a new `StreamDto`.
@@ -1999,6 +2107,7 @@ extension Components {
             ///   - sourceCodec:
             ///   - bitrate:
             ///   - transcoded:
+            ///   - start:
             ///   - transcodeId:
             internal init(
                 link: Swift.String,
@@ -2008,6 +2117,7 @@ extension Components {
                 sourceCodec: Swift.String,
                 bitrate: Swift.Int32? = nil,
                 transcoded: Swift.Bool,
+                start: Swift.Int32? = nil,
                 transcodeId: Swift.String? = nil
             ) {
                 self.link = link
@@ -2017,6 +2127,7 @@ extension Components {
                 self.sourceCodec = sourceCodec
                 self.bitrate = bitrate
                 self.transcoded = transcoded
+                self.start = start
                 self.transcodeId = transcodeId
             }
             internal enum CodingKeys: String, CodingKey {
@@ -2027,6 +2138,7 @@ extension Components {
                 case sourceCodec
                 case bitrate
                 case transcoded
+                case start
                 case transcodeId
             }
         }
@@ -2319,6 +2431,35 @@ extension Components {
                 case relaxed
                 case happy
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackPageDto`.
+        internal struct TrackPageDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackPageDto/total`.
+            internal var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TrackPageDto/tracks`.
+            internal var tracks: [Components.Schemas.SimpleTrackDto]
+            /// Creates a new `TrackPageDto`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - tracks:
+            internal init(
+                total: Swift.Int32,
+                tracks: [Components.Schemas.SimpleTrackDto]
+            ) {
+                self.total = total
+                self.tracks = tracks
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case total
+                case tracks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackSort`.
+        internal enum TrackSort: String, Codable, Hashable, Sendable, CaseIterable {
+            case title = "Title"
+            case artist = "Artist"
+            case album = "Album"
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
         internal struct UpdatePlayRequest: Codable, Hashable, Sendable {

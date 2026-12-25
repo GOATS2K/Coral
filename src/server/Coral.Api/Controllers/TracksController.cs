@@ -1,3 +1,5 @@
+using Coral.Database;
+using Coral.Database.Models;
 using Coral.Dto;
 using Coral.Dto.Models;
 using Coral.Services;
@@ -14,12 +16,19 @@ public class TracksController : ControllerBase
     private readonly ILibraryService _libraryService;
     private readonly IAnalysisRequests _analysisRequests;
     private readonly ITrackGroupService _trackGroups;
+    private readonly IUserService _users;
+    private readonly ICurrentUser _currentUser;
+    private readonly AudioMd5Reader _audioMd5;
 
-    public TracksController(ILibraryService libraryService, IAnalysisRequests analysisRequests, ITrackGroupService trackGroups)
+    public TracksController(ILibraryService libraryService, IAnalysisRequests analysisRequests, ITrackGroupService trackGroups,
+        IUserService users, ICurrentUser currentUser, AudioMd5Reader audioMd5)
     {
         _libraryService = libraryService;
         _analysisRequests = analysisRequests;
         _trackGroups = trackGroups;
+        _users = users;
+        _currentUser = currentUser;
+        _audioMd5 = audioMd5;
     }
 
     [HttpGet]
@@ -39,6 +48,20 @@ public class TracksController : ControllerBase
         int offset = 0, int limit = 200)
     {
         return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
+    }
+
+    /// <summary>The most ids one call gives: a pick of the whole library.</summary>
+    public const int MaxIds = 100_000;
+
+    [HttpGet]
+    [Route("ids")]
+    [EndpointSummary("The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range " +
+        "over rows that have not loaded. Ids only. Every signed-in user.")]
+    [ProducesResponseType<List<Guid>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<Guid>>> TrackIds(TrackSort sort = TrackSort.Title, string? find = null,
+        int offset = 0, int count = 500)
+    {
+        return Ok(await _libraryService.GetTrackIds(sort, find, Math.Max(offset, 0), Math.Clamp(count, 1, MaxIds)));
     }
 
     [HttpGet]
@@ -113,6 +136,26 @@ public class TracksController : ControllerBase
         if (await _libraryService.GetTrack(trackId) is not { AudioFile.FilePath: { Length: > 0 } path })
             return NotFound(new ApiError("This track isn’t in the library."));
         return Ok(new TrackFileDto { Path = path });
+    }
+
+    [HttpGet]
+    [Route("{trackId}/file-info")]
+    [EndpointSummary("The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.")]
+    [ProducesResponseType<TrackFileInfoDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrackFileInfoDto>> TrackFileInfo(Guid trackId)
+    {
+        if (await _libraryService.GetTrackFile(trackId) is not { Path.Length: > 0 } file)
+            return NotFound(new ApiError("This track isn’t in the library."));
+        // From the database, as AdminOnly reads it: a role change counts at once.
+        var isAdmin = _currentUser.Id is { } userId && (await _users.GetUserByIdAsync(userId))?.Role == UserRole.Admin;
+        return Ok(new TrackFileInfoDto
+        {
+            FileName = Path.GetFileName(file.Path),
+            SizeInBytes = file.SizeInBytes,
+            AudioMd5 = file.Codec == "flac" ? await _audioMd5.Read(file.Path, HttpContext.RequestAborted) : null,
+            Folder = isAdmin ? Path.GetDirectoryName(file.Path) : null,
+        });
     }
 
     [HttpPost]

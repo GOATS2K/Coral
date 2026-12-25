@@ -73,6 +73,7 @@ public static class UpdateKey
         }
         catch (Exception e) when (e is CryptographicException or ArgumentException)
         {
+            Console.Error.WriteLine($"[Coral] updates: couldn't check a signature: {e.Message}");
             return false;
         }
     }

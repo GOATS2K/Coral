@@ -91,8 +91,10 @@ final class Downloads {
     @ObservationIgnored var lastByte: TimeInterval = 0
     /// When `transfer` was last set (it reaches views at most 4 times a second).
     @ObservationIgnored var lastTransfer: TimeInterval = 0
-    /// Items being planned again after an expired link.
-    @ObservationIgnored var replanning: Set<String> = []
+    /// Items whose links the server refused: nothing of them starts until a new job brings new links.
+    @ObservationIgnored var needsLinks: Set<String> = []
+    /// Item → when refused links were last replaced. Not kept across a sign-in or Retry.
+    @ObservationIgnored var renewed: [String: Date] = [:]
     @ObservationIgnored var runner: Task<Void, Never>?
     @ObservationIgnored var watchdog: Task<Void, Never>?
     @ObservationIgnored private var reader: Task<Void, Never>?
@@ -104,6 +106,8 @@ final class Downloads {
     #endif
     /// The clock, for the idle limit (tests move it).
     @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The time of day, for the age of links: `now` stands still while the phone sleeps (tests move it).
+    @ObservationIgnored var date: () -> Date = { .now }
     @ObservationIgnored private(set) lazy var live = LiveDownloads(self)
     @ObservationIgnored let meter = DownloadMeter()
     @ObservationIgnored let store: DownloadStore?
@@ -114,8 +118,8 @@ final class Downloads {
     /// The last `deleteAll`, until the last file is gone. New transfers wait for it.
     @ObservationIgnored private var deleting: Task<Void, Never>?
     @ObservationIgnored private var deletes = 0
-    /// Whose downloads these are, and the mark of a delete that isn't finished.
-    @ObservationIgnored let account: DownloadsAccount
+    /// Whose data is on the phone, and the mark of a delete that isn't finished.
+    @ObservationIgnored let account: PhoneAccount
     /// The jobs the server is making now (Downloads+Jobs).
     @ObservationIgnored var making: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored var makes = 0
@@ -134,12 +138,12 @@ final class Downloads {
     /// `store` nil keeps nothing (tests that only set a design state). `transport` nil fetches nothing.
     init(store: DownloadStore? = .app, folder: URL = Downloads.dir, transport: DownloadTransport? = nil, defaults: UserDefaults = .standard) {
         self.store = store
-        account = DownloadsAccount(defaults: defaults)
+        account = PhoneAccount(defaults: defaults)
         self.folder = folder
         self.transport = transport
         if let link = transport as? DownloadLink { awake = DownloadsAwake(link: link, downloads: self) }
         // Coral closed in the middle of deleting everything: the rest goes before anything is listed or picked up.
-        if transport != nil, account.deleting { deleteEverything() }
+        if transport != nil, let left = account.deleting { deleteEverything(left) }
         if store != nil || transport != nil {
             loading = Task { [weak self] in
                 await self?.deleting?.value
@@ -333,6 +337,7 @@ final class Downloads {
             cancelJob(i)
             items[k].entries = kept
             failed.remove(i.id)
+            forgetRefusals(i.id)
             store?.send(.entries(item: i.id, jobId: items[k].jobId, kept))
         }
     }
@@ -369,6 +374,7 @@ final class Downloads {
 
     private func start(_ item: Item) {
         items.removeAll { $0.id == item.id }
+        forgetRefusals(item.id)
         items.insert(item, at: 0)
         store?.send(.add(item))
         Task { await createJob(item.id) }
@@ -378,7 +384,8 @@ final class Downloads {
 
     func retry(_ i: Item) {
         failed.remove(i.id)
-        Task { await createJob(i.id) }
+        renewed[i.id] = nil
+        Task { await createJob(i.id, retry: true) }
     }
 
     func remove(_ i: Item) {
@@ -387,6 +394,7 @@ final class Downloads {
         cancelTransfer(of: i)
         items.removeAll { $0.id == i.id }
         failed.remove(i.id)
+        forgetRefusals(i.id)
         store?.send(.remove(item: i.id))
         cancelJob(i)
     }
@@ -411,16 +419,6 @@ final class Downloads {
         for job in deleteAll().ids { cancelJob(job) }
     }
 
-    /// An account signs in. The downloads of another one go first, so this one never sees them. `lastName`: the
-    /// username of the last sign-in.
-    func signedIn(id: String, name: String, lastName: String?) {
-        if account.isOther(id: id, name: name, lastName: lastName) {
-            Self.log.notice("another account signed in: deleting the earlier account's downloads")
-            removeAll()
-        }
-        account.save(id)
-    }
-
     /// Every download goes: the list at once, the files off the main thread. Returns the server's jobs, for the caller
     /// to cancel (Sign out does before its session ends).
     func deleteAll() -> ServerJobs {
@@ -432,6 +430,8 @@ final class Downloads {
         flightsChanged()
         items = []
         failed.removeAll()
+        needsLinks.removeAll()
+        renewed.removeAll()
         files = [:]
         bytesOnDisk = 0
         onDisk += 1
@@ -439,23 +439,27 @@ final class Downloads {
         return jobs
     }
 
-    /// Cancels the transfers and deletes the rows and Coral's files. The mark stays until the last file is gone.
-    private func deleteEverything() {
-        account.mark(deleting: true)
+    /// Cancels the transfers and deletes the rows, then Coral's files. The rows go first: a download added while the files
+    /// are deleted is saved, and stays when Coral is closed before the last file is gone (`what` is then `.files`).
+    private func deleteEverything(_ what: PhoneAccount.Deleting = .rowsAndFiles) {
+        account.mark(deleting: what)
         // Every task, also one nothing lists.
         transport?.cancelAll()
-        // The store's task empties the tables and the folder, off the main thread.
-        store?.send(.clear)
+        if what == .rowsAndFiles { store?.send(.clear) }
         deletes += 1
         let (this, before) = (deletes, deleting)
         deleting = Task { [weak self, store, transport, account] in
+            // A later delete has its own rows and files to wait for.
+            @MainActor func latest() -> Bool { self.map { $0.deletes == this } ?? true }
+            _ = await store?.flush()
+            if latest() { account.mark(deleting: .files) }
             await self?.live.endNow()
             await before?.value
             await transport?.ended()
+            await store?.deleteFiles()
             store?.send(.clearFiles)
             _ = await store?.flush()
-            // A later delete has its own files to wait for.
-            if self.map({ $0.deletes == this }) ?? true { account.mark(deleting: false) }
+            if latest() { account.mark(deleting: nil) }
         }
     }
 
@@ -464,6 +468,7 @@ final class Downloads {
         guard let k = items.firstIndex(where: { $0.id == id }) else { return }
         items[k].jobId = jobId
         items[k].entries = entries
+        needsLinks.remove(id)
         store?.send(.entries(item: id, jobId: jobId, entries))
     }
 
@@ -519,7 +524,8 @@ final class Downloads {
         Task {
             await ready()
             failed.removeAll()
-            for i in items where i.jobId == nil {
+            renewed.removeAll()
+            for i in items where i.jobId == nil || needsLinks.contains(i.id) {
                 Task { await createJob(i.id) }
             }
             run()

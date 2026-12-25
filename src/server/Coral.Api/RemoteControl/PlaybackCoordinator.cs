@@ -21,10 +21,12 @@ public class PlaybackCoordinator : BackgroundService
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<PlaybackCoordinator> _logger;
     private readonly TimeProvider _time;
+    private readonly PlayingTracks _playing;
 
     public PlaybackCoordinator(IHubContext<PlaybackHub> hub, IServiceScopeFactory scopes,
-        ILogger<PlaybackCoordinator> logger, TimeProvider time)
+        ILogger<PlaybackCoordinator> logger, TimeProvider time, PlayingTracks playing)
     {
+        _playing = playing;
         _hub = hub;
         _scopes = scopes;
         _logger = logger;
@@ -83,6 +85,8 @@ public class PlaybackCoordinator : BackgroundService
             try
             {
                 await work();
+                // The tag editor writes a waiting file as soon as no device has it open
+                _playing.Update(_sessions.OpenTrackIds());
                 AnyPlaying = _sessions.AnyPlaying;
             }
             catch (Exception e)

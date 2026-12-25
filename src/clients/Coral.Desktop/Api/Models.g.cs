@@ -58,6 +58,10 @@ public sealed record AlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("trackCount")]
+    public int? TrackCount { get; init; }
+    [JsonPropertyName("discCount")]
+    public int? DiscCount { get; init; }
     [JsonPropertyName("label")]
     public LabelDto? Label { get; init; }
     [JsonPropertyName("catalogNumber")]
@@ -66,6 +70,26 @@ public sealed record AlbumDto
     public required IReadOnlyList<GenreDto> Genres { get; init; }
     [JsonPropertyName("tracks")]
     public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+}
+
+public sealed record AlbumDtoPaginatedQuery
+{
+    [JsonPropertyName("availableRecords")]
+    public required int AvailableRecords { get; init; }
+    [JsonPropertyName("totalRecords")]
+    public required int TotalRecords { get; init; }
+    [JsonPropertyName("resultCount")]
+    public required int ResultCount { get; init; }
+    [JsonPropertyName("data")]
+    public required IReadOnlyList<AlbumDto> Data { get; init; }
+}
+
+public sealed record AlbumMoveDto
+{
+    [JsonPropertyName("from")]
+    public required Guid From { get; init; }
+    [JsonPropertyName("to")]
+    public required Guid To { get; init; }
 }
 
 public sealed record AlbumRecommendationDto
@@ -105,6 +129,14 @@ public sealed record ApiError
 {
     [JsonPropertyName("error")]
     public required string Error { get; init; }
+}
+
+public sealed record AppDataDto
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("size")]
+    public required int Size { get; init; }
 }
 
 public sealed record ArtistDto
@@ -332,6 +364,22 @@ public sealed record CreateUserRequest
     public required UserRole Role { get; init; }
 }
 
+public sealed record CreditDto
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("role")]
+    public required string Role { get; init; }
+}
+
+public sealed record CreditsRequestDto
+{
+    [JsonPropertyName("artist")]
+    public string? Artist { get; init; }
+    [JsonPropertyName("title")]
+    public string? Title { get; init; }
+}
+
 public sealed record DeviceDto
 {
     [JsonPropertyName("id")]
@@ -422,6 +470,28 @@ public sealed record FavoritesSummaryDto
     public required int Albums { get; init; }
     [JsonPropertyName("artists")]
     public required int Artists { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FileOutcome>))]
+public enum FileOutcome
+{
+    Saved,
+    Waiting,
+    NotSaved,
+}
+
+public sealed record FileResultDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("outcome")]
+    public required FileOutcome Outcome { get; init; }
+    [JsonPropertyName("reason")]
+    public string? Reason { get; init; }
+    [JsonPropertyName("canSaveInCoral")]
+    public required bool CanSaveInCoral { get; init; }
 }
 
 public sealed record FileWatcherSettings
@@ -1073,6 +1143,29 @@ public enum ReleaseOrder
     Oldest,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<SaveKind>))]
+public enum SaveKind
+{
+    Tags,
+}
+
+public sealed record SaveProgressDto
+{
+    [JsonPropertyName("kind")]
+    public required SaveKind Kind { get; init; }
+    [JsonPropertyName("done")]
+    public required int Done { get; init; }
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SaveTarget>))]
+public enum SaveTarget
+{
+    Files,
+    Coral,
+}
+
 public sealed record ScanInitiatedDto
 {
     [JsonPropertyName("scans")]
@@ -1284,6 +1377,10 @@ public sealed record SimpleAlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("trackCount")]
+    public int? TrackCount { get; init; }
+    [JsonPropertyName("discCount")]
+    public int? DiscCount { get; init; }
     [JsonPropertyName("label")]
     public LabelDto? Label { get; init; }
     [JsonPropertyName("catalogNumber")]
@@ -1461,6 +1558,60 @@ public sealed record SystemInfoDto
     public required DeviceOs Os { get; init; }
 }
 
+public sealed record TagEditorSettingsDto
+{
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+    [JsonPropertyName("recentNameTemplates")]
+    public required IReadOnlyList<string> RecentNameTemplates { get; init; }
+}
+
+public sealed record TagValueDto
+{
+    [JsonPropertyName("key")]
+    public required string Key { get; init; }
+    [JsonPropertyName("value")]
+    public string? Value { get; init; }
+    [JsonPropertyName("coralOnly")]
+    public required bool CoralOnly { get; init; }
+    [JsonPropertyName("fileValue")]
+    public string? FileValue { get; init; }
+    [JsonPropertyName("count")]
+    public required int Count { get; init; }
+}
+
+public sealed record TagsBatchSaveDto
+{
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<TrackTagsChangeDto> Tracks { get; init; }
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+    [JsonPropertyName("remember")]
+    public required bool Remember { get; init; }
+}
+
+public sealed record TagsSaveDto
+{
+    [JsonPropertyName("tags")]
+    public required IReadOnlyDictionary<string, string> Tags { get; init; }
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+    [JsonPropertyName("stamp")]
+    public string? Stamp { get; init; }
+}
+
+public sealed record TagsSaveResultDto
+{
+    [JsonPropertyName("results")]
+    public required IReadOnlyList<FileResultDto> Results { get; init; }
+    [JsonPropertyName("saved")]
+    public required int Saved { get; init; }
+    [JsonPropertyName("canUndo")]
+    public required bool CanUndo { get; init; }
+    [JsonPropertyName("albumMoves")]
+    public required IReadOnlyList<AlbumMoveDto> AlbumMoves { get; init; }
+}
+
 public sealed record TrackDto
 {
     [JsonPropertyName("id")]
@@ -1509,6 +1660,24 @@ public sealed record TrackFileDto
     public required string Path { get; init; }
 }
 
+public sealed record TrackFileInfoDto
+{
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("sizeInBytes")]
+    public required long SizeInBytes { get; init; }
+    [JsonPropertyName("audioMd5")]
+    public string? AudioMd5 { get; init; }
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
+}
+
+public sealed record TrackIdsRequestDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+}
+
 public sealed record TrackKeyDto
 {
     [JsonPropertyName("camelot")]
@@ -1543,6 +1712,38 @@ public enum TrackSort
     Title,
     Artist,
     Album,
+}
+
+public sealed record TrackTagsChangeDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("tags")]
+    public required IReadOnlyDictionary<string, string> Tags { get; init; }
+    [JsonPropertyName("stamp")]
+    public string? Stamp { get; init; }
+}
+
+public sealed record TrackTagsDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("folder")]
+    public required string Folder { get; init; }
+    [JsonPropertyName("format")]
+    public required string Format { get; init; }
+    [JsonPropertyName("writable")]
+    public required bool Writable { get; init; }
+    [JsonPropertyName("notWritable")]
+    public string? NotWritable { get; init; }
+    [JsonPropertyName("tags")]
+    public required IReadOnlyList<TagValueDto> Tags { get; init; }
+    [JsonPropertyName("appData")]
+    public required IReadOnlyList<AppDataDto> AppData { get; init; }
+    [JsonPropertyName("stamp")]
+    public required string Stamp { get; init; }
 }
 
 public sealed record TranscodeJobDto

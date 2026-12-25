@@ -1,7 +1,7 @@
-import { expect, real, scanOf, test } from './mock-api.ts'
+import { expect, pickFolders, real, scanOf, test } from './mock-api.ts'
 import type { MockServer } from './mock-api.ts'
 
-// Each state of a folder's scan, as its row in Settings › Music folders and the setup step shows it.
+// Each state of a folder's scan, as its row in Settings › Music folders shows it.
 test.skip(real, 'sets the folders’ scans itself')
 
 const id = '00000000-0000-4000-8000-0000000000f1'
@@ -20,29 +20,13 @@ const states: [string, Partial<MockServer['folders'][number]>][] = [
 ]
 
 test('a folder’s row follows its scan from the add to the end', async ({ page, server }) => {
-  await page.goto('/settings/folders')
-  await page.getByRole('textbox', { name: 'Folder path' }).fill('/music')
-  await page.getByRole('button', { name: 'Add' }).click()
+  await (await pickFolders(page, '/music')).getByRole('button', { name: 'Done' }).click()
   const row = page.locator('.set-row', { hasText: '/music' })
   // Right after the add, before the server has started the scan
   await expect(row).toContainText('Waiting to scan')
   await expect(row).not.toContainText('0 tracks')
-  for (const [text, folder] of states.slice(2)) {
-    set(server, { ...folder, id: server.folders[0].id })
-    await expect(row).toContainText(text)
-  }
-})
-
-test('the setup step shows each state of the scan', async ({ page, server }) => {
-  server.setup = true
-  set(server, states[0][1])
-  await page.goto('/')
-  await page.getByRole('textbox', { name: 'Username' }).fill('admin')
-  await page.getByRole('textbox', { name: 'Password' }).fill('secret')
-  await page.getByRole('button', { name: 'Continue' }).click()
-  const row = page.locator('.auth-row.folder', { hasText: '/music' })
   for (const [text, folder] of states) {
-    set(server, folder)
+    set(server, { ...folder, id: server.folders[0].id })
     await expect(row).toContainText(text)
   }
 })

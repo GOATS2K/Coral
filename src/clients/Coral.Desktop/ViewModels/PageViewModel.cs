@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -28,7 +29,7 @@ public sealed record FilterEmpty(string Title, string Pill);
 
 public abstract partial class PageViewModel(ShellViewModel shell) : ObservableObject
 {
-    protected ShellViewModel Shell { get; } = shell;
+    protected internal ShellViewModel Shell { get; } = shell;
     protected ICoralApi Api => Shell.Api!;
 
     /// <summary>The sidebar row this page belongs to.</summary>
@@ -40,7 +41,10 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the page draws the Wash behind its top.</summary>
     public virtual bool HasWash => true;
 
-    /// <summary>Whether back and forward return to where the page was scrolled (Search).</summary>
+    /// <summary>The Wash as one colour fading evenly to the ground (the artist page), in place of the usual three steps.</summary>
+    public virtual bool EvenWash => false;
+
+    /// <summary>Whether back and forward return to where the page was scrolled (Search, the artist page).</summary>
     public virtual bool KeepsPlace => false;
 
     /// <summary>Where the page was scrolled when it was last shown (<see cref="KeepsPlace"/>).</summary>
@@ -155,6 +159,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     {
     }
 
+    /// <summary>The content column's width changed (a dragged bar, the window), whether or not the card columns did.</summary>
+    public virtual void WidthChanged()
+    {
+    }
+
     // MARK: Loading and errors
 
     [ObservableProperty] private bool _isLoading;
@@ -181,7 +190,15 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>
     /// What a page fetches after it counts as loaded (the album's Sonically similar and More by, Home's analysis card).
     /// </summary>
-    public Task Extras { get; protected set; } = Task.CompletedTask;
+    public Task Extras
+    {
+        get;
+        protected set
+        {
+            field = value;
+            value.Forget($"{GetType().Name}'s extras");
+        }
+    } = Task.CompletedTask;
 
     /// <summary>The line beside the spinner (Home: "Loading your library…"); null shows no spinner.</summary>
     public virtual string? LoadingText => null;
@@ -204,15 +221,20 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         NoteLoad();
         var api = Shell.Api;
         IsLoading = true;
-        _ = RevealLoading();
+        RevealLoading().Forget();
         try
         {
             await Load();
             _everLoaded = true;
             Error = null;
         }
-        catch (CoralApiException e)
+        catch (OperationCanceledException)
         {
+            _loaded = false;
+        }
+        catch (Exception e)
+        {
+            Guard.Log($"load {GetType().Name}", e);
             _loaded = false;
             // The library was closed meanwhile (switched or signed out): its failure says nothing about the new one.
             if (Shell.Api != api) return;
@@ -228,13 +250,14 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     }
 
     /// <summary>The page has nothing to show: the error takes its place, with Try again.</summary>
-    protected void ShowError(CoralApiException e)
+    protected void ShowError(Exception e)
     {
+        var unreachable = e is CoralApiException { Unreachable: true };
         // The library on this computer: its server stopped (a Coral server on the same data folder). The shell's
         // watch starts the built-in one, then reloads this page.
-        if (e.Unreachable && Shell.UsesThisComputer) Shell.GoOffline();
-        Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
-        ShowDownloadsButton = e.Unreachable && Shell.HasDownloads;
+        if (unreachable && Shell.UsesThisComputer) Shell.GoOffline();
+        Error = Guard.Text(e);
+        ShowDownloadsButton = unreachable && Shell.HasDownloads;
     }
 
     private async Task RevealLoading()
@@ -244,6 +267,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         if (IsLoading && !_everLoaded && Error is null) ShowLoading = true;
     }
 
+    // Can't fail: EnsureLoaded logs every error and the page shows it.
     [RelayCommand]
     private async Task TryAgain()
     {
@@ -312,10 +336,10 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
                 await LoadAgain();
             } while (Stale && Shell.CurrentPage == this); // the library changed again meanwhile
         }
-        catch (CoralApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             _libraryVersion = -1;
-            Console.Error.WriteLine($"[Coral] refresh of {GetType().Name}: {e.Message}");
+            Guard.Log($"refresh {GetType().Name}", e);
         }
         finally
         {

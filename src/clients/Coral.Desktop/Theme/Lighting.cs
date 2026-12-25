@@ -26,14 +26,18 @@ public sealed class Lighting
 
     /// <summary>The brushes published under one prefix; a tween changes their colours, so bindings stay put.</summary>
     private sealed record CoverBrushes(SolidColorBrush Fill, SolidColorBrush Glow, SolidColorBrush Text, SolidColorBrush Playing,
-        SolidColorBrush Secondary, LinearGradientBrush Wash);
+        SolidColorBrush Secondary, LinearGradientBrush Wash, LinearGradientBrush EvenWash);
 
     /// <summary>The colours behind one prefix's brushes.</summary>
-    private sealed record CoverPalette(Color Fill, Color Glow, Color Text, Color Playing, Color Secondary, IReadOnlyList<Color> Wash)
+    private sealed record CoverPalette(Color Fill, Color Glow, Color Text, Color Playing, Color Secondary, IReadOnlyList<Color> Wash,
+        IReadOnlyList<Color> EvenWash)
     {
         public static CoverPalette Of(CoverBrushes b) => new(b.Fill.Color, b.Glow.Color, b.Text.Color, b.Playing.Color, b.Secondary.Color,
-            b.Wash.GradientStops.Select(s => s.Color).ToList());
+            b.Wash.GradientStops.Select(s => s.Color).ToList(), b.EvenWash.GradientStops.Select(s => s.Color).ToList());
     }
+
+    /// <summary>Where the even Wash's stops sit (the web's artist page): the top colour, then 78%, 48% and 20% of it.</summary>
+    private static readonly double[] EvenOffsets = [0, 0.22, 0.46, 0.72, 1];
 
     /// <summary>What one prefix should show, and whether to move there (a track change) or swap.</summary>
     private sealed record Target(string Prefix, CoverColors Colours, bool Animate);
@@ -51,7 +55,9 @@ public sealed class Lighting
     public bool IsLight => _app.ActualThemeVariant == ThemeVariant.Light;
 
     /// <summary>The playing track's cover (null: nothing playing → coral).</summary>
-    public async void SetNow(Uri? cover)
+    public void SetNow(Uri? cover) => ShowNow(cover).Forget();
+
+    private async Task ShowNow(Uri? cover)
     {
         _nowUrl = cover;
         var c = await ImageStore.Shared.Colors(cover);
@@ -61,7 +67,9 @@ public sealed class Lighting
     }
 
     /// <summary>The open page's cover; null makes the page follow the playing cover.</summary>
-    public async void SetPage(Uri? cover)
+    public void SetPage(Uri? cover) => ShowPage(cover).Forget();
+
+    private async Task ShowPage(Uri? cover)
     {
         _pageUrl = cover;
         _pageOwn = cover is not null;
@@ -104,8 +112,27 @@ public sealed class Lighting
     private static CoverPalette PaletteOf(CoverColors c, bool light)
     {
         var fill = c.AccentFill(light);
+        var wash = c.Wash(light);
         return new CoverPalette(fill, Color.FromArgb(light ? (byte)77 : (byte)89, fill.R, fill.G, fill.B), c.AccentText(light),
-            c.PlayingText(light), c.SecondaryOnWash(light), c.Wash(light).Select(s => s.Color).ToList());
+            c.PlayingText(light), c.SecondaryOnWash(light), wash.Select(s => s.Color).ToList(), Even(wash, light));
+    }
+
+    /// <summary>
+    /// The even Wash: dark, the top colour mixed into the ground at 100%, 78%, 48%, 20% and 0%, so no step shows on a
+    /// tall page. Light keeps the usual Wash, sampled at the same five places.
+    /// </summary>
+    private static List<Color> Even(IReadOnlyList<GradientStop> wash, bool light)
+    {
+        var ground = wash[^1].Color;
+        if (!light) return [.. new[] { 1, 0.78, 0.48, 0.20, 0 }.Select(k => Mix(ground, wash[0].Color, k))];
+        Color At(double x)
+        {
+            var i = 1;
+            while (i < wash.Count - 1 && wash[i].Offset < x) i++;
+            var (a, b) = (wash[i - 1], wash[i]);
+            return Mix(a.Color, b.Color, (x - a.Offset) / (b.Offset - a.Offset));
+        }
+        return [.. EvenOffsets.Select(At)];
     }
 
     private void Publish(string prefix, CoverPalette p, bool light)
@@ -117,8 +144,10 @@ public sealed class Lighting
         };
         var offsets = CoverColors.None.Wash(light).Select(s => s.Offset).ToList();
         for (var i = 0; i < p.Wash.Count; i++) wash.GradientStops.Add(new GradientStop(p.Wash[i], offsets[i]));
+        var even = new LinearGradientBrush { StartPoint = wash.StartPoint, EndPoint = wash.EndPoint };
+        for (var i = 0; i < p.EvenWash.Count; i++) even.GradientStops.Add(new GradientStop(p.EvenWash[i], EvenOffsets[i]));
         var b = new CoverBrushes(new SolidColorBrush(p.Fill), new SolidColorBrush(p.Glow), new SolidColorBrush(p.Text),
-            new SolidColorBrush(p.Playing), new SolidColorBrush(p.Secondary), wash);
+            new SolidColorBrush(p.Playing), new SolidColorBrush(p.Secondary), wash, even);
         _brushes[prefix] = b;
         var r = _app.Resources;
         r[$"{prefix}.AccentFill"] = b.Fill;
@@ -127,6 +156,7 @@ public sealed class Lighting
         r[$"{prefix}.PlayingText"] = b.Playing;
         r[$"{prefix}.Secondary"] = b.Secondary;
         r[$"{prefix}.Wash"] = wash;
+        r[$"{prefix}.EvenWash"] = even;
     }
 
     private void Tween(List<Move> moves)
@@ -145,6 +175,7 @@ public sealed class Lighting
                 b.Playing.Color = Mix(from.Playing, to.Playing, e);
                 b.Secondary.Color = Mix(from.Secondary, to.Secondary, e);
                 for (var i = 0; i < to.Wash.Count; i++) b.Wash.GradientStops[i].Color = Mix(from.Wash[i], to.Wash[i], e);
+                for (var i = 0; i < to.EvenWash.Count; i++) b.EvenWash.GradientStops[i].Color = Mix(from.EvenWash[i], to.EvenWash[i], e);
             }
             if (t >= 1) timer.Stop();
         };

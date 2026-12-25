@@ -748,6 +748,65 @@
         }
       }
     },
+    "/api/artists/{artistId}/discography": {
+      "get": {
+        "tags": [
+          "Artists"
+        ],
+        "operationId": "Discography",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumDtoPaginatedQuery"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Artwork": {
       "get": {
         "tags": [
@@ -5094,6 +5153,65 @@
         }
       }
     },
+    "/api/tracks/ids": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.",
+        "operationId": "TrackIds",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackSort"
+            }
+          },
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/shuffle": {
       "get": {
         "tags": [
@@ -5379,6 +5497,48 @@
         }
       }
     },
+    "/api/tracks/{trackId}/file-info": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.",
+        "operationId": "TrackFileInfo",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackFileInfoDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/analyse": {
       "post": {
         "tags": [
@@ -5434,6 +5594,342 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/{trackId}/tags": {
+      "get": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "A track's tags as the editor shows them: the file's, with the values only in Coral marked.",
+        "operationId": "TrackTags",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackTagsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Changes a track's tags. A tag that isn't sent stays; null removes it.",
+        "operationId": "SaveTrackTags",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagsSaveDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/tags/read": {
+      "post": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "The tags of several tracks, in the order asked for.",
+        "operationId": "ReadTags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackIdsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackTagsDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/tags": {
+      "patch": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Changes the tags of several tracks, each with its own changes: one save, one undo, a result per file.",
+        "operationId": "SaveTags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagsBatchSaveDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/tags/credits/preview": {
+      "post": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "The main artists, guests and remixers Coral reads from an artist and a title, as the scan will.",
+        "operationId": "PreviewCredits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/tags/undo": {
+      "post": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Takes back the user's last save of tags. A file changed since is left as it is.",
+        "operationId": "UndoTags",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/tags/progress": {
+      "get": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "How far the user's save is: \"38 of 200\". 204 when none runs.",
+        "operationId": "SaveProgress",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveProgressDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/tracks/tags/settings": {
+      "get": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "The user's tag editor settings: where changes go, and their recent templates.",
+        "operationId": "TagSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagEditorSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Saves the user's tag editor settings.",
+        "operationId": "SaveTagSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagEditorSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagEditorSettingsDto"
                 }
               }
             }
@@ -5785,11 +6281,13 @@
         "required": [
           "artists",
           "createdAt",
+          "discCount",
           "favorited",
           "genres",
           "id",
           "name",
           "releaseYear",
+          "trackCount",
           "tracks"
         ],
         "type": "object",
@@ -5828,6 +6326,14 @@
           "favorited": {
             "type": "boolean"
           },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "label": {
             "$ref": "#/components/schemas/LabelDto"
           },
@@ -5848,6 +6354,52 @@
             "items": {
               "$ref": "#/components/schemas/SimpleTrackDto"
             }
+          }
+        }
+      },
+      "AlbumDtoPaginatedQuery": {
+        "required": [
+          "availableRecords",
+          "data",
+          "resultCount",
+          "totalRecords"
+        ],
+        "type": "object",
+        "properties": {
+          "availableRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumDto"
+            }
+          }
+        }
+      },
+      "AlbumMoveDto": {
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -5909,6 +6461,22 @@
         "properties": {
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "AppDataDto": {
+        "required": [
+          "name",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -6496,6 +7064,34 @@
           }
         }
       },
+      "CreditDto": {
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "CreditsRequestDto": {
+        "type": "object",
+        "properties": {
+          "artist": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "DeviceDto": {
         "required": [
           "hasActiveSession",
@@ -6662,6 +7258,42 @@
           "artists": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "FileOutcome": {
+        "enum": [
+          "Saved",
+          "Waiting",
+          "NotSaved"
+        ],
+        "type": "string"
+      },
+      "FileResultDto": {
+        "required": [
+          "canSaveInCoral",
+          "fileName",
+          "outcome",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/FileOutcome"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "canSaveInCoral": {
+            "type": "boolean"
           }
         }
       },
@@ -8524,6 +9156,40 @@
         ],
         "type": "string"
       },
+      "SaveKind": {
+        "enum": [
+          "Tags"
+        ],
+        "type": "string"
+      },
+      "SaveProgressDto": {
+        "required": [
+          "done",
+          "kind",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SaveKind"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SaveTarget": {
+        "enum": [
+          "Files",
+          "Coral"
+        ],
+        "type": "string"
+      },
       "ScanInitiatedDto": {
         "required": [
           "scans"
@@ -8895,11 +9561,13 @@
         "required": [
           "artists",
           "createdAt",
+          "discCount",
           "favorited",
           "genres",
           "id",
           "name",
-          "releaseYear"
+          "releaseYear",
+          "trackCount"
         ],
         "type": "object",
         "properties": {
@@ -8936,6 +9604,14 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discCount": {
+            "type": "integer",
+            "format": "int32"
           },
           "label": {
             "$ref": "#/components/schemas/LabelDto"
@@ -9305,6 +9981,127 @@
           }
         }
       },
+      "TagEditorSettingsDto": {
+        "required": [
+          "recentNameTemplates",
+          "saveTo"
+        ],
+        "type": "object",
+        "properties": {
+          "saveTo": {
+            "$ref": "#/components/schemas/SaveTarget"
+          },
+          "recentNameTemplates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TagValueDto": {
+        "required": [
+          "coralOnly",
+          "count",
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "coralOnly": {
+            "type": "boolean"
+          },
+          "fileValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TagsBatchSaveDto": {
+        "required": [
+          "remember",
+          "saveTo",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackTagsChangeDto"
+            }
+          },
+          "saveTo": {
+            "$ref": "#/components/schemas/SaveTarget"
+          },
+          "remember": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TagsSaveDto": {
+        "required": [
+          "saveTo",
+          "tags"
+        ],
+        "type": "object",
+        "properties": {
+          "tags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "saveTo": {
+            "$ref": "#/components/schemas/SaveTarget"
+          },
+          "stamp": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "TagsSaveResultDto": {
+        "required": [
+          "albumMoves",
+          "canUndo",
+          "results",
+          "saved"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileResultDto"
+            }
+          },
+          "saved": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "albumMoves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumMoveDto"
+            }
+          }
+        }
+      },
       "TakeOverDto": {
         "required": [
           "play",
@@ -9433,6 +10230,45 @@
           }
         }
       },
+      "TrackFileInfoDto": {
+        "required": [
+          "fileName",
+          "sizeInBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "sizeInBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "audioMd5": {
+            "type": "string",
+            "nullable": true
+          },
+          "folder": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "TrackIdsRequestDto": {
+        "required": [
+          "trackIds"
+        ],
+        "type": "object",
+        "properties": {
+          "trackIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "TrackKeyDto": {
         "required": [
           "camelot",
@@ -9500,6 +10336,80 @@
           "Album"
         ],
         "type": "string"
+      },
+      "TrackTagsChangeDto": {
+        "required": [
+          "tags",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "stamp": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "TrackTagsDto": {
+        "required": [
+          "appData",
+          "fileName",
+          "folder",
+          "format",
+          "stamp",
+          "tags",
+          "trackId",
+          "writable"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "writable": {
+            "type": "boolean"
+          },
+          "notWritable": {
+            "type": "string",
+            "nullable": true
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagValueDto"
+            }
+          },
+          "appData": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppDataDto"
+            }
+          },
+          "stamp": {
+            "type": "string"
+          }
+        }
       },
       "TranscodeJobDto": {
         "required": [

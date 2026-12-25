@@ -35,6 +35,9 @@ class CoralUITestCase: XCTestCase {
         // UIKit's animations off (UITestProbe): each step's wait for the app to go idle is shorter. CORAL_TEST_ANIMATIONS=1
         // keeps them, to watch a run or to test an animation.
         if env["CORAL_TEST_ANIMATIONS"] != "1" { app.launchEnvironment["CORAL_UITEST_ANIMATIONS"] = "off" }
+        // A notice stays until closeNotice or the next one, so a test sees it however slow the Mac is. In the environment,
+        // which a test's own launchArguments don't replace.
+        app.launchEnvironment["CORAL_UITEST_NOTICES"] = "stay"
         if reset, !Self.startsOnSignIn, let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env) {
             app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
             app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
@@ -84,6 +87,13 @@ class CoralUITestCase: XCTestCase {
     @discardableResult
     func waitForValue(of element: XCUIElement, toLeave old: String, timeout: TimeInterval = 10) -> Bool {
         waitUntil(timeout: timeout) { element.exists && (element.value as? String ?? "") != old }
+    }
+
+    /// Closes a notice with a tap. In UI tests a notice stays until then (CORAL_UITEST_NOTICES): close it before a step
+    /// it could cover, and before checking for another notice with the same text.
+    func closeNotice(_ notice: XCUIElement, _ what: String) {
+        tapWhenReady(notice, what)
+        XCTAssertTrue(notice.disappears(within: 10), "\(what) stayed after a tap")
     }
 
     /// See XCUIApplication.settle.
@@ -405,12 +415,12 @@ class CoralUITestCase: XCTestCase {
     func tapButton(_ label: String, timeout: TimeInterval = 10, byLabel: Bool = false) {
         let matches = byLabel ? app.buttons.matching(NSPredicate(format: "label == %@", label))
                               : app.buttons.matching(identifier: label)
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
+        let tapped = waitUntil(timeout: timeout) {
+            if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return true }
             dismissInterruptions()
-            _ = matches.firstMatch.appears(within: 0.25)
-        } while Date() < deadline
+            return false
+        }
+        if tapped { return }
         shot("no-tappable-" + label)
         print(app.debugDescription)
         XCTFail("no tappable \"\(label)\" button")
@@ -419,11 +429,12 @@ class CoralUITestCase: XCTestCase {
     /// Taps the page bar's back button ("Back to <previous page>") that is on screen.
     func tapBack(timeout: TimeInterval = 10) {
         let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '"))
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if let b = back.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
-            _ = back.firstMatch.appears(within: 0.25)
-        } while Date() < deadline
+        let tapped = waitUntil(timeout: timeout) {
+            guard let b = back.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) else { return false }
+            b.tap()
+            return true
+        }
+        if tapped { return }
         shot("no-tappable-back")
         // What covers it: the back buttons' frames, the app's tree, and SpringBoard's (a system alert or banner).
         for b in back.allElementsBoundByIndex { print("back button \(b.label): frame \(b.frame), hittable \(b.isHittable)") }
@@ -454,13 +465,12 @@ class CoralUITestCase: XCTestCase {
 
     /// Waits until one of two elements exists; returns it, or nil on timeout.
     func waitForEither(_ a: XCUIElement, _ b: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if a.exists { return a }
-            if b.exists { return b }
-            _ = a.appears(within: 0.25)
+        var found: XCUIElement?
+        _ = waitUntil(timeout: timeout) {
+            found = a.exists ? a : b.exists ? b : nil
+            return found != nil
         }
-        return nil
+        return found
     }
 
     // MARK: Downloads

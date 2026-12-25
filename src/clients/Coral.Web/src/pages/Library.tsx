@@ -1,21 +1,19 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { api, art, get, type Playlist, type Schemas, type SimpleAlbum, type Track } from '../api/client'
 import { remember } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { offlineAtom } from '../state/net'
 import { useCoverStyle, useServer } from '../lib/hooks'
-import { keys, loadArtist, loadExcluded } from '../api/queries'
+import { keys, loadExcluded } from '../api/queries'
 import { playFromServer, queueBefore, queueMax } from '../lib/playFromServer'
 import { useMore, useWindowed } from '../lib/windowed'
-import { newestFirst } from '../lib/tracks'
 import { byRelease } from '../lib/releaseOrder'
 import * as engine from '../player/engine'
 import {
-  albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
-  pausedAtom, tracksSortAtom,
+  albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, pausedAtom, tracksSortAtom,
 } from '../state/atoms'
 import { addTracksToPlaylist, playlistMenu, trackMenu } from '../lib/menus'
 import { openMenuAt, type MenuSpec } from '../state/menu'
@@ -26,6 +24,7 @@ import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
+import { clearPick, PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
@@ -41,12 +40,14 @@ function TrackList({ tracks, context, all, menuFor, onPlay }: {
   const queue = all ?? tracks
   const here = playing?.kind === context.kind && playing.id === context.id
   return (
+    <PickList.Provider value={tracks}>
     <div role="list" className="tracks">
       {tracks.map((t, i) => (
         <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
           onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
       ))}
     </div>
+    </PickList.Provider>
   )
 }
 
@@ -150,6 +151,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
         <button className="ib glass" aria-label="New recommendations" title="New recommendations" onClick={refresh}><I.Refresh size={18} /></button>
       </div>
       {!list.length && <EmptyLine>Coral hasn’t analysed these tracks yet.</EmptyLine>}
+      <PickList.Provider value={list.slice(0, n)}>
       <div role="list" className="tracks">
         {list.slice(0, n).map((t) => {
           const done = added.has(t.id)
@@ -166,6 +168,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
           )
         })}
       </div>
+      </PickList.Provider>
       {list.length > n && n < recsMax && <button className="pill text showmore" onClick={() => setN(n + recsStep)}>Show more</button>}
     </section>
   )
@@ -299,6 +302,8 @@ export function Tracks() {
     return () => clearTimeout(t)
   }, [find])
   const by = serverSort[sort as keyof typeof serverSort] ?? 'Title'
+  // Another sort or Find puts other tracks at the picked rows
+  useEffect(() => clearPick(), [by, query])
   const pages = useInfiniteQuery({
     queryKey: [...keys.tracks, by, query],
     queryFn: ({ pageParam }) => get(api.GET('/api/tracks/page', { params: { query: { sort: by, find: query || undefined, offset: pageParam, limit: 200 } } })),
@@ -396,68 +401,6 @@ export function Albums() {
         ? <div className="cards wrap tall">{shown.map((a) => <AlbumCard key={a.id} album={a} />)}</div>
         : <div className="album-rows">{shown.map((a) => <AlbumRow key={a.id} album={a} />)}</div>}
       {sentinel}
-    </Page>
-  )
-}
-
-// MARK: Discography
-
-const discographySorts = [{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'title', label: 'Title' }]
-
-export function Discography() {
-  const { id = '' } = useParams()
-  // The artist page's query: opened from there it shows at once.
-  const artist = useServer(keys.artist(id), () => loadArtist(id))
-  const [sort, setSort] = useAtom(discographySortAtom)
-  const [view, setView] = useAtom(discographyViewAtom)
-  const a = artist.data?.id === id ? artist.data : undefined
-  const latest = newestFirst(a?.releases ?? []).find((r) => r.artworks)
-  const style = useCoverStyle(art(latest?.artworks, 'small'))
-  const order = (list: SimpleAlbum[]) => sort === 'title' ? [...list].sort((x, y) => byName(x.name, y.name)) : sort === 'oldest' ? [...list].sort(byRelease(false)) : newestFirst(list)
-  const releases = a?.releases ?? []
-  // Own releases by type, then other artists' releases, each listed once.
-  const seen = new Set(releases.map((r) => r.id))
-  const fresh = (list: SimpleAlbum[]) => list.filter((r) => !seen.has(r.id) && seen.add(r.id))
-  const eps = ['EP', 'MiniAlbum']
-  const sections = [
-    { id: 'albums', title: 'Albums', list: releases.filter((r) => !eps.includes(r.type ?? '') && r.type !== 'Single'), sub: 'type' as const },
-    { id: 'eps', title: 'EPs', list: releases.filter((r) => eps.includes(r.type ?? '')), sub: 'type' as const },
-    { id: 'singles', title: 'Singles', list: releases.filter((r) => r.type === 'Single'), sub: 'type' as const },
-    { id: 'featured', title: 'Featured in', list: fresh(a?.featuredIn ?? []), sub: 'artist' as const },
-    { id: 'remixer', title: 'Remixer in', list: fresh(a?.remixerIn ?? []), sub: 'artist' as const },
-    { id: 'appears', title: 'Appears in', list: fresh(a?.inCompilation ?? []), sub: 'compilation' as const },
-  ].filter((s) => s.list.length)
-  // The pills filter. All (the default) shows every type under its heading; one type shows only its cards.
-  // The choice lives in this history entry, so opening the page starts at All and back/forward restores it.
-  const location = useLocation()
-  const navigate = useNavigate()
-  const wanted = (location.state as { discoFilter?: string } | null)?.discoFilter
-  const filter = sections.some((s) => s.id === wanted) ? wanted : 'all'
-  const choose = (f: string) => {
-    if (f !== filter) void navigate(location, { replace: true, state: { ...(location.state as object | null), discoFilter: f } })
-  }
-  const cards = (s: (typeof sections)[number]) => view === 'grid'
-    ? <div className="cards wrap">{order(s.list).map((r) => <AlbumCard key={r.id} album={r} subtitle={s.sub} />)}</div>
-    : <div className="album-rows">{order(s.list).map((r) => <AlbumRow key={r.id} album={r} subtitle={s.sub} />)}</div>
-  const one = sections.find((s) => s.id === filter)
-  return (
-    <Page title="Discography" wash="cover" washHeight={600} coverUrl={art(latest?.artworks, 'small')} style={style}
-      actions={<><SortMenu options={discographySorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
-      <h1 className="page-title" style={{ marginBottom: 24 }}>Discography</h1>
-      {artist.error && <LoadError message={artist.error} retrying={artist.loading} onRetry={artist.reload} />}
-      {sections.length > 1 && (
-        <div className="chips" role="group" aria-label="Show">
-          {[{ id: 'all', title: 'All' }, ...sections].map((s) => (
-            <button key={s.id} className="chip" aria-pressed={filter === s.id} onClick={() => choose(s.id)}>{s.title}</button>
-          ))}
-        </div>
-      )}
-      {one ? cards(one) : sections.map((s) => (
-        <section className="section disco" key={s.id}>
-          <div className="h2"><h2>{s.title}</h2></div>
-          {cards(s)}
-        </section>
-      ))}
     </Page>
   )
 }

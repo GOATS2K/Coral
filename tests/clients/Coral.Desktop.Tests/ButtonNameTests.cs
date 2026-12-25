@@ -167,7 +167,6 @@ public class ButtonNameTests
             await Open(new PlaylistsPageViewModel(shell), "Night Drive");
             await Open(new AlbumPageViewModel(shell, LowTide.Id), "Low Tide 2");
             await Open(new ArtistPageViewModel(shell, Tidal.Id, Tidal.Name), "Low Tide");
-            await Open(new DiscographyPageViewModel(shell, Tidal.Id, Tidal.Name), "Low Tide");
             await Open(new PlaylistPageViewModel(shell, NightDrive.Id, NightDrive.Name), "Low Tide 2");
             await Open(new FavouritesPageViewModel(shell), "Low Tide 1");
             await Open(new RecentlyPlayedPageViewModel(shell), "Low Tide");

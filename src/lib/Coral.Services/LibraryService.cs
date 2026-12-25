@@ -18,16 +18,24 @@ namespace Coral.Services
         /// <summary>The tracks with these ids that exist, by id.</summary>
         public Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds);
         public Task<Track?> GetTrack(Guid trackId);
+        /// <summary>The track's file, without the track. Null: no such track.</summary>
+        public Task<TrackFile?> GetTrackFile(Guid trackId);
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
         /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
         public Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit);
+        public Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count);
         /// <summary>
         /// Up to <paramref name="limit"/> tracks in random order. No Find text: every track up to 20 minutes the user
         /// hasn't hidden. With Find text: exactly the Tracks list's matches.
         /// </summary>
         public Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit);
         public Task<ArtistDto?> GetArtist(Guid artistId);
+        /// <summary>
+        /// The artist's releases with their tracks, as the artist page lists them: Albums, EPs, Singles, then Featured
+        /// in, Remixer in and Appears in, each newest first. Each release is listed once. Null: no such artist.
+        /// </summary>
+        public Task<PaginatedQuery<AlbumDto>?> GetDiscography(Guid artistId, int offset, int limit);
         public IAsyncEnumerable<SimpleAlbumDto> GetAlbums();
         public Task<string?> GetArtworkForTrack(Guid trackId);
         public Task<string?> GetArtworkForAlbum(Guid albumId);
@@ -126,6 +134,11 @@ namespace Coral.Services
                 .FirstOrDefaultAsync(t => t.Id == trackId);
         }
 
+        public Task<TrackFile?> GetTrackFile(Guid trackId) => _context.Tracks
+            .Where(t => t.Id == trackId)
+            .Select(t => new TrackFile(t.AudioFile.FilePath, (long)t.AudioFile.FileSizeInBytes, t.AudioFile.Codec))
+            .FirstOrDefaultAsync();
+
         public async Task<TrackDto?> GetTrackDto(Guid trackId)
         {
             var track = await _context.Tracks.Where(t => t.Id == trackId)
@@ -191,6 +204,13 @@ namespace Coral.Services
             var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
             var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
             return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
+        }
+
+        /// <summary>The ids of a range of the Tracks list, in the same sort and Find as its pages (a Shift range).</summary>
+        public async Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count)
+        {
+            var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
+            return sorted.Skip(Math.Max(offset, 0)).Take(count).Select(t => t.Id).ToList();
         }
 
         public async Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit)
@@ -299,6 +319,61 @@ namespace Coral.Services
                 // "Appears on": compilations crediting the artist on any track (or by it, for Various Artists)
                 InCompilation = In(c => c.Role != ArtistRole.Remixer && c.Compilation),
             };
+        }
+
+        public async Task<PaginatedQuery<AlbumDto>?> GetDiscography(Guid artistId, int offset, int limit)
+        {
+            var artist = await GetArtist(artistId);
+            if (artist == null) return null;
+            var order = DiscographyOrder(artist);
+            var ids = order.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 0, 100)).Select(a => a.Id).ToList();
+            var albums = await _context.Albums
+                .Where(a => ids.Contains(a.Id))
+                .ProjectToAlbumDto()
+                .AsSplitQuery()
+                .ToListAsync();
+            await _albumMappingHelper.MapAlbums(albums);
+            await _favoritedMappingHelper.MapFavoritedToTracks(albums.SelectMany(a => a.Tracks));
+            foreach (var album in albums)
+                album.Tracks = album.Tracks.OrderBy(t => t.SortIndex).ToList();
+            var byId = albums.ToDictionary(a => a.Id);
+            var data = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+            return new PaginatedQuery<AlbumDto>
+            {
+                TotalRecords = order.Count,
+                ResultCount = data.Count,
+                AvailableRecords = Math.Max(0, order.Count - (Math.Max(0, offset) + ids.Count)),
+                Data = data,
+            };
+        }
+
+        /// <summary>The artist page's order of releases (see <see cref="GetDiscography"/>).</summary>
+        internal static List<SimpleAlbumDto> DiscographyOrder(ArtistDto artist)
+        {
+            static int Kind(SimpleAlbumDto a) => a.Type switch
+            {
+                AlbumType.EP or AlbumType.MiniAlbum => 1,
+                AlbumType.Single => 2,
+                _ => 0,
+            };
+            static int Year(SimpleAlbumDto a) =>
+                a.ReleaseYear > 0 ? a.ReleaseYear : a.ReleaseDate is { Length: >= 4 } d && int.TryParse(d[..4], out var y) ? y : 0;
+            // Newest year first; in a year the full dates first, newest first; then the name
+            static IEnumerable<SimpleAlbumDto> Newest(IEnumerable<SimpleAlbumDto> list) => list
+                .OrderByDescending(Year)
+                .ThenByDescending(a => a.ReleaseDate?.Length ?? 0)
+                .ThenByDescending(a => a.ReleaseDate, StringComparer.Ordinal)
+                .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase);
+            var own = artist.Releases.ToList();
+            var seen = own.Select(a => a.Id).ToHashSet();
+            IEnumerable<SimpleAlbumDto> Fresh(IEnumerable<SimpleAlbumDto> list) => Newest(list.Where(a => seen.Add(a.Id)));
+            return Newest(own.Where(a => Kind(a) == 0))
+                .Concat(Newest(own.Where(a => Kind(a) == 1)))
+                .Concat(Newest(own.Where(a => Kind(a) == 2)))
+                .Concat(Fresh(artist.FeaturedIn.ToList()))
+                .Concat(Fresh(artist.RemixerIn.ToList()))
+                .Concat(Fresh(artist.InCompilation.ToList()))
+                .ToList();
         }
 
         private record ArtistAlbumCredit(Guid AlbumId, ArtistRole Role, bool Compilation);

@@ -52,7 +52,9 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     double? Zoom = null,
     // The sidebar's width (76: the narrow one) and Up next's, as the user dragged them (null: the normal width).
     [property: JsonConverter(typeof(WidthConverter))] double? SidebarWidth = null,
-    [property: JsonConverter(typeof(WidthConverter))] double? UpNextWidth = null);
+    [property: JsonConverter(typeof(WidthConverter))] double? UpNextWidth = null,
+    // The artist page's view: the grid of covers (false: the list, every release with its tracks).
+    bool ArtistGrid = false);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)
@@ -61,21 +63,48 @@ public sealed class PreferencesStore(string? directory = null)
         directory ?? AppData.Root,
         "prefs.json");
 
+    /// <summary>The file is there but can't be opened. Saving would put the defaults over the user's settings.</summary>
+    private bool _unreadable;
+
+    /// <summary>The settings couldn't be read, so the app started with the default ones.</summary>
+    public bool Failed { get; private set; }
+
     public Preferences Load()
     {
         try
         {
+            _unreadable = false;
             return File.Exists(_path) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(_path), CoralApi.Json) ?? new() : new();
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or JsonException or NotSupportedException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"[Coral] couldn't read preferences: {e.Message}");
+            Guard.Log("couldn't read the settings", e);
+            Failed = true;
+            _unreadable = e is IOException or UnauthorizedAccessException || !KeepDamaged();
             return new();
+        }
+    }
+
+    /// <summary>Moves the damaged file to prefs.broken.json, before a save writes over it.</summary>
+    private bool KeepDamaged()
+    {
+        var kept = Path.ChangeExtension(_path, ".broken.json");
+        try
+        {
+            File.Move(_path, kept, overwrite: true);
+            Console.Error.WriteLine($"[Coral] the damaged settings are kept in {kept}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Guard.Log("couldn't keep the damaged settings", e);
+            return false;
         }
     }
 
     public void Save(Preferences prefs)
     {
+        if (_unreadable) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Coral.Desktop.Playback;
 
@@ -25,6 +26,7 @@ internal static class HubConnections
                 o.WebSocketFactory = local.ConnectWebSocket;
             })
             .AddJsonProtocol(SignalRPlaybackHub.Json)
+            .ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Warning).AddProvider(new ProblemLog()))
             .WithAutomaticReconnect(new Forever())
             .Build();
 
@@ -46,6 +48,23 @@ internal static class HubConnections
                 Console.Error.WriteLine($"[Coral] {name}: {e.Message}");
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
             }
+        }
+    }
+
+    /// <summary>SignalR drops a message it can't read, and says so only here.</summary>
+    private sealed class ProblemLog : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) Console.Error.WriteLine($"[Coral] hub: {formatter(state, exception)} {exception}");
+        }
+
+        public void Dispose()
+        {
         }
     }
 

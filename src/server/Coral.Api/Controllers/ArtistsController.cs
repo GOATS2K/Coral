@@ -52,4 +52,18 @@ public class ArtistsController : ControllerBase
         var artist = await _libraryService.GetArtist(await _artistNames.ResolveArtistId(artistId) ?? artistId);
         return artist != null ? Ok(artist) : NotFound(new ApiError("Artist not found."));
     }
+
+    /// <summary>
+    /// The artist's releases with their tracks, in the artist page's order (Albums, EPs, Singles, Featured in, Remixer
+    /// in, Appears in, each newest first), up to 100 at a time.
+    /// </summary>
+    [HttpGet]
+    [Route("{artistId}/discography")]
+    [ProducesResponseType<PaginatedQuery<AlbumDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PaginatedQuery<AlbumDto>>> Discography(Guid artistId, [FromQuery] int offset = 0, [FromQuery] int limit = 20)
+    {
+        var page = await _libraryService.GetDiscography(await _artistNames.ResolveArtistId(artistId) ?? artistId, offset, limit);
+        return page != null ? Ok(page) : NotFound(new ApiError("Artist not found."));
+    }
 }

@@ -27,7 +27,13 @@ public static class SnapshotApp
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-        .WithInterFont();
+        .WithInterFont()
+        // As the app has it, so a test fails when an error gets this far (ErrorNetCheck).
+        .AfterSetup(_ =>
+        {
+            ErrorNet.Attach(Dispatcher.UIThread);
+            ErrorNet.WindowOpened();
+        });
 }
 
 /// <summary>The headless Avalonia session can't share the process with tests running in parallel.</summary>
@@ -253,7 +259,7 @@ public class Snapshots
         var away = folder + ".away";
         Directory.Move(folder, away);
         File.WriteAllText(folder, "");
-        store.CheckLocation();
+        await store.CheckLocation();
         await Download(otherAlbum, wait: false);
         shell.GoDownloadsCommand.Execute(null);
         await Settle(shell);
@@ -261,8 +267,8 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-101-downloads-location-missing");
         // Nothing queued: the notice still shows.
-        foreach (var item in store.Downloading.ToList()) store.Stop(item.Key);
-        store.CheckLocation();
+        foreach (var item in store.Downloading.ToList()) await store.Stop(item.Key);
+        await store.CheckLocation();
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-101b-downloads-location-missing-idle");
 
@@ -278,7 +284,7 @@ public class Snapshots
         Snap(window, $"{t}-102-downloads-location-unwritable");
         File.Delete(blocker);
         store.MoveTo(store.Location); // the next Change clears the line (it outlives the page)
-        store.RemoveAll();
+        await store.RemoveAll();
         await Pump(TimeSpan.FromSeconds(0.5));
     }
 
@@ -346,28 +352,24 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-17-albums-list");
         shell.CurrentPage.ShowGridCommand.Execute(null);
-
-        shell.OpenDiscography(artist.Id, artist.Name);
-        await Settle(shell);
-        Snap(window, $"{t}-18-discography");
     }
 
-    /// <summary>The artist page, then Discography with All and with its second type picked.</summary>
+    /// <summary>The artist page, in the list and in the grid with its second type picked.</summary>
     private async Task SnapDiscography(MainWindow window, ShellViewModel shell, SimpleArtistDto fallback, string t)
     {
         var id = Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ARTIST"), out var g) ? g : fallback.Id;
         shell.OpenArtist(id, fallback.Name);
         await Settle(shell);
         Snap(window, $"{t}-04-artist");
-        var name = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage).Name;
-        shell.OpenDiscography(id, name);
+        var page = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage);
+        page.ListView = false;
         await Settle(shell);
         Snap(window, $"{t}-18-discography");
-        var page = Assert.IsType<DiscographyPageViewModel>(shell.CurrentPage);
         if (page.Filters.Count < 3) return;
         page.Filters[2].PickCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-18b-discography-{page.Filters[2].Title.ToLowerInvariant().Replace(' ', '-')}");
+        page.ListView = true;
     }
 
     /// <summary>The album card hover states on Home (the first album is the one playing).</summary>

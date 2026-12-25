@@ -33,6 +33,7 @@ public static partial class Motion
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
         {
+            // Not a failure: this system has no such setting.
             return false;
         }
     }
@@ -47,6 +48,7 @@ public static partial class Motion
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
         {
+            // Not a failure: this system has no such setting.
             return false;
         }
     }

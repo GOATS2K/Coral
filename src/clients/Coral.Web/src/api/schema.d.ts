@@ -1099,11 +1099,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The mixes that have a tracklist, and the long tracks that look like a mix. */
+        /** The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes. */
         get: operations["Mixes"];
         put?: never;
         /** Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background. */
         post: operations["MakeTracklists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes. */
+        get: operations["MixTracks"];
+        /** Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track. */
+        put: operations["MarkMixes"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2667,9 +2685,23 @@ export interface components {
         MixListDto: {
             mixes: components["schemas"]["MixSummaryDto"][];
             suggested: string[];
+            inMixes: string[];
+        };
+        MixMarkDto: {
+            trackIds: string[];
+            isMix: boolean;
+        };
+        MixMarkedDto: {
+            changed: string[];
+            more: string[];
+        };
+        MixPageDto: {
+            /** Format: int32 */
+            total: number;
+            tracks: components["schemas"]["TrackDto"][];
         };
         /** @enum {string} */
-        MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed";
+        MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed" | "Marked";
         MixSummaryDto: {
             /** Format: uuid */
             trackId: string;
@@ -5744,6 +5776,71 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    MixTracks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixPageDto"];
+                };
+            };
+        };
+    };
+    MarkMixes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MixMarkDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixMarkedDto"];
+                };
             };
             /** @description Bad Request */
             400: {

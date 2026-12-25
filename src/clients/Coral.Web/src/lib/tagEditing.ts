@@ -69,12 +69,21 @@ export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral', r
   return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to), remember } }))
 }
 
-// DESIGN ONLY: the server has no cover endpoints yet. These two answer as it will.
 /** Whether "Folder" can be offered for an album's cover: the album is alone in its folder. */
-export const folderOffered: (albumId: string) => Promise<boolean> = () => Promise.resolve(true)
-/** A new cover (a picture), or none (null), for the whole album. */
-export const saveCover: (albumId: string, picture: Blob | null, to: SaveTo) => Promise<SaveResult> = () =>
-  Promise.resolve({ results: [], saved: 1, canUndo: true, albumMoves: [] })
+export const folderOffered = async (albumId: string) =>
+  (await get(api.GET('/api/albums/{albumId}/cover', { params: { path: { albumId } } }))).folder
+
+const coverTargets: Record<SaveTo, Schemas['CoverTarget']> = { files: 'Files', folder: 'Folder', coral: 'Coral' }
+
+/** A new cover (a picture), or none (null), for the whole album. failed: "Save in Coral" for files the first save could not write. */
+export function saveCover(albumId: string, picture: Blob | null, to: SaveTo, failed?: { trackIds: string[]; saveId?: string | null }): Promise<SaveResult> {
+  const form = new FormData()
+  form.set('SaveTo', coverTargets[to])
+  if (picture) form.set('Picture', picture, 'cover')
+  failed?.trackIds.forEach((id) => form.append('TrackIds', id))
+  if (failed?.saveId) form.set('SaveId', failed.saveId)
+  return get(api.PUT('/api/albums/{albumId}/cover', { params: { path: { albumId } }, body: {}, bodySerializer: () => form }))
+}
 
 /** The save that runs, and how far it is: "Saving · 38 of 200". */
 export type Saving = { done: number; total: number }

@@ -1,9 +1,8 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { Fragment, useEffect, useState } from 'react'
-import { api, get } from '../api/client'
 import { plural } from '../lib/format'
 import { Cover } from './Cover'
-import { CoverDialog, openCover } from './CoverEditor'
+import { CoverDialog, openEditorCover } from './CoverEditor'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
@@ -445,14 +444,7 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   }
 
   /** The album's cover, over the editor: what is typed here stays. */
-  const showCover = async () => {
-    try {
-      const album = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: r.albumId! } } }))
-      await openCover(album, { fromTracks: files.length })
-    } catch (e) {
-      showToast({ text: errorText(e, 'Coral could not open the cover.') })
-    }
-  }
+  const showCover = () => openEditorCover(r.albumId!, files[0].tags.album || r.title, r.artwork, files.length)
 
   const confirm = async () => {
     setBusy(true)
@@ -503,15 +495,17 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
 function Failed() {
   const [n, setN] = useAtom(notSavedAtom)
   const [done, setDone] = useState<string[]>([])
+  // Why "Save in Coral" failed, on that file's line: a toast would be behind this dialog
+  const [errors, setErrors] = useState<Record<string, string>>({})
   if (!n) return null
-  const close = () => { setN(null); setDone([]) }
+  const close = () => { setN(null); setDone([]); setErrors({}) }
   const stuck = n.results.filter((f) => !done.includes(f.trackId))
   const saveInCoral = async (id: string) => {
     try {
       await n.saveInCoral([id])
       setDone((d) => [...d, id])
     } catch (e) {
-      showToast({ text: errorText(e, 'Coral could not save the changes.') })
+      setErrors((x) => ({ ...x, [id]: errorText(e, 'Coral could not save the changes.') }))
     }
   }
   return (
@@ -519,10 +513,10 @@ function Failed() {
       {n.saved > 0 && <p className="dlg-body">{plural(n.saved, 'file')} saved.</p>}
       <ul className="dlg-files tag-failed">
         {stuck.map((f) => (
-          <li key={f.trackId}>
+          <li key={f.trackId + f.fileName}>
             <span className="tag-failed-t">
               <span className="head"><span className="ell">{f.fileName}</span></span>
-              <span className="does">{f.reason}</span>
+              <span className="does">{errors[f.trackId] ?? f.reason}</span>
             </span>
             {f.canSaveInCoral && <button type="button" className="pill small" onClick={() => void saveInCoral(f.trackId)}>Save in Coral</button>}
           </li>

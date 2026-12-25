@@ -38,6 +38,12 @@ public sealed record AlbumCounts
     public int? AlbumsWithOtherChoice { get; init; }
 }
 
+public sealed record AlbumCoverDto
+{
+    [JsonPropertyName("folder")]
+    public required bool Folder { get; init; }
+}
+
 public sealed record AlbumDto
 {
     [JsonPropertyName("id")]
@@ -342,6 +348,14 @@ public sealed record ChangePasswordRequest
     public string? CurrentPassword { get; init; }
     [JsonPropertyName("newPassword")]
     public required string NewPassword { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<CoverTarget>))]
+public enum CoverTarget
+{
+    Files,
+    Folder,
+    Coral,
 }
 
 public sealed record CreatePlaylistRequest
@@ -1610,6 +1624,8 @@ public sealed record TagsSaveResultDto
     public required bool CanUndo { get; init; }
     [JsonPropertyName("albumMoves")]
     public required IReadOnlyList<AlbumMoveDto> AlbumMoves { get; init; }
+    [JsonPropertyName("saveId")]
+    public string? SaveId { get; init; }
 }
 
 public sealed record TrackDto

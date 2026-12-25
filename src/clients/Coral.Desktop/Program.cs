@@ -39,6 +39,20 @@ internal static class Program
             Environment.ExitCode = UpdateFrom.FromArguments(args, Console.Out);
             return;
         }
+        // Before anything of the start that can fail, so an error there is told too.
+        LogFile? opened = null;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            var error = $"[Coral] unhandled: {e.ExceptionObject}";
+            Console.Error.WriteLine(error);
+            // The process is about to end. Before the log is open, a running Coral may own its file.
+            if (opened is null) LogFile.Launch(error);
+            else opened.Flush(TimeSpan.FromSeconds(2));
+            App.Mark?.Crashed();
+            // With no window, a message box is all the user would see. Then the next start has nothing to add.
+            if (ErrorNet.Starting && MessageBox.Show(Problems.CantStart, Problems.StartFailed(opened?.Path ?? LogFile.LaunchesPath))) App.Mark?.End();
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => ErrorNet.Unobserved(e.Exception);
         // A try copy of a task's branch keeps its built-in server's data in its own folder, however it was started.
         TryCopy.KeepServerDataApart();
         // One Coral per user: a second launch brings the first one's window forward and exits (before opening the log,
@@ -55,16 +69,6 @@ internal static class Program
             return;
         }
         App.Instance = instance;
-        LogFile? opened = null;
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        {
-            Console.Error.WriteLine($"[Coral] unhandled: {e.ExceptionObject}");
-            opened?.Flush(TimeSpan.FromSeconds(2)); // the process is about to end
-            App.Mark?.Crashed();
-            // With no window, a message box is all the user would see. Then the next start has nothing to add.
-            if (ErrorNet.Starting && MessageBox.Show(Problems.CantStart, Problems.StartFailed(LogFile.CurrentPath))) App.Mark?.End();
-        };
-        TaskScheduler.UnobservedTaskException += (_, e) => ErrorNet.Unobserved(e.Exception);
         try
         {
             opened = LogFile.Open();

@@ -150,6 +150,19 @@ public class CrashTests
         Assert.DoesNotContain("toast:", (await Run("close")).Output);
     }
 
+    /// <summary>Before the log is open: another Coral may be running and own it, so the error is in the launches log.</summary>
+    [Fact]
+    public async Task An_error_before_the_log_is_open_gets_a_message_box_too()
+    {
+        var run = await Run("no-mutex");
+        var log = Path.Combine(_data, "logs", "coral-desktop.launches.log");
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Equal(1, run.Count($"box: Coral can’t start | Something went wrong. The log is here: {log}"));
+        Assert.Contains("System.UnauthorizedAccessException: test: the mutex", File.ReadAllText(log));
+        Assert.Contains("   at ", File.ReadAllText(log));
+        Assert.False(File.Exists(Path.Combine(_data, "logs", "coral-desktop.log")));
+    }
+
     [Fact]
     public async Task A_folder_that_cant_be_written_gets_a_message_box()
     {

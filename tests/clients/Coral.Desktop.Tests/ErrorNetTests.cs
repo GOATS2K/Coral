@@ -262,6 +262,28 @@ public class ErrorNetTests
         Assert.Single(screen.Toasts);
     }
 
+    private static async Task FailOne() { await Task.Yield(); throw new ExpectedError("test: task one"); }
+    private static async Task FailTwo() { await Task.Yield(); throw new ExpectedError("test: task two"); }
+
+    /// <summary>As .NET reports them: the AggregateException of a task was never thrown, so it has no stack itself.</summary>
+    [AvaloniaFact]
+    public async Task Two_different_unobserved_errors_are_both_in_the_log_with_their_stack()
+    {
+        using var screen = await Screen.Open();
+        async Task<AggregateException> ErrorOf(Task task)
+        {
+            while (!task.IsCompleted) await screen.Pump(10);
+            Assert.Null(task.Exception!.StackTrace);
+            return task.Exception;
+        }
+        foreach (var fail in new[] { FailOne, FailTwo, FailOne }) ErrorNet.Unobserved(await ErrorOf(fail()));
+
+        foreach (var name in new[] { "one", "two" }) Assert.Contains($"{nameof(ExpectedError)}: test: task {name}", screen.Log);
+        foreach (var name in new[] { nameof(FailOne), nameof(FailTwo) }) Assert.Contains($".{name}()", screen.Log);
+        Assert.Equal(2, screen.Logged("[Coral] unobserved task"));
+        Assert.Empty(screen.Toasts);
+    }
+
     [AvaloniaFact]
     public async Task A_failing_engine_event_doesnt_stop_the_player()
     {

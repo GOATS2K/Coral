@@ -19,6 +19,7 @@ MessageBox.Override = (title, text) =>
     return true;
 };
 CrashRecords.Override = _ => Task.FromResult(Environment.GetEnvironmentVariable("RUNNER_RECORD"));
+if (how == "no-mutex") SingleInstance.Override = () => throw new UnauthorizedAccessException("test: the mutex");
 
 Coral.Desktop.Program.Run([], () => AppBuilder.Configure<App>()
     .UseSkia()

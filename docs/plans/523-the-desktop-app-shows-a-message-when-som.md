@@ -80,7 +80,7 @@ Drawn on this branch with real music, in dark and light: `ViewModels/Problems.cs
 
 - It is the last net. #522's `Guard` catches a failed click or unwaited work first, with its own words. What gets here is a bug.
 - `App.OnFrameworkInitializationCompleted` subscribes it to `Dispatcher.UIThread.UnhandledException`.
-- **Log:** the first time, the whole exception with its stack. The same error again (same type and stack) writes only a count, at 10,
+- **Log:** the first time, the whole exception with its stack. The same error again (same type and stack, with the errors inside it) writes only a count, at 10,
   100, 1,000 and so on. Counts are in a `ConcurrentDictionary`, with no locks.
 - **Toast:** once per run for the same error. It is posted, and an error while showing it is logged with no second toast.
 - **Handled** is set from when the window has opened until Coral closes. Before that, case 3. While it closes, an error ends the app: nobody could
@@ -123,7 +123,9 @@ At the next start, a mark that is still there says only that Coral didn't close 
 
 ### 3. Before there is a window: `Services/MessageBox.cs` (new)
 
-- `Program.Main` subscribes to `UnhandledException` before it opens the log. Today it does so after.
+- `Program.Main` subscribes to `UnhandledException` before anything of the start that can fail: the
+  single-instance mutex, then the log. Today it does so after both. An error before the log is open goes to `coral-desktop.launches.log`, since a
+  running Coral may own the log. The box then names that file.
 - **Folder can't be written** (the log folder can't be made): the box, then exit code 1.
 - **Any other error before the window opens:** log, box, end. The mark is removed when a box was shown, so the next start is quiet.
 - Windows: `MessageBoxW`. macOS: `CFUserNotificationDisplayAlert`. Both are `[LibraryImport]`s or `[DllImport]`s in this one wrapper.

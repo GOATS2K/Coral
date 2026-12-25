@@ -1,6 +1,7 @@
 import Hls from 'hls.js'
 import { getDefaultStore } from 'jotai'
 import { api, get, type Track } from '../api/client'
+import { isLossless } from '../lib/audioFormat'
 import { streamQualityAtom } from '../state/atoms'
 
 /**
@@ -27,12 +28,10 @@ export const codecs = (() => {
   return list.join(',')
 })()
 
-const lossless = new Set(['flac', 'alac', 'pcm', 'wav', 'aiff', 'wavpack', 'ape', 'dsd', 'wmalossless'])
-
 /** Settings › Streaming quality: AAC at that bitrate for lossless sources; lossy sources are never re-encoded. */
 export function qualityFor(track: Track) {
   const q = store.get(streamQualityAtom)
-  return q !== 'original' && lossless.has(track.format.codec?.toLowerCase() ?? '') ? `aac:${q}` : undefined
+  return q !== 'original' && isLossless(track.format.codec) ? `aac:${q}` : undefined
 }
 
 export interface Stream {
@@ -63,7 +62,7 @@ const mimes: Record<string, string> = { flac: 'audio/mp4; codecs="flac"', alac: 
 
 /** The first guess, before the link: a lossless source at original quality, where MediaSource exists. */
 export function wantsGapless(track: Track) {
-  return !!MS && lossless.has(track.format.codec?.toLowerCase() ?? '') && qualityFor(track) === undefined
+  return !!MS && isLossless(track.format.codec) && qualityFor(track) === undefined
 }
 
 /** The SourceBuffer type for a stream that can join the gapless run, or null for today's hls.js path. */

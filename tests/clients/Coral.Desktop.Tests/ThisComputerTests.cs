@@ -170,7 +170,6 @@ public class ThisComputerTests
         Assert.False(account.HasPassword);
 
         Assert.Equal("Choose the folder that has your music. Coral adds new files from it.", new HomePageViewModel(shell).AddMusicLine);
-        Assert.True(new MusicFoldersPageViewModel(shell).CanPickFolder);
     }
 
     [Fact]

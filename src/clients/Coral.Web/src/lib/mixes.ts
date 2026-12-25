@@ -117,16 +117,18 @@ export function editTunes(mixId: string, edit: (tunes: Tune[]) => Tune[] | null,
     if (saved === 'saved') {
       const { revision } = queryClient.getQueryData<Mix>(keys.mix(mixId))!
       showToast({ text, undo: () => {
-        last = last.then(() => {
+        const putBack = () => {
           const now = queryClient.getQueryData<Mix>(keys.mix(mixId))
           // Only the list this edit left is put back: a change made since, here or on another device, stays
           return now && put({ ...now, revision }, { tunes: before.tunes, undo: true, edited: before.edited })
-        })
+        }
+        last = last.then(putBack, putBack)
       } })
     }
     return saved
   }
-  const result = last.then(run)
+  // Whatever the save before did, this one starts
+  const result = last.then(run, run)
   last = result
   return result
 }

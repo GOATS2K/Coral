@@ -154,7 +154,7 @@ public class HiddenTracksTests
     }
 
     [Fact]
-    public async Task AFailedCallChangesNothingAndShowsNoToast()
+    public async Task AFailedCallChangesNothingAndSaysWhy()
     {
         var a = Make.Track("A");
         var x = Make.Track("X");
@@ -165,7 +165,7 @@ public class HiddenTracksTests
         await _shell.HideFromRecommendations(x);
 
         Assert.False(_shell.IsExcluded(x.Id));
-        Assert.Null(_shell.Toast);
+        Assert.Equal("nope", _shell.Toast?.Text);
         Assert.Equal([x.Id], _player.Recommendations.Select(r => r.Id));
         Assert.Equal(2, _player.Queue.Count);
     }

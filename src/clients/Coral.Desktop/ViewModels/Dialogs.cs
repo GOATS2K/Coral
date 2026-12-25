@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -26,14 +27,7 @@ public sealed partial class PlaylistNameDialog(string title, string confirmLabel
     private async Task Confirm()
     {
         Error = null;
-        try
-        {
-            await confirm(Name.Trim());
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
+        await Guard.Run(() => confirm(Name.Trim()), Title, e => Error = Guard.DialogText(e));
     }
 }
 
@@ -53,15 +47,7 @@ public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> 
     private async Task Save()
     {
         Error = null;
-        try
-        {
-            await save(string.IsNullOrWhiteSpace(Name) ? null : Name.Trim());
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Console.Error.WriteLine($"[Coral] rename this computer: {e.Message}");
-            Error = Failed;
-        }
+        await Guard.Run(() => save(string.IsNullOrWhiteSpace(Name) ? null : Name.Trim()), "rename this computer", _ => Error = Failed);
     }
 }
 
@@ -174,14 +160,7 @@ public sealed partial class ConfirmDialog(string title, string body, string conf
     private async Task Confirm()
     {
         Error = null;
-        try
-        {
-            await confirm();
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
+        await Guard.Run(confirm, ConfirmLabel, e => Error = Guard.DialogText(e));
     }
 }
 

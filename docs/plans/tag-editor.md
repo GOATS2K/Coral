@@ -1,8 +1,8 @@
 # Tag editor
 
 Admins fix the tags of tracks, albums, playlists and picked rows in Coral.Web and Coral.Desktop. How it looks and
-behaves is in `docs/design/web/README.md`, "Tag editor". This is how it works and why. Covers, and renaming files
-after their tags, are later parts.
+behaves is in `docs/design/web/README.md`, "Tag editor". This is how it works and why. Covers are in
+`docs/plans/535-covers-can-be-added-replaced-and-removed.md`. Renaming files after their tags is a later part.
 
 It must never damage a file, lose a tag or another app's data, write outside the music folder, or lose a track's
 plays, favourites, playlists and analysis.

@@ -132,7 +132,7 @@ public partial class TagEditService
     private async Task<TagWriteResult> SwapImage(Guid userId, TagOperation operation, string path, byte[]? data)
     {
         var old = File.Exists(path);
-        var kept = old ? $"image-{operation.Steps.Count}" : null;
+        var kept = old ? $"image-{Guid.NewGuid():N}" : null;
         if (kept != null)
             steps.Create(undo.FileIn(userId, operation, kept), await File.ReadAllBytesAsync(path));
         var step = new TagStep

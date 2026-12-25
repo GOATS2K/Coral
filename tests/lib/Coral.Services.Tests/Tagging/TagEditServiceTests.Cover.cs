@@ -167,6 +167,43 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
+    /// <summary>One old image can't be removed: it is named, the others go, the new cover shows, and Undo gives back all.</summary>
+    [SkippableFact]
+    public async Task CoverInFolder_AnOldImageThatCantGo_IsReported()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var yellow = await YellowCover();
+        await Start(async f =>
+        {
+            foreach (var name in new[] { "cover.jpg", "cover.jpeg", "cover.webp" })
+                await File.WriteAllBytesAsync(Path.Combine(f, name), yellow);
+        });
+        var before = await Capture();
+        var blue = await Colour("blue");
+        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System));
+        var refused = false;
+        steps.At = (step, _) =>
+        {
+            if (step != "delete" || refused)
+                return;
+            refused = true;
+            throw new UnauthorizedAccessException();
+        };
+
+        var result = await SaveCover(Service(steps), blue, CoverTarget.Folder);
+
+        Assert.Equal(3, result.Saved);
+        Assert.Single(result.Results, r => r.Outcome == FileOutcome.NotSaved && r.FileName.StartsWith("cover.j"));
+        Assert.Equal(2, Directory.GetFiles(Folder, "cover.*").Length);
+        await Shows(blue);
+        await Rescan();
+        await Shows(blue);
+
+        await Undo(Service());
+
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
     [SkippableFact]
     public async Task CoverInFolder_ChangedSince_IsLeftAsItIs()
     {

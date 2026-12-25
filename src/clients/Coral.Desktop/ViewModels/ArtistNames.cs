@@ -419,7 +419,7 @@ public sealed partial class MergeWizardDialog : ObservableObject
                 OnPropertyChanged(nameof(HasChanging));
                 OnPropertyChanged(nameof(HasUnchanged));
                 OnPropertyChanged(nameof(UnchangedLabel));
-            }, "merge wizard: preview", e => Error = e is CoralApiException ? e.Message : "Couldn’t load the releases.");
+            }, "merge wizard: preview", e => Error = OwnLine(e, "Couldn’t load the releases."));
         }
         NextCommand.NotifyCanExecuteChanged();
         MergeCommand.NotifyCanExecuteChanged();
@@ -452,7 +452,10 @@ public sealed partial class MergeWizardDialog : ObservableObject
         await Guard.Run(() => _merge(Kept!, Others(Kept!)), "merge wizard: merge", e => Error = MergeFailed(e));
     }
 
-    internal static string MergeFailed(Exception e) => e is CoralApiException ? e.Message : "Couldn’t merge these artists.";
+    /// <summary>The dialog's own line for every failure. An unreachable server keeps its longer line, which says what to check.</summary>
+    internal static string MergeFailed(Exception e) => OwnLine(e, "Couldn’t merge these artists.");
+
+    private static string OwnLine(Exception e, string line) => e is CoralApiException { Unreachable: true } ? e.Message : line;
 }
 
 public sealed partial class ShellViewModel

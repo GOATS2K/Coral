@@ -56,8 +56,8 @@ public class ScanReporterTests
     {
         var client = new CountingClient();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
-        hub.Clients.All.Returns(client);
-        return (new ScanReporter(hub), client);
+        hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(client);
+        return (new ScanReporter(hub, new LibraryHubAdmins()), client);
     }
 
     [Fact]
@@ -66,9 +66,9 @@ public class ScanReporterTests
         // QA (task 466): the analysis can take hours, and the apps load their lists again when the tracks are saved.
         var client = new CountingClient();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
-        hub.Clients.All.Returns(client);
+        hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(client);
         var trackList = new Coral.Services.TrackListCache();
-        var reporter = new ScanReporter(hub, trackList);
+        var reporter = new ScanReporter(hub, new LibraryHubAdmins(), trackList);
         var id = Guid.NewGuid();
         reporter.RegisterScan(id, 1, Library);
         reporter.EmbeddingQueued(id);

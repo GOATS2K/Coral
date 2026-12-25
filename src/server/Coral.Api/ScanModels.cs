@@ -61,9 +61,12 @@ public sealed record ScanJobProgress
     public DateTime? CompletedAt { get; init; }
     public bool IsFailed { get; init; }
     public string? ErrorMessage { get; init; }
+
+    /// <summary>For people who aren't admins. LibraryName stays, empty: apps can't read an answer without it.</summary>
+    public ScanJobProgress WithoutPath() => this with { LibraryName = "" };
 }
 
-public class ScanProgressDto
+public sealed record ScanProgressDto
 {
     public required Guid RequestId { get; init; }
     public required string LibraryName { get; init; }
@@ -106,6 +109,9 @@ public class ScanProgressDto
         FilesFound = p.FilesFound,
         Trigger = p.Trigger,
     };
+
+    /// <inheritdoc cref="ScanJobProgress.WithoutPath"/>
+    public ScanProgressDto WithoutPath() => this with { LibraryName = "" };
 }
 
 public class ScanInitiatedDto
@@ -120,7 +126,7 @@ public class ScanRequestInfo
     public required string LibraryName { get; init; }
 }
 
-public class ScanCompleteDto
+public sealed record ScanCompleteDto
 {
     public required Guid RequestId { get; init; }
     public required string LibraryName { get; init; }
@@ -129,12 +135,18 @@ public class ScanCompleteDto
     public required int TracksUpdated { get; init; }
     public required int EmbeddingsCompleted { get; init; }
     public required TimeSpan Duration { get; init; }
+
+    /// <inheritdoc cref="ScanJobProgress.WithoutPath"/>
+    public ScanCompleteDto WithoutPath() => this with { LibraryName = "" };
 }
 
-public class ScanFailedDto
+public sealed record ScanFailedDto
 {
     public required Guid RequestId { get; init; }
     public required string LibraryName { get; init; }
     public required string ErrorMessage { get; init; }
     public required TimeSpan Duration { get; init; }
+
+    /// <summary>As <see cref="ScanJobProgress.WithoutPath"/>. The error often names the folder or a file in it, so it goes too.</summary>
+    public ScanFailedDto WithoutPath() => this with { LibraryName = "", ErrorMessage = "The scan failed." };
 }

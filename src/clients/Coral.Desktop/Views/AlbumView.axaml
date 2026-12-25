@@ -13,7 +13,12 @@
       <!-- Header: 232px art, title 48/700, artist 17/600, details 13, pills. -->
       <DockPanel Margin="0,8,0,32">
         <Border DockPanel.Dock="Left" Classes="headArt" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
-          <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" DecodeWidth="464" />
+          <Panel>
+            <Button Name="CoverButton" Classes="plain" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title, StringFormat='Cover of {0}'}">
+              <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" DecodeWidth="464" />
+            </Button>
+            <Border Name="CoverRing" Classes="dropRing" />
+          </Panel>
         </Border>
         <!-- Title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
              level with its bottom edge; titles wrap to two lines, then end in "…". -->

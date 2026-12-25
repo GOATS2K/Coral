@@ -3,12 +3,12 @@ name: libmpv
 # Builds Coral's audio-only libmpv (src/tools/libmpv-build) for Windows, Linux and macOS, then plays the test media through
 # each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS). Also builds the ffmpeg and ffprobe
 # programs Desktop's built-in server runs (output/<rid>/programs, in the same artifact).
-# Pull requests run it through the Release workflow (create-release.yml), which has the same paths and calls it once
-# per platform (the platform input), so a missing runner for one platform doesn't stop the others' packages. Main runs
-# it on its own, for main's caches (a tag's run reads them) and the artifacts try copies use.
-# Each build is cached by a hash of the tracked files in src/tools/libmpv-build, so a run with no change there only
-# restores it. macOS builds and verifies both RIDs in one job and saves its cache only after both passed, so a cached
-# macOS library is restored on Linux and needs no Mac.
+# Pull requests run it through the Release workflow (create-release.yml), which calls it once per platform (the
+# platform input), so a missing runner for one platform doesn't stop the others' packages. Main runs it on its own when
+# src/tools/libmpv-build changes; try copies use its artifacts.
+# Built and played once per content of src/tools/libmpv-build (without its READMEs): a platform that passed is kept as the artifact
+# libmpv-verified-<platform>-<hash>, and every later run, on any branch, takes it from there (the saved job) and builds
+# and plays nothing. GitHub keeps it for 90 days; then the next run builds it again.
 on:
   push:
     branches: [main]
@@ -21,26 +21,86 @@ on:
         type: string
         default: ""
 
-# Checkout only. Artifacts and caches use the runner's own token.
+# Checkout, and reading the artifacts of other runs (saved). A caller must grant both.
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  # Looks for this content's verified libraries. Found: this run gets them under their usual names.
+  saved:
+    runs-on: ubuntu-latest
+    outputs:
+      hash: ${{ steps.find.outputs.hash }}
+      windows: ${{ steps.find.outputs.windows }}
+      linux: ${{ steps.find.outputs.linux }}
+      macos: ${{ steps.find.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+      # A hash of the tracked files in src/tools/libmpv-build. The READMEs don't change what is built.
+      - name: Find and download
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORMS: ${{ inputs.platform || 'windows linux macos' }}
+        run: |
+          files=$(git ls-files -s -- src/tools/libmpv-build ':!*.md')
+          # An empty list has a hash too, and it would never change.
+          grep -q build.sh <<< "$files" || { echo "::error::no files in src/tools/libmpv-build"; exit 1; }
+          hash=$(git hash-object --stdin <<< "$files")
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          for platform in $PLATFORMS; do
+            name=libmpv-verified-$platform-$hash
+            # Only from this repository's own branches: a fork's pull request runs its own copy of this workflow, which
+            # could upload the name with anything in it.
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq \
+              "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == $GITHUB_REPOSITORY_ID)][0].workflow_run.id // empty")
+            if [ -n "$run" ] && gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir saved; then
+              echo "$platform: verified in run $run"
+              echo "$platform=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$platform: not built yet"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: steps.find.outputs.windows == 'true'
+        with:
+          name: libmpv-win-x64
+          path: saved/win-x64
+      - uses: actions/upload-artifact@v4
+        if: steps.find.outputs.linux == 'true'
+        with:
+          name: libmpv-linux-x64
+          path: saved/linux-x64
+      - uses: actions/upload-artifact@v4
+        if: steps.find.outputs.linux == 'true'
+        with:
+          name: libmpv-linux-arm64
+          path: saved/linux-arm64
+      - uses: actions/upload-artifact@v4
+        if: steps.find.outputs.macos == 'true'
+        with:
+          name: libmpv-osx-arm64
+          path: saved/osx-arm64
+      - uses: actions/upload-artifact@v4
+        if: steps.find.outputs.macos == 'true'
+        with:
+          name: libmpv-osx-x64
+          path: saved/osx-x64
+
   # The test media every verify plays (make-test-media.sh, in the Windows toolchain image as before: Ubuntu 24.04's
-  # ffmpeg and openssl). Cached like the builds; its test certificates are valid for 10 years.
+  # ffmpeg and openssl). Cached. The server zips' checks play it too, so every run has it.
+  # Its test certificates are valid for 10 years.
   test-media:
+    needs: saved
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The cache key, as in the windows job.
-      - name: Cache key
-        id: key
-        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:
           path: src/tools/libmpv-build/output/test-media
-          key: libmpv-test-media-${{ steps.key.outputs.hash }}
+          key: libmpv-test-media-${{ needs.saved.outputs.hash }}
       - name: Build the toolchain image
         if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
@@ -53,25 +113,14 @@ jobs:
           path: src/tools/libmpv-build/output/test-media
 
   windows:
-    if: ${{ !inputs.platform || inputs.platform == 'windows' }}
+    needs: saved
+    if: ${{ (!inputs.platform || inputs.platform == 'windows') && needs.saved.outputs.windows != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The cache key: a hash of the tracked files in src/tools/libmpv-build, taken once before the build. hashFiles
-      # in the key fails in the cache's post step, when the build's root-owned work/ folder is there.
-      - name: Cache key
-        id: key
-        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        id: cache
-        with:
-          path: src/tools/libmpv-build/output/win-x64
-          key: libmpv-win-x64-${{ steps.key.outputs.hash }}
       - name: Build the toolchain image
-        if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
       - name: Build libmpv-2.dll and the ffmpeg programs (win-x64)
-        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
       - uses: actions/upload-artifact@v4
         with:
@@ -79,7 +128,7 @@ jobs:
           path: src/tools/libmpv-build/output/win-x64
 
   verify-windows:
-    needs: [test-media, windows]
+    needs: [saved, test-media, windows]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -93,9 +142,20 @@ jobs:
           path: src/tools/libmpv-build/output/test-media
       - name: Play every format through libmpv-2.dll
         run: python src/tools/libmpv-build/verify.py
+      # In a folder of its own name, as saved reads it.
+      - name: Keep the verified library
+        shell: bash
+        run: |
+          mkdir verified
+          cp -r src/tools/libmpv-build/output/win-x64 verified/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-verified-windows-${{ needs.saved.outputs.hash }}
+          path: verified
 
   linux:
-    if: ${{ !inputs.platform || inputs.platform == 'linux' }}
+    needs: saved
+    if: ${{ (!inputs.platform || inputs.platform == 'linux') && needs.saved.outputs.linux != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -107,20 +167,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      # The cache key, as in the windows job.
-      - name: Cache key
-        id: key
-        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        id: cache
-        with:
-          path: src/tools/libmpv-build/output/${{ matrix.rid }}
-          key: libmpv-${{ matrix.rid }}-${{ steps.key.outputs.hash }}
       - name: Build the toolchain image
-        if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/tools/libmpv-build
       - name: Build libmpv.so.2 and the ffmpeg programs (${{ matrix.rid }})
-        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:
@@ -154,44 +203,30 @@ jobs:
       - name: Play every format through libmpv.so.2
         run: python3 src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/${{ matrix.rid }}/libmpv.so.2
 
-  # On Linux: restores both macOS libraries when a Mac built and verified them before (the macos job saves the cache
-  # only then), so a run with no change in src/tools/libmpv-build needs no Mac.
-  macos-cache:
-    if: ${{ !inputs.platform || inputs.platform == 'macos' }}
+  # Both Linux libraries played: kept together, so a run finds both or neither.
+  linux-verified:
+    needs: [saved, verify-linux]
     runs-on: ubuntu-latest
-    outputs:
-      hit: ${{ steps.cache.outputs.cache-hit }}
-      hash: ${{ steps.key.outputs.hash }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Cache key
-        id: key
-        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: cache
+      - uses: actions/download-artifact@v4
         with:
-          path: |
-            src/tools/libmpv-build/output/osx-arm64
-            src/tools/libmpv-build/output/osx-x64
-          key: libmpv-macos-${{ steps.key.outputs.hash }}
-          enableCrossOsArchive: true
+          pattern: libmpv-linux-*
+          path: verified
+      - name: Name each folder by its RID
+        run: |
+          mv verified/libmpv-linux-x64 verified/linux-x64
+          mv verified/libmpv-linux-arm64 verified/linux-arm64
       - uses: actions/upload-artifact@v4
-        if: steps.cache.outputs.cache-hit == 'true'
         with:
-          name: libmpv-osx-arm64
-          path: src/tools/libmpv-build/output/osx-arm64
-      - uses: actions/upload-artifact@v4
-        if: steps.cache.outputs.cache-hit == 'true'
-        with:
-          name: libmpv-osx-x64
-          path: src/tools/libmpv-build/output/osx-x64
+          name: libmpv-verified-linux-${{ needs.saved.outputs.hash }}
+          path: verified
 
   # One Mac for both RIDs: osx-arm64 builds natively, osx-x64 with clang -arch x86_64 (Homebrew only provides the
   # tools; nothing links its libraries). Then both play the test media: osx-x64 under Rosetta (/usr/bin/python3 is
-  # universal, so arch -x86_64 runs it as x86_64). The cache is saved only after both passed.
+  # universal, so arch -x86_64 runs it as x86_64). Kept only after both passed.
   macos:
-    needs: [test-media, macos-cache]
-    if: needs.macos-cache.outputs.hit != 'true'
+    needs: [saved, test-media]
+    if: ${{ (!inputs.platform || inputs.platform == 'macos') && needs.saved.outputs.macos != 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -209,13 +244,12 @@ jobs:
         run: python3 src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/osx-arm64/libmpv.2.dylib
       - name: Play every format through libmpv.2.dylib (osx-x64, Rosetta)
         run: arch -x86_64 /usr/bin/python3 src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/osx-x64/libmpv.2.dylib
-      - uses: actions/cache/save@v4
+      - uses: actions/upload-artifact@v4
         with:
+          name: libmpv-verified-macos-${{ needs.saved.outputs.hash }}
           path: |
             src/tools/libmpv-build/output/osx-arm64
             src/tools/libmpv-build/output/osx-x64
-          key: libmpv-macos-${{ needs.macos-cache.outputs.hash }}
-          enableCrossOsArchive: true
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-osx-arm64

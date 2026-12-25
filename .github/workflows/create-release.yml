@@ -99,12 +99,15 @@ jobs:
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/scope.txt"
 
   # Coral's libmpv and the ffmpeg programs, built and verified, once per platform: a platform whose runner is missing
-  # stops only its own package. Cached by a hash of src/tools/libmpv-build, so this only restores them when nothing
-  # there changed (on Linux runners, also for macOS). Pull requests that change only libmpv-build run it here too.
+  # stops only its own package. Built once per content of src/tools/libmpv-build: when nothing there changed, this only
+  # downloads them, also for macOS (libmpv.yml › saved).
   libmpv-windows:
     name: libmpv (Windows)
     needs: version
     if: needs.version.outputs.desktop == 'full' || needs.version.outputs.server == 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/libmpv.yml
     with:
       platform: windows
@@ -113,6 +116,9 @@ jobs:
     name: libmpv (Linux)
     needs: version
     if: needs.version.outputs.desktop != 'none' || needs.version.outputs.server == 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/libmpv.yml
     with:
       platform: linux
@@ -121,6 +127,9 @@ jobs:
     name: libmpv (macOS)
     needs: version
     if: needs.version.outputs.desktop == 'full' || needs.version.outputs.server == 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/libmpv.yml
     with:
       platform: macos

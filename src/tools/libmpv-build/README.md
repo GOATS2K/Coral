@@ -113,8 +113,9 @@ work with the test CA from `make-test-media.sh` and fail without it, so certific
 SChannel only trusts the system store, so the working case runs with checking off.) The `libmpv` GitHub workflow
 builds every RID and runs `verify.py` against each library on its own platform (osx-x64 under Rosetta): on main
 after a change here, and on pull requests through the Release workflow, which calls it once per platform for
-Desktop's packages. It caches each build by a hash of this folder's tracked files. One Mac builds and verifies both
-macOS RIDs and saves their cache only when both passed, so a later run restores them on Linux with no Mac. The Linux
+Desktop's packages. Libraries that passed are kept as an artifact named by a hash of this folder's tracked files
+(without its READMEs). Every later run on any branch downloads them, and builds and plays nothing, until this folder
+changes or GitHub deletes the artifact after 90 days. The Linux
 and macOS builds also fail on unresolved symbols, the main thing that would stop a library from loading.
 
 `BUILDINFO.txt` (next to the library, and in `programs/licenses/`) names each source's tag, commit and repository,

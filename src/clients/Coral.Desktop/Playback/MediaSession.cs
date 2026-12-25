@@ -180,6 +180,7 @@ public sealed class MediaSessionBridge : IDisposable
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
+            // Not a failure: the album has no artwork.
             return null;
         }
     }

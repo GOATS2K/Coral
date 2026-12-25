@@ -192,7 +192,8 @@ I read their code for this plan and will run what I can before the PR. I don't c
   line call it.
 - `Playback/HubMessages.cs` holds the checks of a message. A track without a title, an album or artists counts as one the
   server doesn't have.
-- The source test is `GuardSourceTests.cs`. It also takes `// Can't log: ...` for the log file's own errors.
+- The source test is `GuardSourceTests.cs`. It finds every catch that drops its error. `// Can't log: ...` (the log file's own
+  errors) and `// Not a failure: ...` say why one may.
 - A cancelled Play on call also closed the app: a command throws it on the window's thread. It is logged now.
 - Sign out's request to the server could fail with nobody looking. `EveryCommandTests` found it.
 - `EveryCommandTests` takes about 1 min 40 s, `EveryHubMessageTests` about 35 s.

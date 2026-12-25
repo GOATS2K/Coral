@@ -8,23 +8,25 @@ namespace Coral.Desktop.Tests;
 /// </summary>
 public class GuardSourceTests
 {
-    private static readonly string[] Reasons = ["Can't fail:", "Can't log:"];
+    private static readonly string[] Reasons = ["Can't fail:", "Can't log:", "Not a failure:"];
 
     private static readonly Dictionary<string, Regex> Rules = new()
     {
         ["async void"] = new(@"\basync void\b"),
         ["an async event handler"] = new(@"(\+=|\bPost\()\s*async\b"),
         ["a task nobody looks at (use .Forget())"] = new(@"(?<![\w.(,] ?)_ = (?!new |\w+ is )"),
-        ["an empty catch"] = new(@"\bcatch\b(?!\s*\(OperationCanceledException)[^{};]*\{(\s|//[^\n]*)*\}(?!\s*\w*\))"),
     };
 
     public static TheoryData<string, bool> Samples => new()
     {
         { "async void Go()", true }, { "x.Click += async (_, _) => { }", true }, { "_ = Load();", true }, { "() => _ = Load()", true },
         { "try { } catch { }", true }, { "catch (IOException)\n{\n    // Fine.\n}", true },
+        { "catch (IOException) { return null; }", true }, { "catch (X e) when (e.Status is { } status)\n{\n    Status = null;\n}", true },
+        { "catch (IOException) { throw; }", false }, { "catch (IOException e) { return e.Message; }", false },
+        { "catch (IOException)\n{\n    // Not a failure: no file yet.\n    return null;\n}", false },
         { "Load().Forget();", false }, { "(_, _) => Go()", false }, { "_ = new MacMenu(a);", false },
         { "catch (OperationCanceledException) { }", false }, { "catch (IOException e) { Log(e); }", false },
-        { "catch (X e) when (e.Status is { } status) { return status; }", false },
+        { "catch (X e) when (e.Status is { } status) { return Refused(status, e); }", false },
         { "// Can't fail: only a number.\n_ = Load();", false },
     };
 
@@ -54,5 +56,20 @@ public class GuardSourceTests
                 var last = line + m.Value.Count(c => c == '\n');
                 if (!lines[Math.Max(0, line - 1)..Math.Min(lines.Length, last + 2)].Any(l => Reasons.Any(l.Contains))) yield return $"{line + 1}: {what}";
             }
+        foreach (Match m in Regex.Matches(text, @"\bcatch\b(?!\s*\(OperationCanceledException)(\s*\(\w[\w.]*\s*(?<e>\w+)?\))?(\s*when\s*(?<w>\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)))?\s*\{"))
+        {
+            var body = Block(text, m.Index + m.Length);
+            var error = m.Groups["e"].Value;
+            if (Regex.IsMatch(body, @"\bthrow\b|Console\.Error|\bLog\(") || error.Length > 0 && Regex.IsMatch(body, $@"\b{error}\b") || Reasons.Any(body.Contains)) continue;
+            yield return $"{text[..m.Index].Count(c => c == '\n') + 1}: a catch that drops the error (log it, or say \"Not a failure: why\")";
+        }
+    }
+
+    /// <summary>From after a { to its }.</summary>
+    private static string Block(string text, int start)
+    {
+        var end = start;
+        for (var depth = 1; end < text.Length && depth > 0; end++) depth += text[end] == '{' ? 1 : text[end] == '}' ? -1 : 0;
+        return text[start..end];
     }
 }

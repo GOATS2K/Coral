@@ -181,6 +181,36 @@ public class EveryHubMessageTests
         Assert.Equal(HubMessages.Read(queue).Items.Select(i => i.ItemId), HubMessages.Read(queue).Items.Select(i => i.ItemId));
     }
 
+    /// <summary>The device that plays knows only the id both entries came with, never the one made up here.</summary>
+    [AvaloniaFact]
+    public async Task A_command_about_a_made_up_id_is_not_sent()
+    {
+        var (shell, hub) = await Shell("idle");
+        var third = Guid.NewGuid();
+        await Send(() =>
+        {
+            shell.PlayOn.QueueChanged(new PlaybackQueueDto(9, [Item(First, A), Item(First, B), Item(Second, A), Item(third, B)]));
+            shell.PlayOn.StateChanged(State(There));
+        });
+        var player = shell.Player;
+        var copy = player.Queue[1].Id;
+        Assert.NotEqual(First, copy);
+
+        player.Move(3, 2); // behind the copy: the web player would put it on top
+        player.Move(1, 3);
+        player.Jump(1);
+        player.Remove(copy);
+        await Pump();
+        Assert.Empty(hub.Commands);
+
+        player.Remove(new[] { copy, third });
+        player.Move(3, 1); // behind the first entry, which the other device knows
+        await Pump();
+        Assert.Equal([PlaybackCommandKind.Remove, PlaybackCommandKind.Move], hub.Commands.Select(c => c.Kind));
+        Assert.Equal([third], hub.Commands[0].ItemIds!);
+        Assert.Equal((third, First), (hub.Commands[1].ItemId, hub.Commands[1].AfterItemId));
+    }
+
     private static async Task<(ShellViewModel Shell, FakeHub Hub)> Shell(string before)
     {
         var ui = await ViewShell.Create();

@@ -301,8 +301,9 @@ public sealed class CoralApi : ICoralApi
             var status = await Status(server, handler, ct);
             return !status.RequiresSetup && status.LocalSignInAvailable;
         }
-        catch (CoralApiException)
+        catch (CoralApiException e)
         {
+            Console.Error.WriteLine($"[Coral] ask {server} about signing in: {e.Message}");
             return false;
         }
     }
@@ -682,6 +683,7 @@ public sealed class CoralApi : ICoralApi
         }
         catch (CoralApiException e) when (e.Unreachable && File.Exists(file))
         {
+            Console.Error.WriteLine($"[Coral] {path} from the saved answer: {e.Message}");
             text = await File.ReadAllTextAsync(file, ct);
             _onServedFromCache?.Invoke();
         }

@@ -144,6 +144,7 @@ public sealed class VelopackUpdater : IUpdater
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            Console.Error.WriteLine($"[Coral] updates: can't write in {folder}: {e.Message}");
             return false;
         }
     }
@@ -175,6 +176,7 @@ public sealed class VelopackUpdater : IUpdater
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            Console.Error.WriteLine($"[Coral] updates: free space: {e.Message}");
             return null;
         }
     }

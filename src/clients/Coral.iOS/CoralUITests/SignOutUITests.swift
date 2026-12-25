@@ -95,7 +95,9 @@ final class SignOutUITests: CoralUITestCase {
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.appears(within: 10), "no search page")
         XCTAssertFalse(app.buttons["Clear recent searches"].exists, "\(user) sees the last user's searches")
         settledShot("sign-out-next-user-search")
-        tapWhenReady(app.buttons["Cancel"].firstMatch, "Cancel")
+        // iOS's password question can still be going away and take the tap.
+        let cancel = app.buttons["Cancel"].firstMatch
+        tap(cancel, until: { !cancel.exists }, "Cancel on the search page")
 
         openSettings().tap()
         signInLocally()

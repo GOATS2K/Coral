@@ -167,7 +167,8 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
                 ? await CoralApi.LocalLogin(server, deviceId: null, Handler)
                 : await CoralApi.Login(server, Username.Trim(), Password, deviceId: null, Handler);
             Password = "";
-            Message = shell.SignedIn(server, typed, login);
+            var problem = await shell.SignedIn(server, typed, login, stillOpen: () => shell.ShowsSignIn);
+            if (shell.ShowsSignIn) Message = problem;
         }
         catch (CoralApiException e) when (Volatile.Read(ref _asked) != asked)
         {

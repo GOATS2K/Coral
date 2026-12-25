@@ -103,7 +103,7 @@ public class RecentSearchesViewTests
             // Offline, with one album downloaded: the rest greys.
             app.RequestedThemeVariant = ThemeVariant.Dark;
             var small = a0;
-            store.Download(new DownloadItem(DownloadScope.Album, small.Id, small.Name, small.ArtistLine(), [small.Id], "original", null,
+            await store.Download(new DownloadItem(DownloadScope.Album, small.Id, small.Name, small.ArtistLine(), [small.Id], "original", null,
                 small.Tracks.Select(x => new DownloadEntry(x)).ToList(), DateTimeOffset.Now));
             await Pump(() => store.State(DownloadScope.Album, small.Id) == DownloadState.Downloaded, TimeSpan.FromSeconds(120));
             Assert.Equal(DownloadState.Downloaded, store.State(DownloadScope.Album, small.Id));

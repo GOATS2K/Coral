@@ -211,7 +211,10 @@ public class EveryHubMessageTests
         Assert.Equal((third, First), (hub.Commands[1].ItemId, hub.Commands[1].AfterItemId));
     }
 
-    private static async Task<(ShellViewModel Shell, FakeHub Hub)> Shell(string before)
+    /// <summary>A shell on a hub in memory.</summary>
+    private sealed record Connected(ShellViewModel Shell, FakeHub Hub);
+
+    private static async Task<Connected> Shell(string before)
     {
         var ui = await ViewShell.Create();
         var hub = new FakeHub();
@@ -231,7 +234,7 @@ public class EveryHubMessageTests
             Assert.Equal(2, ui.Shell.Player.Queue.Count);
             hub.Snapshot = new PlaybackSnapshotDto([], State(before == "playing" ? Here : There, revision: 3), queue);
         }
-        return (ui.Shell, hub);
+        return new Connected(ui.Shell, hub);
     }
 
     private static async Task Send(Action message)

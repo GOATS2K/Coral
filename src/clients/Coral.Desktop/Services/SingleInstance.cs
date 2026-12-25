@@ -26,9 +26,13 @@ public sealed class SingleInstance : IDisposable
     private static string Scoped(string name) =>
         "Coral-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{name}|{Environment.UserName}")))[..8];
 
+    /// <summary>For tests: replaces taking the mutex, which can throw (one held by a Coral started as administrator).</summary>
+    internal static Func<SingleInstance?>? Override { get; set; }
+
     /// <summary>This process is the one Coral, or null when another already is.</summary>
     public static SingleInstance? TryAcquire(string name = DefaultName)
     {
+        if (Override is { } fake) return fake();
         var scoped = Scoped(name);
         // Global\: one Coral across all of the user's login sessions (a second terminal, setsid, RDP). Without it .NET
         // scopes the mutex to the session on Unix; it stays per user there (CoreCLR's user-scoped named mutexes), and

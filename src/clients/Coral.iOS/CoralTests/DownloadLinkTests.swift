@@ -84,4 +84,12 @@ final class DownloadLinkTests: XCTestCase {
         let got = await next(events, 2)
         XCTAssertEqual(Set(ids(got)), [b, -1], "two sessions: either order")
     }
+
+    /// Task 501: what keeps Coral running, so the transfers can stay in its own session.
+    func testWhatKeepsCoralRunning() {
+        XCTAssertTrue(DownloadsAwake.keptRunning(playing: true, stuck: false, silence: false), "music, or a track that loads")
+        XCTAssertFalse(DownloadsAwake.keptRunning(playing: false, stuck: false, silence: false), "paused, or no track")
+        XCTAssertFalse(DownloadsAwake.keptRunning(playing: true, stuck: true, silence: false), "a track that can't start")
+        XCTAssertTrue(DownloadsAwake.keptRunning(playing: false, stuck: false, silence: true), "Play on's silence")
+    }
 }

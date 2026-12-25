@@ -445,6 +445,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
+  - Desktop: a toast with a glyph and a pill can have one line ("Something went wrong."). It is 48px high with the banner's sides: padding 8 8 8 16.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
 
 ### Dialogs
@@ -676,7 +677,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 ### Album page
 
 - The page header, then the track list at full width. The list has no width cap.
-- **Details line:** starts with the genre when more than half the tracks share it. Until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …".
+- **Details line:** starts with the genre when more than half the tracks share it. Until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …". Then the release date with the parts Coral knows, in the language and order of the user's system: "14 May 2021", "May 2021" or "2021". Month names are short, and screen readers get the full name. On the web a line that doesn't fit wraps between its parts. In the desktop app the genre gets shorter and ends in "…"; the rest stays whole. Grids, lists and the artist page show the year.
 - **More by <artist>** follows the iOS album page rules: at most 4 releases, See discography. See discography opens the artist page at its Discography heading.
 - **Separator:** between Sonically similar and More by <artist>, a 1 px rule in the divider colour (dark rgba(255,255,255,.08), light rgba(17,24,33,.10)) across the content width, 32 px above the next heading. It's decorative (aria-hidden).
 - **Compilations:** a compilation is type Compilation, or has more than 3 album artists in the Main role. Remixers and featured artists never count, so a remix album with 1 Main artist and 27 remixers is no compilation. Its artist line reads "Various Artists" as plain text with no link. Each track shows its own artists.
@@ -1079,7 +1080,7 @@ With a server on another machine, when the server can't be reached.
   - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Only downloaded music plays until Coral reaches the server.", with Try again and Settings buttons (Settings opens Settings with the focus on Library, and the popover closes). The pill's accessibility label carries the same text.
   - The popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again and Settings 16 below, 12 apart. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
 - **Every list and page shows the whole collection:** the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
-- On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded". A playlist page reads "Playlist · N of M tracks downloaded".
+- On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "14 May 2021 · N of M tracks downloaded", with the parts of the date Coral knows. A playlist page reads "Playlist · N of M tracks downloaded".
 - With nothing downloaded on the page, Play and Shuffle are disabled at .4. Play then takes the Pill fill in place of the accent.
 - More like this and Sonically similar hide, since they need the server. The download circle and server-only actions dim to .4.
 - Search under Tracks, Albums or Artists lists the results saved on this computer. The count is of the rows shown. The line under it, 13px in the same colour, reads "Offline. These are the saved results." All shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
@@ -1132,6 +1133,16 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
   - **LoadFailed:** title "Coral can’t load libmpv". Body: "Coral needs libmpv to play music. It didn’t load, so music can’t play on this computer. You can browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
   - **StartFailed:** title "Coral can’t start libmpv". Body: "Coral needs libmpv to play music. It didn’t start, so music can’t play on this computer. You can browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
 - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
+
+### Errors
+
+For an error nobody expected. A failed click has its own words ("Couldn’t reach the server.").
+- All three are toasts with the 20px warning glyph and a "Show log" pill in the Pill fill, which shows coral-desktop.log selected in its folder. No stack traces on screen.
+- **Error in the window:** "Something went wrong." for 4 seconds. The app goes on. The same error shows it once per run.
+- **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays on this computer (another device’s music leaves it). A kill or a power cut shows nothing.
+- **Settings can’t be read:** "Coral can’t read your settings" / "Coral now uses the default settings.". It stays the same way.
+- **Coral can’t open its window:** the system’s message box, titled "Coral can’t start": "Coral can’t write to this folder: <path>" or "Something went wrong. The log is here: <path>".
+- Desktop toasts show over every page, sign-in and setup too, and over an open dialog.
 
 ### Not on desktop yet
 

@@ -20,6 +20,9 @@ final class Player {
     /// When someone last started or resumed playback on this iPhone (not mpv events, not a mirror). On joining the
     /// playback hub, local playback only takes over from another device if it started after that device's last report.
     private(set) var playedAt: Date?
+    /// Counts what the user picks to play (a new queue, a track in Up next, a recommendation): an answer that comes
+    /// after another pick is dropped (TrackShuffle).
+    @ObservationIgnored private(set) var starts = 0
     var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false); updateNowPlaying() } } }
     var buffering = false { didSet { if !mirroring, buffering != oldValue { updateNowPlaying() } } }
     /// After a load or a seek, until mpv's position actually moves: the audio hasn't started yet. Reported to the
@@ -113,6 +116,13 @@ final class Player {
     @ObservationIgnored var playing: URL?
     @ObservationIgnored var appended: URL?
     @ObservationIgnored var idle = true
+    /// What was last asked for: play (a track tap, Play) or pause. A load, its retry and the skip after a track that
+    /// can't play follow it, so Pause holds while a track loads.
+    @ObservationIgnored var wantsPlay = false
+    /// The server's link for a track. Tests set a fake.
+    @ObservationIgnored var fetchLink: (Track) async throws -> URL? = { _ in nil }
+    /// The wait before a track is tried again when the server can't be reached. Tests make it short.
+    @ObservationIgnored var retryDelay = Duration.seconds(5)
     @ObservationIgnored var artworkImage: UIImage?
     /// The lock screen's artwork, made once per cover image.
     @ObservationIgnored var artwork: (image: UIImage, item: MPMediaItemArtwork)?
@@ -174,6 +184,7 @@ final class Player {
         silence = SilentSession(output: silentOutput ?? AudioEngineSilence())
         mpv.onEvent = { [weak self] in self?.handle($0) }
         playSink = { [weak self] in self?.app?.api.map(APIPlaySink.init) }
+        fetchLink = { [weak self] in try await self?.serverLink($0) }
         let mpv = mpv
         equalizer.apply = { mpv.setAudioFilter($0) }
         mpv.setAudioFilter(equalizer.filter)
@@ -215,6 +226,7 @@ final class Player {
 
     func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
         guard !items.isEmpty else { return }
+        starts += 1
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
         playedAt = Date()
@@ -284,6 +296,7 @@ final class Player {
     /// stays, and the interrupted track has already counted as played. Next then plays the next More like this track
     /// (`similarRun`); Up next waits until the user picks from it or More like this runs out.
     func playRecommendation(_ track: Track) {
+        starts += 1
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         playedAt = Date()
         var item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id), auto: true)
@@ -305,6 +318,7 @@ final class Player {
 
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
+        starts += 1
         if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
         playedAt = Date()
         // Picked from Up next: the More like this run is over, and what it lined up goes.
@@ -440,20 +454,23 @@ final class Player {
         refreshNext()
     }
 
-    func toggle() {
-        guard current != nil else { return }
-        if send(HubCommand(kind: paused ? .Play : .Pause)) { return }
-        if paused { playedAt = Date() }
-        if idle, let i = index { return load(i) }
-        mpv.setPause(!paused)
-    }
+    func toggle() { setPaused(!paused) }
 
     func setPaused(_ p: Bool) {
-        guard current != nil else { return }
+        guard let i = index, current != nil else { return }
         if send(HubCommand(kind: p ? .Pause : .Play)) { return }
-        if !p { playedAt = Date() }
-        if !p, idle, let i = index { return load(i) }
-        mpv.setPause(p)
+        wantsPlay = !p
+        // `loaded` is empty until mpv has the track.
+        let linking = loaded.isEmpty
+        if !p {
+            playedAt = Date()
+            let loading = buffering && error == nil
+            if !loading, idle || linking { return load(i) }
+        }
+        // No sound yet: mpv may have no change to report.
+        if linking || waiting { paused = p }
+        // Play while the link loads: `load` starts mpv. Until then mpv still holds the track before.
+        if p || !linking { mpv.setPause(p) }
     }
 
     func next() {

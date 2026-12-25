@@ -118,7 +118,7 @@ public class SignOutTests
         _time.Advance(ShellViewModel.SignOutWait);
         await signingOut;
 
-        shell.SignedIn(new Uri($"http://{Server}/"), Server, Login(Next));
+        await shell.SignedIn(new Uri($"http://{Server}/"), Server, Login(Next));
         var api = shell.Api;
         // The old session's logout ends now: its token has run out, and the server refuses to refresh it.
         _server.Logout.SetResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));

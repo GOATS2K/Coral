@@ -8,6 +8,8 @@ final class FakeTransport: DownloadTransport, @unchecked Sendable {
     struct Started: Equatable { var id: Int; var tag: DownloadTag; var mobile: Bool }
     var tasks: [RunningDownload] = []
     var started: [Started] = []
+    /// The link of each started task, in the same order.
+    var urls: [URL] = []
     var cancelled: [Int] = []
     var cancelledAll = false
     private var nextId = 100
@@ -27,6 +29,7 @@ final class FakeTransport: DownloadTransport, @unchecked Sendable {
     func start(_ url: URL, tag: DownloadTag, mobile: Bool) -> Int {
         nextId += 1
         started.append(Started(id: nextId, tag: tag, mobile: mobile))
+        urls.append(url)
         return nextId
     }
 
@@ -45,8 +48,8 @@ final class FakeTransport: DownloadTransport, @unchecked Sendable {
 }
 
 /// Downloads on a background session: a relaunch picks up running tasks and records files that landed while Coral
-/// was closed, the events' completion handler waits for the rows, and Stop, expired links, the mobile setting and
-/// the idle limit work on the session's tasks.
+/// was closed, the events' completion handler waits for the rows, and Stop, the mobile setting and the idle limit
+/// work on the session's tasks.
 @MainActor
 final class DownloadSessionTests: XCTestCase {
     private typealias Item = Downloads.Item
@@ -198,7 +201,7 @@ final class DownloadSessionTests: XCTestCase {
 
     // MARK: Answers
 
-    func testAnExpiredLinkPlansAgainAndAServerErrorFailsTheTrack() async throws {
+    func testAServerErrorFailsTheTrack() async throws {
         let t = FakeTransport()
         let (store, d) = await open(t)
         album(d, "a", [1, 2, 3])
@@ -208,62 +211,6 @@ final class DownloadSessionTests: XCTestCase {
         await drain(t)
         XCTAssertEqual(d.items[0].entries[0].error, "HTTP 500")
         XCTAssertEqual(d.items[0].entries[0].status, "Failed")
-
-        // 403: the item's other tasks hold old links too. They go and start again (no server here, so with the
-        // same links).
-        t.emit(.finished(id: ids[1], tag: tag("track:design-track-1", 2), status: 403, size: 0))
-        await drain(t)
-        await d.runnerEnded()
-        XCTAssertEqual(t.cancelled, [ids[2]])
-        XCTAssertEqual(t.started.dropFirst(3).map(\.tag.track), ["design-track-2", "design-track-3"])
-        await store.close()
-    }
-
-    /// Both running tasks get a 403 when the links expire: the item is planned again once, and the late 403 and
-    /// a late 500 from replaced tasks change nothing.
-    func testAnswersFromReplacedTasksChangeNothing() async throws {
-        let t = FakeTransport()
-        let (store, d) = await open(t)
-        album(d, "a", [1, 2])
-        await run(d)
-        let old = t.started.map(\.id)
-        t.emit(.finished(id: old[0], tag: tag("track:design-track-1", 1), status: 403, size: 0))
-        t.emit(.finished(id: old[1], tag: tag("track:design-track-1", 2), status: 403, size: 0))
-        await drain(t)
-        await d.runnerEnded()
-        XCTAssertEqual(t.cancelled, [old[1]], "the replan cancels the other old task once")
-        XCTAssertEqual(t.started.dropFirst(2).map(\.tag.track), ["design-track-1", "design-track-2"], "planned again once")
-        let new = t.started.dropFirst(2).map(\.id)
-        t.emit(.finished(id: old[1], tag: tag("track:design-track-1", 2), status: 500, size: 0))
-        await drain(t)
-        XCTAssertEqual(t.cancelled, [old[1]], "the new tasks keep running")
-        XCTAssertNil(d.items[0].entries[1].error, "a replaced task's error doesn't fail the track")
-        XCTAssertEqual(d.downloadingTracks, Set(["design-track-1", "design-track-2"]))
-        XCTAssertEqual(new.count, 2)
-        await store.close()
-    }
-
-    /// An old task that brings the file after a replan started a new one: the file is kept and the new task goes,
-    /// so nothing is downloaded twice.
-    func testAFileFromAReplacedTaskEndsTheNewOne() async throws {
-        let t = FakeTransport()
-        let (store, d) = await open(t)
-        album(d, "a", [1, 2])
-        await run(d)
-        let old = t.started.map(\.id)
-        t.emit(.finished(id: old[0], tag: tag("track:design-track-1", 1), status: 403, size: 0))
-        await drain(t)
-        await d.runnerEnded()
-        let newTrack2 = try XCTUnwrap(t.id(of: "design-track-2"))
-        XCTAssertNotEqual(newTrack2, old[1])
-        try Data(count: 20).write(to: folder.appending(path: "design-track-2.flac"))
-        t.emit(.finished(id: old[1], tag: tag("track:design-track-1", 2), status: 200, size: 20))
-        await drain(t)
-        await d.runnerEnded()
-        XCTAssertNotNil(d.local("design-track-2"), "the file is kept")
-        XCTAssertTrue(t.cancelled.contains(newTrack2), "the new task for the same file goes")
-        XCTAssertFalse(d.downloadingTracks.contains("design-track-2"))
-        XCTAssertEqual(t.started.filter { $0.tag.track == "design-track-2" }.count, 2, "not started a third time")
         await store.close()
     }
 

@@ -31,7 +31,7 @@ struct MiniPlayer: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(remote.playingOn.map { "\(item?.track.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
-            if player.buffering, !failed {
+            if player.buffering, !player.paused, !failed {
                 Button { player.toggle() } label: {
                     Spinner(ring: Self.track, head: Theme.fg, diameter: 15.6, line: 2.2).frame(width: 40, height: 40)
                 }

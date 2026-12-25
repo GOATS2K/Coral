@@ -13,6 +13,7 @@ internal sealed class FakeEngine : IAudioEngine
     public List<Uri> Playlist { get; } = [];
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
+    public void Raise(EngineEvent e) => _events.Writer.TryWrite(e);
 
     /// <summary>Entries a later Replace took the place of (<see cref="IAudioEngine.IsReplaced"/>).</summary>
     public HashSet<long> Replaced { get; } = [];
@@ -162,9 +163,11 @@ internal sealed class FakeHub : Coral.Desktop.Playback.IPlaybackHub
     }
 
     public bool? CanPlay { get; private set; }
+    public int Registers { get; private set; }
     public Task<PlaybackSnapshotDto> Register(bool canPlay, bool supportsVolume)
     {
         CanPlay = canPlay;
+        Registers++;
         return Task.FromResult(Snapshot);
     }
     public Task ReportState(PlaybackStateReportDto state) { States.Add(state); return Task.CompletedTask; }

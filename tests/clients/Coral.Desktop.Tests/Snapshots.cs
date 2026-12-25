@@ -27,7 +27,13 @@ public static class SnapshotApp
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-        .WithInterFont();
+        .WithInterFont()
+        // As the app has it, so a test fails when an error gets this far (ErrorNetCheck).
+        .AfterSetup(_ =>
+        {
+            ErrorNet.Attach(Dispatcher.UIThread);
+            ErrorNet.WindowOpened();
+        });
 }
 
 /// <summary>The headless Avalonia session can't share the process with tests running in parallel.</summary>
@@ -253,7 +259,7 @@ public class Snapshots
         var away = folder + ".away";
         Directory.Move(folder, away);
         File.WriteAllText(folder, "");
-        store.CheckLocation();
+        await store.CheckLocation();
         await Download(otherAlbum, wait: false);
         shell.GoDownloadsCommand.Execute(null);
         await Settle(shell);
@@ -261,8 +267,8 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-101-downloads-location-missing");
         // Nothing queued: the notice still shows.
-        foreach (var item in store.Downloading.ToList()) store.Stop(item.Key);
-        store.CheckLocation();
+        foreach (var item in store.Downloading.ToList()) await store.Stop(item.Key);
+        await store.CheckLocation();
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-101b-downloads-location-missing-idle");
 
@@ -278,7 +284,7 @@ public class Snapshots
         Snap(window, $"{t}-102-downloads-location-unwritable");
         File.Delete(blocker);
         store.MoveTo(store.Location); // the next Change clears the line (it outlives the page)
-        store.RemoveAll();
+        await store.RemoveAll();
         await Pump(TimeSpan.FromSeconds(0.5));
     }
 

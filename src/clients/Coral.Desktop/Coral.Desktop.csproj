@@ -27,6 +27,12 @@
 	<PropertyGroup>
 		<EnableWindowsTargeting>true</EnableWindowsTargeting>
 	</PropertyGroup>
+	<!-- Views/WindowRepair.cs draws a window by hand after an error, and Avalonia has no public call for that. A new
+	     Avalonia version that changes it fails the build. AVA3001 only says that this is on. -->
+	<PropertyGroup>
+		<AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
+		<NoWarn>$(NoWarn);AVA3001</NoWarn>
+	</PropertyGroup>
 	<PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) Or $(RuntimeIdentifier.StartsWith('win'))">
 		<TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
 		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
@@ -105,6 +111,7 @@
 	<ItemGroup>
 		<InternalsVisibleTo Include="Coral.Desktop.Tests" />
 		<InternalsVisibleTo Include="Coral.Desktop.EmbeddedTests" />
+		<InternalsVisibleTo Include="Coral.Desktop.Tests.Runner" />
 	</ItemGroup>
 
 </Project>

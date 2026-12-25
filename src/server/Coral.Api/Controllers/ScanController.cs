@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers;
 
+/// <summary>Only admins get a music folder's path (libraryName). For everyone else it is empty.</summary>
 [Route("api/scan")]
 [ApiController]
 [Authorize]
@@ -18,15 +19,18 @@ public class ScanController : ControllerBase
     private readonly ILibraryService _libraryService;
     private readonly IScanChannel _scanChannel;
     private readonly IScanReporter _scanReporter;
+    private readonly IUserService _users;
 
     public ScanController(
         ILibraryService libraryService,
         IScanChannel scanChannel,
-        IScanReporter scanReporter)
+        IScanReporter scanReporter,
+        IUserService users)
     {
         _libraryService = libraryService;
         _scanChannel = scanChannel;
         _scanReporter = scanReporter;
+        _users = users;
     }
 
     [HttpPost]
@@ -34,6 +38,7 @@ public class ScanController : ControllerBase
     [ProducesResponseType<ScanInitiatedDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ScanInitiatedDto>> RunIndexer()
     {
+        var admin = await _users.IsAdmin(User);
         var scans = new List<ScanRequestInfo>();
         var libraries = await _libraryService.GetMusicLibraries();
 
@@ -52,7 +57,7 @@ public class ScanController : ControllerBase
             {
                 RequestId = requestId,
                 LibraryId = library.Id,
-                LibraryName = library.LibraryPath
+                LibraryName = admin ? library.LibraryPath : ""
             });
         }
 
@@ -63,22 +68,22 @@ public class ScanController : ControllerBase
     [Route("progress/{requestId}")]
     [ProducesResponseType<ScanJobProgress>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
-    public ActionResult<ScanJobProgress> GetScanProgress(Guid requestId)
+    public async Task<ActionResult<ScanJobProgress>> GetScanProgress(Guid requestId)
     {
         var progress = _scanReporter.GetProgress(requestId);
         if (progress == null)
         {
             return NotFound(new ApiError("This scan isn’t running."));
         }
-        return Ok(progress);
+        return Ok(await _users.IsAdmin(User) ? progress : progress.WithoutPath());
     }
 
     [HttpGet]
     [Route("active")]
     [ProducesResponseType<List<ScanJobProgress>>(StatusCodes.Status200OK)]
-    public ActionResult<List<ScanJobProgress>> GetActiveScans()
+    public async Task<ActionResult<List<ScanJobProgress>>> GetActiveScans()
     {
-        var activeScans = _scanReporter.GetActiveScans();
-        return Ok(activeScans);
+        var admin = await _users.IsAdmin(User);
+        return Ok(_scanReporter.GetActiveScans().Select(s => admin ? s : s.WithoutPath()).ToList());
     }
 }

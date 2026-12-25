@@ -108,7 +108,7 @@ final class OfflineLibrary {
         }
         guard !local.isEmpty, let a else { return nil }
         return AlbumDetail(id: a.id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear,
-                           releaseDate: a.releaseDate, artworks: a.artworks, createdAt: a.createdAt, favorited: a.favorited, tracks: local, genres: [])
+                           releaseDate: a.releaseDate, artworks: a.artworks, createdAt: a.createdAt, favorited: a.favorited, genres: [], tracks: local)
     }
 
     /// An album's downloaded tracks, in album order.

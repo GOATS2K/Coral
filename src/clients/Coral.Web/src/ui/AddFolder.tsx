@@ -129,7 +129,7 @@ export function SetupMusic({ m, onLater }: { m: AddMusic; onLater: () => void })
 }
 
 /** A folder that is in Coral: the choice for its albums without a name, opened by a click on its row. */
-export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolderDto']; onClose: () => void }) {
+export function FolderOptions({ folder, onClose, onRemove }: { folder: Schemas['MusicFolderDto']; onClose: () => void; onRemove?: () => void }) {
   const [names, setNames] = useState(folder.albumsWithoutName)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -146,9 +146,31 @@ export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolde
   }
   return (
     <Dialog title="Music folder" className="add-folder" onCancel={busy ? ignore : onClose} confirm="Save" busy={busy}
-      confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}>
+      confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}
+      aside={onRemove && <button type="button" className="dlg-remove" disabled={busy} onClick={onRemove}>Remove folder</button>}>
       <p className="af-path"><I.Folder size={18} /><FolderPath path={folder.path} /></p>
       <NameChoice value={names} set={setNames} />
+      {error && <p className="dlg-note error" role="alert">{error}</p>}
+    </Dialog>
+  )
+}
+
+/** What leaves Coral with a folder: its tracks, and the albums that have no tracks in another folder. */
+export interface FolderRemoval { tracks: number; albums: number }
+
+/** Asks before a folder leaves Coral. `removal`: undefined while Coral counts, and Remove is off until then. */
+export function RemoveFolder({ path, removal, busy, error, onRemove, onCancel }: {
+  path: string; removal?: FolderRemoval; busy?: boolean; error?: string; onRemove: () => void; onCancel: () => void
+}) {
+  return (
+    <Dialog title="Remove this folder?" className="remove-folder" destructive confirm="Remove" confirmDisabled={!removal} busy={busy}
+      onConfirm={onRemove} onCancel={busy ? ignore : onCancel}>
+      <p className="af-path"><I.Folder size={18} /><FolderPath path={path} /></p>
+      <p className="dlg-body">
+        {!!removal?.tracks && `${plural(removal.tracks, 'track')}${removal.albums ? ` and ${plural(removal.albums, 'album')}` : ''} ${removal.tracks + removal.albums === 1 ? 'leaves' : 'leave'} Coral and its playlists. `}
+        The files stay on the disk.
+      </p>
+      {!!removal?.tracks && <p className="dlg-body">Plays, favourites and playlists come back when you add the folder again.</p>}
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>
   )

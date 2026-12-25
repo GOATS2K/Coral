@@ -492,10 +492,34 @@
               <v:AlbumsWithoutNameView />
               <TextBlock Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"
                          IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <c:DialogButtons Margin="0,20,0,0">
+              <DockPanel Margin="0,20,0,0">
+                <Button DockPanel.Dock="Left" Classes="plain dlgRemove" Content="Remove folder" Command="{Binding RemoveCommand}" IsVisible="{Binding CanBeRemoved}" />
+                <c:DialogButtons>
+                  <Button Classes="plain dlgButton cancel" Content="Cancel"
+                          Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                  <Button Classes="plain dlgButton primary" Content="Save" Command="{Binding SaveCommand}" />
+                </c:DialogButtons>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+        <!-- Remove folder: what leaves Coral, then Cancel / Remove. -->
+        <DataTemplate DataType="vm:RemoveFolderDialog">
+          <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="Remove this folder?" Margin="0,0,0,16" />
+              <DockPanel Margin="0,0,0,16">
+                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,10,0" />
+                <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource Secondary}" />
+              </DockPanel>
+              <TextBlock Classes="dlgBody" Text="{Binding Leaves}" />
+              <TextBlock Classes="dlgBody" Text="Plays, favourites and playlists come back when you add the folder again." Margin="0,12,0,0" IsVisible="{Binding HasTracks}" />
+              <TextBlock Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"
+                         IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <c:DialogButtons Margin="0,24,0,0">
                 <Button Classes="plain dlgButton cancel" Content="Cancel"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-                <Button Classes="plain dlgButton primary" Content="Save" Command="{Binding SaveCommand}" />
+                <Button Classes="plain dlgButton destructive" Content="Remove" Command="{Binding ConfirmCommand}" />
               </c:DialogButtons>
             </StackPanel>
           </Border>

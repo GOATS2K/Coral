@@ -62,12 +62,16 @@ struct RecentSearches {
     }
     var items: [Item]
 
+    private static let key = "recentSearches"
+
     static func load() -> RecentSearches {
-        RecentSearches(items: (UserDefaults.standard.data(forKey: "recentSearches").flatMap { try? JSONDecoder().decode([Item].self, from: $0) }) ?? [])
+        RecentSearches(items: (UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Item].self, from: $0) }) ?? [])
     }
     func save() {
-        if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "recentSearches") }
+        if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: Self.key) }
     }
+    /// Sign out: the next user doesn't see them.
+    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
     mutating func add(_ t: TopResult.Target) {
         let item: Item = switch t {
         case .artist(let a): Item(kind: .artist, id: a.id, title: a.name, subtitle: "Artist")

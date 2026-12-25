@@ -28,12 +28,22 @@ final class Database {
         db = h
         // Wait for another connection's lock (a test's earlier store closing) for up to 5 s.
         sqlite3_busy_timeout(h, 5_000)
-        try exec("PRAGMA journal_mode = WAL")
+        try useWAL()
         try exec("PRAGMA synchronous = NORMAL")
         try exec("PRAGMA foreign_keys = ON")
     }
 
     deinit { sqlite3_close_v2(db) }
+
+    /// The file keeps the mode, so only the first open ever changes it. Both stores open a new database at the same
+    /// moment, and SQLite doesn't wait for this change (no busy timeout): the second one tries again for up to 5 s.
+    private func useWAL() throws {
+        for _ in 0..<500 {
+            if (try? exec("PRAGMA journal_mode = WAL")) != nil { return }
+            usleep(10_000)
+        }
+        try exec("PRAGMA journal_mode = WAL")
+    }
 
     var userVersion: Int { (try? query("PRAGMA user_version") { $0.int(0) ?? 0 })?.first ?? 0 }
 

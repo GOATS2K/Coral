@@ -27,7 +27,7 @@ extension RemoteControl {
             remotePausedAt = s.updatedAt.addingTimeInterval(now().timeIntervalSince(s.serverTime))  // in this iPhone's clock
         }
         defer { updateSilence() }
-        anchor = Double(s.positionMs) / 1000 + (s.isPlaying ? max(0, s.serverTime.timeIntervalSince(s.updatedAt)) : 0)
+        anchor = HubPosition.seconds(s.positionMs) + (s.isPlaying ? max(0, s.serverTime.timeIntervalSince(s.updatedAt)) : 0)
         anchorAt = Date()
 
         guard let active = s.activeDeviceId else {
@@ -166,24 +166,23 @@ extension RemoteControl {
 
     func mirrored() -> Player.Mirrored? {
         guard let s = state else { return nil }
-        var items = (queue?.items ?? []).compactMap(item)
+        var ids = UniqueIds(), orderIds = UniqueIds()
+        var items = (queue?.items ?? []).compactMap { item($0, &ids) }
         var index = items.firstIndex { $0.id.hub == s.currentItemId }
-        if let interlude = s.interlude, let it = item(interlude) {
+        if let interlude = s.interlude, let it = item(interlude, &ids) {
             let at = min((index ?? -1) + 1, items.count)
             items.insert(it, at: at)
             index = at
         }
         return Player.Mirrored(items: items, index: index, playing: s.isPlaying, position: positionNow(), shuffle: s.shuffle,
-                               unshuffled: (s.unshuffledOrder ?? []).compactMap(UUID.init(uuidString:)),
+                               unshuffled: (s.unshuffledOrder ?? []).compactMap(UUID.init(uuidString:)).map { orderIds.take($0) },
                                repeatMode: .init(s.repeat), autoplay: s.autoplay, context: Player.context(s.context),
                                source: s.context?.name ?? "", device: playingOn?.name)
     }
 
-    private func item(_ i: HubItem) -> QueueItem? {
-        guard let t = i.track else { return nil }
-        var q = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), auto: i.auto, playlist: i.playlistId, seedTrackId: i.seedTrackId)
-        q.id = UUID(uuidString: i.itemId) ?? UUID()
-        return q
+    private func item(_ i: HubItem, _ ids: inout UniqueIds) -> QueueItem? {
+        guard let t = i.track, let id = UUID(uuidString: i.itemId) else { return nil }
+        return QueueItem(id: ids.take(id), track: t, artwork: app?.catalog.artwork(t.album.id), auto: i.auto, playlist: i.playlistId, seedTrackId: i.seedTrackId)
     }
 
     /// Shows the server's state in the player, with the position brought up to now.

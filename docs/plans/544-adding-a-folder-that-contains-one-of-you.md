@@ -37,8 +37,7 @@ the 11 new files only.
    them, so a folder that somebody added meanwhile is never combined without asking.
 3. The server adds "Music" and queues its first scan, as for any folder. House stays an ordinary folder until then.
 4. When ScanWorker starts that first scan, one transaction moves House into "Music":
-   - Skipped files: double rows for one path are deleted first, as folder and path are unique. The rest go to "Music".
-   - Audio files go to "Music". Two rows for one path both go (see "Two rows for one path").
+   - Its audio files and skipped files go to "Music".
    - House's unfinished work marks (`AlbumJoinsPending`, `LooseFilesPending`, `AlbumNamesPending`) are added to Music's.
      They are set on the object that `ProcessIndexScan` has loaded and saved with it, so this same scan sees them.
    - House's row is deleted.
@@ -55,22 +54,14 @@ file takes nothing in. One that never saved a file looks the same as a new one. 
 it is not built. There the smaller folder leaves the list without a question, and its tracks show under the outer folder.
 Nothing is lost.
 
-**Two rows for one path.** Two old folders inside each other can both have a row for one file, and "Music" can take in
-both. The newest row stays, as today. `DeleteMissingTracks` first gives its track what belongs to the second one: plays,
-the marks for plays recommended from it, playlist rows, favourites, hidden marks, tags saved only in Coral and links from
-mixes. Then it deletes the second track. If both tracks were a favourite, or both have the same tag, the kept track's own
-stays. This replaces today's step, which deletes the second track's playlist rows, and also helps folders that were never
-combined.
-
-The two tracks can be on different albums, for example when the old folders had different choices for albums without a
-name. The second track then counts as moved to the kept track's album, with the scan's existing `CountMove` and an
-`AlbumMoves` row in the same transaction. When that leaves its album empty, `FollowEmptiedAlbums` gives each user's
-favourite to the album most of its tracks went to, and the old album id opens that one. This runs before missing tracks are
-remembered and before `DeleteEmptyArtistsAndAlbums`, so it also holds when the file itself is gone. An album that still has
-tracks keeps its favourite. A stop in between loses nothing: the next scan finds the `AlbumMoves` rows.
+**Overlapping folders.** Two of the folders inside can lie inside each other, left over from older versions. Then Coral
+does not offer Combine. It refuses as today, with the same line and no `folders`, also when `combineWith` is sent. The
+paths are compared with the existing `LibraryPaths.IsInside`. The move uses the same check: an old outer folder that never
+saved a file takes nothing in when the folders inside it overlap, and its scan goes on as today.
 
 **House's drive is unplugged.** Its folder is missing, or has no audio file while Coral has tracks of it. The first scan of
 "Music" then ends before it moves, reads or deletes anything. Both folders stay in the list and `LastScan` stays empty.
+The scan finishes its report (`CompleteScan`), so no "Scanning" or "Waiting to scan" stays behind.
 
 - The next scan after the drive is back combines them.
 - Until then no music of "Music" is added.
@@ -101,7 +92,7 @@ until the move, usually about a second. All of that code goes.
 | Coral asks about the GPU first | Both folders are in the list, and House plays, until the answer |
 | House's drive is unplugged before the move | The first scan of "Music" waits for it (see above) |
 | It is unplugged after the move | Its tracks are remembered and greyed in playlists until it is back (#505) |
-| A folder above "Music" is added too, before the scan | It names both, and takes both in |
+| A folder above "Music" is added too, before the scan | It is refused while House is still in the list, as House lies inside "Music". After Music's first scan has taken House in, it can be combined |
 | A job for House is still in the queue | It finds no folder and ends, as for a removed one (#505) |
 
 ## API
@@ -109,7 +100,8 @@ until the move, usually about a second. All of that code goes.
 Additions only, so `VERSION` (2.1.0, not released) stays.
 
 - `AddMusicFolderRequest.combineWith`: paths, may be left out. Both add calls take it.
-- `FolderProblem.folders`: the paths of the folders inside, only with `ContainsMusicFolder`.
+- `FolderProblem.folders`: the paths of the folders inside, only with `ContainsMusicFolder` and
+  when they don't overlap. The app shows "Combine" only when it is there.
 
 A client that sends no `combineWith` gets the same refusal as today.
 
@@ -142,8 +134,7 @@ From #505, on main and used as it is: `Removing`, `RunningScan`, `RemoveLibrary`
 - `src/lib/Coral.Services/MusicFolderChecks.cs`: `NewMusicFolder.CombineWith`, `FolderProblem.Folders`, the check and the
   line for several folders.
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`: `TakeInFoldersInside(library)`, the move and its check for an
-  unplugged drive. `DeleteMissingTracks` gives the second track's things to the kept one and
-  counts its album as moved.
+  unplugged drive.
 - `src/server/Coral.Api/Workers/ScanWorker.cs`: calls it in `ProcessIndexScan`, after the checks for a removed and a held
   folder and before the files are listed. The scan ends there when the drive of a folder inside is away.
 - `src/server/Coral.Api/Controllers/MusicFoldersController.cs`: the request's field. `openapi.json` from the build.
@@ -154,27 +145,21 @@ From #505, on main and used as it is: `Removing`, `RunningScan`, `RemoveLibrary`
 ## Tests
 
 - **`MusicFoldersTests`:** refused without `combineWith` and with one of two folders named, with all paths in the answer.
-  Added with all of them. Several folders inside, and the line for them. The existing refusals.
+  Overlapping folders are refused, with and without `combineWith`: the answer has no `folders`, and no folder, track or scan
+  job changes. Added with all of them. Several folders inside, and the line for them. The existing refusals.
 - **`IndexerServiceTests`, the move:**
   - Ids, dates, plays, playlist places, favourites, tags saved only in Coral and skipped files are equal before and after,
     with two users and with two folders inside. Every file's bytes and write time too, with a .cue file among them.
   - A failure inside the transaction leaves both folders as they were.
-  - Skipped files: two old folders inside each other that skipped the same file, both combined. Two scans of the larger
-    folder work.
-  - Two rows for one path, with two users: every play, playlist place, favourite, hidden mark, tag and mix link is on the
-    kept track. The same with a favourite and a tag on both.
-  - The two rows on different albums (`FolderName` and `UnknownAlbum`), with the second one's album a favourite of two users,
-    one of whom also has the kept track's album: after the scan both have the kept track's album as a favourite, once.
-    The old album id opens it. The same when the file is gone and comes back, and when a stop comes before the favourites
-    moved. An album that still has other tracks keeps its favourite.
   - A smaller folder with `LooseFilesPending` gets its correction in that same scan.
   - Stored paths in another case and a tag saved only in Coral, then a scan: the same track id and the same tag. This runs
     on Linux too.
   - Albums without a name: House's files keep the old choice after the first scan, and get Music's when read again. The
     other choice and then the first one again regroups them all.
   - Old folders: an outer one with a finished scan, and one with a stopped first scan and some tracks, take nothing in.
+    The same for one that never saved a file, with overlapping folders inside.
 - **Unplugged:** House's drive is away for two scans of "Music", once with a missing and once with an empty folder, then
-  back. Ids, plays and places are equal. Removing House while it is away lets the next scan of "Music" go on.
+  back. Ids, plays and places are equal. No scan report stays behind. Removing House while it is away lets the next scan of "Music" go on.
 - **`ScanQueueTests`:** "Music" removed before its first scan leaves House with its tracks, and House can then be removed.
   A restart before the scan, also with `ScanOnStartup` off. House removed before the move. A held scan. Jobs of House left
   in the queue show no scan.
@@ -189,4 +174,4 @@ None. The user approved both choices (see the top).
 
 ## Size
 
-About 150 lines of app code: server 80, web 35, desktop 35. Without tests and generated files.
+About 120 lines of app code: server 50, web 35, desktop 35. Without tests and generated files.

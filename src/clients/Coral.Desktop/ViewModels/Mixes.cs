@@ -4,6 +4,7 @@ using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
@@ -99,7 +100,7 @@ public sealed partial class ShellViewModel
     /// <summary>A mix opens its tracklist. Another track too long to be one tune can get one.</summary>
     private MenuEntry? TracklistEntry(SimpleTrackDto t) =>
         _mixes.Contains(t.Id) ? CurrentPage is MixPageViewModel page && page.Id == t.Id ? null : new("Go to tracklist", Icons.Playlists, () => OpenMix(t.Id))
-        : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Playlists, () => _ = MakeTracklists([t.Id])) { Greyed = Offline }
+        : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Playlists, () => MakeTracklists([t.Id]).Forget()) { Greyed = Offline }
         : null;
 
     /// <summary>The mix's own page: the track's menu, then what to do with its tracklist.</summary>
@@ -107,8 +108,8 @@ public sealed partial class ShellViewModel
     [
         ..TrackMenu(new TrackTarget(mix.Track.Simple())),
         MenuEntry.Separator,
-        new("Find tracks again", Icons.Search, () => _ = FindAgain(mix.Track.Id)) { Greyed = Offline },
-        new("Remove tracklist", Icons.Trash, () => _ = RemoveTracklist(mix)) { Destructive = true, Greyed = Offline },
+        new("Find tracks again", Icons.Search, () => FindAgain(mix.Track.Id).Forget()) { Greyed = Offline },
+        new("Remove tracklist", Icons.Trash, () => RemoveTracklist(mix).Forget()) { Destructive = true, Greyed = Offline },
     ];
 
     // MARK: Changes
@@ -169,7 +170,8 @@ public sealed partial class ShellViewModel
 
         async Task<SaveResult> After(Task last)
         {
-            await last;
+            // Whatever the save before did, this one starts. Its caller hears of its failure.
+            await last.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
             // The user may have left the page while the save before this one ran
             if ((Known(mixId) ?? open) is not { } before) return SaveResult.Failed;
             if (edit(before.Tunes) is not { } tunes)
@@ -213,13 +215,13 @@ public sealed partial class ShellViewModel
             Show(_saved);
             return SaveResult.Saved;
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
             Show(before);
-            var changed = e.Status == HttpStatusCode.Conflict;
-            Console.Error.WriteLine($"[Coral] save the tracklist: {e.Message}");
+            var changed = e is CoralApiException { Status: HttpStatusCode.Conflict };
+            Guard.Log("save the tracklist", e);
             if (changed) await MixChanged(before.Track.Id);
-            if (!quiet) ShowToast(new ToastViewModel(null, !changed ? TracklistNotSaved : update.Undo ? CantUndo : TracklistChanged, null) { Icon = Icons.Waveform });
+            if (!quiet && !(ServerRestarting && e is CoralApiException)) ShowToast(new ToastViewModel(null, !changed ? TracklistNotSaved : update.Undo ? CantUndo : TracklistChanged, null) { Icon = Icons.Waveform });
             return changed ? SaveResult.Changed : SaveResult.Failed;
         }
     }
@@ -304,7 +306,7 @@ public sealed partial class MixPageViewModel : PageViewModel
                 else if (e.PropertyName is nameof(Shell.Player.Position) or nameof(Shell.Player.Mix) && Shell.CurrentPage == this) Tracklist.Follow();
             };
         }
-        if (Mix is { State: MixState.Learning, Problem: null }) _ = LookAgain();
+        if (Mix is { State: MixState.Learning, Problem: null }) LookAgain().Forget();
     }
 
     private bool _looking;
@@ -341,7 +343,7 @@ public sealed partial class MixPageViewModel : PageViewModel
         else if (Mix is { } mix) Shell.PlayMix(mix, 0);
     }
 
-    [RelayCommand] private void FindAgain() => _ = Shell.FindAgain(Id);
+    [RelayCommand] private void FindAgain() => Shell.FindAgain(Id).Forget();
     [RelayCommand] private void Import() => Shell.Modal = new TracklistTextDialog(Shell, Id);
 
     [RelayCommand]
@@ -456,7 +458,7 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
         var id = Tune.Id;
         var was = Tune.Start;
         // The ones played over it ("w/") keep its time
-        _ = shell.EditTunes(_mix.Track.Id, tunes =>
+        shell.EditTunes(_mix.Track.Id, tunes =>
         {
             if (tunes.All(t => t.Id != id)) return null;
             var moving = false;
@@ -465,7 +467,7 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
                 moving = t.Id == id || moving && t.Over && t.Start == was;
                 return moving ? t with { Start = at } : t;
             }).ToList();
-        }, $"Moved to {ModelExtensions.Clock(at)}");
+        }, $"Moved to {ModelExtensions.Clock(at)}").Forget();
     }
 
     private int? Parse(string text)
@@ -483,8 +485,8 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
     private void Choose(MixTuneDto tune) => shell.Modal = new PickTuneDialog(shell, tune, Set);
 
     /// <param name="to">The line as it will be, with its own id.</param>
-    private void Set(MixTuneDto to, string text) => _ = shell.EditTunes(_mix.Track.Id,
-        tunes => tunes.Any(t => t.Id == to.Id) ? tunes.Select(t => t.Id == to.Id ? to with { Start = t.Start } : t).ToList() : null, text);
+    private void Set(MixTuneDto to, string text) => shell.EditTunes(_mix.Track.Id,
+        tunes => tunes.Any(t => t.Id == to.Id) ? tunes.Select(t => t.Id == to.Id ? to with { Start = t.Start } : t).ToList() : null, text).Forget();
 
     public IReadOnlyList<MenuEntry> Menu()
     {
@@ -504,10 +506,10 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
         menu.Add(new(Matches > 1 ? "Choose track" : Unknown ? "Name this track" : "Change track", Icons.Rename, () => Choose(tune)) { Detail = Matches > 1 ? MatchCount : null });
         if (!Unknown)
             menu.Add(new("Change to ID - ID", Icons.Search, () => Set(tune with { Track = null, Artist = null, Title = null, Maybe = false, Matches = [] }, "Changed to ID - ID")));
-        menu.Add(new("Add a track after this", Icons.Plus, () => _ = shell.EditTunes(mix.Track.Id,
-            tunes => [..tunes, ShellViewModel.NewTune((tune.Start + tune.End) / 2)], "Added")));
+        menu.Add(new("Add a track after this", Icons.Plus, () => shell.EditTunes(mix.Track.Id,
+            tunes => [..tunes, ShellViewModel.NewTune((tune.Start + tune.End) / 2)], "Added").Forget()));
         menu.Add(MenuEntry.Separator);
-        menu.Add(new("Remove", Icons.Trash, () => _ = shell.EditTunes(mix.Track.Id, tunes => tunes.Any(t => t.Id == tune.Id) ? tunes.Where(t => t.Id != tune.Id).ToList() : null, "Removed")) { Destructive = true });
+        menu.Add(new("Remove", Icons.Trash, () => shell.EditTunes(mix.Track.Id, tunes => tunes.Any(t => t.Id == tune.Id) ? tunes.Where(t => t.Id != tune.Id).ToList() : null, "Removed").Forget()) { Destructive = true });
         return menu;
     }
 }
@@ -556,7 +558,7 @@ public sealed partial class PickTuneDialog : ObservableObject
         var search = ++_search;
         if (ShowsMatches) Fill(_tune.Matches);
         else if (string.IsNullOrWhiteSpace(Text)) Rows.Clear();
-        else _ = Find(search);
+        else Find(search).Forget();
     }
 
     private async Task Find(int search)
@@ -645,7 +647,7 @@ public sealed partial class TracklistTextDialog : ObservableObject
         Status = string.IsNullOrWhiteSpace(value) ? null : "Reading…";
         Problem = null;
         ImportCommand.NotifyCanExecuteChanged();
-        _ = Read(++_reading);
+        Read(++_reading).Forget();
     }
 
     private async Task Read(int reading)
@@ -664,10 +666,11 @@ public sealed partial class TracklistTextDialog : ObservableObject
                 read.WithoutTime > 0 ? $"Without a time: {read.WithoutTime}" : "",
             }.Where(s => s.Length > 0));
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
+            Guard.Log("read a tracklist", e);
             if (reading != _reading) return;
-            Problem = e.Message;
+            Problem = Guard.DialogText(e);
             Status = null;
         }
         ImportCommand.NotifyCanExecuteChanged();
@@ -676,7 +679,7 @@ public sealed partial class TracklistTextDialog : ObservableObject
     private bool HasTunes => _read is { Tunes.Count: > 0 };
 
     [RelayCommand(CanExecute = nameof(HasTunes))]
-    private async Task Import()
+    private Task Import() => Guard.Run(async () =>
     {
         var tunes = _read!.Tunes.Select(t => t with { Id = Guid.NewGuid() }).ToList();
         var saved = await _shell.EditTunes(_mixId, _ => tunes, "Imported", quiet: true);
@@ -686,7 +689,10 @@ public sealed partial class TracklistTextDialog : ObservableObject
         }
         // The text stays. The new revision is loaded, so Import works again.
         else Problem = saved == SaveResult.Changed ? ShellViewModel.TracklistChanged : ShellViewModel.TracklistNotSaved;
-    }
+    }, "import a tracklist", _ => Problem = ShellViewModel.TracklistNotSaved);
+
+    /// <summary>For the dialog's buttons that need the window (Copy, Save as .txt).</summary>
+    internal Task Guarded(Func<Task> call, string what) => _shell.Guarded(call, what: what);
 }
 
 /// <summary>On an album's page: Coral takes long tracks for mixes, and the user decides.</summary>

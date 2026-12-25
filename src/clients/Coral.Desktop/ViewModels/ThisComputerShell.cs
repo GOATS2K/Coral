@@ -38,7 +38,7 @@ public sealed partial class ShellViewModel
         var welcome = Welcome ??= new WelcomeViewModel(this);
         welcome.Problem = LocalProblem.None;
         welcome.Starting = true;
-        try
+        await Guard.Run(async () =>
         {
             var start = await Local.Start();
             if (Welcome != welcome) return;
@@ -58,11 +58,8 @@ public sealed partial class ShellViewModel
             Connected(start.Connection!);
             Welcome = null;
             await AskForMusicIfEmpty();
-        }
-        finally
-        {
-            welcome.Starting = false;
-        }
+        }, "use this computer", _ => welcome.Problem = LocalProblem.StartFailed);
+        welcome.Starting = false;
     }
 
     /// <summary>
@@ -115,7 +112,7 @@ public sealed partial class ShellViewModel
             handler: local.Handler);
         Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local),
             new Coral.Desktop.Playback.SignalRLibraryHub(ThisComputer.Base, api.HubToken, local), deviceId);
-        _ = WatchMissingFolders(++_folderWatch);
+        WatchMissingFolders(++_folderWatch).Forget();
     }
 
     /// <summary>A later start: the window is open on Home; a start that fails covers it with its problem.</summary>
@@ -173,33 +170,28 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>Home's "Add a music folder" and the first start: pick a folder, add it, and Home follows its scan.</summary>
-    internal async Task PickAndAddFolder()
+    internal Task PickAndAddFolder() => Guarded(async () =>
     {
         if (PickFolder is null || await PickFolder() is not { } path) return;
         await AddFolderOnThisComputer(path);
-    }
+    });
 
     internal async Task AddFolderOnThisComputer(string path)
     {
         if (Api is not { } api) return;
-        try
+        await Guarded(async () =>
         {
             var folder = await api.AddMusicFolder(path);
             // The scan waits for the GPU answer; it starts once the offer closes.
             if (folder is { GpuOffer: { } offer })
                 OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, ReloadHome);
             ReloadHome();
-        }
-        catch (CoralApiException e)
-        {
-            if (e.Unreachable) Failed(e);
-            else ShowToast(new ToastViewModel(null, e.Message, null));
-        }
+        });
     }
 
     private void ReloadHome()
     {
-        if (CurrentPage is HomePageViewModel home) _ = home.Reload();
+        if (CurrentPage is HomePageViewModel home) home.Reload().Forget();
     }
 
     /// <summary>
@@ -207,7 +199,7 @@ public sealed partial class ShellViewModel
     /// computer also when Coral closes before the built-in server is up. Nothing goes to the server (it may be gone):
     /// its session stays saved, for switching back.
     /// </summary>
-    internal async Task SwitchToThisComputer()
+    internal Task SwitchToThisComputer() => Guarded(async () =>
     {
         if (Local is null || UsesThisComputer) return;
         SavePrefs(Prefs with { Library = LibraryChoice.ThisComputer });
@@ -216,13 +208,13 @@ public sealed partial class ShellViewModel
         Close();
         Welcome = new WelcomeViewModel(this);
         await UseThisComputer();
-    }
+    });
 
     /// <summary>
     /// Settings › Library or the first start's "Connect to a server": the saved server session, else the sign-in page.
     /// The built-in server stops; the library on this computer and its session stay.
     /// </summary>
-    internal async Task SwitchToServer()
+    internal Task SwitchToServer() => Guarded(async () =>
     {
         if (UsesThisComputer)
         {
@@ -242,7 +234,7 @@ public sealed partial class ShellViewModel
             if (Prefs.Server is { } last) SignIn.Server = last;
             SignIn.CheckLocal();
         }
-    }
+    });
 
     // MARK: Music folders that are gone
 
@@ -289,9 +281,10 @@ public sealed partial class ShellViewModel
             SetMissingFolders(missing);
             if (missing.Count > 0) Console.Error.WriteLine($"[Coral] music folders not found: {string.Join(", ", missing)}");
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] music folders: {e.Message}");
+            // Every 30 seconds: the whole error only when it isn't the server's.
+            Console.Error.WriteLine($"[Coral] music folders: {(e is CoralApiException ? e.Message : e)}");
         }
     }
 }

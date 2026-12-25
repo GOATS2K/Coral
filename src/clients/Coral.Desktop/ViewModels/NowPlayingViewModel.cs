@@ -248,15 +248,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         if (Track is not { } t || _shell.Api is not { } api) return;
         var want = !Favorited;
         Favorited = want;
-        try
-        {
-            await api.SetFavoriteTrack(t.Id, want);
-        }
-        catch (CoralApiException e)
-        {
-            Favorited = !want;
-            _shell.Failed(e);
-        }
+        await _shell.Guarded(() => api.SetFavoriteTrack(t.Id, want), () => Favorited = !want);
     }
 
     // MARK: Up next and More like this (Now playing panel)

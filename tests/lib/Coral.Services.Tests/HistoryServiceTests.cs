@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Coral.Database.Models;
 using Coral.Dto.History;
 using Coral.Dto.Models;
@@ -159,6 +160,24 @@ public class HistoryServiceTests : TransactionTestBase
         var result = await HistoryService.GetAlbumRecommendations(user.Id, 20);
 
         Assert.Equal(unplayed.Id, Assert.Single(result).Album.Id);
+    }
+
+    /// <summary>The cached answer holds the artwork's address, which is gone once the cover changes.</summary>
+    [Fact]
+    public async Task GetAlbumRecommendations_AfterACoverChanged_AreReadAgain()
+    {
+        var user = await CreateUser("alice");
+        await AddPlays(user, TestDatabase.Believe, Now.AddHours(-1));
+        var similar = Album(Guid.NewGuid(), "Similar");
+        GivenSimilarAlbums(TestDatabase.BelieveBlankPagesSingle, Recommendation(similar, 80));
+        var service = HistoryService;
+        await service.GetAlbumRecommendations(user.Id, 20);
+        var newCover = Album(similar.Id, "Similar") with { Artworks = new ArtworkDto { Small = "new" } };
+        GivenSimilarAlbums(TestDatabase.BelieveBlankPagesSingle, Recommendation(newCover, 80));
+
+        await new ArtworkService(TestDatabase.Context, NullLogger<ArtworkService>.Instance).Show(TestDatabase.Radio.Id, null);
+
+        Assert.Equal("new", Assert.Single(await service.GetAlbumRecommendations(user.Id, 20)).Album.Artworks!.Small);
     }
 
     [Fact]

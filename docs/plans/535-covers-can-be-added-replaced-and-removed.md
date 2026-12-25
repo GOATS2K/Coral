@@ -90,6 +90,8 @@ other album has a file there, and it is not the music folder itself.
   the types the scan reads: .jpg, .jpeg, .png and .webp. Every other file stays, also a `cover.pdf` or `cover.psd`.
 - `TagStep` gets a second kind, for an image file. The old image's bytes go into the undo store first, and the step is
   written down before it is made.
+- In a read-only folder (a Docker mount with `:ro`) a new or removed image answers "This file is read-only." with "Save in
+  Coral", as Files does.
 - Undo and the recovery at start have their own branch for it, by the image's size, time and hash:
   - Replaced: the old bytes come back, only while the image is exactly what the save wrote.
   - Removed: the old image comes back, only when no file has its name now.
@@ -136,7 +138,8 @@ this follow-up does not call it. When the user's last save has the id sent, is f
 - When the user has made another save or pressed Undo in the meantime, the follow-up is a save of its own.
 
 **The shown cover.** The save makes the album's new artwork itself, with `ArtworkService`, in the scan worker's queue. The
-old cover's file goes into the undo store first, since its source may be gone.
+old cover's file goes into the undo store first, since its source may be gone. The cached album recommendations hold artwork
+addresses, so a cover save and its Undo make them be read again.
 
 **Albums without album tags.** Their pictures decide the grouping, so Files answers "This file has no album name." for
 each file, with "Save in Coral". Coral's row never takes part in the grouping. These albums never split by a cover.
@@ -162,6 +165,8 @@ Server, on real files in every written format (FLAC, MP3 with ID3v2.2, 2.3, 2.4 
 - Files, with a `cover.jpg` in the folder: the new cover shows, and still shows after a full rescan.
 - Folder: an image replaced, removed, and none before. Undo of each gives back the folder as it was, byte for byte. An image
   changed since stays, and so does a `cover.pdf`. Folder is refused for a shared folder.
+- Folder on a read-only mount: the reason, "Save in Coral" and Undo.
+- Recommendations read before a cover changed are read again after it.
 - Only Coral: no file changes, and the cover survives a rescan.
 - A new file joins an album with a Coral cover, then the album is renamed: the cover stays. The same with one read-only file,
   then a rename.

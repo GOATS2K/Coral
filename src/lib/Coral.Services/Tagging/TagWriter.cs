@@ -221,6 +221,8 @@ public class TagWriter(ILogger<TagWriter> logger)
             return new TagWriteResult(TagWriteOutcome.DriveGone);
         if (e is IOException io && IsInUse(io))
             return new TagWriteResult(TagWriteOutcome.InUse, e.Message);
+        if (e is IOException drive && IsReadOnlyDrive(drive))
+            return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
         if (e is UnauthorizedAccessException)
             return OperatingSystem.IsWindows() && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0
                 ? new TagWriteResult(TagWriteOutcome.InUse, e.Message)
@@ -294,6 +296,10 @@ public class TagWriter(ILogger<TagWriter> logger)
     /// </summary>
     public static bool IsInUse(IOException e) =>
         OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) is 32 or 33 : e.HResult is 11 or 35;
+
+    /// <summary>A read-only drive, share or Docker mount: ERROR_WRITE_PROTECT (19) on Windows, EROFS (30) on Linux and macOS.</summary>
+    public static bool IsReadOnlyDrive(IOException e) =>
+        OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) == 19 : e.HResult == 30;
 
     // ERROR_SHARING_VIOLATION (32) and ERROR_LOCK_VIOLATION (33), as HRESULTs: only Windows locks a file in use
     private static bool IsSharingViolation(Exception e) => OperatingSystem.IsWindows() && (e.HResult & 0xFFFF) is 32 or 33;

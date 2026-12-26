@@ -1,3 +1,4 @@
+using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.Indexer;
@@ -586,6 +587,39 @@ public partial class TagEditServiceTests
         await Shows(blue);
         await service.Recover(CancellationToken.None);
         Assert.False(File.Exists(CoverStore.PathOf(CoverStore.Hash(green) + ".png")));
+    }
+
+    [SkippableFact]
+    public async Task ACoverOnlyInCoral_OutlivesItsMusicFolder()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var blue = await Colour("blue");
+        await SaveCover(service, blue, CoverTarget.Coral);
+        await Shows(blue);
+
+        async Task Remove()
+        {
+            await Indexer().RemoveLibrary(_library);
+            _library = new MusicLibrary { Id = Guid.NewGuid(), LibraryPath = _root, AudioFiles = [] };
+            // Every scan of the server has its own context
+            TestDatabase.Context = new CoralDbContext(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite(TestDatabase.Context.Database.GetDbConnection()).Options);
+            TestDatabase.Context.MusicLibraries.Add(_library);
+            await TestDatabase.Context.SaveChangesAsync();
+            service = Service();
+        }
+
+        await Remove();
+        // Its rows have no track to go back to now. Then the test's refresh scans the folder, and all is back
+        await Undo(service);
+        await Shows(blue);
+        await Remove();
+        // Only the remembered row names the picture
+        _undo.Clear(_user);
+        await service.Recover(CancellationToken.None);
+        Assert.True(File.Exists(CoverStore.PathOf(CoverStore.Hash(blue) + ".png")));
+        await Scan();
+        await Shows(blue);
     }
 
     /// <summary>400×400, red down to the row, then black.</summary>

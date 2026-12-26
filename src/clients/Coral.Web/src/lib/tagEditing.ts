@@ -84,6 +84,14 @@ export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral', r
   return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to), remember } }))
 }
 
+/** Tag to filename: tracks with their files' new names. */
+export type NewName = Schemas['TrackNameDto']
+/** What the server says about new names, by track: a name another file has, or one that can't be used. */
+export type NameCheck = Schemas['NamesCheckDto']
+
+export const checkNames = (tracks: NewName[]) => get(api.POST('/api/tracks/names/check', { body: { tracks } }))
+export const renameFiles = (tracks: NewName[]) => get(api.PATCH('/api/tracks/names', { body: { tracks } }))
+
 /** Whether "Folder" can be offered for an album's cover: the album is alone in its folder. */
 export const folderOffered = async (albumId: string) =>
   (await get(api.GET('/api/albums/{albumId}/cover', { params: { path: { albumId } } }))).folder
@@ -135,11 +143,11 @@ function followAlbums(result: SaveResult) {
 }
 
 /** The toast after a save, with Undo. Files that wait count as saved: Coral writes them when they are free. */
-export function savedToast(result: SaveResult, kind: 'tags' | 'cover' = 'tags') {
+export function savedToast(result: SaveResult, kind: 'tags' | 'cover' | 'names' = 'tags') {
   void invalidateLibrary()
   followAlbums(result)
   if (!result.saved) return
-  showToast({ text: kind === 'cover' ? 'Saved the cover.' : `Saved ${plural(result.saved, 'file')}.`, undo: result.canUndo ? () => void undoLast() : undefined })
+  showToast({ text: kind === 'cover' ? 'Saved the cover.' : `${kind === 'names' ? 'Renamed' : 'Saved'} ${plural(result.saved, 'file')}.`, undo: result.canUndo ? () => void undoLast() : undefined })
 }
 
 async function undoLast() {

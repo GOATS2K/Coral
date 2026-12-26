@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, get, type Schemas } from '../api/client'
-import { foldersAdded } from '../api/queries'
+import { foldersAdded, foldersChanged, keys } from '../api/queries'
 import { lastPart, splitPath, useAddMusic, type AddMusic, type Names, type PickedFolder } from '../lib/addMusic'
 import { plural } from '../lib/format'
 import { Dialog } from './Dialog'
@@ -22,7 +23,9 @@ export function FolderPath({ path, id }: { path: string; id?: string }) {
 }
 
 /** "Your folders": the path and the count, or why Coral can't add the folder. */
-function YourFolders({ picked, refused, onRemove }: { picked: PickedFolder[]; refused: number; onRemove: (path: string) => void }) {
+function YourFolders({ picked, refused, onRemove, onCombine }: {
+  picked: PickedFolder[]; refused: number; onRemove: (path: string) => void; onCombine: (path: string) => void
+}) {
   // Done came back with problems: the first one gets the focus, in view (the list may be longer than its box). Screen
   // readers say the focused row, so the list itself is no live region.
   const list = useRef<HTMLUListElement>(null)
@@ -35,11 +38,19 @@ function YourFolders({ picked, refused, onRemove }: { picked: PickedFolder[]; re
   return (
     <ul ref={list} className="af-added" aria-label="Your folders">
       {picked.map((f, i) => (
-        <li key={f.path} {...(f.error && { className: 'bad', tabIndex: -1, 'aria-labelledby': `af-path-${i} af-error-${i}` })}>
+        <li key={f.path} className={f.combineWith ? 'noted' : undefined} {...(f.error && { className: 'bad', tabIndex: -1, 'aria-labelledby': `af-path-${i} af-error-${i}` })}>
           <I.Folder size={18} />
-          {f.error ? <span className="what"><FolderPath path={f.path} id={`af-path-${i}`} /><span className="af-error" id={`af-error-${i}`}>{f.error}</span></span> : (
+          {f.error ? <span className="what"><FolderPath path={f.path} id={`af-path-${i}`} /><span className="af-error" id={`af-error-${i}`}>{f.error}</span>
+            {f.canCombine && <button type="button" className="pill text small" onClick={(e) => {
+              onCombine(f.path)
+              // Done is next, in the dialog and on the setup page
+              e.currentTarget.form?.querySelector<HTMLButtonElement>('button:not([type=button])')?.focus()
+            }}>Combine</button>}</span> : (
             <>
-              <FolderPath path={f.path} />
+              {f.combineWith ? (
+                <span className="what"><FolderPath path={f.path} />
+                  <span className="af-note">Coral combines it with {f.combineWith.length === 1 ? lastPart(f.combineWith[0]) : `${f.combineWith.length} folders`}. Plays, favourites and playlists stay.</span></span>
+              ) : <FolderPath path={f.path} />}
               <span className="num">{f.counted ? plural(f.tracks, 'track') : `Counting · ${f.tracks.toLocaleString('en-GB')}`}</span>
             </>
           )}
@@ -82,7 +93,7 @@ function Content({ m }: { m: AddMusic }) {
       {m.picked.length > 0 && (
         <>
           <p className="dlg-label">Your folders</p>
-          <YourFolders picked={m.picked} refused={m.refused} onRemove={m.remove} />
+          <YourFolders picked={m.picked} refused={m.refused} onRemove={m.remove} onCombine={m.combine} />
           <p className="dlg-label">Add another folder</p>
         </>
       )}
@@ -129,7 +140,7 @@ export function SetupMusic({ m, onLater }: { m: AddMusic; onLater: () => void })
 }
 
 /** A folder that is in Coral: the choice for its albums without a name, opened by a click on its row. */
-export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolderDto']; onClose: () => void }) {
+export function FolderOptions({ folder, onClose, onRemove }: { folder: Schemas['MusicFolderDto']; onClose: () => void; onRemove: () => void }) {
   const [names, setNames] = useState(folder.albumsWithoutName)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -146,10 +157,45 @@ export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolde
   }
   return (
     <Dialog title="Music folder" className="add-folder" onCancel={busy ? ignore : onClose} confirm="Save" busy={busy}
-      confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}>
+      confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}
+      aside={<button type="button" className="dlg-remove" disabled={busy} onClick={onRemove}>Remove folder</button>}>
       <p className="af-path"><I.Folder size={18} /><FolderPath path={folder.path} /></p>
       <NameChoice value={names} set={setNames} />
       {error && <p className="dlg-note error" role="alert">{error}</p>}
+    </Dialog>
+  )
+}
+
+/** Asks before a folder leaves Coral, with what goes. Remove is off until Coral has counted. */
+export function RemoveFolder({ folder, onClose, onCancel }: { folder: Schemas['MusicFolderDto']; onClose: () => void; onCancel: () => void }) {
+  const params = { params: { path: { id: folder.id } } }
+  const count = useQuery({ queryKey: keys.folderRemoval(folder.id), queryFn: () => get(api.GET('/api/music-folders/{id}/removal', params)), staleTime: 0, gcTime: 0 })
+  const [failed, setFailed] = useState<unknown>()
+  const [busy, setBusy] = useState(false)
+  const removal = count.data
+  const problem = failed ?? count.error
+  const remove = async () => {
+    setBusy(true)
+    setFailed(undefined)
+    try {
+      await get(api.DELETE('/api/music-folders/{id}', params))
+      await foldersChanged()
+      onClose()
+    } catch (e) {
+      setFailed(e)
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title="Remove this folder?" className="remove-folder" destructive confirm="Remove" confirmDisabled={!removal} busy={busy}
+      onConfirm={() => void remove()} onCancel={busy ? ignore : onCancel}>
+      <p className="af-path"><I.Folder size={18} /><FolderPath path={folder.path} /></p>
+      <p className="dlg-body">
+        {!!removal?.tracks && `${plural(removal.tracks, 'track')}${removal.albums ? ` and ${plural(removal.albums, 'album')}` : ''} ${removal.tracks + removal.albums === 1 ? 'leaves' : 'leave'} Coral. In playlists ${removal.tracks === 1 ? 'the track stays' : 'the tracks stay'}, greyed out. `}
+        The files stay on the disk.
+      </p>
+      {!!removal?.tracks && <p className="dlg-body">Everything comes back when you add the folder again.</p>}
+      {problem != null && <p className="dlg-note error" role="alert">{problem instanceof Error ? problem.message : 'Something went wrong.'}</p>}
     </Dialog>
   )
 }

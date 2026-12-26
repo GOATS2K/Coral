@@ -143,13 +143,15 @@ public static partial class DtoMapper
 
     [IncludeMappingConfiguration(nameof(ToPlaylistSummaryDto))]
     [MapPropertyFromSource(nameof(PlaylistDto.Tracks), Use = nameof(PlaylistTracks))]
+    [MapperIgnoreTarget(nameof(PlaylistDto.Gone))] // Filled after the query
     public static partial PlaylistDto ToPlaylistDto(Playlist playlist);
 
     [MapProperty(nameof(PlaylistTrack.CreatedAt), nameof(PlaylistTrackDto.AddedAt))]
     [MapperIgnoreTarget(nameof(PlaylistTrackDto.Artworks))]
     public static partial PlaylistTrackDto ToPlaylistTrackDto(PlaylistTrack playlistTrack);
 
-    private static int TrackCount(Playlist playlist) => playlist.Tracks.Count;
+    // Reads through Track, so entries whose track is gone aren't counted
+    private static int TrackCount(Playlist playlist) => playlist.Tracks.Count(t => t.Track.DurationInSeconds >= 0);
 
     private static int Duration(Playlist playlist) => playlist.Tracks.Sum(t => t.Track.DurationInSeconds);
 

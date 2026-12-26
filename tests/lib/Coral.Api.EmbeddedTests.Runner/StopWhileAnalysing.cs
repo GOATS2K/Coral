@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Coral.Api.Workers;
 using Coral.Configuration;
+using Coral.Database;
 using Coral.Database.Models;
 using Coral.Inference;
 using Coral.Services;
@@ -39,7 +40,15 @@ public static class StopWhileAnalysing
             Directory.CreateDirectory(ApplicationConfiguration.Models);
             SlowModel.Write(Path.Combine(ApplicationConfiguration.Models, EmbeddingModel.FileName));
             var jobs = coral.App.Services.GetRequiredService<IEmbeddingChannel>().GetWriter();
-            for (var i = 0; i < Tracks; i++) await jobs.WriteAsync(new EmbeddingJob(NewTrack(folder, i), null));
+            var tracks = Enumerable.Range(0, Tracks).Select(i => NewTrack(folder, i)).ToList();
+            await using (var scope = coral.App.Services.CreateAsyncScope())
+            {
+                // Only tracks of the library are analysed
+                var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+                context.Tracks.AddRange(tracks);
+                await context.SaveChangesAsync();
+            }
+            foreach (var track in tracks) await jobs.WriteAsync(new EmbeddingJob(track, null));
             await UntilTheModelRuns(coral.App.Services.GetRequiredService<EmbeddingWorker>());
             Console.WriteLine("The model is running: stopping");
             clock.Start();
@@ -81,7 +90,12 @@ public static class StopWhileAnalysing
         return new Track
         {
             Id = Guid.NewGuid(), Title = $"Tone {number}", DurationInSeconds = 90,
-            AudioFile = new AudioFile { FilePath = path },
+            Album = new Album { Name = $"Tone {number}" },
+            AudioFile = new AudioFile
+            {
+                FilePath = path, AudioMetadata = new AudioMetadata { Codec = "wav" },
+                Library = new MusicLibrary { LibraryPath = $"/nowhere/{number}" },
+            },
         };
     }
 

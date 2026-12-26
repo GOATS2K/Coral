@@ -184,6 +184,44 @@ public class AddMusicViewTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task CombineIsAButtonUnderTheLineAndTheFocusGoesToDone()
+    {
+        var api = Gpus.Api(Gpus.Status(GpuStateDto.None));
+        ServeFolders(api);
+        var ui = await ViewShell.Create(api, name: "add-music-view");
+        var window = ui.Window(1280, 800);
+        window.Activate();
+        try
+        {
+            ui.Shell.OpenAddMusic();
+            var wizard = (AddMusicWizard)ui.Shell.Modal!;
+            wizard.Path = "/music";
+            wizard.Enter();
+            api.AddMusicFolders(Arg.Any<AddMusicFoldersRequest>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<MusicFoldersAddedDto>(
+                new CoralApiException(new ApiError { Error = "No folder was added." }, System.Net.HttpStatusCode.BadRequest)
+                {
+                    FolderProblems = [new FolderProblem { Path = "/music", Reason = FolderProblemReason.ContainsMusicFolder,
+                        Message = "Coral already has /music/House, which is inside this folder.", Folders = ["/music/House"] }],
+                }));
+            await wizard.DoneCommand.ExecuteAsync(null);
+            Button? Combine() => window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Content is "Combine" && b.IsEffectivelyVisible);
+            await Gpus.Pump(() => Combine() is { Bounds.Height: > 0 });
+            if (Dir is { Length: > 0 }) await Save(window, "wizard-combine.png");
+            var at = Combine()!.TranslatePoint(new Point(20, 16), window)!.Value;
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            await Gpus.Pump(() => Combine() is null);
+            Assert.Equal("Done", (window.FocusManager!.GetFocusedElement() as Button)?.Content);
+            Find<TextBlock>(window, t => t.Text == "Coral combines it with House. Plays, favourites and playlists stay.");
+            if (Dir is { Length: > 0 }) await Save(window, "wizard-combined.png");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>A long name in the server's folder list is cut at its end: the tooltip has all of it.</summary>
     [AvaloniaFact]
     public async Task ANameInTheFolderListHasATooltip()

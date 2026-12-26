@@ -23,6 +23,17 @@ public static class CoverRows
         return context.TagOverrides.AnyAsync(o => o.Key == TagKeys.Cover && o.Track.AlbumId == albumId && o.Value!.StartsWith(chosen));
     }
 
+    /// <summary>The cover chosen for the album shows again, after its rows came back (TrackMemory).</summary>
+    public static async Task Show(CoralDbContext context, IArtworkService artwork, Guid albumId)
+    {
+        var chosen = Value(albumId, null);
+        var value = await context.TagOverrides.Where(o => o.Key == TagKeys.Cover && o.Track.AlbumId == albumId && o.Value!.StartsWith(chosen))
+            .OrderByDescending(o => o.UpdatedAt).Select(o => o.Value).FirstOrDefaultAsync();
+        if (value == null) return;
+        var path = Picture(value) is { } picture ? CoverStore.PathOf(picture) : null;
+        if (path == null || File.Exists(path)) await artwork.Show(albumId, path);
+    }
+
     /// <summary>
     /// After a scan: an album that got a new id (its tags changed) keeps its cover. When more than half of its tracks
     /// have the same row for another album, the rows are for this album from now on. One track that moved to another

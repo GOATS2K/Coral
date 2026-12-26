@@ -2,7 +2,7 @@
 
 Admins fix the tags of tracks, albums, playlists and picked rows in Coral.Web and Coral.Desktop. How it looks and
 behaves is in `docs/design/web/README.md`, "Tag editor". This is how it works and why. Covers are in
-`docs/plans/535-covers-can-be-added-replaced-and-removed.md`. Renaming files after their tags is a later part.
+`docs/plans/535-covers-can-be-added-replaced-and-removed.md`. Moving files to folders after their tags is a later part.
 
 It must never damage a file, lose a tag or another app's data, write outside the music folder, or lose a track's
 plays, favourites, playlists and analysis.
@@ -48,6 +48,26 @@ by what is on the disk. While a file's drive is away the operation waits.
 
 **Undo** is for the last save, for 7 days. It puts the old tag's bytes back, and only while the file is exactly what the
 save left.
+
+## Tag to filename
+
+Both apps make the names from the saved tags while the user types (`TagTemplate.Write`, `formatName` in `tagPattern.ts`),
+tested on `tests/Content/tagging/templates.json`, and send the names
+they show (`TagEditService.Names.cs`). A name with `/`, or with another file type, is refused.
+
+- **No file is overwritten.** The folder is listed, and names are compared without case and in one Unicode form, on
+  every system. `File.Move` without overwrite is the last check. A name another file of the request leaves is free
+  after that one. Files that would swap names in a circle keep them.
+- **A rename is a step like a save** (`TagStep.Renames`), without a copy: written down, renamed, then the path in the
+  database. A file that is an album of its own (`LooseFiles`) is found by its path, so that key changes with it.
+- **After a crash** the file is under its old or its new name. The folder's list says which, since both "exist" on
+  Windows and macOS when only the case changed. Then the rename goes back.
+- **The library keeps the spelling the folder lists.** A Mac's HFS+ drive splits "é" into "e" and an accent, and the scan
+  deletes the track of a path it doesn't find.
+- **Undo** gives the old name back, also when the tags changed since. When another file has the old name, it says so.
+- **Sound analysis** reads the path when it starts a track, so a track that waits is found under its new name.
+
+On Linux and macOS, .NET looks for the new name and then renames. A file another program makes between the two is lost.
 
 ## Files in use
 

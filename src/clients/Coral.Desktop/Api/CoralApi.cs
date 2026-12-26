@@ -490,7 +490,7 @@ public sealed class CoralApi : ICoralApi
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/recommendations", ct);
 
     public Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default) =>
-        Get<IReadOnlyList<SimpleTrackDto>>($"api/playlists/{id}/recommendations", ct);
+        Get<IReadOnlyList<SimpleTrackDto>>($"api/playlists/{id}/recommendations?limit=1000", ct);
 
     public Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/radio", ct);

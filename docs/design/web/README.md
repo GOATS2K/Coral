@@ -753,7 +753,7 @@ The Discography page is gone: its old address opens the artist page.
   - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
   - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
-  - 10 rows, then the Show more pill (+10, up to 50).
+  - 10 rows, then the Show more pill (+50, until every track that fits the playlist is there).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 - **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile (r8, the Tile fill, the note glyph in the secondary colour, 16 from the field) sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
 - **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic (36px quarters), the field prefilled and all of it selected, and Save.

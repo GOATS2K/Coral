@@ -196,6 +196,7 @@ now.
    all of `TrackSearch`, since `id` is UNINDEXED): 6 to 7 minutes for 28,752 tracks. So
    `TrackSearchText.RefreshMany` does it in one transaction: it drops the trigger, writes the texts, fills
    `TrackSearch` once from `Tracks`, and creates the trigger again. That takes under 4 s for 28,752 tracks.
+   Task 507 made the triggers fast and removed `RefreshMany`.
    Stopped in the middle, the transaction is rolled back and the trigger stays. A missing or unreadable file is skipped with a warning. It never moves a track between albums. Album and
    track ids, added dates, plays, playlists and favourites stay. Stopped half way, it runs again from the start, and
    the result is the same.

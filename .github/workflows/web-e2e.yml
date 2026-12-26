@@ -15,7 +15,12 @@ permissions:
   contents: read
 
 jobs:
-  e2e:
+  # Two halves side by side: all the tests in one job can take over 15 minutes on a slow runner.
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -44,12 +49,22 @@ jobs:
       - name: Install PulseAudio
         run: sudo apt-get install -y --no-install-recommends pulseaudio
       - name: Test
-        run: bunx playwright test
+        run: bunx playwright test --shard=${{ matrix.half }}/2
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.half }}
           path: |
             src/clients/Coral.Web/playwright-report
             src/clients/Coral.Web/test-results
           retention-days: 7
+
+  # One check for both halves, with the name it always had.
+  e2e:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        run: test "${{ needs.tests.result }}" = success

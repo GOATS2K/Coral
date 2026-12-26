@@ -5,6 +5,140 @@
     "version": "v1"
   },
   "paths": {
+    "/api/albums/{albumId}/cover": {
+      "get": {
+        "tags": [
+          "AlbumCover"
+        ],
+        "summary": "Where the album's cover can be saved.",
+        "operationId": "AlbumCover",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumCoverDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AlbumCover"
+        ],
+        "summary": "Replaces the album's cover, or removes it when no picture is sent. A result per file.",
+        "operationId": "SaveAlbumCover",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "SaveTo": {
+                    "$ref": "#/components/schemas/CoverTarget"
+                  },
+                  "Picture": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "TrackIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "SaveId": {
+                    "type": "string"
+                  }
+                }
+              },
+              "encoding": {
+                "SaveTo": {
+                  "style": "form"
+                },
+                "Picture": {
+                  "style": "form"
+                },
+                "TrackIds": {
+                  "style": "form"
+                },
+                "SaveId": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/albums": {
       "get": {
         "tags": [
@@ -2785,7 +2919,7 @@
         "tags": [
           "Mixes"
         ],
-        "summary": "The mixes that have a tracklist, and the long tracks that look like a mix.",
+        "summary": "The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes.",
         "operationId": "Mixes",
         "responses": {
           "200": {
@@ -2823,6 +2957,96 @@
         "responses": {
           "202": {
             "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/tracks": {
+      "get": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.",
+        "operationId": "MixTracks",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixPageDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track.",
+        "operationId": "MarkMixes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MixMarkDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixMarkedDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -3412,6 +3636,121 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Removes a music folder from Coral. Its files stay. The folder reads removing until its tracks are out. Added again, the same files bring back their plays, favourites and playlist places.",
+        "operationId": "RemoveMusicFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music-folders/{id}/removal": {
+      "get": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "How many tracks and albums leave Coral when this music folder is removed. Changes nothing.",
+        "operationId": "CountRemoval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRemoval"
                 }
               }
             }
@@ -5497,6 +5836,48 @@
         }
       }
     },
+    "/api/tracks/{trackId}/file-info": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.",
+        "operationId": "TrackFileInfo",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackFileInfoDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/analyse": {
       "post": {
         "tags": [
@@ -5707,6 +6088,98 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TagsBatchSaveDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsSaveResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/names/check": {
+      "post": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Which new file names can't be used, and why. Nothing changes.",
+        "operationId": "CheckNames",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackNamesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamesCheckDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/names": {
+      "patch": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "Renames the files of several tracks in their folders: one save, one undo, a result per file.",
+        "operationId": "RenameFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackNamesDto"
               }
             }
           },
@@ -6177,6 +6650,13 @@
           },
           "albumsWithoutName": {
             "$ref": "#/components/schemas/AlbumsWithoutName"
+          },
+          "combineWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         }
       },
@@ -6232,6 +6712,17 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          }
+        }
+      },
+      "AlbumCoverDto": {
+        "required": [
+          "folder"
+        ],
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "boolean"
           }
         }
       },
@@ -6980,6 +7471,14 @@
           }
         }
       },
+      "CoverTarget": {
+        "enum": [
+          "Files",
+          "Folder",
+          "Coral"
+        ],
+        "type": "string"
+      },
       "CreatePlaylistRequest": {
         "required": [
           "name"
@@ -7307,6 +7806,13 @@
           },
           "message": {
             "type": "string"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         }
       },
@@ -7339,6 +7845,23 @@
         ],
         "type": "string"
       },
+      "FolderRemoval": {
+        "required": [
+          "albums",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "albums": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "GenreDto": {
         "required": [
           "id",
@@ -7352,6 +7875,50 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "GonePlaylistTrackDto": {
+        "required": [
+          "addedAt",
+          "artist",
+          "durationInSeconds",
+          "fileGone",
+          "id",
+          "position",
+          "title",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "durationInSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileGone": {
+            "type": "boolean"
           }
         }
       },
@@ -7959,6 +8526,7 @@
       },
       "MixListDto": {
         "required": [
+          "inMixes",
           "mixes",
           "suggested"
         ],
@@ -7976,6 +8544,74 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "inMixes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MixMarkDto": {
+        "required": [
+          "isMix",
+          "trackIds"
+        ],
+        "type": "object",
+        "properties": {
+          "trackIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "isMix": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MixMarkedDto": {
+        "required": [
+          "changed",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "more": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MixPageDto": {
+        "required": [
+          "total",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
           }
         }
       },
@@ -7988,7 +8624,8 @@
           "Ready",
           "Failed",
           "SearchFailed",
-          "Removed"
+          "Removed",
+          "Marked"
         ],
         "type": "string"
       },
@@ -8154,6 +8791,7 @@
           "id",
           "lastScan",
           "path",
+          "removing",
           "scanHeld",
           "trackCount"
         ],
@@ -8184,6 +8822,9 @@
             "$ref": "#/components/schemas/AlbumsWithoutName"
           },
           "scanHeld": {
+            "type": "boolean"
+          },
+          "removing": {
             "type": "boolean"
           },
           "gpuOffer": {
@@ -8285,6 +8926,28 @@
           "Estimated"
         ],
         "type": "string"
+      },
+      "NameProblem": {
+        "enum": [
+          "Taken",
+          "Reserved",
+          "TooLong"
+        ],
+        "type": "string"
+      },
+      "NamesCheckDto": {
+        "required": [
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "problems": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NameProblem"
+            }
+          }
+        }
       },
       "NeverSplitRequest": {
         "required": [
@@ -8813,6 +9476,7 @@
           "createdAt",
           "description",
           "durationInSeconds",
+          "gone",
           "id",
           "name",
           "trackCount",
@@ -8857,6 +9521,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlaylistTrackDto"
+            }
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GonePlaylistTrackDto"
             }
           }
         }
@@ -10057,6 +10727,10 @@
             "items": {
               "$ref": "#/components/schemas/AlbumMoveDto"
             }
+          },
+          "saveId": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -10188,6 +10862,30 @@
           }
         }
       },
+      "TrackFileInfoDto": {
+        "required": [
+          "fileName",
+          "sizeInBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "sizeInBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "audioMd5": {
+            "type": "string",
+            "nullable": true
+          },
+          "folder": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "TrackIdsRequestDto": {
         "required": [
           "trackIds"
@@ -10241,6 +10939,36 @@
           "happy": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "TrackNameDto": {
+        "required": [
+          "fileName",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackNamesDto": {
+        "required": [
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackNameDto"
+            }
           }
         }
       },

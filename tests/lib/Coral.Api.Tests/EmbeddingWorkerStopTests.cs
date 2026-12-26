@@ -26,14 +26,17 @@ public class EmbeddingWorkerStopTests
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<TrackAnalysis> Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public string? Path { get; private set; }
+
         public Task<TrackAnalysis> RunAnalysis(string filePath, double durationSeconds, CancellationToken cancellationToken = default)
         {
+            Path = filePath;
             Started.TrySetResult();
             return Finish.Task;
         }
     }
 
-    private sealed record Setup(IHost Host, BusyAnalyser Analyser, IEmbeddingService Embeddings, ErrorLog Log);
+    private sealed record Setup(IHost Host, CoralDbContext Library, BusyAnalyser Analyser, IEmbeddingService Embeddings, ErrorLog Log);
 
     private sealed class ErrorLog : ILoggerProvider, ILogger
     {
@@ -51,7 +54,8 @@ public class EmbeddingWorkerStopTests
         public void Dispose() { }
     }
 
-    private static async Task<Setup> Analysing()
+    /// <param name="renamed">The file's name in the library now; the job was queued with /music/busy.flac.</param>
+    private static async Task<Setup> Analysing(string renamed = "/music/busy.flac")
     {
         var builder = Host.CreateApplicationBuilder();
         var log = new ErrorLog();
@@ -66,19 +70,24 @@ public class EmbeddingWorkerStopTests
         builder.Services.AddSingleton(Substitute.For<IEmbeddingModelDownloader>());
         builder.Services.AddSingleton<ITrackAnalyser>(analyser);
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddDbContext<CoralDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        var id = Guid.NewGuid();
+        builder.Services.AddLibraryWith([id]);
         builder.Services.AddScoped(_ => Substitute.For<IScanReporter>());
         builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingWorker>());
         var host = builder.Build();
+        // The track's file, by the id AddLibraryWith gives it
+        var library = host.Services.CreateScope().ServiceProvider.GetRequiredService<CoralDbContext>();
+        library.AudioFiles.Add(new AudioFile { Id = id, FilePath = renamed });
+        await library.SaveChangesAsync();
         await host.StartAsync();
         await channel.GetWriter().WriteAsync(new EmbeddingJob(new Track
         {
-            Id = Guid.NewGuid(), Title = "Busy", DurationInSeconds = 90, AudioFile = new AudioFile { FilePath = "/music/busy.flac" },
+            Id = id, Title = "Busy", DurationInSeconds = 90, AudioFile = new AudioFile { FilePath = "/music/busy.flac" },
         }, null));
         await analyser.Started.Task.WaitAsync(Limit);
-        return new Setup(host, analyser, embeddings, log);
+        return new Setup(host, library, analyser, embeddings, log);
     }
 
     [Fact]
@@ -107,6 +116,27 @@ public class EmbeddingWorkerStopTests
         var stop = host.StopAsync();
         s.Analyser.Finish.SetException(new OperationCanceledException("Coral is closing."));
         await stop.WaitAsync(Limit);
+        await s.Embeddings.DidNotReceive().RecordFailedEmbeddingAsync(Arg.Any<Guid>(), Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task AFileRenamedWhileItWaited_IsReadUnderItsNewName()
+    {
+        var s = await Analysing("/music/renamed.flac");
+        using var host = s.Host;
+        Assert.Equal("/music/renamed.flac", s.Analyser.Path);
+        s.Analyser.Finish.SetResult(new TrackAnalysis([1f], null, null));
+        await host.StopAsync().WaitAsync(Limit);
+    }
+
+    [Fact]
+    public async Task AFileRenamedWhileItIsRead_IsNotAFailure()
+    {
+        var s = await Analysing();
+        using var host = s.Host;
+        await s.Library.AudioFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, "/music/renamed.flac"));
+        s.Analyser.Finish.SetException(new FileNotFoundException("/music/busy.flac"));
+        await host.StopAsync().WaitAsync(Limit);
         await s.Embeddings.DidNotReceive().RecordFailedEmbeddingAsync(Arg.Any<Guid>(), Arg.Any<string>());
     }
 

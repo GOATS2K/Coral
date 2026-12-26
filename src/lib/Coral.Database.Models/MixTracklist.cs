@@ -2,7 +2,7 @@ namespace Coral.Database.Models;
 
 public enum MixState
 {
-    /// <summary>A user hid the offer: this track is no mix. It has no lines.</summary>
+    /// <summary>A user hid the offer or took the track out of Mixes. Lines it had stay stored.</summary>
     NotAMix,
     /// <summary>Waits until every track in the library has a fingerprint.</summary>
     Learning,
@@ -16,6 +16,8 @@ public enum MixState
     SearchFailed,
     /// <summary>A user removed the tracklist. Its lines stay stored, for Undo and for making it again.</summary>
     Removed,
+    /// <summary>A user said this track is a mix. It has no tracklist yet: Coral offers one.</summary>
+    Marked,
 }
 
 /// <summary>
@@ -33,13 +35,13 @@ public class MixTracklist : BaseTable
     public int DurationInSeconds { get; set; }
     public string FileName { get; set; } = "";
 
-    /// <summary>What Coral does with the mix. Never touches the lines, and never raises <see cref="Revision"/>.</summary>
+    /// <summary>What Coral does with the mix, and whether the track is in Mixes. Never touches the lines.</summary>
     public MixState State { get; set; }
 
     /// <summary>A user changed the lines: a search then only names free "ID - ID" lines.</summary>
     public bool Edited { get; set; }
 
-    /// <summary>Goes up when the lines change or the tracklist is removed. A save must name the one it saw.</summary>
+    /// <summary>Goes up when the lines change, the tracklist is removed or the track is taken out of Mixes. A save must name the one it saw.</summary>
     public int Revision { get; set; }
 
     public List<MixTune> Tunes { get; set; } = [];

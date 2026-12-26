@@ -4,7 +4,7 @@ namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// The whole setup against a scratch Coral.Api with an empty data folder at CORAL_SETUP_SERVER (host:port; skipped
-/// without it): Set up, the admin account, tests/Content added, the scan ends, Done, Home has albums.
+/// without it): Set up, the admin account, tests/Content picked and counted, Done, the scan ends, Home has albums.
 /// The server can be set up only once, so start a new one for each run.
 /// </summary>
 public class SetupLiveTests
@@ -31,17 +31,19 @@ public class SetupLiveTests
         Assert.Null(setup.Message);
         Assert.Equal(SetupStep.Music, setup.Step);
         Assert.True(shell.IsSignedIn);
-        // On this computer: the folder picker is offered.
-        Assert.True(setup.CanPickFolder);
 
         var content = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Content"));
         Assert.True(Directory.Exists(content), content);
-        setup.NewPath = content;
-        await setup.AddCommand.ExecuteAsync(null);
-        Assert.Null(setup.Message);
-        Assert.Equal(content, Assert.Single(setup.Folders).Path);
+        var music = setup.Music!;
+        music.Path = content;
+        music.Enter();
+        for (var i = 0; i < 100 && !music.Picked[0].Counted; i++) await Task.Delay(100);
+        Assert.Null(music.Picked[0].Error);
+        Assert.True(music.Picked[0].Count!.Found > 0);
+        await music.DoneCommand.ExecuteAsync(null);
+        Assert.Null(shell.Setup);
+        Assert.IsType<HomePageViewModel>(shell.CurrentPage);
         if (shell.Modal is GpuOfferDialog offer) await offer.NoCommand.ExecuteAsync(null);
-        for (var i = 0; i < 300 && !setup.Watching.IsCompleted; i++) await Task.Delay(200);
         var folders = await shell.Api!.MusicFolders();
         for (var i = 0; i < 300 && folders.Any(f => f.Scan is { CompletedAt: null } || f.TrackCount == 0); i++)
         {
@@ -50,9 +52,6 @@ public class SetupLiveTests
         }
         Assert.True(Assert.Single(folders).TrackCount > 0);
 
-        setup.DoneCommand.Execute(null);
-        Assert.Null(shell.Setup);
-        Assert.IsType<HomePageViewModel>(shell.CurrentPage);
         var albums = await shell.Api!.AllAlbums();
         Assert.NotEmpty(albums);
         shell.SignOut();

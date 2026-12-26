@@ -87,6 +87,7 @@ public sealed class MusicFoldersTests : IDisposable
         var added = await Add(good, missing, music, inner, parent, good, goodInner);
 
         Assert.Empty(added.Libraries);
+        Assert.Equal([child], added.Problems[3].Folders);
         Assert.Equal([
             new FolderProblem(missing, FolderProblemReason.NotFound, "That folder doesn't exist on the server."),
             new FolderProblem(music, FolderProblemReason.AlreadyAdded, "That folder has already been added."),
@@ -94,8 +95,68 @@ public sealed class MusicFoldersTests : IDisposable
             new FolderProblem(parent, FolderProblemReason.ContainsMusicFolder, $"Coral already has {child}, which is inside this folder."),
             new FolderProblem(good, FolderProblemReason.Repeated, "This folder is in the list twice."),
             new FolderProblem(goodInner, FolderProblemReason.InsideMusicFolder, $"This folder is inside {good}, which is also in the list."),
-        ], added.Problems);
+        ], added.Problems.Select(p => p with { Folders = null }));
         Assert.Equal(2, (await Stored()).Count);
+        Assert.Empty(Queued());
+    }
+
+    [Fact]
+    public async Task AFolderWithFoldersInside_IsAdded_WhenAllOfThemAreNamed()
+    {
+        var parent = Folder("parent");
+        string[] inside = [Folder("parent/House"), Folder("parent/Techno")];
+        await Add(inside);
+        Queued();
+        async Task<AddFoldersResult> Combine(params string[]? with)
+        {
+            await using var db = Database();
+            return await Service(db).AddMusicFolders([new NewMusicFolder(parent, CombineWith: with)]);
+        }
+
+        foreach (var with in new[] { null, new[] { inside[0] } })
+        {
+            var problem = Assert.Single((await Combine(with)).Problems);
+            Assert.Equal((FolderProblemReason.ContainsMusicFolder, "Coral already has 2 folders inside this folder."), (problem.Reason, problem.Message));
+            Assert.Equal(inside, problem.Folders);
+        }
+        Assert.Empty(Queued());
+
+        var added = await Combine(inside);
+        Assert.Empty(added.Problems);
+        // The folders inside stay until its first scan
+        Assert.Equal([parent, .. inside], (await Stored()).Select(l => l.LibraryPath));
+        Assert.Equal(added.Libraries[0].Id, Assert.Single(Queued()).Library.Id);
+    }
+
+    [Fact]
+    public async Task OverlappingFoldersInside_AreRefused_AndNothingChanges()
+    {
+        var parent = Folder("parent");
+        string[] inside = [Folder("parent/House"), Folder("parent/House/Deep")];
+        // Only an older Coral added both
+        await using (var db = Database())
+        {
+            db.MusicLibraries.AddRange(inside.Select(p => new MusicLibrary
+            {
+                LibraryPath = p, AudioFiles = [new AudioFile { FilePath = Path.Combine(p, "1.flac"), AudioMetadata = new AudioMetadata { Codec = "FLAC" } }],
+            }));
+            await db.SaveChangesAsync();
+        }
+        async Task<List<string>> All()
+        {
+            await using var db = Database();
+            return await db.AudioFiles.OrderBy(f => f.FilePath).Select(f => $"{f.Id} {f.FilePath} {f.Library.LibraryPath}").ToListAsync();
+        }
+        var before = await All();
+
+        foreach (var with in new[] { null, inside })
+        {
+            await using var db = Database();
+            var problem = Assert.Single((await Service(db).AddMusicFolders([new NewMusicFolder(parent, CombineWith: with)])).Problems);
+            Assert.Equal(new FolderProblem(parent, FolderProblemReason.ContainsMusicFolder, $"Coral already has {inside[0]}, which is inside this folder."), problem);
+        }
+        Assert.Equal(inside, (await Stored()).Select(l => l.LibraryPath));
+        Assert.Equal(before, await All());
         Assert.Empty(Queued());
     }
 

@@ -17,7 +17,7 @@ namespace Coral.Desktop.Tests;
 /// meanwhile. With CORAL_VIEW_OUT set, each state is saved as a PNG.
 /// </summary>
 /// <remarks>
-/// Runs with no other test: it changes static wait times (FolderScans.OlderServerWait, WatchEvery, ScanPoll) that the
+/// Runs with no other test: it changes static wait times (WatchEvery, ScanPoll) that the
 /// pages of other tests read too, like SetupTests.
 /// </remarks>
 [Collection(nameof(FolderScanViewTests))]
@@ -69,10 +69,10 @@ public class FolderScanViewTests
         var api = Make.Api(admin: true);
         api.MusicFolders(Arg.Any<CancellationToken>()).Returns(_ =>
             Task.FromResult<IReadOnlyList<MusicFolderDto>>(server.HasFolder ? [server.Folder] : []));
-        api.AddMusicFolder(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        api.AddMusicFolders(Arg.Any<AddMusicFoldersRequest>(), Arg.Any<CancellationToken>()).Returns(_ =>
         {
             server.HasFolder = true;
-            return Task.FromResult(server.Folder);
+            return Task.FromResult(new MusicFoldersAddedDto { Folders = [server.Folder] });
         });
         api.RecentlyAddedAlbums(Arg.Any<CancellationToken>()).Returns(_ => server.Albums.ToList());
         api.MostPlayedAlbums(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>([]));
@@ -141,8 +141,12 @@ public class FolderScanViewTests
             var page = new MusicFoldersPageViewModel(ui.Shell);
             ui.Shell.Navigate(page);
             await Until(() => !page.IsLoading, "the page");
-            page.NewPath = "/srv/music";
-            await page.AddCommand.ExecuteAsync(null);
+            page.AddCommand.Execute(null);
+            var wizard = Assert.IsType<AddMusicWizard>(ui.Shell.Modal);
+            wizard.Path = "/srv/music";
+            wizard.Enter();
+            await wizard.DoneCommand.ExecuteAsync(null);
+            Assert.Null(ui.Shell.Modal);
             var row = () => Assert.Single(page.Folders).Detail;
             Assert.Equal("Waiting to scan", row());
             await Save(window, "folder-row-waiting.png");
@@ -179,38 +183,6 @@ public class FolderScanViewTests
         ui.Shell.Navigate(page);
         await Until(() => !page.IsLoading, "the page");
         Assert.Equal("Waiting to scan", Assert.Single(page.Folders).Detail);
-    }
-
-    [AvaloniaFact]
-    public async Task AnOlderServersRow_LeavesZeroTracks_WhenTheHubTellsOfTheScan()
-    {
-        MusicFoldersPageViewModel.WatchEvery = TimeSpan.FromMilliseconds(20);
-        FolderScans.OlderServerWait = TimeSpan.Zero;   // only the hub's event moves it
-        var server = new Server();
-        // No scanHeld, no pendingScan: the add's answer of a server before them
-        server.Set(f => f with { ScanHeld = null });
-        var ui = await ViewShell.Create(Api(server), name: "folder-scan-older");
-        var hub = new FakeLibraryHub();
-        await ui.Shell.ListenToLibrary(hub);
-        try
-        {
-            var page = new MusicFoldersPageViewModel(ui.Shell);
-            ui.Shell.Navigate(page);
-            await Until(() => !page.IsLoading, "the page");
-            page.NewPath = "/srv/music";
-            await page.AddCommand.ExecuteAsync(null);
-            Assert.Equal("0 tracks", Assert.Single(page.Folders).Detail);
-
-            // Counted: the older server lists the scan now, and sends the count
-            server.Set(f => f with { Scan = server.Scan(null, expected: 120) });
-            hub.Events.ScanMoved(new ScanProgress(server.RequestId, Counted: true, ExpectedTracks: 120));
-            await Until(() => page.Folders[0].Detail == "Scanning · 0 of 120", "the counted scan");
-        }
-        finally
-        {
-            MusicFoldersPageViewModel.WatchEvery = TimeSpan.FromSeconds(2);
-            FolderScans.OlderServerWait = TimeSpan.FromSeconds(30);
-        }
     }
 
     /// <summary>

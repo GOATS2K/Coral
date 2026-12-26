@@ -112,11 +112,10 @@ public sealed partial class ShellViewModel
         home.Refresh().Forget();
     }
 
-    /// <summary>The hub told of a scan: the open folder rows (Settings › Music folders, setup) follow it.</summary>
+    /// <summary>The hub told of a scan: the open folder rows (Settings › Music folders) follow it.</summary>
     private void ScanHeard()
     {
         (CurrentPage as MusicFoldersPageViewModel)?.ScanHeard();
-        Setup?.ScanHeard();
     }
 
     /// <summary>Back at the window after some time: the open page asks again, for whatever changed unheard.</summary>

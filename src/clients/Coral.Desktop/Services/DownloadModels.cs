@@ -54,7 +54,10 @@ public sealed record DownloadOwner(Guid? Id, string Name);
 /// <param name="Items">The downloads, newest first.</param>
 /// <param name="Deleting">Files that still have to be deleted (full paths). A start goes on with them.</param>
 /// <param name="Owner">Null: nobody signed in since they were deleted, or a version before owners were saved.</param>
-internal sealed record DownloadIndex(IReadOnlyList<DownloadItem> Items, IReadOnlyList<string>? Deleting = null, DownloadOwner? Owner = null);
+/// <param name="Location">The folder in use, since a Change…. Null: the one in the preferences.</param>
+/// <param name="MovingFrom">Folders that still hold files to move to it. A start goes on with them.</param>
+internal sealed record DownloadIndex(IReadOnlyList<DownloadItem> Items, IReadOnlyList<string>? Deleting = null, DownloadOwner? Owner = null,
+    string? Location = null, IReadOnlyList<string>? MovingFrom = null);
 
 /// <summary>The drive the downloads go to, in bytes.</summary>
 public sealed record DriveSpace(long Total, long Free);

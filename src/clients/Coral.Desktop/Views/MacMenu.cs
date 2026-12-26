@@ -187,17 +187,10 @@ internal sealed class MacMenu
     {
         var file = AddMenu("File");
         Add(file, "New Playlist", () => InLibrary && !_shell.Offline, InWindow(() => _shell.NewPlaylistCommand.Execute(null)), Key.N);
-        Add(file, "Add Music Folder…", () => InLibrary && _shell is { IsAdmin: true, Offline: false }, InWindow(AddMusicFolder));
+        Add(file, "Add Music Folder…", () => InLibrary && _shell is { IsAdmin: true, Offline: false }, InWindow(_shell.OpenAddMusic));
         Add(file, "Downloads", () => InLibrary, InWindow(() => _shell.GoDownloadsCommand.Execute(null)), update: i => i.IsVisible = _shell.HasDownloads);
         file.Add(new NativeMenuItemSeparator());
         Add(file, "Close Window", () => AnyWindow, _main.CloseShown, Key.W);
-    }
-
-    /// <summary>As Home's "Add a music folder".</summary>
-    private void AddMusicFolder()
-    {
-        if (_shell.UsesThisComputer && _shell.PickFolder is not null) _shell.PickAndAddFolder().Forget();
-        else _shell.Navigate(new MusicFoldersPageViewModel(_shell));
     }
 
     private void AddEdit()
@@ -213,7 +206,12 @@ internal sealed class MacMenu
             if (Focused is TextBox box) box.Copy();
             else (Focused as SelectableTextBlock)?.Copy();
         }, Key.C);
-        AddText(edit, "Paste", Key.V, KeyModifiers.Meta, t => t.CanPaste, t => t.Paste());
+        // Also a picture, into an open cover.
+        Add(edit, "Paste", () => _main.IsVisible && (_shell.Modal is CoverDialog || Focused is TextBox { CanPaste: true }), () =>
+        {
+            if (_shell.Modal is CoverDialog cover) PictureInput.PasteInto(cover, _main);
+            else (Focused as TextBox)?.Paste();
+        }, Key.V);
         AddText(edit, "Select All", Key.A, KeyModifiers.Meta, _ => true, t => t.SelectAll());
         edit.Add(new NativeMenuItemSeparator());
         Add(edit, "Find", () => InLibrary, InWindow(_main.Find), Key.F);

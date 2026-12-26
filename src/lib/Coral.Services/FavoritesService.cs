@@ -118,7 +118,8 @@ public class FavoritesService : IFavoritesService
     {
         var userId = UserId;
         var tracks = await _context.PlaylistTracks
-            .CountAsync(pt => pt.Playlist.Type == PlaylistType.LikedSongs && pt.Playlist.UserId == userId);
+            .CountAsync(pt => pt.Playlist.Type == PlaylistType.LikedSongs && pt.Playlist.UserId == userId
+                && _context.Tracks.Any(t => t.Id == pt.TrackId));
         var albums = await _context.FavoriteAlbums.CountAsync();
         var artists = await _context.FavoriteArtists.CountAsync();
         return new FavoritesSummaryDto(tracks, albums, artists);

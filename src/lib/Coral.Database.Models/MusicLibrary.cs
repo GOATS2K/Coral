@@ -12,6 +12,10 @@
         /// </summary>
         public bool ScanHeld { get; set; }
 
+        /// <summary>The user removed the folder. ScanWorker takes its tracks out and then deletes this row.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]   // MusicFolderDto has it
+        public bool Removing { get; set; }
+
         /// <summary>
         /// A scan wrote or deleted tracks and hasn't joined albums since (AlbumJoins). Set with the first change, cleared
         /// after the join step, so a scan stopped in between leaves it for the next one.

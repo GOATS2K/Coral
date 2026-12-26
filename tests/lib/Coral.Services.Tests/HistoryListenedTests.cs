@@ -2,6 +2,7 @@ using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.Helpers;
+using Coral.Services.LastFm;
 using Coral.TestProviders;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ namespace Coral.Services.Tests;
 public class HistoryListenedTests : TransactionTestBase
 {
     private readonly ILibraryService _libraryService = Substitute.For<ILibraryService>();
-    private readonly IPlaybackService _playbackService = Substitute.For<IPlaybackService>();
+    private readonly ScrobbleQueue _scrobbles = new ScrobbleQueue(new LastFmKey("key", "secret"));
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -29,7 +30,7 @@ public class HistoryListenedTests : TransactionTestBase
     private IHistoryService Service(CoralDbContext? context = null)
     {
         context ??= TestDatabase.Context;
-        return new HistoryService(context, _libraryService, _playbackService,
+        return new HistoryService(context, _libraryService, _scrobbles,
             new MemoryCache(new MemoryCacheOptions()), _time,
             new AlbumMappingHelper(context), new FavoritedMappingHelper(context));
     }
@@ -170,8 +171,6 @@ public class HistoryListenedTests : TransactionTestBase
     public async Task LogPlay_SameIdTwice_ChangesNothing()
     {
         var user = await CreateUser("alice");
-        var trackDto = new TrackDto { Id = TestDatabase.Believe.Id, Title = TestDatabase.Believe.Title };
-        _libraryService.GetTrackDto(TestDatabase.Believe.Id).Returns(trackDto);
         var id = Guid.NewGuid();
 
         Assert.Equal(LogPlayResult.Logged, await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id, playId: id));
@@ -182,7 +181,9 @@ public class HistoryListenedTests : TransactionTestBase
         var play = Assert.Single(await TestDatabase.Context.TrackPlays.AsNoTracking().ToListAsync());
         Assert.Equal(TestDatabase.Believe.Id, play.TrackId);
         Assert.Equal(50, play.ListenedSeconds);
-        _playbackService.Received(1).RegisterPlayback(trackDto);
+        Assert.True(_scrobbles.Reader.TryRead(out var started));
+        Assert.Equal(TestDatabase.Believe.Id, started?.TrackId);
+        Assert.False(_scrobbles.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -399,7 +400,7 @@ public class HistoryListenedConcurrencyTests : IDisposable
     {
         var context = new CoralDbContext(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite(ConnectionString).Options);
         var library = Substitute.For<ILibraryService>();
-        return new HistoryService(context, library, Substitute.For<IPlaybackService>(),
+        return new HistoryService(context, library, new ScrobbleQueue(new LastFmKey("key", "secret")),
             new MemoryCache(new MemoryCacheOptions()), _time,
             new AlbumMappingHelper(context), new FavoritedMappingHelper(context));
     }

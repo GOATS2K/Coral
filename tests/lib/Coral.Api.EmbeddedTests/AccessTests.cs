@@ -32,7 +32,6 @@ public class AccessTests
         new("HEAD", "api/stream/tracks/{trackId}/file", "A signed URL, checked in the action. Without one it answers 401."),
         new("GET", "api/stream/hls/{jobId}/{fileName}", "A stream's HLS files, found by its random job id."),
         new("HEAD", "api/stream/hls/{jobId}/{fileName}", "A stream's HLS files, found by its random job id."),
-        new("GET", "api/integrations/lastfm/callback/{callbackToken}", "Last.fm's redirect, checked by its one-time token."),
         new("*", "/hubs/library", "Scan progress. It has no [Authorize] yet (a follow-up)."),
         new("*", "/hubs/library/negotiate", "Scan progress. It has no [Authorize] yet (a follow-up)."),
         new("*", "/api/{**path}", "Unknown API routes: an ApiError 404."),

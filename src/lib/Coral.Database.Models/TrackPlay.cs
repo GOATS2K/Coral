@@ -48,4 +48,15 @@ public class TrackPlay : BaseTable
     /// </summary>
     public Guid? SeedPlaylistId { get; set; }
     public Playlist? SeedPlaylist { get; set; }
+
+    /// <summary>What Coral knows of this play at Last.fm. Null: not sent.</summary>
+    public ScrobbleState? Scrobble { get; set; }
+}
+
+public enum ScrobbleState
+{
+    /// <summary>Sent, with no answer yet. After a timeout or a stop, Coral asks Last.fm if it has the play.</summary>
+    Sending = 1,
+    /// <summary>Last.fm has it or doesn't want it. Never sent again.</summary>
+    Done = 2,
 }

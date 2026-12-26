@@ -36,7 +36,7 @@ public static class TrackAnalysisStore
 
         if (analysis.Bpm is { } estimate)
         {
-            var bpm = await MatchLibraryAsync(context, trackId, estimate.Bpm, cancellationToken);
+            var bpm = await MatchLibraryAsync(context, trackId, estimate, cancellationToken);
             updated += await context.Tracks
                 .Where(t => t.Id == trackId && t.BpmSource != BpmSource.Tag)
                 .ExecuteUpdateAsync(u => u
@@ -70,23 +70,33 @@ public static class TrackAnalysisStore
             logger.LogWarning("Track {TrackId} is not in the database. Its key, BPM, mood, valence and energy are not saved.", trackId);
     }
 
-    /// <summary>The estimate as the album's tag BPMs read it, or else the genre's (<see cref="LibraryTempo.Choose"/>).</summary>
-    private static async Task<double> MatchLibraryAsync(CoralDbContext context, Guid trackId, double bpm,
+    /// <summary>
+    /// The estimate as the album's tag BPMs read it, or else its artists', or else the genre's (<see cref="LibraryTempo.Choose"/>).
+    /// </summary>
+    private static async Task<double> MatchLibraryAsync(CoralDbContext context, Guid trackId, BpmEstimate estimate,
         CancellationToken cancellationToken)
     {
         var track = await context.Tracks
             .Where(t => t.Id == trackId)
-            .Select(t => new { t.AlbumId, t.GenreId })
+            .Select(t => new { t.AlbumId, t.GenreId, Genre = t.Genre!.Name })
             .FirstOrDefaultAsync(cancellationToken);
-        if (track == null) return bpm;
+        if (track == null) return estimate.Bpm;
 
-        var albumTags = await TagBpms(context.Tracks.Where(t => t.AlbumId == track.AlbumId && t.Id != trackId))
+        var nearTags = await TagBpms(context.Tracks.Where(t => t.AlbumId == track.AlbumId && t.Id != trackId))
             .ToListAsync(cancellationToken);
-        var genreTags = albumTags.Count >= LibraryTempo.MinAlbumTags || track.GenreId == null
+        if (nearTags.Count < LibraryTempo.MinNearTags)
+        {
+            var artists = context.Tracks.Where(t => t.Id == trackId).SelectMany(t => t.ArtistLinks).Select(l => l.ArtistWithRole.ArtistId);
+            nearTags = await TagBpms(context.Tracks.Where(t => t.Id != trackId
+                    && t.ArtistLinks.Any(l => artists.Contains(l.ArtistWithRole.ArtistId))))
+                .ToListAsync(cancellationToken);
+        }
+        IReadOnlyCollection<double> genreTags = nearTags.Count >= LibraryTempo.MinNearTags || track.GenreId == null
             ? []
             : await TagBpms(context.Tracks.Where(t => t.GenreId == track.GenreId && t.Id != trackId))
                 .ToListAsync(cancellationToken);
-        return LibraryTempo.Choose(bpm, albumTags, genreTags);
+        if (genreTags.Count == 0) genreTags = LibraryTempo.UsualTempos(track.Genre);
+        return LibraryTempo.Choose(estimate.Bpm, nearTags, genreTags, estimate.Faster);
     }
 
     private static IQueryable<double> TagBpms(IQueryable<Track> tracks) => tracks

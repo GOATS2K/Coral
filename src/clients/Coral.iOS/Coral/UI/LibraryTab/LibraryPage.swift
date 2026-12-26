@@ -189,6 +189,7 @@ private struct LibraryRows: View {
         VStack(spacing: 0) {
             if let compilations {
                 LibraryRow(route: .group(.compilations, "Compilations"), title: "Compilations", detail: compilations.countText, art: compilations.artworks.first)
+                    .greyed(app.greyed(group: .compilations))
             }
             if !l.genres.isEmpty {
                 LibraryRow(route: .genres, title: "Genres", detail: plural(l.genres.count, "genre"), symbol: "guitars")

@@ -319,7 +319,7 @@ struct DownloadsPage: View {
             art(i)
             let size = Text(byteSize(app.downloads.size(i))).font(.subheadline).monospacedDigit().foregroundStyle(SettingsColor.value)
             VStack(alignment: .leading, spacing: 1) {
-                Text(i.title).font(.body).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                Text(i.title).font(.body).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
                 Text("\(i.kind) · \(plural(i.entries.count, "track"))").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 // Larger Text: the size drops below the title instead of squeezing it.
                 if typeSize.isAccessibilitySize { size }

@@ -28,7 +28,9 @@ final class Player {
     var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false); updateNowPlaying() } } }
     var waitingFrom = 0.0
     func wait(from p: Double) { waitingFrom = p; waiting = true }
-    var position: Double = 0
+    var position: Double = 0 { didSet { mix.follow(current?.track.id, at: position) } }
+    /// The tracklist of the playing mix.
+    let mix = MixPlayback()
     var duration: Double = 0
     var error: String?
     /// The error is about this one track (it can be skipped), not the connection.
@@ -450,6 +452,7 @@ final class Player {
 
     func next() {
         TrackTiming.mark("next", reset: true)
+        if let tune = mixSteps?.next(from: position) { return seek(to: Double(tune.start)) }
         if send(HubCommand(kind: .Next)) { return }
         guard let i = index, let n = nextIndex(after: i) else { return }
         load(n)
@@ -459,6 +462,7 @@ final class Player {
     /// cover always goes to the track before.
     func previous(restart: Bool = true) {
         TrackTiming.mark("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
+        if let tune = mixSteps?.previous(from: position, restart: restart) { return seek(to: Double(tune.start)) }
         if send(HubCommand(kind: .Previous)) { return }
         guard let i = index else { return }
         // Only restart a track that has really played 3 s; a late time-pos from the track before

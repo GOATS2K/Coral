@@ -57,7 +57,7 @@ public record MixDto
     public MixState State { get; init; }
     /// <summary>Send it with a save: the save fails with 409 when the tracklist changed since.</summary>
     public int Revision { get; init; }
-    /// <summary>A user changed the lines. Coral then only names free "ID - ID" lines.</summary>
+    /// <summary>A user changed the lines. A new search keeps the user's.</summary>
     public bool Edited { get; init; }
     public List<MixTuneDto> Tunes { get; init; } = [];
     /// <summary>While Learning: how far Coral is with the library.</summary>

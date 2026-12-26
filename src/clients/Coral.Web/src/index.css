@@ -325,6 +325,14 @@ i.split .yr { flex: none; white-space: pre; }
 .np .panel { position: relative; padding: 16px 12px 24px; }
 .np .np-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; margin-bottom: 4px; }
 .np .np-head h2 { flex: 1; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
+.np .np-titles { flex: 1; display: flex; gap: 16px; }
+.np .np-titles h2 { flex: none; }
+.np .np-titles button { font: inherit; letter-spacing: inherit; color: var(--text); opacity: .5; }
+.np .np-titles button:hover { opacity: .8; }
+.np .np-titles button[aria-pressed='true'] { opacity: 1; }
+/* A panel dragged narrow has no room for both titles beside See all. */
+.np { container: np / inline-size; }
+@container np (max-width: 339px) { .np .np-titles h2 { font-size: 17px; } }
 .np .np-head a { margin-right: 4px; font-size: 15px; font-weight: 600; color: var(--text); }
 .np .np-head .ib { color: var(--text); background: var(--pill); }
 .np .h2 { padding: 0 12px; margin: 24px 0 4px; }
@@ -1363,7 +1371,7 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
 .tl-page .tl-rows { overflow: visible; }
 .tl-page .tr { padding-left: 4px; } .tl-page .tr .d { display: none; }
 .tl-panel .tl-rows { margin: 0; overflow: visible; }
-.tl-panel .tr { padding: 0 4px; gap: 10px; } .tl-panel .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
+.tl-panel .tl-rows .tr { padding: 0 4px; gap: 10px; } .tl-panel .tl-rows .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
 .tl-done { opacity: .5; } .tl-done:hover { opacity: 1; }
 .now .tl-now { display: block; max-width: 100%; text-align: left; font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) { .tracklist .tr .more { margin-left: 4px; } .tracklist .tr .bpm { width: auto; } }

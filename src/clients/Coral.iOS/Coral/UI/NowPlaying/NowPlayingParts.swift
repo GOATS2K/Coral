@@ -128,11 +128,10 @@ struct SeekBar: View {
     var body: some View {
         let d = max(player.duration, 1)
         let t = scrub ?? player.position
-        let tunes = player.playingMix
         VStack(spacing: 4) {
             GeometryReader { g in
                 let p = CGFloat(min(1, max(0, t / d)))
-                let gaps = tunes?.steps.map { Double($0.start) / d } ?? []
+                let gaps = player.playingMix?.steps.map { Double($0.start) / d } ?? []
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.track).frame(height: 6).mask { TuneGaps(at: gaps) }
                     // A glow sweeps the track, under the fill, while loading or retrying.
@@ -158,11 +157,6 @@ struct SeekBar: View {
             HStack {
                 Text(fmt(t))
                 Spacer()
-                // In a mix the tune under the finger.
-                if let scrub, let tune = tunes?.step(at: scrub).map({ tunes!.steps[$0] }) {
-                    Text(tune.name).lineLimit(1)
-                    Spacer()
-                }
                 // Remaining or the track's length: Settings › Appearance.
                 Text(app.settings.nowPlayingTime == .total ? fmt(d) : "-" + fmt(max(0, d - t)))
             }

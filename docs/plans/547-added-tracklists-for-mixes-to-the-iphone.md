@@ -1,0 +1,159 @@
+# 547: Tracklists for mixes on the iPhone, part 1: the mix's page and the player
+
+The player's design is `design/ios-mix-tracklist` at f9001d69, approved. Its two commits are on this branch, unchanged but
+for main's newer lines. The other screens are new here, and their pictures wait for approval.
+
+Write as little code as possible to solve the problem.
+
+## In the app now
+
+I ran main and this branch on the simulator, against the coral test server. The server made a real tracklist for
+"We Are 21 Continuous Mix (Continuous Mix 2)": 34 tunes, 29 known, 5 maybe, one of them with 3 matches.
+
+Main:
+
+- The mix is one row of an album and one long track in the player. Nothing says what plays.
+- The player shows the mix's name and "Various Artists". Up next has the album's next track. More like this is under it.
+- By its code, Next leaves the mix for the next queued track, also on the lock screen.
+
+This branch, with the tracklist read from a file:
+
+- The page, the mini player, the full player and the tracklist show the tune of the moment, as in the pictures.
+- **A fault to fix in the build:** a tap on a tune of a mix that isn't playing starts the mix at 0:00. The seek comes before
+  the audio is loaded and is lost.
+
+Not done: I could not open the web app. Chrome does not start in this task's sandbox. I read the web's code and its rules.
+
+## Goal
+
+A user sees what plays in a mix, goes from tune to tune, and finds the tracklist on the mix's own page, also offline.
+
+## What comes from #546 (PR #449)
+
+The plan and all of the code could be read. I use its `Mixes` list, its conversion of the server's tracks, its table style in
+`LibraryStore`, and its two operations in the generator's config. #546 is not merged yet, so the build starts after it. Both
+change the generated client, `AppModel`, `Navigation`, `CoralApp`, `TrackMenuItems` and `NowPlayingView`: this branch takes
+main in first, and the client is generated again.
+
+## What changes
+
+### 1. The tracklists (`Tracklists`, a new model)
+
+- `GET /api/mixes` after each library load says which tracks have a tracklist. A menu then has "Go to tracklist".
+- `GET /api/mixes/{trackId}` when the mix's page opens, when the mix starts to play, and for a downloaded mix.
+- Each loaded mix is saved in the app's database, one row per mix. Sign out clears them. A failed load keeps the saved one.
+- The phone has no connection to the library hub. While Coral looks, the open page asks again every 2 seconds (`Poll`).
+- An older server answers 404: no tracklists, and the app is as today.
+- It takes the place of the design's file (`CORAL_DEBUG_MIX`, `loadDesign`) and of `confirmed`. The design's own types give
+  way to the generated ones.
+
+### 2. The mix's page
+
+- Like an album's page: cover, title, artist, "Mix · 1 h · 29 of 34 tracks known · 5 maybe", Play, download, the tunes.
+  `AlbumView`'s cover and sliding panel move to `CoverPage`, and both pages use it.
+- A tap on a tune plays the mix from there. `Player.play` gets a start position, which `load` already takes. On another
+  device it sends PlayTracks, then Seek, as the web does.
+- A tune's ··· is the track menu, with "This is right" first for a Maybe. A tune with no track in the library has no ···.
+- States: Coral looks, waits, learns the library, can't read the file, or found nothing. Try again calls `/find`.
+- It opens from a track's menu ("Go to tracklist") and from the mix's name at the top of the full player.
+- Offline: the saved tracklist. If the mix isn't on the phone, the rows are greyed and a tap says why.
+
+### 3. The player
+
+- As the approved design. New: the seek bar has a 2pt gap where each tune begins.
+- "Maybe?" and "This is right" save with `PUT /api/mixes/{trackId}/tunes`, with the revision. The change shows at once and
+  goes back when the save fails. After a 409 the app loads the tracklist again. Offline a toast says why nothing changes.
+- "w/" shows only for a tune the server marks as `over`.
+
+### 4. The lock screen, Control Center and headphones
+
+- The title is the tune, its cover is the picture, and the mix's name is the album. For "ID - ID" and with no tune known: the
+  mix. It is written again when the tune changes. The time stays the mix's.
+- In a double it shows the first tune, as the full player's title does.
+- Next and Previous go from tune to tune: they already run the same code as the buttons.
+
+### 5. Play on
+
+The position and the queue already come from the other device, so the same code finds the tune. Next sends a Seek to it. To
+check: another device plays the mix, and the phone shows and skips its tunes.
+
+### 6. Plays
+
+No change. A tune inside a mix logs no play, as on web and desktop. A test checks that Next inside a mix sends none.
+
+## Copy
+
+| Before | After | From |
+| --- | --- | --- |
+| — | Tracklist / Show earlier / Maybe / Maybe? / ID - ID / w/ | design branch |
+| — | Go to tracklist | web |
+| — | Mix · 1 h · 29 of 34 tracks known · 5 maybe | web |
+| — | This is right | web |
+| — | Finding the tracks in this mix. / This can take a few minutes. | web |
+| — | 12 tracks found so far. / 45% of the mix searched. | web |
+| — | Waiting for another mix to finish. | web |
+| — | Coral is still learning your library. / 431 of 585 tracks. About 2 min left. | web, in two sentences |
+| — | Coral can’t read this file. / Try again | web |
+| — | Couldn’t look for the tracks. / Try again | web, the button says the rest |
+| — | Coral found no tracks from your library. | web, without its line about Import |
+| — | The tracklist changed. Try again. | web |
+| — | Couldn’t save the tracklist. Try again. | web |
+| — | You’re offline / You can change tracklists when you’re back online. | new, as for recommendations |
+
+VoiceOver: a row is "title, artist, Maybe, 10:15, Playing". The pill is "Maybe. Confirm this track".
+
+## Files (in `src/clients/Coral.iOS`)
+
+- New: `Coral/App/Tracklists.swift`, `Coral/Player/MixTracklist.swift`, `Coral/UI/Library/MixPage.swift`, `MixCard.swift`,
+  `CoverPage.swift`, `MixDesign.swift` (previews), `Coral/UI/NowPlaying/MixTracklistSection.swift`
+- `Coral/App`: `AppModel`, `LibraryStore`, `Navigation`, `CoralApp`, `Favourites`
+- `Coral/Player`: `Player`, `Player+LockScreen`, `NowPlayingInfo`
+- `Coral/UI`: `MiniPlayer`, `Library/AlbumView`, `Library/PageParts`, `Library/TrackMenuItems`, `NowPlaying/NowPlayingView`,
+  `NowPlaying/NowPlayingParts`
+- `openapi/openapi-generator-config.yaml`: `Mixes`, `Mix`, `FindTracksAgain`, `SaveTunes`, and `Coral/API/Generated`
+- `docs/design/ios/README.md`: the mix page, the player in a mix, the seek bar's gaps, the lock screen
+
+No change to the server.
+
+## Tests
+
+- **Unit**
+  - `MixTracklistTests` (from the design): steps, doubles, the heart, a tune nobody knows.
+  - `TracklistsTests` (new, on the fake server of the Tracks tests): load, 404, a failed load keeps the saved one, saved and
+    gone after sign out, confirm, 409, a failed save goes back, offline sends nothing, a late answer after sign out.
+  - `NowPlayingInfoTests`, `LockScreenCommandTests`, `PlayerNowPlayingTests`: a tune, "ID - ID", the change of tune, Next.
+  - `PlayReportTests`: Next in a mix logs no play. `HubMessageTests`: Next in a mix on another device sends a Seek.
+- **UI** (`MixUITests`, new): from a track's menu open the page, tap a tune, read it in the mini and full player, Next,
+  Previous, open the page from the player. It skips with no tracklist on the server.
+- **The code that uses what I change:** `LibraryUITests` and the album shot cases (`CoverPage`), `PlaybackUITests`,
+  `PlayOnUITests`, `LibraryStoreTests`, `NavigationLightingTests`. PR checks run the rest.
+- **As a user, about 15 minutes** on the simulator with a real mix: play from a tune, skip, scrub, the lock screen, confirm a
+  Maybe and see it on the server, download the mix and play it offline, open one that isn't on the phone, play it on another
+  device. Light, dark and the largest text.
+- `scripts/lint.sh` in CI: this Mac has no swiftlint.
+
+## Open questions
+
+1. Split as below? Part 1 is useful alone: tracklists made on web or desktop show on the phone.
+
+## Next tasks
+
+1. **Make a tracklist on the iPhone, and choose between matches.** The offer on an album, "Make a tracklist" in a track's menu,
+   what Coral does on the album's page, "Scan complete.", "Maybe · 3 matches" and the Choose track sheet. Its pictures are on
+   this task (12 to 17), for one approval. Its views are in the commit "design the tracklist offer and Choose track". The
+   build of this task starts by reverting that commit, so no unused code ships, and the next task brings it back.
+   About 230 lines, 110 of them written. Its new copy, all from the web but the sheet's line:
+
+   | Before | After |
+   | --- | --- |
+   | — | This looks like a mix. / 2 tracks look like mixes. |
+   | — | Coral can detect the tracks if they are in your library. |
+   | — | Make a tracklist / Make tracklists / Hide |
+   | — | Scan complete. / 29 of 34 tracks found, 5 maybe. / No tracks found. |
+   | — | Maybe · 3 matches / Choose track / 3 matches at 33:15 |
+
+## Size
+
+About 900 lines of app code, without tests, previews, docs and the generated client. About 650 are written on this branch:
+300 from the approved player, the rest the page. About 90 of those only moved out of `AlbumView` and `PlayShuffle`. About 250
+are still to write.

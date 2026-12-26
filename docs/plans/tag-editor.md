@@ -51,8 +51,9 @@ save left.
 
 ## Tag to filename
 
-The app makes the names from the saved tags while the user types (`formatName` in `tagPattern.ts`) and sends the names
-it shows (`TagEditService.Names.cs`). A name with `/`, or with another file type, is refused.
+Both apps make the names from the saved tags while the user types (`TagTemplate.Write`, `formatName` in `tagPattern.ts`),
+tested on `tests/Content/tagging/templates.json`, and send the names
+they show (`TagEditService.Names.cs`). A name with `/`, or with another file type, is refused.
 
 - **No file is overwritten.** The folder is listed, and names are compared without case and in one Unicode form, on
   every system. `File.Move` without overwrite is the last check. A name another file of the request leaves is free

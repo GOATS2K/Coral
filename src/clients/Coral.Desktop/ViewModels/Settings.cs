@@ -85,6 +85,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// </summary>
     public bool ShowServerUpdate => HasServerUpdate && !Shell.OnThisComputer;
 
+    /// <summary>Settings › Last.fm: the user's account there.</summary>
+    public LastFmViewModel LastFm { get; } = new();
+
     /// <summary>Settings › Updates: this app's own updates.</summary>
     public UpdatesViewModel Updates => Shell.Updates;
 

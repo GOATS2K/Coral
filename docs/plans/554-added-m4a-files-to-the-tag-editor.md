@@ -1,0 +1,167 @@
+# Added M4A files to the tag editor
+
+Don't merge before v2.1.0-beta.3 is out. The build starts after #552 (PR #423) is merged.
+
+## In the app now
+
+I ran this branch's server and web app on an album of copies: the qaac file of the test library (AAC, cover, Serato data),
+and ffmpeg files (AAC and ALAC as `.m4a`, one `.alac`, one `.mp4`, one raw `.aac`).
+
+- I set the genre and saved to Files. The dialog says "4 files not saved", with "M4A files can only be saved in Coral."
+  on each `.m4a`, and "Coral cannot write this type of file." on the `.alac`. No file changed.
+- The `.mp4` and the `.aac` are not in the library. The scan takes only `.m4a` and `.alac` of these types
+  (`DirectoryScanner.AudioFileFormats`), so the editor never sees the other two.
+- "Other tags" shows ITUNSMPB, the gapless data of iTunes, as a text field that can be edited.
+
+## Goal
+
+M4A files (AAC and ALAC) are written like the other formats: text tags, other tags, covers and Undo. The audio, the
+chapters and every atom that was not edited stay byte for byte.
+
+## What comes from #552
+
+I read its plan, its code and its tests on `origin/kiruna/552-added-aiff-and-wav-files-to-the-tag-edit`. It changes
+nothing in `.github/`, and I found no missing part. From there I use:
+
+- `ITagFormat` with `Snapshot`, `Restore`, `AudioDigest` and `SameAudio`, the list in `TagFormats.For`, and the `Formats`
+  and `CoverFormats` tests that each format joins
+- its way to refuse: `UnsupportedTagFormatException` gives "Coral cannot write the tags of this file.", with "Save in Coral"
+- its two tests that use an M4A as the type Coral can't write. They get another type (WMA)
+
+## What changes
+
+A new `Mp4File : ITagFormat` for `.m4a`, `.mp4` and `.alac`. The endpoints stay the same.
+
+- **`.alac`** is the same container under another name, and the scan already takes it. It needs one word in the list.
+- **`.mp4`** can be written, but the scan still skips it: a music folder can hold music videos.
+- **Raw `.aac`** has no container and so no place for these tags. Coral does not write it and the scan skips it, as now.
+
+### Which atom holds which tag
+
+| Tag | Atoms (a new tag gets the first) |
+|---|---|
+| Title, artist, album, album artist | `©nam`, `©ART`, `©alb`, `aART` |
+| Year, comment | `©day`, `©cmt` |
+| Genre | `©gen`. An edit replaces the code in `gnre` with `©gen` |
+| Track and disc, each with its total | `trkn`, `disk`: one value for both numbers |
+| BPM | `tmpo`, and a freeform `BPM` when the file has one |
+| Compilation | `cpil` |
+| Label | freeform `LABEL`, `©pub` |
+| Catalogue number, key | freeform `CATALOGNUMBER`, `initialkey` |
+| UPC | freeform `UPC`, `BARCODE` |
+| ISRC | freeform `ISRC`, `©isr`, `ISRC` |
+| Composer, grouping, lyrics, copyright, encoder | `©wrt`, `©grp`, `©lyr`, `cprt`, `©too`, under Other tags |
+
+- "Freeform" is a `----` atom of `com.apple.iTunes`. Its key is its name in lower case. One of another app keeps the key
+  `----:com.example:mood`. ATL gives the same keys now, so changes already saved in Coral still fit.
+- An atom with several values shows them joined, and stays as stored unless it is edited.
+- **Read-only, as other apps' data:** Serato (`com.serato.*`), `iTunSMPB`, `iTunNORM`, `Encoding Params`, and every atom
+  that isn't UTF-8 text or in the table (`pgap`, `stik`, `cnID`). So ITUNSMPB is no longer a field.
+- **Numbers.** `trkn`, `disk`, `tmpo` and `cpil` hold whole numbers. For a value they can't hold ("A1", BPM 174.5), the file is
+  not changed, and "Save in Coral" is offered with the line above.
+- **Cover.** `covr` can hold several pictures without types. All count as the cover, so a new cover replaces them all.
+- **ISRC in the scan.** ATL reads ISRC only from `©isr`. Most taggers write the freeform one, so the scan reads that too.
+
+### Writing
+
+`moov` is read into memory. The rest of the file is copied. Only `ilst` is made new, and in it only the edited atoms.
+
+1. The change in size goes into the `free` atom behind `ilst`, else into the one right behind `moov`. The audio stays in place.
+2. Without enough free space, `moov` grows. When audio stands behind it, every offset in `stco` and `co64` that points there
+   moves by the same amount, in every track (chapters are a track too).
+3. A tag that shrinks makes `free` larger, by 1 MB at most (`TagSpace`). Without a `free` atom, step 2 applies.
+4. A file without tags gets `udta`, `meta` and `ilst` as iTunes makes them.
+
+**Undo** keeps `moov` and the `free` right behind it, as stored. Putting them back gives the same file, byte for byte, with its
+old offsets.
+
+**Checks before the swap** are those of `TagWriter`. `AudioDigest` covers everything except `ilst`, `free` and the sizes of
+the atoms around them. Each chunk offset counts from the end of the part that Undo keeps, so a wrong offset gives another
+digest and the copy is thrown away. Other apps' atoms and pictures are compared as for the other formats.
+
+### Unusual files
+
+| Form | What happens |
+|---|---|
+| `moov` before or after the audio, several `mdat`, 64-bit sizes, `mdat` with size 0 at the end | Written |
+| Chapters (Nero `chpl` and QuickTime tracks), `uuid`, `Xtra`, `meta` without its version field | Written, these parts stay |
+| `udta` that ends in four zero bytes, `ilst` before `hdlr` | Written |
+| AC-3, FLAC or Opus in the file | Written: the codec doesn't matter |
+| Fragmented (`moof`, `mvex`) | Refused |
+| No `moov` or several, more than one `ilst` | Refused |
+| `ilst` anywhere but in the first `udta` of `moov`, or of the type `mdta` (`keys`) | Refused: the scan reads it wrong or not at all |
+| An atom that goes past its parent or the file; loose bytes between atoms | Refused |
+| A chunk offset that points into no `mdat`; a table whose size doesn't fit its count | Refused |
+| Audio in another file (`dref`); `saio` or `iloc` (more offsets) | Refused |
+| DRM (`drms`, `drmi`, `enca`) | Refused |
+| An offset over 4 GB in `stco` | Refused |
+
+## Tried before this plan
+
+A prototype outside the repo does steps 1, 2 and 4 and these refusals. It gave a new title, once short and once of 9000
+letters, to the qaac file, ten files from ffmpeg, and the MP4 samples of the mutagen, TagLib and ATL projects.
+
+- Every file it wrote decodes to the same audio (MD5) and has the same chapters. This includes 255 chapters in one file.
+- ffprobe and mutagen read the new title. Two exceptions come from the samples: ffprobe doesn't read `ilst` before `hdlr`, and
+  mutagen doesn't read `meta` without its version field.
+- It refused the cut, fragmented, encrypted and `mdta` files.
+
+## Copy
+
+| Before | After |
+|---|---|
+| M4A files can only be saved in Coral. | — |
+
+The line comes from the server (`TypeReason`). Web, Desktop and iOS have no line of their own about these types. No new line.
+
+## Files
+
+- `src/lib/Coral.Services/Tagging/Mp4File.cs`: new
+- `src/lib/Coral.Services/Tagging/ITagFormat.cs`: the three file types
+- `src/lib/Coral.Services/Tagging/TagEditService.cs`: `TypeReason` and `OnlyInCoral` go. `FormatReason` stays
+- `src/lib/Coral.Services/Indexer/IndexerService.cs`: the freeform ISRC
+- `docs/plans/tag-editor.md`: its "Formats" part
+- `tests/lib/Coral.Services.Tests/Tagging`: `Mp4FileTests` (new), `TagFixtures`, `TagWriterTests`, `TagEditServiceTests`
+- `tests/lib/Coral.Services.Tests/ReleaseTagsTests.cs` or `IndexerServiceTests.cs`: the ISRC
+
+No API, database or app code changes.
+
+## Tests
+
+With files made by ffmpeg and atoms built in the test:
+
+- AAC and ALAC join `Formats` and `CoverFormats`: change, remove, other apps' data, cover, a bad copy.
+- One theory over layouts: `moov` first and last, free space in `meta`, behind `moov`, too small and none, `co64`, chapters, no
+  tags. Each gets a longer and a shorter tag and a cover. ffmpeg decodes before and after, and the audio must match. The
+  test also reads the bytes at every chunk offset itself. After Undo the file is the same byte for byte.
+- Serato data, `iTunSMPB`, `chpl`, `uuid` and an unknown atom stay byte for byte.
+- `trkn` and `disk`: only the number, only the total, one removed. `gnre`, `tmpo` with a freeform `BPM`, several values, several
+  covers, and the values that don't fit.
+- One test for each refused row. The file stays as it was, and "Save in Coral" works.
+- A copy with one wrong chunk offset fails its check.
+- The scan reads the new values after a save, also the ISRC, and Undo works there (`TagEditServiceTests`).
+
+Only the `Tagging`, `AtlFile`, `ReleaseTags` and the changed indexer tests run in the box. The pull request's checks run the
+whole suite.
+
+By hand, on copies, each saved and undone, decoded before and after, and read with **ffprobe and mutagen**: the qaac file and
+the samples above, through Coral's own code this time. In the web app: tags, a cover and Undo on an M4A album, and playback
+after the save.
+
+**Kinds I have:** qaac (real), ffmpeg, and small samples made by iTunes 10, Nero, FAAC and fdkaac.
+**Not here:** a full file bought from iTunes, a Bandcamp download, and a real DRM file. qaac and iTunes don't run in this Linux
+box. The pull request will say so. Please test on copies of your own iTunes and Bandcamp files, and open one saved file in
+Music or iTunes.
+
+## Open questions
+
+None that block the work. I assumed:
+
+- `.alac` is included. It is the same container.
+- `.mp4` and `.aac` stay out of the scan. Adding them is a task of its own.
+- A BPM with decimals is refused. Rounding it would write another value than the user typed.
+
+## Size
+
+About 420 lines of app code: 400 in `Mp4File.cs`, and 20 in the other files. About 450 lines of tests. The parts most likely to
+grow are the refusals and the atoms with several values.

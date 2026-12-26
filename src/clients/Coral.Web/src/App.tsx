@@ -27,8 +27,8 @@ import { PlayerBar } from './ui/Player'
 import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { MixPage, MixPanel } from './ui/Tracklist'
-import { shownMixAtom } from './state/tracklist'
-import { usePlayingMix } from './lib/mixes'
+import { shownMixAtom, upNextPickedAtom } from './state/tracklist'
+import { mixMoved, useFoundMixes, usePlayingMix } from './lib/mixes'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
@@ -39,6 +39,7 @@ import { TagEditor } from './ui/TagEditor'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
+import { DragChip } from './ui/TrackDrag'
 
 /** Follows the system appearance unless the user picked one; sets data-theme on <html>. */
 function useTheme() {
@@ -70,9 +71,10 @@ function Shell() {
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
   usePlayingMix()
+  useFoundMixes()
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
   // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
-  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished(), mix: (id) => void mixesChanged(id) }), [])
+  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished(), mix: (id) => void mixesChanged(id), mixMoved }), [])
   useEffect(() => {
     const stop = onLibrary(scanListener)
     return () => { stop(); clearScans() }
@@ -117,6 +119,7 @@ function Shell() {
       <PlayerBar />
       <NarrowChrome />
       <ToastHost />
+      <DragChip />
       <MenuHost />
       <PlaylistDialogs />
       <TrackDetailsDialog />
@@ -216,8 +219,11 @@ function ToArtist() {
   return <Navigate to={`/artists/${id}`} replace />
 }
 
-/** While a mix plays, its tracklist takes the place of Up next once it has lines. */
+/** While a mix with lines plays, the panel shows its tracklist, or Up next once that is picked. */
 function SidePanel({ style }: { style: React.CSSProperties }) {
   const mix = useAtomValue(shownMixAtom)
-  return mix ? <MixPanel mix={mix} style={style} /> : <NowPlayingPanel style={style} />
+  const [picked, pick] = useAtom(upNextPickedAtom)
+  const id = mix?.track.id ?? null
+  useEffect(() => { if (picked && picked !== id) pick(null) }, [picked, id, pick])
+  return mix && picked !== id ? <MixPanel mix={mix} style={style} /> : <NowPlayingPanel style={style} />
 }

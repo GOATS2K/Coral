@@ -7,6 +7,7 @@ import { duration } from '../lib/format'
 import { bpmLabel, bpmText, keyLabel, keyText } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom, pausedAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
 import { selectedTracksAtom } from '../state/tagEditor'
+import { startTrackDrag } from '../state/trackDrag'
 import { clearPick, inPick, PickList, pickClick, pickedOf } from '../lib/picking'
 import { selectionMenu } from '../lib/menus'
 import { Cover } from './Cover'
@@ -34,10 +35,12 @@ export interface TrackRowProps {
   trail?: ReactNode
   /** One click plays (playlist More like this); other rows play on a double-click or the cover. */
   clickToPlay?: boolean
+  /** A row whose track is not in the library, or a choice in a dialog: it can't go to a playlist. */
+  noDrag?: boolean
 }
 
 /** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider. */
-export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay }: TrackRowProps) {
+export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay, noDrag }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   const notation = useAtomValue(keyNotationAtom)
@@ -83,7 +86,12 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       tabIndex={0}
       aria-label={track.title}
       {...(description ? { 'aria-description': description } : {})}
+      draggable={!noDrag && matchMedia('(pointer: fine)').matches}
       {...rowProps}
+      onDragStart={noDrag ? undefined : (e) => {
+        startTrackDrag(e, list && inPick(track) ? pickedOf(list) : [track], !!rowProps?.onDragStart)
+        rowProps?.onDragStart?.(e)
+      }}
     >
       {lead}
       {number !== undefined ? (

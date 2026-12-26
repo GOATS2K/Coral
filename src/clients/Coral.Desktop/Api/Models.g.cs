@@ -903,6 +903,14 @@ public sealed record MixPageDto
     public required IReadOnlyList<TrackDto> Tracks { get; init; }
 }
 
+public sealed record MixProgressDto
+{
+    [JsonPropertyName("percent")]
+    public required int Percent { get; init; }
+    [JsonPropertyName("found")]
+    public required int Found { get; init; }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<MixState>))]
 public enum MixState
 {
@@ -923,6 +931,8 @@ public sealed record MixSummaryDto
     public required Guid TrackId { get; init; }
     [JsonPropertyName("state")]
     public required MixState State { get; init; }
+    [JsonPropertyName("progress")]
+    public MixProgressDto? Progress { get; init; }
 }
 
 public sealed record MixTextDto

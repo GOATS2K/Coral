@@ -187,7 +187,9 @@ track again by the same artist and exact title, also after a scan.
 - A pick from the matches, and "This is right", are the user's choice: the line is `ByUser` and "Maybe" goes. Its matches stay
   stored, so the user can pick another one later.
 - "Find tracks again" on a list nobody edited replaces it.
-- On an edited list it only names "ID - ID" lines that are not `ByUser`. It never adds, moves or removes a line there. A
+- On an edited list the `ByUser` lines stay. The stretches between them, where Coral named a line, are made anew: also "This
+  is right" is an edit, and must not freeze the rest. A line of Coral's that the user removed can come back.
+- A stretch of only "ID - ID" lines, for example from an import, keeps its lines and times, and Coral only names them. A
   line gets the found tune that fills at least half of it, never a neighbour's title, and "Maybe" stays "Maybe". A
   free line that gets no name gets the matches found for it. The matches of a `ByUser` line never change.
 - "Remove tracklist" makes it Removed and keeps the lines, so Undo and a later "Make a tracklist" bring the user's work back.

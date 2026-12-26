@@ -16,6 +16,9 @@ export const shownMixAtom = atom((get) => {
   return mix && mix.tunes.length > 0 && get(currentAtom)?.track.id === mix.track.id ? mix : null
 })
 
+/** Up next was picked in the panel beside the player, for this mix. The next mix starts with its tracklist. */
+export const upNextPickedAtom = atom<string | null>(null)
+
 /** The tune at a position. One played over it ("w/") doesn't take its place. */
 export const tuneAt = (tunes: Tune[], position: number) => tunes.filter((t) => !t.over && t.start <= position).at(-1) ?? null
 
@@ -31,6 +34,16 @@ export const tuneArtist = (t: Tune) => t.track ? t.track.artists.filter((a) => a
 /** The tunes Coral or a user named, and the ones Coral isn't sure of: those are never counted as known. */
 export const knownTunes = (tunes: Tune[]) => tunes.filter((t) => t.title && !t.maybe).length
 export const maybeTunes = (tunes: Tune[]) => tunes.filter((t) => t.title && t.maybe).length
+
+/** What the searches found that ended while the app is open, by the mix's track, until the user has seen it. */
+export const foundMixesAtom = atom<Record<string, { known: number; maybe: number; total: number }>>({})
+
+export const foundText = (found: { known: number; maybe: number; total: number }[]) => {
+  const sum = (key: 'known' | 'maybe' | 'total') => found.reduce((n, f) => n + f[key], 0)
+  const [known, maybe, total] = [sum('known'), sum('maybe'), sum('total')]
+  if (known + maybe === 0) return 'No tracks found'
+  return `${known} of ${total} ${total === 1 ? 'track' : 'tracks'} found${maybe ? `, ${maybe} maybe` : ''}`
+}
 
 /** Where the tunes begin. A tune played over another ("w/") is no step of its own. */
 export const tuneStarts = (tunes: Tune[]) => tunes.filter((t) => !t.over).map((t) => t.start)

@@ -115,8 +115,8 @@ enum MiniPlayerDesign {
 
         var body: some View {
             TabView {
-                ForEach(Section.library, id: \.self) { s in
-                    Tab(s.title, image: s.tabImage + (s == Section.library.first ? "-on" : "")) { Theme.ground.ignoresSafeArea() }
+                ForEach(Section.bar, id: \.self) { s in
+                    Tab(s.title, image: s.tabImage + (s == Section.bar.first ? "-on" : "")) { Theme.ground.ignoresSafeArea() }
                 }
             }
             .tabViewBottomAccessory { MiniPlayer() }

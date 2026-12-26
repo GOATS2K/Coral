@@ -5,11 +5,16 @@ import Observation
 /// `AppModel`.
 @MainActor @Observable
 final class Catalog {
-    private(set) var albums: [Album] = [] { didSet { albumOrder.update(albums: albums, played: listening.history.albumPlayed) } }
+    private(set) var albums: [Album] = [] { didSet {
+        albumOrder.update(albums: albums, played: listening.history.albumPlayed)
+        facets.update(albums: albums)
+    } }
     private(set) var albumsById: [String: Album] = [:]
     private(set) var artists: [LibraryArtist] = [] { didSet { artistIndex.update(artists: artists); listening.update(artists: artists) } }
     /// `artists` grouped by letter for the Artists tab, built once per change to the list.
     let artistIndex = ArtistIndex()
+    /// `albums` by label, genre and year.
+    let facets = LibraryFacets()
     /// `albums` in each Albums tab sort, built once per change.
     let albumOrder = AlbumOrder()
     /// What was played on this phone, and Home's lists from it.

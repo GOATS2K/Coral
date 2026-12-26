@@ -116,7 +116,7 @@ enum PerfNavigation {
         func mark(_ what: String) { marks.write(Data("\(Date().timeIntervalSince1970) \(what)\n".utf8)) }
         while app.catalog.artists.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         // Every tab once, as after a while of use: each tab's hub is built.
-        for tab in [Section.home, .albums, .playlists, .artists] {
+        for tab in [Section.home, .library, .playlists] {
             app.nav.tab = tab
             try? await Task.sleep(for: .seconds(1.5))
         }

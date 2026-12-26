@@ -73,8 +73,8 @@ public class MixSearches(CoralDbContext context, LibraryLearning learning, ILogg
         TracklistBuilder.Build(result, await context.TunesAsync(TracklistBuilder.TracksToRead(result)));
 
     /// <summary>
-    /// Saves what a search found. A list nobody edited gets the new lines. In an edited one only free "ID - ID" lines get
-    /// a name. A list removed since stays removed.
+    /// Saves what a search found. A list nobody edited gets the new lines. In an edited one the user's lines stay, and
+    /// Coral's own lines between them are made anew. A list removed since stays removed.
     /// </summary>
     public async Task SaveAsync(MixToSearch mix, IReadOnlyList<FoundTune> found)
     {
@@ -83,7 +83,11 @@ public class MixSearches(CoralDbContext context, LibraryLearning learning, ILogg
             context.ChangeTracker.Clear();
             var list = await context.MixTracklists.Include(m => m.Tunes).ThenInclude(t => t.Matches).FirstOrDefaultAsync(m => m.Id == mix.Id);
             if (list == null || list.State is MixState.NotAMix or MixState.Removed) return;
-            if (list.Edited) NameFreeLines(list, found);
+            if (list.Edited)
+            {
+                RenewCoralsLines(list, found);
+                NameFreeLines(list, found);
+            }
             else Replace(list, found);
             list.State = MixState.Ready;
             list.Revision++;
@@ -102,12 +106,64 @@ public class MixSearches(CoralDbContext context, LibraryLearning learning, ILogg
     private static void Replace(MixTracklist list, IReadOnlyList<FoundTune> found)
     {
         list.Tunes.Clear();
-        foreach (var tune in found)
+        foreach (var tune in found) Add(list, tune, tune.Start);
+        SetOrder(list);
+    }
+
+    /// <summary>
+    /// Makes each stretch between two of the user's lines anew, when Coral named a line in it. A stretch of only "ID - ID"
+    /// lines keeps them: they can be from a tracklist the user pasted.
+    /// </summary>
+    private static void RenewCoralsLines(MixTracklist list, IReadOnlyList<FoundTune> found)
+    {
+        var lines = list.Tunes.Where(t => !t.Over).OrderBy(t => t.Order).ToList();
+        for (var first = 0; first < lines.Count; first++)
         {
-            var line = new MixTune { Order = list.Tunes.Count, StartSeconds = tune.Start };
-            Name(line, tune);
-            list.Tunes.Add(line);
+            var stretch = lines.Skip(first).TakeWhile(t => !t.ByUser).ToList();
+            if (stretch.Any(t => t.HasName))
+            {
+                var next = first + stretch.Count;
+                foreach (var line in stretch) list.Tunes.Remove(line);
+                AddFound(list, found, first > 0 ? lines[first - 1] : null, next < lines.Count ? lines[next] : null,
+                    stretch[0].StartSeconds, next < lines.Count ? lines[next].StartSeconds : list.DurationInSeconds);
+            }
+            // Past the stretch and the user's line that ends it
+            first += stretch.Count;
         }
+        SetOrder(list);
+    }
+
+    /// <summary>Adds the found tunes from <paramref name="start"/> to <paramref name="end"/>, between two of the user's lines.</summary>
+    private static void AddFound(MixTracklist list, IReadOnlyList<FoundTune> found, MixTune? before, MixTune? after, int start, int end)
+    {
+        var tunes = found.Where(t =>
+        {
+            var shared = Math.Min(t.End, end) - Math.Max(t.Start, start);
+            return shared >= TracklistBuilder.MinUnknownSeconds || (shared > 0 && shared == t.End - t.Start);
+        }).ToList();
+        // The user's own tunes, which Coral heard a little longer or earlier than their lines say
+        if (tunes.Count > 0 && SameTitle(tunes[0], before)) tunes.RemoveAt(0);
+        if (tunes.Count > 0 && SameTitle(tunes[^1], after)) tunes.RemoveAt(tunes.Count - 1);
+        // Something always plays at the start of the mix
+        if (tunes.Count == 0 && before == null) tunes.Add(new FoundTune(start, end, null, false, []));
+        for (var i = 0; i < tunes.Count; i++)
+            Add(list, tunes[i], i == 0 && before == null ? start : Math.Max(tunes[i].Start, start));
+    }
+
+    private static bool SameTitle(FoundTune tune, MixTune? line) =>
+        tune.Track != null && line is { HasName: true } && MixNamer.TitleKey(tune.Track.Title) == MixNamer.TitleKey(line.Title!);
+
+    private static void Add(MixTracklist list, FoundTune tune, int start)
+    {
+        var line = new MixTune { StartSeconds = start };
+        Name(line, tune);
+        list.Tunes.Add(line);
+    }
+
+    private static void SetOrder(MixTracklist list)
+    {
+        var order = 0;
+        foreach (var line in list.Tunes.OrderBy(t => t.StartSeconds).ThenBy(t => t.Over).ToList()) line.Order = order++;
     }
 
     private static void NameFreeLines(MixTracklist list, IReadOnlyList<FoundTune> found)

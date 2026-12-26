@@ -52,6 +52,8 @@ public interface ICoralApi
     Task<ArtistListItemDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default);
     /// <summary>Every track at once.</summary>
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
+    /// <summary>These tracks as they are now, in no order; one the library doesn't have is left out.</summary>
+    Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
     /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
@@ -71,6 +73,8 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
     /// <summary>The path of the track's file on the server's disk. Admins only (403 otherwise), 404 for an unknown track.</summary>
     Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default);
+    /// <summary>The name, size and audio MD5 of the track's file, and its folder for admins.</summary>
+    Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default);
     /// <summary>The tracks the user hid from recommendations, newest first.</summary>
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
@@ -479,6 +483,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default) => Get<IReadOnlyList<TrackDto>>("api/tracks", ct);
 
+    public Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<IReadOnlyList<SimpleTrackDto>>(HttpMethod.Post, "api/tracks/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
+
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
 
@@ -505,6 +512,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default) =>
         Get<TrackFileDto>($"api/tracks/{id}/file", ct);
+
+    public Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default) =>
+        Get<TrackFileInfoDto>($"api/tracks/{id}/file-info", ct);
 
     public Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default) =>
         Get<IReadOnlyList<ExcludedTrackDto>>("api/recommendations/excluded-tracks", ct);

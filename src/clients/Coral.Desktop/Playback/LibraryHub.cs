@@ -24,6 +24,8 @@ public interface ILibraryHubEvents
     void ScanEnded(Guid requestId);
     /// <summary>A mix's tracklist or state changed.</summary>
     void MixChanged(Guid trackId);
+    /// <summary>The search of a mix is this far.</summary>
+    void MixMoved(Guid trackId, Api.MixProgressDto progress);
 }
 
 /// <summary>LibraryScanProgress, the part used here (the server's ScanProgressDto has the meanings).</summary>
@@ -68,6 +70,7 @@ public sealed class SignalRLibraryHub(Uri server, Func<Task<string?>> token, Ser
             events.LibraryChanged();
         });
         connection.On<Guid>("MixChanged", events.MixChanged);
+        connection.On<Guid, Api.MixProgressDto>("MixMoved", events.MixMoved);
         connection.On<ScanEnd>("LibraryScanFailed", e => events.ScanEnded(e.RequestId));
         // Can't fail: SignalR awaits this, and TellRunning logs its own failure.
         connection.Reconnected += async _ =>

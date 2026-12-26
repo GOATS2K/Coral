@@ -100,7 +100,7 @@ final class DownloadsUITests: CoralUITestCase {
         tapBack()
         func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
         func filterOn(_ tab: String, shotName: String) {
-            tapButton(tab)
+            if tab == "Playlists" { tapButton(tab) } else { openLibrary(tab) }
             let sort = sortButton(tab)
             XCTAssertTrue(sort.appears(within: 10), "\(tab) didn't open")
             XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")

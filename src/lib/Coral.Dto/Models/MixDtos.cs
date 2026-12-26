@@ -37,6 +37,17 @@ public record MixSummaryDto
 {
     public Guid TrackId { get; init; }
     public MixState State { get; init; }
+    /// <summary>While Searching. Null until the first part of the mix is searched. The library hub's MixMoved tells each new one.</summary>
+    public MixProgressDto? Progress { get; init; }
+}
+
+/// <summary>How far the search of a mix is.</summary>
+public record MixProgressDto
+{
+    /// <summary>How much of the mix is searched.</summary>
+    public int Percent { get; init; }
+    /// <summary>The tracks found so far, without the ones Coral isn't sure of.</summary>
+    public int Found { get; init; }
 }
 
 /// <summary>A mix and its tracklist.</summary>
@@ -46,7 +57,7 @@ public record MixDto
     public MixState State { get; init; }
     /// <summary>Send it with a save: the save fails with 409 when the tracklist changed since.</summary>
     public int Revision { get; init; }
-    /// <summary>A user changed the lines. Coral then only names free "ID - ID" lines.</summary>
+    /// <summary>A user changed the lines. A new search keeps the user's.</summary>
     public bool Edited { get; init; }
     public List<MixTuneDto> Tunes { get; init; } = [];
     /// <summary>While Learning: how far Coral is with the library.</summary>

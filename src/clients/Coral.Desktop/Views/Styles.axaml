@@ -1041,6 +1041,14 @@
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- Its pane is open (Fill from filename, Tag to filename): an accent edge of 1.5, inside the pill. -->
+  <Style Selector="Button.smallPill.open">
+    <Setter Property="Padding" Value="14.5,0" />
+  </Style>
+  <Style Selector="Button.smallPill.open /template/ Border#PART_Border">
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Now.AccentText}" />
+  </Style>
   <!-- Settings › Updates: Restart, the one accent small pill (the playing cover's accent, coral when nothing plays). -->
   <Style Selector="Button.smallPill.accent">
     <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />

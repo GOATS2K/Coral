@@ -136,6 +136,7 @@ public partial class ModalLayer : UserControl
                 case MusicFolderDialog d when d.SaveCommand.CanExecute(null): d.SaveCommand.Execute(null); break;
                 case GpuOfferDialog d: d.Confirm(); break;
                 case TagEditorDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
+                case TagEditorDialog d when d.RenameCommand.CanExecute(null): d.RenameCommand.Execute(null); break;
                 case CoverDialog d when d.SaveCommand.CanExecute(null): d.SaveCommand.Execute(null); break;
                 case NotSavedDialog: Shell.CloseModalCommand.Execute(null); break;
             }

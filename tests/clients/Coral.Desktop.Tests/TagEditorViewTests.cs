@@ -21,7 +21,7 @@ namespace Coral.Desktop.Tests;
 /// filename. With CORAL_VIEW_OUT set, each frame is saved.
 /// </summary>
 [Collection(nameof(Snapshots))]
-public class TagEditorViewTests
+public partial class TagEditorViewTests
 {
     private static readonly string? Out = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
     private static readonly Guid AlbumId = Guid.NewGuid();
@@ -528,7 +528,7 @@ public class TagEditorViewTests
     private static Button Confirm(Window w) => w.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ConfirmButton");
 
     private static List<TextBox> Boxes(Window w, string name) =>
-        w.GetVisualDescendants().OfType<TextBox>().Where(b => AutomationProperties.GetName(b) == name).ToList();
+        w.GetVisualDescendants().OfType<TextBox>().Where(b => AutomationProperties.GetName(b) == name && b.IsEffectivelyVisible).ToList();
 
     private static TextBox Box(Window w, string name) => Boxes(w, name).Single();
 

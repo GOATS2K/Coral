@@ -16,18 +16,18 @@ namespace Coral.Api.Controllers;
 [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
 public class ConfigurationController : ControllerBase
 {
-    /// <summary>The server configuration. The secrets are never returned: jwt.secret and lastFm.sharedSecret are always empty.</summary>
+    /// <summary>The server configuration. The secrets are never returned: jwt.secret and lastFm are always empty.</summary>
     [HttpGet]
     [ProducesResponseType<ServerConfiguration>(StatusCodes.Status200OK)]
     public ActionResult<ServerConfiguration> GetConfiguration()
     {
         var config = ReadConfiguration();
         config.Jwt.Secret = string.Empty;
-        config.LastFm.SharedSecret = string.Empty;
+        config.LastFm = new LastFmSettings();
         return Ok(config);
     }
 
-    /// <summary>Replaces the server configuration. jwt.secret and lastFm.sharedSecret in the body are ignored: the stored ones are kept.</summary>
+    /// <summary>Replaces the server configuration. jwt.secret and lastFm in the body are ignored: the stored ones are kept.</summary>
     [HttpPut]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiError>(StatusCodes.Status500InternalServerError)]
@@ -37,7 +37,7 @@ public class ConfigurationController : ControllerBase
         {
             var stored = ReadConfiguration();
             config.Jwt.Secret = stored.Jwt.Secret;
-            config.LastFm.SharedSecret = stored.LastFm.SharedSecret;
+            config.LastFm = stored.LastFm;
             ApplicationConfiguration.WriteConfiguration(config);
             return NoContent();
         }

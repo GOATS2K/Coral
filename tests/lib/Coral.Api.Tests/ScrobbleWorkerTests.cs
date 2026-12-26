@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Coral.Api.Controllers;
 using Coral.Api.Workers;
+using Coral.Configuration;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Integrations;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -449,6 +451,39 @@ public class ScrobbleWorkerTests(DatabaseFixture fixture) : TransactionTestBase(
         await Later(ScrobbleWorker.RetryDelay);
         // The yes sends what was never sent. The play alice's account got stays only there.
         Assert.Equal([("alice", "Believe"), ("someone_else", "Blank Pages")], _lastFm.Plays.Select(p => (p.User, p.Track)));
+    }
+
+    [Fact]
+    public async Task DisconnectingInTheMiddle_StopsTheNextBatch()
+    {
+        var user = await Connected("alice");
+        for (var i = 0; i < 60; i++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(5));
+            await Play(user, TestDatabase.Believe, Now);
+        }
+        _lastFm.OnScrobble = () => Api(user).DisconnectLastFm();
+        await Run();
+        Assert.Equal(50, _lastFm.Plays.Count);
+    }
+
+    [Fact]
+    public async Task TheConfiguration_NeverShowsTheKey_AndASaveKeepsIt()
+    {
+        // The scratch configuration of this test run
+        var config = new Coral.Configuration.Models.ServerConfiguration();
+        ApplicationConfiguration.GetConfiguration().Bind(config);
+        config.LastFm = new() { ApiKey = "api-key-0123", SharedSecret = FakeLastFm.Secret };
+        File.SetLastWriteTimeUtc(ApplicationConfiguration.ConfigurationFile, DateTime.UtcNow.AddHours(-1));
+        ApplicationConfiguration.WriteConfiguration(config);
+        for (var i = 0; i < 200 && ApplicationConfiguration.GetConfiguration()["LastFm:ApiKey"] != "api-key-0123"; i++) await Task.Delay(50);
+        Assert.Equal(FakeLastFm.Secret, ApplicationConfiguration.GetConfiguration()["LastFm:SharedSecret"]);
+
+        var api = new ConfigurationController();
+        var shown = Assert.IsType<Coral.Configuration.Models.ServerConfiguration>(Assert.IsType<OkObjectResult>(api.GetConfiguration().Result).Value);
+        Assert.Equal(("", ""), (shown.LastFm.ApiKey, shown.LastFm.SharedSecret));
+        Assert.IsType<NoContentResult>(api.UpdateConfiguration(shown));
+        Assert.Contains(FakeLastFm.Secret, File.ReadAllText(ApplicationConfiguration.ConfigurationFile));
     }
 
     // Never slower, never leaked

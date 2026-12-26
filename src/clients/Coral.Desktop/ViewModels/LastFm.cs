@@ -62,6 +62,12 @@ public sealed partial class LastFmViewModel(ShellViewModel shell) : ObservableOb
     public async Task Load()
     {
         if (shell.Api is not { } api) return;
+        await Read(api);
+        if (State == LastFmState.Waiting && !_watching) Watch(api).Forget();
+    }
+
+    private async Task Read(ICoralApi api)
+    {
         try
         {
             Status = await api.LastFm();
@@ -72,24 +78,18 @@ public sealed partial class LastFmViewModel(ShellViewModel shell) : ObservableOb
             Guard.Log("last.fm", e);
             if (e is not CoralApiException { Unreachable: true }) Status = null;
         }
-        if (State == LastFmState.Waiting && !_watching) Watch(api).Forget();
     }
 
+    /// <summary>Until the user allowed Coral or the server stops waiting (10 minutes).</summary>
     private async Task Watch(ICoralApi api)
     {
         _watching = true;
-        try
+        while (State == LastFmState.Waiting && shell.Api == api)
         {
-            while (State == LastFmState.Waiting && shell.Api == api)
-            {
-                await Task.Delay(PollEvery);
-                Status = await api.LastFm();
-            }
+            await Task.Delay(PollEvery);
+            await Read(api);
         }
-        finally
-        {
-            _watching = false;
-        }
+        _watching = false;
     }
 
     [RelayCommand]
@@ -106,6 +106,7 @@ public sealed partial class LastFmViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.Status == HttpStatusCode.FailedDependency)
         {
+            // Not a failure: the card says it.
             Failed = true;
         }
     });

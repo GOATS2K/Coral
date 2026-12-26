@@ -99,10 +99,12 @@ public sealed class ScanQueueTests : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private Task? _worker;
     private readonly RunningScan _running = new();
-    private readonly TagUndoStore _undo = new(Path.Combine(Path.GetTempPath(), $"coral-scan-queue-{Guid.NewGuid():N}"));
+    private readonly string _undoFolder = Path.Combine(Path.GetTempPath(), $"coral-scan-queue-{Guid.NewGuid():N}");
+    private readonly TagUndoStore _undo;
 
     public ScanQueueTests()
     {
+        _undo = new TagUndoStore(_undoFolder);
         _connection.Open();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
         hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(_client);
@@ -147,6 +149,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
         if (_worker != null) await _worker.WaitAsync(Timeout);
         await _services.DisposeAsync();
         await _connection.DisposeAsync();
+        if (Directory.Exists(_undoFolder)) Directory.Delete(_undoFolder, recursive: true);
     }
 
     private IScanReporter Reporter => _services.GetRequiredService<IScanReporter>();
@@ -453,15 +456,24 @@ public sealed class ScanQueueTests : IAsyncDisposable
     [Fact]
     public async Task FolderRemovedWithAMoveThatWaits_PutsTheMoveAside()
     {
-        var library = await AddLibrary("/music/gone");
+        // A path of the system the test runs on: the server compares it with the paths of the move. The folder isn't there
+        var gone = Path.Combine(_undoFolder, "gone");
+        var library = await AddLibrary(gone);
+        // As the real one: a second job for the folder finds it gone
+        _services.GetRequiredService<IIndexerService>().RemoveLibrary(Arg.Any<MusicLibrary>()).Returns(async _ =>
+        {
+            using var scope = _services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<CoralDbContext>().MusicLibraries.Where(l => l.Id == library.Id).ExecuteDeleteAsync();
+        });
         var user = Guid.NewGuid();
         var move = _undo.Begin(user);
-        move.Steps.Add(new TagStep { Path = "/music/gone/a.flac", Target = "/music/gone/New/a.flac", TrackId = Guid.NewGuid(), Renames = true });
+        move.Steps.Add(new TagStep { Path = Path.Combine(gone, "a.flac"), Target = Path.Combine(gone, "New", "a.flac"), TrackId = Guid.NewGuid(), Renames = true });
         _undo.Save(user, move);
 
-        StartWorker();
+        // Marked before the worker starts: it queues the removal again
         await Remove(library);
-        await Until(() => _client.Completed.Any(), "the folder to be removed");
+        StartWorker();
+        await Until(() => _client.Completed.Count == 2, "the folder to be removed");
 
         Assert.Null(_undo.Read(user));
         Assert.Equal(move.Folder, Assert.Single(_undo.All(), r => !r.Record.Finished).Record.Folder);

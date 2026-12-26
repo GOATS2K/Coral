@@ -97,6 +97,10 @@ final class MixPlayback {
     var tracklists: [String: MixTracklist] = [:]
     /// The mixes by their track's id, for their pages.
     var mixes: [String: Mix] = [:]
+    /// The long tracks Coral takes for a mix: their albums offer a tracklist.
+    var suggested: Set<String> = []
+    /// The mixes whose search ended while the app was open, until the user has seen it.
+    var found: Set<String> = []
     private(set) var tracklist: MixTracklist?
     /// The step playing, then the tunes played over it.
     private(set) var tunes: [MixTune] = []
@@ -124,6 +128,8 @@ final class MixPlayback {
     #if DEBUG
     /// Design runs: CORAL_DEBUG_MIX is a file with a list of `MixDto`, until the app reads it from the server.
     func loadDesign() {
+        let ids = { (name: String) in Set((ProcessInfo.processInfo.environment[name] ?? "").split(separator: ",").map(String.init)) }
+        suggested = ids("CORAL_DEBUG_MIX_OFFER"); found = ids("CORAL_DEBUG_MIX_FOUND")
         guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MIX"] else { return }
         do {
             for mix in try JSONDecoder().decode([Mix].self, from: Data(contentsOf: URL(filePath: path))) {

@@ -55,6 +55,9 @@ struct TrackMenuItems: View {
         if player.mix.mixes[track.id] != nil, app.nav.path.last != .mix(track.id) || app.nav.nowPlayingOpen {
             Button { app.nav.nowPlayingOpen = false; app.nav.path.append(.mix(track.id)) } label: { Label("Go to tracklist", systemImage: "waveform") }
         }
+        if player.mix.mixes[track.id] == nil, track.durationInSeconds > 15 * 60 {
+            Button {} label: { Label("Make a tracklist", systemImage: "waveform") }
+        }
         // Every credited artist, guests and remixers too (as Now playing's More options), each with their role.
         let artists = track.creditedArtists
         if artists.count == 1, let a = artists.first {

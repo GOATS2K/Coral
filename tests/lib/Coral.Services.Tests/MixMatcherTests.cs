@@ -118,6 +118,18 @@ public class MixMatcherTests
     }
 
     [Fact]
+    public void AMixIsSearchedInParts_ThatGoOnWhereTheLastEnded()
+    {
+        var (index, tracks) = Library(5);
+        var parts = MixMatcher.Parts(Mix(tracks[3], 290, 0, 0, 1, 0), index, new MixSearchOptions()).ToList();
+        Assert.Single(parts);
+        parts = MixMatcher.Parts(Mix(tracks[3], 340, 0, 0, 1, 0), index, new MixSearchOptions()).ToList();
+        Assert.Equal([20, 2], parts.Select(p => p.Steps.Count));
+        Assert.Equal(Enumerable.Range(0, 22), parts.SelectMany(p => p.Steps).Select(s => s.Index));
+        Assert.Equal(300, parts[1].Steps[0].Start);
+    }
+
+    [Fact]
     public void ShortMix_HasNoSteps()
     {
         var (index, tracks) = Library(5);

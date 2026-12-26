@@ -46,6 +46,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
         }
 
         public Task MixChanged(Guid trackId) => Task.CompletedTask;
+        public Task MixMoved(Guid trackId, Coral.Dto.Models.MixProgressDto progress) => Task.CompletedTask;
 
         public Task LibraryScanFailed(ScanFailedDto scanFailed)
         {

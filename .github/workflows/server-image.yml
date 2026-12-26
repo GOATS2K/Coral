@@ -9,7 +9,22 @@ name: server-image
 # Each platform builds on its own native runner (no QEMU) and pushes by digest; `merge` joins the digests into the
 # tags: :latest and :sha-<short>. Only main pushes, so unmerged code never becomes latest. The build cache is in the
 # same package as :cache-amd64 and :cache-arm64 (registry caches: no 10 GB limit, unlike the Actions cache).
+#
+# The Release workflow calls it on a tag, with Coral's Last.fm key: then the tags are :<version> and :release. The key
+# comes in as Docker build secrets, so no layer history and no build argument has it. That run writes no build cache:
+# the cache is public, and main's image must not get the key from it.
 on:
+  workflow_call:
+    inputs:
+      release:
+        description: the release's version, 2.1.0 or 2.1.0-beta.3
+        type: string
+        required: true
+    secrets:
+      LASTFM_API_KEY:
+        required: false
+      LASTFM_SHARED_SECRET:
+        required: false
   push:
     branches: [main]
     paths:
@@ -57,6 +72,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: build
         uses: docker/build-push-action@v6
+        env:
+          LASTFM_API_KEY: ${{ inputs.release && secrets.LASTFM_API_KEY || '' }}
+          LASTFM_SHARED_SECRET: ${{ inputs.release && secrets.LASTFM_SHARED_SECRET || '' }}
         with:
           context: .
           file: Dockerfile
@@ -65,6 +83,11 @@ jobs:
           build-args: |
             CORAL_COMMIT=${{ github.sha }}
             CORAL_COMMIT_DATE=${{ steps.commit.outputs.date }}
+            CORAL_RELEASE=${{ inputs.release }}
+          # The variables of this step, by name.
+          secret-envs: |
+            lastfm_api_key=LASTFM_API_KEY
+            lastfm_shared_secret=LASTFM_SHARED_SECRET
           labels: |
             org.opencontainers.image.source=${{ env.SOURCE }}
             org.opencontainers.image.description=${{ env.DESCRIPTION }}
@@ -74,7 +97,7 @@ jobs:
           # The build cache lives in ghcr.io next to the image (tags cache-amd64, cache-arm64), out of the repo's 10 GB
           # Actions cache. Each run overwrites its tag. mode=max keeps the build stages' layers too.
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
-          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max,image-manifest=true,oci-mediatypes=true
+          cache-to: ${{ !inputs.release && format('type=registry,ref={0}:cache-{1},mode=max,image-manifest=true,oci-mediatypes=true', env.IMAGE, matrix.arch) || '' }}
       - run: |
           mkdir -p /tmp/digests
           touch "/tmp/digests/$(echo '${{ steps.build.outputs.digest }}' | sed 's/^sha256://')"
@@ -105,9 +128,14 @@ jobs:
         env:
           REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
+          RELEASE: ${{ inputs.release }}
         run: |
-          tags=(-t "$IMAGE:sha-${SHA::7}")
-          if [ "$REF" = refs/heads/main ]; then tags+=(-t "$IMAGE:latest"); fi
+          if [ -n "$RELEASE" ]; then
+            tags=(-t "$IMAGE:$RELEASE" -t "$IMAGE:release")
+          else
+            tags=(-t "$IMAGE:sha-${SHA::7}")
+            if [ "$REF" = refs/heads/main ]; then tags+=(-t "$IMAGE:latest"); fi
+          fi
           # A multi-arch image's package page reads the index's annotations, not the images' labels; annotations need
           # an OCI index, hence oci-mediatypes=true in build.
           docker buildx imagetools create "${tags[@]}" \

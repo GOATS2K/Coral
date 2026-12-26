@@ -127,6 +127,34 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task RemovedFolder_AddedAgain_KeepsWhatLastFmHas()
+    {
+        var db = TestDatabase.Context;
+        var user = TestDatabase.SignIn("scrobbler");
+        var folder = NewFolder();
+        var file = await Song(folder, "Sent Album", "Sent Artist", "Sent");
+        var library = await Added(folder);
+        var track = await TrackAt(file);
+        var now = DateTime.UtcNow;
+        ScrobbleState?[] states = [ScrobbleState.Done, ScrobbleState.Sending, null];
+        db.TrackPlays.AddRange(states.Select((state, i) => new TrackPlay
+            { UserId = user, TrackId = track.Id, PlayedAt = now.AddHours(-1 - i), ListenedSeconds = 200, Scrobble = state }));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await Removed(library);
+        await Added(folder);
+        // The test file is too short for Last.fm.
+        await db.Tracks.Where(t => t.Id == track.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.DurationInSeconds, 200));
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(states, await db.TrackPlays.Where(p => p.UserId == user).OrderByDescending(p => p.PlayedAt).Select(p => p.Scrobble).ToListAsync());
+        var accounts = new Coral.Services.LastFm.LastFmAccounts(db, new(new("key", "secret")), TimeProvider.System);
+        // Only the play that was never sent waits for Last.fm.
+        Assert.Equal(now.AddHours(-3), (await accounts.Waiting(user, DateTime.MinValue).SingleAsync()).PlayedAt);
+    }
+
+    [Fact]
     public async Task TwoFoldersRemoved_ComeBackThroughTheirParent_InTheSamePlaces()
     {
         var owner = TestDatabase.SignIn("parent-owner");

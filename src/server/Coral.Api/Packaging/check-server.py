@@ -1,6 +1,7 @@
 """Checks one unpacked server zip on a runner with no .NET and no ffmpeg on PATH.
 
     python3 -I check-server.py <server folder> <tests/Content> <test media> [--analysis run|unavailable]
+                            [--lastfm yes|no]
 
 1. Coral.Api, ffmpeg and ffprobe are executable (Linux, macOS), as the zip has them.
 2. Every ffmpeg and ffprobe command line of the server, with the zip's own programs, on each file of the test media
@@ -8,6 +9,7 @@
 3. The server on an empty data folder and a PATH with no ffmpeg, so only its own programs can run: it scans a copy of the test
    music, serves the web app and a track, transcodes to AAC (HLS and a file), and analyses sound. With
    --analysis unavailable (osx-x64: ONNX Runtime has no library there), it says that sound analysis is not available.
+   With --lastfm: a zip with Coral's Last.fm key offers to connect, one without doesn't.
    The single-file Coral.Api unpacks nothing (DOTNET_BUNDLE_EXTRACT_BASE_DIR stays empty): every library that loads is
    a file of the zip, which the macOS release signs.
 One line per step; exit code 0 when all pass. The server's log is printed when a step fails.
@@ -263,7 +265,7 @@ def read_hls(server, link):
         raise CheckFailed("The first segment is empty.")
 
 
-def check_server(folder, music, work, analysis):
+def check_server(folder, music, work, analysis, lastfm):
     server = Server(folder, work)
     try:
         server.wait_started()
@@ -283,6 +285,12 @@ def check_server(folder, music, work, analysis):
         if "<html" not in page.lower():
             raise CheckFailed("/ is not the web app.")
         print("Read the web app")
+
+        if lastfm:
+            state = server.request("GET", "api/integrations/lastfm")["state"]
+            if state != ("NotConnected" if lastfm == "yes" else "Unavailable"):
+                raise CheckFailed(f"Last.fm is {state}, and the zip was built with a key: {lastfm}.")
+            print(f"Last.fm: {state}")
 
         tracks = server.request("GET", "api/tracks")
         track = next((t for t in tracks if t["title"] != "Long tone"), tracks[0])
@@ -332,6 +340,7 @@ def main():
     parser.add_argument("content", type=Path)
     parser.add_argument("media", type=Path)
     parser.add_argument("--analysis", choices=["run", "unavailable"], default="run")
+    parser.add_argument("--lastfm", choices=["yes", "no"])
     args = parser.parse_args()
     # Track titles in any language, also on a Windows console.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -341,7 +350,7 @@ def main():
         check_bits(folder)
         check_commands(folder, args.media.resolve(), work)
         music = make_music(folder, args.content.resolve(), work)
-        check_server(folder, music, work, args.analysis)
+        check_server(folder, music, work, args.analysis, args.lastfm)
     except CheckFailed as e:
         print(f"Check failed: {e}")
         return 1

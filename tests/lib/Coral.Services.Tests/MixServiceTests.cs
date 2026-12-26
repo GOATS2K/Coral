@@ -429,7 +429,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     }
 
     [Fact]
-    public async Task FindAgain_InAnEditedList_NamesOnlyFreeLines()
+    public async Task FindAgain_BetweenTheUsersLines_NamesOnlyFreeLines()
     {
         var mix = await Searched();
         var tunes = mix.Tunes.Select(Sent).ToList();
@@ -447,11 +447,48 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         Assert.Equal(2, after.Tunes[2].Matches.Count);
     }
 
+    /// <summary>The mix after the user set these lines: "Maybe" is off where it was on, and on where it was off.</summary>
+    private async Task<MixDto> Confirmed(params int[] lines)
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent).Select((t, i) => lines.Contains(i) ? t with { Maybe = !t.Maybe } : t));
+        return await Get();
+    }
+
+    private async Task<string> FoundAgain(params FoundTune[] found)
+    {
+        await Mixes().FindAgain(Mix);
+        await Searches().SaveAsync((await Searches().NextAsync(default))!, found);
+        return Lines(await Get());
+    }
+
+    [Fact]
+    public async Task FindAgain_AfterThisIsRight_MakesTheOtherLinesAnew()
+    {
+        // The last line, a Maybe, is right. Coral hears its tune earlier now: the user's start stays
+        await Confirmed(2);
+        var third = TestDatabase.GimmeASec;
+        Assert.Equal($"0 {Tune.Title}; 700 {third.Title}; 1200 {Other.Title}!", await FoundAgain(
+            new(0, 700, Info(Tune), false, []), new(700, 1100, Info(third), false, []), new(1100, Hour, Info(Other), false, [])));
+    }
+
+    [Fact]
+    public async Task FindAgain_AfterTheUsersLine_ItsTuneRunsOn_AndAShortRestIsNoLine()
+    {
+        await Confirmed(0);
+        var third = TestDatabase.GimmeASec;
+        // The user's tune until 800; then the next one from there
+        Assert.Equal($"0 {Tune.Title}?!; 800 {third.Title}", await FoundAgain(
+            new(0, 800, Info(Tune), false, []), new(800, Hour, Info(third), false, [])));
+        // Another tune only 20 s into the stretch that starts at 800
+        Assert.Equal($"0 {Tune.Title}?!; 820 {third.Title}", await FoundAgain(
+            new(0, 820, Info(Other), false, []), new(820, Hour, Info(third), false, [])));
+    }
+
     [Fact]
     public async Task FindAgain_NeverPutsANeighboursTitleOnAFreeLine_OrATuneThatFillsLessThanHalf()
     {
-        var mix = await Searched();
-        await Save(mix, mix.Tunes.Select(Sent));
+        var mix = await Confirmed(0, 2);
         await Mixes().FindAgain(Mix);
         await Searches().SaveAsync((await Searches().NextAsync(default))!,
             [new(0, 1000, Info(Tune), false, []), new(1000, 1200, Info(TestDatabase.GimmeASec), false, []), new(1200, Hour, null, false, [])]);
@@ -461,8 +498,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     [Fact]
     public async Task FindAgain_GivesAFreeLineTheTracksItCanBe()
     {
-        var mix = await Searched();
-        await Save(mix, mix.Tunes.Select(Sent));
+        var mix = await Confirmed(0, 2);
         await Mixes().FindAgain(Mix);
         await Searches().SaveAsync((await Searches().NextAsync(default))!, [new(0, 600, null, false, []), new(600, 1200, null, false, [Tune.Id, Other.Id])]);
         var after = await Get();

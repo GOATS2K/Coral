@@ -4,7 +4,11 @@ import SwiftUI
 /// that read that tab's stack.
 @MainActor @Observable
 final class TabPath {
-    var routes: [Route] = []
+    var routes: [Route] = [] {
+        didSet { if let kept, oldValue.first != routes.first { kept(routes.first) } }
+    }
+    /// Told when the page under the others changes (the Library tab remembers it).
+    @ObservationIgnored var kept: ((Route?) -> Void)?
 }
 
 extension EnvironmentValues {
@@ -39,6 +43,15 @@ final class Navigation {
     private(set) var lastTab: Section = .home
     /// Each tab's navigation stack, search's too. The dictionary never changes, only the stacks in it.
     let stacks: [Section: TabPath] = Dictionary(uniqueKeysWithValues: Section.allCases.map { ($0, TabPath()) })
+    init() {
+        // The Library tab opens where the user was, also after a new launch: Albums, Artists, Tracks, Labels, Genres or Years.
+        let library = stacks[.library]!
+        if let r = UserDefaults.standard.string(forKey: "libraryPage").flatMap(Route.init(remembered:)) { library.routes = [r] }
+        library.kept = { UserDefaults.standard.set($0?.remembered, forKey: "libraryPage") }
+    }
+
+    /// The visible tab is at its root or on a Library page: what's playing lights it.
+    var showsPlayingCover: Bool { path.last?.isLibraryPage ?? true }
     /// The navigation stack of the visible tab (for actions: a view that shows a stack reads its own tab's).
     var path: [Route] {
         get { stacks[tab]!.routes }
@@ -74,19 +87,38 @@ enum Route: Hashable {
     case recentlyAdded
     /// One of the user's playlists.
     case userPlaylist(String)
+    // The Library tab's pages.
+    case albums, artists, labels, genres, years, downloaded
+    /// A label, genre or year, or the compilations, with its name.
+    case group(GroupKey, String)
+
+    /// A page of the Library tab in the tab's own colours, with no cover of its own.
+    var isLibraryPage: Bool {
+        switch self {
+        case .albums, .artists, .labels, .genres, .years, .downloaded, .group: true
+        default: false
+        }
+    }
+
+    private static let rememberedPages: [String: Route] = ["albums": .albums, "artists": .artists, "tracks": .tracks, "labels": .labels, "genres": .genres, "years": .years]
+    /// The Library pages the tab reopens after a launch.
+    init?(remembered: String) {
+        guard let r = Self.rememberedPages[remembered] else { return nil }
+        self = r
+    }
+    var remembered: String? { Self.rememberedPages.first { $0.value == self }?.key }
 }
 
-/// Tab bar sections: four library sections and search.
+/// Tab bar sections: three library sections and search.
 enum Section: Int, CaseIterable, Hashable {
-    case home, artists, albums, playlists, search
+    case home, library, playlists, search
 
-    static let library: [Section] = [.home, .artists, .albums, .playlists]
+    static let bar: [Section] = [.home, .library, .playlists]
 
     var title: String {
         switch self {
         case .home: "Home"
-        case .artists: "Artists"
-        case .albums: "Albums"
+        case .library: "Library"
         case .playlists: "Playlists"
         case .search: "Search"
         }
@@ -98,8 +130,7 @@ enum Section: Int, CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .home: "house"
-        case .artists: "person"
-        case .albums: "square.stack"
+        case .library: "square.stack"
         case .playlists: "music.note.list"
         case .search: "magnifyingglass"
         }

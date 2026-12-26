@@ -420,11 +420,14 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 
     /// <summary>"This looks like a mix.": long tracks that have no tracklist yet; null without any.</summary>
     [ObservableProperty] private MixOfferViewModel? _offer;
+    /// <summary>"Finding the tracks in this mix.", while Coral does, then "Scan complete."</summary>
+    [ObservableProperty] private MixWorkViewModel? _mixWork;
 
     private void RefreshOffer()
     {
         var ids = Tracks.Select(t => t.Track.Id).Where(Shell.IsOffered).ToList();
         if (!ids.SequenceEqual(Offer?.TrackIds ?? [])) Offer = ids.Count > 0 ? new MixOfferViewModel(Shell, ids) : null;
+        MixWork = MixWorkViewModel.For(Shell, Tracks.Select(t => t.Track.Id).ToList());
     }
 
     [RelayCommand] private void OpenCover() => DropCover(null);

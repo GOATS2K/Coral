@@ -3151,7 +3151,7 @@
         "tags": [
           "Mixes"
         ],
-        "summary": "Looks for the tunes again. In a tracklist a user edited, only \"ID - ID\" lines get a name.",
+        "summary": "Looks for the tunes again. The lines a user set stay as they are.",
         "operationId": "FindTracksAgain",
         "parameters": [
           {
@@ -5486,6 +5486,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrackPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/read": {
+      "post": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The tracks with these ids, as they are now, in no order: a player shows its queue's new tags. An id the library doesn't have is left out. Every signed-in user.",
+        "operationId": "ReadTracks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackIdsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
+                  }
                 }
               }
             }
@@ -8635,6 +8669,23 @@
           }
         }
       },
+      "MixProgressDto": {
+        "required": [
+          "found",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "MixState": {
         "enum": [
           "NotAMix",
@@ -8662,6 +8713,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/MixState"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/MixProgressDto"
           }
         }
       },

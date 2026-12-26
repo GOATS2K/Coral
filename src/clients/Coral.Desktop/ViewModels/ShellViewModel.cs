@@ -14,6 +14,8 @@ public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOn
 {
     /// <summary>Its page is open: the row is lit, as Favourites and Recently played are on theirs.</summary>
     [ObservableProperty] private bool _isActive;
+    /// <summary>Dragged tracks are over it: letting go adds them.</summary>
+    [ObservableProperty] private bool _isDropTarget;
     public PlaylistSummaryDto Playlist { get; private set; } = playlist;
     public string Name => Playlist.Name;
     public IReadOnlyList<Uri> Mosaic { get; private set; } = mosaic;

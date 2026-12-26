@@ -115,6 +115,8 @@ i.split .yr { flex: none; white-space: pre; }
 .sidebar .brand { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 8px; margin: 0 0 16px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .sidebar .brand img { width: 34px; height: 34px; display: block; }
 .search-field { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 8px; background: var(--field); color: var(--secondary); margin: 0 0 16px; box-shadow: inset 0 0 0 1.5px transparent; }
+/* With many playlists the column has no room to spare: these keep their height, and the list scrolls. */
+.sidebar .brand, .sidebar .search-field, .sidebar .account { flex: none; }
 .search-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--brand); color: var(--text); }
 .search-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--text); padding: 0; }
 .search-field input::placeholder { color: var(--secondary); }
@@ -129,6 +131,9 @@ i.split .yr { flex: none; white-space: pre; }
 .pl { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 8px; font-size: 13px; flex: none; }
 .pl:hover { text-decoration: none; background: var(--row-hover); }
 .pl[aria-current='page'] { background: var(--tile); }
+/* While tracks are dragged: the playlist that would get them, and the rows that can't. */
+.pl.drop { background: var(--tile); box-shadow: inset 0 0 0 2px var(--accent); }
+.pl.no-drop { opacity: .4; }
 .pl-icon { width: 32px; height: 32px; border-radius: 4px; display: flex; align-items: center; justify-content: center; flex: none; background: var(--tile); }
 .pl-icon.fav { background: var(--brand); color: #fff; }
 .account { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 4px 0 8px; margin-top: 8px; font-size: 13px; font-weight: 600; }
@@ -141,6 +146,16 @@ i.split .yr { flex: none; white-space: pre; }
 .rail a:hover { text-decoration: none; background: var(--row-hover); }
 .rail a[aria-current='page'] { background: var(--tile); color: var(--brand-text); }
 .rail .avatar { margin-top: auto; }
+.rail a.open { background: var(--row-hover); }
+/* The rail's playlists while tracks are dragged: beside the rail, the first row level with the Playlists item. */
+.rail-list { position: absolute; z-index: 13; left: 84px; top: 248px; max-height: calc(100% - 256px); width: 232px; padding: 8px; border-radius: 12px; overflow-y: auto; scrollbar-width: none;
+  display: flex; flex-direction: column; gap: 2px; background: var(--dialog-bg); box-shadow: var(--menu-shadow); }
+.rail .rail-list a { flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; height: 44px; border-radius: 8px; font-size: 13px; font-weight: 400; color: var(--text); }
+/* What is in the hand. It is out of sight: the browser takes its picture. The padding keeps it clear of the pointer. */
+.drag-image { position: fixed; top: 0; left: -1000px; padding: 12px 0 0 12px; }
+.drag-chip { display: flex; align-items: center; gap: 12px; height: 44px; max-width: 280px; padding: 0 16px 0 8px; border-radius: 12px;
+  font-size: 13px; font-weight: 600; background: var(--dialog-bg); box-shadow: var(--menu-hairline); }
+.drag-chip > :first-child { width: 30px; height: 30px; border-radius: 4px; object-fit: cover; flex: none; }
 
 /* The scrolling content column */
 .content { position: relative; overflow-y: auto; overflow-x: hidden; min-width: 0; container-type: inline-size; container-name: content; }
@@ -218,6 +233,9 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .bpm { display: none; width: 80px; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; text-align: right; }
 @media (min-width: 768px) {
   .tr .k, .tr .bpm { display: block; }
+  /* As wide as "1:04:28", so a long track keeps its key and BPM in line with the others'. */
+  .tr .d { min-width: 50px; text-align: right; }
+  .np .tr .d { min-width: 0; }
   .tr .k .tip { left: auto; right: 0; }
   .np .tr .k, .np .tr .bpm { display: none; }
 }
@@ -307,6 +325,14 @@ i.split .yr { flex: none; white-space: pre; }
 .np .panel { position: relative; padding: 16px 12px 24px; }
 .np .np-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; margin-bottom: 4px; }
 .np .np-head h2 { flex: 1; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
+.np .np-titles { flex: 1; display: flex; gap: 16px; }
+.np .np-titles h2 { flex: none; }
+.np .np-titles button { font: inherit; letter-spacing: inherit; color: var(--text); opacity: .5; }
+.np .np-titles button:hover { opacity: .8; }
+.np .np-titles button[aria-pressed='true'] { opacity: 1; }
+/* A panel dragged narrow has no room for both titles beside See all. */
+.np { container: np / inline-size; }
+@container np (max-width: 339px) { .np .np-titles h2 { font-size: 17px; } }
 .np .np-head a { margin-right: 4px; font-size: 15px; font-weight: 600; color: var(--text); }
 .np .np-head .ib { color: var(--text); background: var(--pill); }
 .np .h2 { padding: 0 12px; margin: 24px 0 4px; }
@@ -721,7 +747,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .offline-card .msg b { font-weight: 600; }
 .offline-card .msg span { color: var(--secondary); }
 .offline-card .msg .dev { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
-.offline-card .ring, .scan-card .spinner { flex: none; }
+.offline-card .ring, .scan-card .spinner, .mix-offer .spinner { flex: none; }
 /* The scan card: one line, so it stays centred on a phone too. */
 .scan-card.offline-card { align-items: center; flex-wrap: nowrap; padding-right: 16px; }
 .scan-card .spinner circle { stroke: var(--ring-track); }
@@ -1345,7 +1371,7 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
 .tl-page .tl-rows { overflow: visible; }
 .tl-page .tr { padding-left: 4px; } .tl-page .tr .d { display: none; }
 .tl-panel .tl-rows { margin: 0; overflow: visible; }
-.tl-panel .tr { padding: 0 4px; gap: 10px; } .tl-panel .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
+.tl-panel .tl-rows .tr { padding: 0 4px; gap: 10px; } .tl-panel .tl-rows .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
 .tl-done { opacity: .5; } .tl-done:hover { opacity: 1; }
 .now .tl-now { display: block; max-width: 100%; text-align: left; font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) { .tracklist .tr .more { margin-left: 4px; } .tracklist .tr .bpm { width: auto; } }

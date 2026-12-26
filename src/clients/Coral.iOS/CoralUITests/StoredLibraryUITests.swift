@@ -21,14 +21,14 @@ final class StoredLibraryUITests: CoralUITestCase {
         try debugLaunch(offline: false)
         waitForHub()
         settledShot("\(tag)-home")
-        tapButton("Albums")
+        openLibrary("Albums")
         let sort = app.buttons["sort-albums"].firstMatch
         XCTAssertTrue(sort.appears(within: 10), "Albums didn't open")
         settledShot("\(tag)-albums")
         pickAlbumSort(AlbumSortLabel.played)
         settledShot("\(tag)-albums-played")
         pickAlbumSort(AlbumSortLabel.added)
-        tapButton("Artists")
+        openLibrary("Artists")
         XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
         settledShot("\(tag)-artists")
         openAlbum(albumName)
@@ -64,7 +64,7 @@ final class StoredLibraryUITests: CoralUITestCase {
     }
 
     private func pickAlbumSort(_ label: String) {
-        // The menu's item (each has a checkmark): the Playlists tab's Recently played row has the same label and stays
+        // The menu's item (each has a checkmark): the Library overview's Recently played row has the same label and stays
         // loaded off screen.
         let item = app.buttons.containing(.image, identifier: "checkmark").matching(NSPredicate(format: "label == %@", label)).firstMatch
         tap(app.buttons["sort-albums"].firstMatch, opens: item, "the Albums sort menu")

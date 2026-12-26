@@ -50,6 +50,12 @@ const removeEntries = async (playlistId: string, entryIds: string[]) => {
   for (const playlistTrackId of entryIds) await get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId, playlistTrackId } } }))
 }
 
+/** The server's own message, or that it can't be reached. */
+function addFailed(e: unknown) {
+  console.warn('[menu] add to playlist', e)
+  showToast({ text: e instanceof Error ? e.message : 'Something went wrong.' })
+}
+
 /**
  * Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
  * `onUndo`. True once the server has them.
@@ -70,7 +76,7 @@ export async function addTracksToPlaylist(playlistId: string, name: string, trac
     })
     return true
   } catch (e) {
-    console.warn('[menu] add to playlist', e)
+    addFailed(e)
     return false
   }
 }
@@ -79,7 +85,7 @@ async function addToPlaylist(playlistId: string, name: string, load: Load) {
   try {
     await addTracksToPlaylist(playlistId, name, await tracksOf(load))
   } catch (e) {
-    console.warn('[menu] add to playlist', e)
+    addFailed(e)
   }
 }
 
@@ -186,8 +192,8 @@ export function goneMenu(t: GoneTrack, playlistId?: string): MenuSpec {
 
 /** A mix opens its tracklist. Another track too long to be one tune can get one. */
 function tracklistItem(t: Track): MenuItem | false {
-  if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Playlists />, onSelect: () => go(`/mixes/${t.id}`) }
-  return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Playlists />, onSelect: () => void makeTracklists([t]) }
+  if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Waveform />, onSelect: () => go(`/mixes/${t.id}`) }
+  return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Sparkle />, onSelect: () => void makeTracklists([t]) }
 }
 
 /** Hide the track from recommendations, or recommend it again when it is hidden. */
@@ -243,12 +249,13 @@ export function playerMenu(t: Track): MenuSpec {
         { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
         playlistItems([t]),
       ],
-      [
+      compact([
         { label: 'Go to album', icon: <I.Albums />, detail: t.album.name, onSelect: () => go(`/albums/${t.album.id}`) },
+        tracklistItem(t),
         favouriteItem('track', t.id, t.favorited),
         trackDetailsItem(t),
         recommendItem(t),
-      ],
+      ]),
       t.artists.length ? [
         { label: 'Artists', header: true },
         ...[...t.artists].sort((a, b) => roleRank[a.role] - roleRank[b.role])

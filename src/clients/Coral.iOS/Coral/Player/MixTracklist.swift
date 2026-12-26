@@ -97,6 +97,8 @@ final class MixPlayback {
     var tracklists: [String: MixTracklist] = [:]
     /// The mixes by their track's id, for their pages.
     var mixes: [String: Mix] = [:]
+    /// Why a tracklist couldn't load, by its mix.
+    var errors: [String: String] = [:]
     /// The long tracks Coral takes for a mix: their albums offer a tracklist.
     var suggested: Set<String> = []
     /// The mixes whose search ended while the app was open, until the user has seen it.
@@ -129,6 +131,7 @@ final class MixPlayback {
     /// Design runs: CORAL_DEBUG_MIX is a file with a list of `MixDto`, until the app reads it from the server.
     func loadDesign() {
         let ids = { (name: String) in Set((ProcessInfo.processInfo.environment[name] ?? "").split(separator: ",").map(String.init)) }
+        for id in ids("CORAL_DEBUG_MIX_ERROR") { errors[id] = APIError.unreachable.localizedDescription }
         suggested = ids("CORAL_DEBUG_MIX_OFFER"); found = ids("CORAL_DEBUG_MIX_FOUND")
         guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MIX"] else { return }
         do {

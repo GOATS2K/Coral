@@ -75,6 +75,8 @@ public class TrackDragTests : IDisposable
             _at = to;
             await Pump(() => false, 40);
         }
+        /// <summary>A fast mouse: from a row out of the window, with nothing on the way.</summary>
+        public async Task Jump(Point to) { Window.MouseMove(_at = to, RawInputModifiers.LeftMouseButton); await Pump(() => false, 40); }
         public async Task LetGo() { Window.MouseUp(_at, MouseButton.Left); await Pump(() => false, 100); }
         public async Task Drag(Control from, Control to) { Press(from, 200); await Move(At(to)); await LetGo(); }
         public void Click(Control c, RawInputModifiers keys = RawInputModifiers.None) { var at = At(c, 200); Window.MouseDown(at, MouseButton.Left, keys); Window.MouseUp(at, MouseButton.Left, keys); }
@@ -354,6 +356,46 @@ public class TrackDragTests : IDisposable
         var lit = Assert.Single(ui.Shell.Playlists, p => p.IsDropTarget).Name;
         await ui.LetGo();
         Assert.StartsWith(lit, Assert.Single(_adds));
+    }
+
+    [AvaloniaFact]
+    public async Task OutOfTheWindowNoPlaylistIsLitAndTheListStandsStill()
+    {
+        using var ui = await Open();
+        var list = ui.Pinned("Favourites").FindAncestorOfType<ScrollViewer>()!;
+        var nearEdge = list.TranslatePoint(new Point(60, list.Bounds.Height - 12), ui.Window)!.Value;
+        ui.Press(ui.Row("Track 4"), 200);
+        await ui.Move(nearEdge);
+        await Pump(() => list.Offset.Y > 0);
+        await ui.Jump(nearEdge.WithX(-40));
+        Assert.DoesNotContain(ui.Shell.Playlists, p => p.IsDropTarget);
+        var offset = list.Offset.Y;
+        await Pump(() => false, 150);
+        Assert.Equal(offset, list.Offset.Y);
+
+        // Back in, a playlist lights again
+        await ui.Move(list.TranslatePoint(new Point(60, list.Bounds.Height / 2), ui.Window)!.Value);
+        Assert.Single(ui.Shell.Playlists, p => p.IsDropTarget);
+        await ui.Jump(nearEdge.WithX(-40));
+        await ui.LetGo();
+        Assert.Empty(_adds);
+        ui.NothingInTheHand();
+    }
+
+    [AvaloniaFact]
+    public async Task OfflineTheToastComesOnceForARow()
+    {
+        using var ui = await Open();
+        ui.Shell.Offline = true;
+        await Pump(() => false, 50);
+        var row = ui.Pinned("List 1");
+        ui.Press(ui.Row("Track 1"), 200);
+        await ui.Move(ui.At(row, 26)); // its cover
+        var toast = ui.Shell.Toast;
+        Assert.NotNull(toast);
+        await ui.Move(ui.At(row, 80)); // its name
+        Assert.Same(toast, ui.Shell.Toast);
+        await ui.LetGo();
     }
 
     [AvaloniaFact]

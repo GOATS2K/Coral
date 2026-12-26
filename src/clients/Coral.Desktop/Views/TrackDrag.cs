@@ -35,6 +35,8 @@ public sealed class TrackDrag
     private Point _at;
     /// <summary>The sidebar row under the pointer: a playlist, Favourites or Recently played.</summary>
     private Button? _over;
+    /// <summary>The pointer left a control and is over no other one yet.</summary>
+    private bool _left;
 
     public TrackDrag(MainWindow window)
     {
@@ -49,6 +51,7 @@ public sealed class TrackDrag
         window.AddHandler(InputElement.PointerReleasedEvent, (_, _) => _pressed = null, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(DragDrop.DragEnterEvent, OnDragOver);
         window.AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        window.AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
         window.AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
@@ -126,10 +129,24 @@ public sealed class TrackDrag
     private void OnDragOver(object? sender, DragEventArgs e)
     {
         if (Shell is not { Dragged: not null } shell || !e.DataTransfer.Contains(Marker)) return;
+        _left = false;
         Follow(e.GetPosition(_layer));
         // The system only sends a drop where an effect is allowed. Link is the plain pointer, for a row that will say no.
         e.DragEffects = _over is null || shell.Offline ? DragDropEffects.None
             : _over.DataContext is SidebarPlaylist ? DragDropEffects.Copy : DragDropEffects.Link;
+    }
+
+    /// <summary>
+    /// Out of the window no row is lit. Going from one control to the next is a leave too, with its enter in the same
+    /// step: only a leave that stays one counts, or the ring would flicker and the offline toast repeat.
+    /// </summary>
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        _left = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_left) Light(null);
+        });
     }
 
     private void OnDrop(object? sender, DragEventArgs e)

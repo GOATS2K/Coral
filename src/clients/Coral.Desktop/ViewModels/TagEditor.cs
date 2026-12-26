@@ -253,6 +253,11 @@ public sealed partial class TagEditorDialog : ObservableObject
         new("Number and title", "{track} - {title}"),
     ];
 
+    /// <summary>For Tag to filename only, as are the user's recent ones with a folder: Fill from filename reads the file's name alone.</summary>
+    private static readonly ReadyTemplate AlbumFolder = new("Album folder", "{albumartist}/{year} - {album}/{track} - {title}");
+
+    private IEnumerable<string> RecentToRead => RecentNames.Where(t => !TagTemplate.HasFolder(t));
+
     private static readonly CaseOption[] Cases =
         [new(TagCase.Keep, "As is"), new(TagCase.Title, "Title Case"), new(TagCase.Sentence, "Sentence case"), new(TagCase.Lower, "lower"), new(TagCase.Upper, "UPPER")];
 
@@ -499,14 +504,15 @@ public sealed partial class TagEditorDialog : ObservableObject
             else NamesTemplate = template;
         };
         List<MenuEntry> menu = [];
-        if (RecentNames.Count > 0)
+        var recent = Renaming ? RecentNames : RecentToRead.ToList();
+        if (recent.Count > 0)
         {
             menu.Add(MenuEntry.Header("Recent"));
-            menu.AddRange(RecentNames.Select(p => new MenuEntry(p, null, Pick(p))));
+            menu.AddRange(recent.Select(p => new MenuEntry(p, null, Pick(p))));
             menu.Add(MenuEntry.Separator);
             menu.Add(MenuEntry.Header("Ready-made"));
         }
-        menu.AddRange(ReadyNames.Select(r => new MenuEntry(r.Label, null, Pick(r.Template)) { Detail = r.Template }));
+        menu.AddRange((Renaming ? [.. ReadyNames, AlbumFolder] : ReadyNames).Select(r => new MenuEntry(r.Label, null, Pick(r.Template)) { Detail = r.Template }));
         return menu;
     }
 
@@ -612,7 +618,7 @@ public sealed partial class TagEditorDialog : ObservableObject
 
     /// <summary>The template that fits the most of these filenames: the recent ones first, then the ready-made ones.</summary>
     private string BestTemplate(NameCleanup cleanup) =>
-        RecentNames.Concat(ReadyNames.Select(r => r.Template)).MaxBy(t => Files.Count(f => ReadName(f, t, cleanup).Result.Values is not null))!;
+        RecentToRead.Concat(ReadyNames.Select(r => r.Template)).MaxBy(t => Files.Count(f => ReadName(f, t, cleanup).Result.Values is not null))!;
 
     /// <summary>Puts what the template reads from each cleaned-up filename into the tag fields.</summary>
     private void Fill()

@@ -4,6 +4,7 @@ using Coral.Api.Workers;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Services;
+using Coral.Services.Tagging;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.DataMigrations;
 using Coral.Services.Indexer;
@@ -98,6 +99,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private Task? _worker;
     private readonly RunningScan _running = new();
+    private readonly TagUndoStore _undo = new(Path.Combine(Path.GetTempPath(), $"coral-scan-queue-{Guid.NewGuid():N}"));
 
     public ScanQueueTests()
     {
@@ -124,6 +126,15 @@ public sealed class ScanQueueTests : IAsyncDisposable
             .AddSingleton(Substitute.For<IEmbeddingChannel>())
             .AddSingleton(Substitute.For<IEmbeddingService>())
             .AddSingleton(migrations)
+            .AddSingleton(_undo)
+            .AddSingleton(new OwnChanges(TimeProvider.System))
+            .AddSingleton<TagSteps>()
+            .AddSingleton<TagWriter>()
+            .AddSingleton<TagWriteQueue>()
+            .AddSingleton<Coral.Services.RemoteControl.PlayingTracks>()
+            .AddSingleton(Substitute.For<ILibraryRefresh>())
+            .AddSingleton(Substitute.For<IArtworkService>())
+            .AddScoped<TagEditService>()
             .BuildServiceProvider();
         using var scope = _services.CreateScope();
         scope.ServiceProvider.GetRequiredService<CoralDbContext>().Database.EnsureCreated();
@@ -435,6 +446,25 @@ public sealed class ScanQueueTests : IAsyncDisposable
         listing.End.SetResult(null);
         await Until(() => _client.Failed.Count == 1, "the removal to fail");
         Assert.False((await Folder(library)).Removing);
+    }
+
+    /// <summary>A move that was cut off, in a folder whose drive is away: it no longer holds up the user's saves once the folder leaves.</summary>
+    [Fact]
+    public async Task FolderRemovedWithAMoveThatWaits_PutsTheMoveAside()
+    {
+        var library = await AddLibrary("/music/gone");
+        var user = Guid.NewGuid();
+        var move = _undo.Begin(user);
+        move.Steps.Add(new TagStep { Path = "/music/gone/a.flac", Target = "/music/gone/New/a.flac", TrackId = Guid.NewGuid(), Renames = true });
+        _undo.Save(user, move);
+
+        StartWorker();
+        await Remove(library);
+        await Until(() => _client.Completed.Any(), "the folder to be removed");
+
+        Assert.Null(_undo.Read(user));
+        Assert.Equal(move.Folder, Assert.Single(_undo.All(), r => !r.Record.Finished).Record.Folder);
+        await _services.GetRequiredService<IIndexerService>().Received(1).RemoveLibrary(Arg.Is<MusicLibrary>(l => l.Id == library.Id));
     }
 
     [Fact]

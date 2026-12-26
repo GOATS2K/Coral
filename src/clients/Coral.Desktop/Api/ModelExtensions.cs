@@ -103,6 +103,7 @@ public static class ModelExtensions
         Id = t.Id, Title = t.Title, DurationInSeconds = t.DurationInSeconds, TrackNumber = t.TrackNumber,
         DiscNumber = t.DiscNumber, SortIndex = t.SortIndex, Album = new SimpleTrackAlbumDto { Id = t.Album.Id, Name = t.Album.Name },
         Artists = t.Artists, Genre = t.Genre, Genres = t.Genres, Favorited = t.Favorited, Format = t.Format,
+        Key = t.Key, Bpm = t.Bpm, BpmSource = t.BpmSource, Mood = t.Mood, Valence = t.Valence, Energy = t.Energy,
     };
 
     /// <summary>"EP · 2021", "Album · 2019".</summary>

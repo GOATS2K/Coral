@@ -482,7 +482,8 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **List:** under a hairline, padding 0 8 8, at most 560 tall (less on short windows), then it scrolls. Groups in this order, each under a 13/18 600 secondary header (padding 12 12 4): Top result (1), Tracks (4), Albums (3), Artists (3), Playlists (3). The top result is left out of its own group. Playlists are the user's playlists whose name contains the text.
 - **Rows:** 52 tall, padding 0 12, gap 16, r8. A 40px tile: the cover at r4 with the art inner edge, for artists a round Tile-fill tile with a 22px person glyph, for playlists the 40px mosaic. Title 15/20, second line 13/18 secondary, each one line with "…".
   - Top result: "Track · Artist", "Album · Artist", "Artist". Tracks: "Artist · Album". Albums: "Artist · Year". Artists: "Artist". Playlists: "N tracks".
-- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. The first row is selected when results come.
+- **Key and BPM** on tracks, before the row's right end: the columns of track rows, each only when its switch in Settings is on.
+- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. Its place (34 wide) is kept on every row, so nothing moves with the selection. The first row is selected when results come.
 - **Last row:** after a hairline (margin 8 12), a 40px Tile-fill tile with a 20px magnifier and "Show all results". It opens the Search page with the typed text.
 - **Just opened:** web shows the field row alone. Desktop shows its recent searches under the field (the "Recent searches" rows, ten at most).
 - **Loading:** after 300 ms with no answer for the current text, the 22px spinner at the field row's right end. The rows for the older text stay until the new answer comes. A late answer for older text never replaces newer rows.

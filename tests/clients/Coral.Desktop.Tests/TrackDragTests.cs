@@ -78,7 +78,8 @@ public class TrackDragTests : IDisposable
         /// <summary>A fast mouse: from a row out of the window, with nothing on the way.</summary>
         public async Task Jump(Point to) { Window.MouseMove(_at = to, RawInputModifiers.LeftMouseButton); await Pump(() => false, 40); }
         public async Task LetGo() { Window.MouseUp(_at, MouseButton.Left); await Pump(() => false, 100); }
-        public async Task Drag(Control from, Control to) { Press(from, 200); await Move(At(to)); await LetGo(); }
+        /// <summary>Through the page: straight up from the player bar the pointer passes the list's bottom edge, and the list scrolls.</summary>
+        public async Task Drag(Control from, Control to) { Press(from, 200); await Jump(new Point(700, 300)); await Move(At(to)); await LetGo(); }
         public void Click(Control c, RawInputModifiers keys = RawInputModifiers.None) { var at = At(c, 200); Window.MouseDown(at, MouseButton.Left, keys); Window.MouseUp(at, MouseButton.Left, keys); }
 
         public void NothingInTheHand()
@@ -93,7 +94,8 @@ public class TrackDragTests : IDisposable
     private async Task<Ui> Open(int width = 1280)
     {
         var ui = await ViewShell.Create(_api, name: "track-drag");
-        var window = ui.Window(width, 800);
+        // High enough that the first playlists are clear of the list's bottom edge: a pointer resting there scrolls it
+        var window = ui.Window(width, 1000);
         ui.Shell.OpenPlaylist(_open.Id, "Set");
         await Pump(() => window.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("tr")) >= 6);
         return new Ui(ui.Shell, window);
@@ -351,11 +353,11 @@ public class TrackDragTests : IDisposable
         var list = ui.Pinned("Favourites").FindAncestorOfType<ScrollViewer>()!;
         ui.Press(ui.Row("Track 4"), 200);
         await ui.Move(list.TranslatePoint(new Point(60, list.Bounds.Height - 12), ui.Window)!.Value);
-        await Pump(() => list.Offset.Y > 300);
-        Assert.True(list.Offset.Y > 300);
-        var lit = Assert.Single(ui.Shell.Playlists, p => p.IsDropTarget).Name;
+        // To its end: while it scrolls, the next playlist can come under the pointer before the drop
+        await Pump(() => list.Offset.Y >= list.Extent.Height - list.Viewport.Height, 20000);
+        Assert.True(ui.Playlist("List 29").IsDropTarget);
         await ui.LetGo();
-        Assert.StartsWith(lit, Assert.Single(_adds));
+        Assert.Equal(["List 29: Track 4"], _adds);
     }
 
     [AvaloniaFact]

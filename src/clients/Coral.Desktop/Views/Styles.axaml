@@ -32,6 +32,12 @@
     <Setter Property="FontFeatures" Value="+tnum" />
   </Style>
 
+  <!-- A track row's duration: as wide as "1:04:28", so a long track keeps its key and BPM in line with the others'. -->
+  <Style Selector="TextBlock.duration">
+    <Setter Property="MinWidth" Value="50" />
+    <Setter Property="TextAlignment" Value="Right" />
+  </Style>
+
   <!-- Buttons without Fluent's chrome: a border and the content. -->
   <Style Selector="Button.plain">
     <Setter Property="Background" Value="Transparent" />

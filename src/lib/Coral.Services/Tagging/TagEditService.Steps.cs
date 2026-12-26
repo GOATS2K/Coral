@@ -310,19 +310,24 @@ public partial class TagEditService
     private async Task<List<FileResultDto>> RunUndo(Guid userId, TagOperation operation, CancellationToken cancellationToken)
     {
         Open(userId, operation);
-        var roots = await context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
+        var roots = await MusicFolders(cancellationToken);
         var results = new List<FileResultDto>();
         foreach (var step in operation.Steps.Where(s => s.State != TagStepState.Done))
         {
             // The record is Coral's own, but its paths are checked as if they weren't: in a music folder
             var result = roots.Any(root => LibraryPaths.IsInside(step.Path, root))
-                ? step.Renames ? await UndoRename(userId, operation, step)
+                ? step.Renames ? await UndoRename(userId, operation, step, roots)
                 : step.Image ? await UndoImage(userId, operation, step) : await UndoSwap(userId, operation, step, cancellationToken)
                 : new TagWriteResult(TagWriteOutcome.ChangedSince);
+            // The cover image is no file of the user's: only one that stays is named
+            if (result.Ok && step is { Renames: true, TrackId: null })
+                continue;
             var name = Path.GetFileName(step.Path);
             results.Add(new FileResultDto(step.TrackId ?? Guid.Empty, name, result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,
                 result.Ok ? null : UndoReason(result), false));
         }
+
+        await RemoveEmptied(operation.Steps.Where(s => s is { Renames: true, State: TagStepState.Done }).Select(s => FolderOf(s.Path)), [], roots);
 
         if (!operation.DatabaseUndone)
         {
@@ -399,6 +404,7 @@ public partial class TagEditService
         TagWriteOutcome.CannotRead => CannotReadReason,
         TagWriteOutcome.DriveGone => DriveGoneReason,
         TagWriteOutcome.NameTaken => TakenReason(result.Detail),
+        TagWriteOutcome.OtherDrive => OtherDriveReason,
         _ => ChangedSinceSave,
     };
 
@@ -483,10 +489,12 @@ public partial class TagEditService
     /// </summary>
     private async Task RecoverOne(Guid userId, TagOperation operation, CancellationToken cancellationToken)
     {
-        var roots = await context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
-        if (operation.Steps.FirstOrDefault(s => !Reachable(s, roots)) is { } away)
+        var roots = await MusicFolders(cancellationToken);
+        foreach (var step in operation.Steps)
         {
-            logger.LogWarning("The folder of {Path} can't be reached; Coral finishes the change when it is back", away.Path);
+            if (step.Renames ? await ReachableRename(step, roots) : Reachable(step, roots))
+                continue;
+            logger.LogWarning("The folder of {Path} can't be reached; Coral finishes the change when it is back", step.Path);
             return;
         }
         foreach (var step in operation.Steps.Where(s => s.State != TagStepState.Done))
@@ -498,6 +506,21 @@ public partial class TagEditService
         }
         // A save cut off goes back, through its Undo; an Undo cut off goes on. Either way every file ends as it was
         await RunUndo(userId, operation.IsUndo ? operation : Reverse(userId, operation), cancellationToken);
+        // A folder made for a file that never got there
+        await RemoveEmptied([], operation.Steps.Where(s => s.Renames).SelectMany(s => new[] { FolderOf(s.Path), FolderOf(s.Target) }), roots);
+    }
+
+    /// <summary>
+    /// Whether a rename can be recovered now. The file first: at one of its two ends, nothing is away, and an old folder
+    /// that its last file left is empty as it should be. A file at neither end is gone, unless one of the folders is away.
+    /// </summary>
+    private async Task<bool> ReachableRename(TagStep step, List<string> roots)
+    {
+        if (RootOf(step.Path, roots) is not { } root || !Directory.Exists(root))
+            return false;
+        if (step.Old is { } file && (IsAt(step.Path, file) || (Listed(step.Target, step.Path) is { } target && file.SameAs(target))))
+            return true;
+        return !await IsAway(step.Path, root) && !await IsAway(step.Target, root);
     }
 
     /// <summary>Whether a step's file can be reached: its music folder and its own folder are there.</summary>

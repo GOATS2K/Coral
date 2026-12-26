@@ -4,6 +4,7 @@ import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
 import { CoverDialog, openEditorCover } from './CoverEditor'
 import { Dialog } from './Dialog'
+import { FolderHeading, moveLine } from './NameFolders'
 import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
@@ -11,7 +12,7 @@ import { isMac } from '../state/quickSearch'
 import { checkNames, errorText, notSaved, savingAtom, savingText, withProgress, type NameCheck, type NewName, type Saving, readCredits, readTags, renameFiles, rememberNameTemplate, savedToast, saveTags, withFreshStamps, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, swapText, type Case, type Cleanup, type Swap } from './tagCleanup'
-import { artistCredits, baseName, bestPattern, bestRename, formatName, keyOf, patterns, readPattern, stem, templateError, titleCredits, type Credit, type TagFile } from './tagPattern'
+import { artistCredits, baseName, bestPattern, bestRename, formatName, hasFolder, keyOf, patterns, readPattern, stem, templateError, titleCredits, type Credit, type TagFile } from './tagPattern'
 
 /*
  * The tag editor (admins): one dialog, drawn from the files openTagEditor gets from the server. Every
@@ -227,9 +228,11 @@ function SaveTo({ value, onChange, folder }: { value: Target; onChange: (v: Targ
 }
 
 /** The template field with its templates menu (recent and ready-made). */
-function PatternField({ value, onChange, menu, setMenu }: {
+function PatternField({ value, onChange, menu, setMenu, folders }: {
+  folders?: boolean
   value: string; onChange: (v: string) => void; menu: boolean; setMenu: (open: boolean) => void
 }) {
+  const recent = patterns.recent.filter((p) => folders || !hasFolder(p))
   const pick = (p: string) => { onChange(p); setMenu(false) }
   return (
     <div className="tag-pattern-wrap">
@@ -240,15 +243,15 @@ function PatternField({ value, onChange, menu, setMenu }: {
       <textarea id="te-template" className="te-in tag-pattern-field" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
       {menu && (
         <div className="ctx-menu tag-patterns" role="menu" aria-label="Templates">
-          {patterns.recent.length > 0 && (
+          {recent.length > 0 && (
             <>
               <div className="hdr">Recent</div>
-              {patterns.recent.map((p) => <button key={p} type="button" role="menuitem" onClick={() => pick(p)}><span className="label">{p}</span></button>)}
+              {recent.map((p) => <button key={p} type="button" role="menuitem" onClick={() => pick(p)}><span className="label">{p}</span></button>)}
               <div className="sep" />
               <div className="hdr">Ready-made</div>
             </>
           )}
-          {patterns.ready.map(([label, p]) => (
+          {[...patterns.ready, ...(folders ? patterns.folders : [])].map(([label, p]) => (
             <button key={p} type="button" role="menuitem" onClick={() => pick(p)} className="two">
               <span className="label">{label}</span><span className="tag-p ell">{p}</span>
             </button>
@@ -359,8 +362,9 @@ function FillPane({ files, fill, setFill, menu, setMenu, onUndo, onDone }: {
 
 const nameProblem = {
   Taken: (name: string) => `Another file is named ${name}`,
-  Reserved: (name: string) => `Windows cannot use the name ${name}`,
+  Reserved: (name: string, folder: string | null) => `Windows cannot use the name ${folder === null ? '' : `${folder}/`}${name}`,
   TooLong: () => 'The new name is too long',
+  Unreachable: () => 'Coral cannot reach the new folder',
 }
 
 /** "Album artist and title are empty" */
@@ -369,28 +373,33 @@ function emptyLine(keys: string[]) {
   return `${text[0].toUpperCase()}${text.slice(1)} ${keys.length === 1 ? 'is' : 'are'} empty`
 }
 
+/** The file's folder in its music folder; empty: the music folder itself */
+const folderNow = (f: TagFile) => f.path.slice(0, Math.max(0, f.path.length - baseName(f.path).length - 1))
+
 /** Every file's new name from its saved tags, why a file keeps its name, and what is wrong with the template. */
 function newNames(template: string, files: TagFile[], check?: NameCheck) {
   // A template that is wrong gives no names: "{}" would name an empty tag
   const wrong = templateError(template)
   if (wrong) return { list: [], stuck: false, error: wrong, names: [], count: 0 }
   const list = files.map((f) => {
-    const { stem, name, empty } = formatName(template, f)
+    const { folder: asked, stem, name, empty } = formatName(template, f)
+    const from = folderNow(f)
     const now = baseName(f.path)
     const problem = check?.problems[fileKey(f)]
     // A Mac's HFS+ drive spells "é" as "e" and an accent: that is the same name
     const differs = name.normalize('NFC') !== now.normalize('NFC')
-    const keeps = empty.length ? emptyLine(empty) : differs && problem ? nameProblem[problem](name) : null
-    return { f, now, stem, name, empty, keeps, changes: !keeps && differs }
+    // As the disk spells it already, once the server said so
+    const to = asked === null ? from : check?.folders[asked] ?? asked
+    const moves = to.normalize('NFC').toLowerCase() !== from.normalize('NFC').toLowerCase()
+    const keeps = empty.length ? emptyLine(empty) : (differs || moves) && problem ? nameProblem[problem](name, asked) : null
+    return { f, now, stem, name, differs, empty, keeps, asked, folder: keeps ? from : to, moves: !keeps && moves, changes: !keeps && (differs || moves) }
   })
-  // Two files never get one name: Windows and macOS ignore case
-  const folder = (f: TagFile) => f.path.slice(0, f.path.length - baseName(f.path).length)
-  // Two tracks with one path are one file, or in two music folders
-  const targets = [...new Map(list.filter((x) => !x.keeps).map((x) => [x.f.path, (folder(x.f) + x.name).normalize('NFC').toLowerCase()])).values()]
+  // Two files never get one name: Windows and macOS ignore case. Two tracks with one path are one file, or in two music folders
+  const targets = [...new Map(list.filter((x) => !x.keeps).map((x) => [x.f.path, `${x.folder}/${x.name}`.normalize('NFC').toLowerCase()])).values()]
   const stuck = list.every((x) => x.empty.length)
   const error = (list.some((x) => !x.empty.length && !x.stem) ? 'The template gives no file name.' : null)
     ?? (new Set(targets).size < targets.length ? 'Some files would get the same name.' : null)
-  const names = error ? [] : list.filter((x) => x.changes).map((x): NewName => ({ trackId: x.f.id!, fileName: x.name }))
+  const names = error ? [] : list.filter((x) => x.changes).map((x): NewName => ({ trackId: x.f.id!, fileName: x.name, ...(x.moves && { folder: x.asked }) }))
   return { list, stuck, error, names, count: names.length }
 }
 
@@ -409,7 +418,8 @@ function useNameCheck(names: NewName[]) {
     return () => { stale = true; clearTimeout(wait) }
   }, [asked])
   const ready = last?.asked === asked
-  return { ready, check: ready ? last.check : undefined }
+  // While the user types, the line about the cover and the spelling of the folders stay
+  return { ready, check: last ? { ...last.check, problems: ready ? last.check.problems : {} } : undefined }
 }
 
 /** Tag to filename: the template, and under it every new name before anything changes. */
@@ -419,26 +429,33 @@ function RenamePane({ files, template, setTemplate, menu, setMenu, check, unsave
   unsaved: boolean
 }) {
   const { list, stuck, error, count } = newNames(template, files, check)
+  const moving = error ? [] : list.filter((x) => x.moves)
+  const folders = [...new Set(list.map((x) => (moving.length ? x.folder : '')))]
   const problem = error ?? (stuck ? `${emptyLine([...new Set(list.flatMap((x) => x.empty))])}. Fill in the tag first, or change the template.` : null)
   return (
     <>
       <section className="te-fill" aria-label="Tag to filename">
-        <PatternField value={template} onChange={setTemplate} menu={menu} setMenu={setMenu} />
+        <PatternField folders value={template} onChange={setTemplate} menu={menu} setMenu={setMenu} />
         {(problem || unsaved || count > 0) && (
           <ul className="tag-notes">
             {problem && <li className="error" role="alert"><I.Warning size={16} />{problem}</li>}
             {unsaved && <li className="warn"><I.Warning size={16} />Your changes are not saved. New names use the saved tags.</li>}
-            {count > 0 && <li>Other apps, such as Rekordbox, lose renamed files.</li>}
+            {moving.length > 0 && <li>{moveLine(moving.length, new Set(moving.map((x) => x.folder)).size, check?.coverImages ?? 0)}</li>}
           </ul>
         )}
       </section>
       {!error && (
         <ul className="te-names" aria-label="New names">
-          {list.map((x) => (
-            <li key={fileKey(x.f)} className={x.changes ? '' : 'same'}>
-              <span className="new">{x.keeps ? x.now : x.name}</span>
-              <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.changes ? `Now ${x.now}` : 'Same name')}</span>
-            </li>
+          {folders.map((folder) => (
+            <Fragment key={folder}>
+              {moving.length > 0 && <FolderHeading folder={folder} />}
+              {list.filter((x) => !moving.length || x.folder === folder).map((x) => (
+                <li key={fileKey(x.f)} className={x.changes ? '' : 'same'}>
+                  <span className="new">{x.keeps ? x.now : x.name}</span>
+                  <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.differs ? `Now ${x.now}` : 'Same name')}</span>
+                </li>
+              ))}
+            </Fragment>
           ))}
         </ul>
       )}

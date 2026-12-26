@@ -93,10 +93,19 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     private MixTuneDto? _tune;
     private MixTuneDto? Tune => _tune;
 
-    /// <summary>The playing mix's tracklist, in the place of Up next.</summary>
+    /// <summary>The playing mix's tracklist.</summary>
     public TracklistViewModel Tracklist { get; }
-    public bool ShowsTracklist => Player.ShownMix is not null;
+    public bool HasTracklist => Player.ShownMix is not null;
+
+    /// <summary>The panel shows the tracklist when a mix starts. Up next stays once picked, until the mix ends.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsTracklist), nameof(ShowsUpNext))] private bool _upNextPicked;
+    public bool ShowsTracklist => HasTracklist && !UpNextPicked;
     public bool ShowsUpNext => !ShowsTracklist;
+    [RelayCommand] private void PickTracklist() => UpNextPicked = false;
+    [RelayCommand] private void PickUpNext() => UpNextPicked = true;
+
+    /// <summary>The next queued track, below the tracklist.</summary>
+    public TrackRowViewModel? AfterMix => UpNext.FirstOrDefault();
 
     /// <summary>The gaps in the seek bar where tunes begin, 0...1; null outside a mix.</summary>
     public IReadOnlyList<double>? Marks { get; private set; }
@@ -115,10 +124,12 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     {
         if (!ReferenceEquals(_shown, Player.ShownMix))
         {
+            if (_shown?.Track.Id != Player.ShownMix?.Track.Id) UpNextPicked = false;
             _shown = Player.ShownMix;
             Tracklist.Show(_shown);
             Marks = _shown is { } mix && Player.Duration > 0 ? mix.Starts().Where(s => s > 0).Select(s => s / Player.Duration).ToList() : null;
             OnPropertyChanged(nameof(Marks));
+            OnPropertyChanged(nameof(HasTracklist));
             OnPropertyChanged(nameof(ShowsTracklist));
             OnPropertyChanged(nameof(ShowsUpNext));
         }
@@ -343,6 +354,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(HasUpNext));
         OnPropertyChanged(nameof(NoUpNext));
+        OnPropertyChanged(nameof(AfterMix));
         RefreshRecommendations();
     }
 

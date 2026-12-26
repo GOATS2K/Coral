@@ -85,6 +85,9 @@ internal static class NativeTags
             result[number] = new TagEntry(pair.Number, n);
             if (total.Length > 0 && result.All(t => t.Key != pair.Total))
                 result.Insert(number + 1, new TagEntry(pair.Total, total));
+            // "/12" is a total alone
+            if (n.Length == 0)
+                result.RemoveAt(number);
         }
         return result;
     }

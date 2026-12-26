@@ -227,13 +227,13 @@ test('a long save says how far it is, and goes on when the editor closes', async
 
 // MARK: Tag to filename
 
-type Names = { tracks: { trackId: string; fileName: string }[] }
+type Names = { tracks: { trackId: string; fileName: string; folder?: string }[] }
 
 /** The names' routes over the editor's; `problems` answers the check. The names it got are in `renamed`. */
-async function renaming(page: Page, problems: Record<string, string> = {}, answer: (body: Names) => unknown = all) {
+async function renaming(page: Page, problems: Record<string, string> = {}, answer: (body: Names) => unknown = all, more: object = {}) {
   const server = await editor(page, all)
   const renamed: Names[] = []
-  await page.route('**/api/tracks/names/check', (route) => route.fulfill({ json: { problems } }))
+  await page.route('**/api/tracks/names/check', (route) => route.fulfill({ json: { problems, oldFolders: 0, folders: {}, ...more } }))
   await page.route('**/api/tracks/names', (route) => {
     renamed.push(route.request().postDataJSON() as Names)
     return route.fulfill({ json: answer(renamed.at(-1)!) })
@@ -251,7 +251,8 @@ test('tag to filename shows every new name, renames the files, and Undo takes it
   await toNames(page)
   await expect(names(page).first()).toContainText('01 - Tidal Lines - Low Tide 1.flac')
   await expect(names(page).first()).toContainText('Now 01 - Low Tide 1.flac')
-  await expect(page.getByText('Other apps, such as Rekordbox, lose renamed files.')).toBeVisible()
+  // No folder in the template: no headings
+  await expect(names(page)).toHaveCount(3)
   await template(page).fill('{track}. {title}')
   await expect(names(page).nth(2)).toContainText('03. Low Tide 3.flac')
   await page.getByRole('button', { name: 'Rename 3 files' }).click()
@@ -261,6 +262,46 @@ test('tag to filename shows every new name, renames the files, and Undo takes it
   expect(server.renamed).toEqual([{ tracks: ids.map((trackId, i) => ({ trackId, fileName: `0${i + 1}. Low Tide ${i + 1}.flac` })) }])
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => server.undone()).toBe(1)
+})
+
+test('folders in the template: the names are grouped, the folder is sent, and Undo takes it back', async ({ page }) => {
+  const server = await renaming(page, {}, all, { oldFolders: 1, folders: { 'Tidal Lines/2021 - Low Tide': 'TIDAL Lines/2021 - Low Tide' } })
+  await toNames(page)
+  await page.getByRole('button', { name: 'Templates' }).click()
+  await page.getByRole('menuitem', { name: 'Album folder' }).click()
+  await expect(template(page)).toHaveValue('{albumartist}/{year} - {album}/{track} - {title}')
+  // Low Tide has no album artist
+  await expect(page.getByRole('alert')).toHaveText('Album artist is empty. Fill in the tag first, or change the template.')
+  await template(page).fill('{artist}/{year} - {album}/{track} - {title}')
+  await expect(page.getByText('The files move to this folder, with everything else in the old one.')).toBeVisible()
+  // As the disk spells it
+  await expect(names(page).first()).toHaveText('TIDAL Lines/2021 - Low Tide')
+  await expect(names(page)).toHaveCount(4)
+  await expect(names(page).nth(1)).toContainText('01 - Low Tide 1.flac')
+  await expect(names(page).nth(1)).toContainText('Same name')
+  await page.getByRole('button', { name: 'Rename 3 files' }).click()
+
+  await expect(page.getByText('Renamed 3 files.')).toBeVisible()
+  expect(server.renamed).toEqual([{ tracks: ids.map((trackId, i) => ({ trackId, fileName: `0${i + 1} - Low Tide ${i + 1}.flac`, folder: 'Tidal Lines/2021 - Low Tide' })) }])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => server.undone()).toBe(1)
+})
+
+test('several folders, and a file that stays is under the folder it is in', async ({ page }) => {
+  const server = await renaming(page, { [ids[1]]: 'Unreachable' })
+  await toNames(page)
+  await template(page).fill('{title}/{track}')
+  await expect(names(page)).toHaveText(['Low Tide 1', /^01\.flac/, 'Tidal Lines/Low Tide', /^02 - Low Tide 2\.flacCoral cannot reach the new folder$/, 'Low Tide 3', /^03\.flac/])
+  await expect(page.getByText('The files move to these folders.')).toBeVisible()
+  await page.getByRole('button', { name: 'Rename 2 files' }).click()
+  await expect.poll(() => server.renamed[0]?.tracks.map((t) => t.folder)).toEqual(['Low Tide 1', 'Low Tide 3'])
+})
+
+test('two old folders that go whole are "the old ones"', async ({ page }) => {
+  await renaming(page, {}, all, { oldFolders: 2 })
+  await toNames(page)
+  await template(page).fill('{title}/{track}')
+  await expect(page.getByText('The files move to these folders, with everything else in the old ones.')).toBeVisible()
 })
 
 test('a file with an empty tag or a taken name keeps its name and says why', async ({ page }) => {
@@ -281,8 +322,10 @@ test('a file with an empty tag or a taken name keeps its name and says why', asy
 test('a template that cannot be used says so, and nothing can be renamed', async ({ page }) => {
   await renaming(page)
   await toNames(page)
-  await template(page).fill('{album}/{title}')
-  await expect(page.getByRole('alert')).toHaveText('A file name cannot contain / or \\.')
+  await template(page).fill('{album}//{title}')
+  await expect(page.getByRole('alert')).toHaveText('The template gives no folder name.')
+  await template(page).fill('{album}/')
+  await expect(page.getByRole('alert')).toHaveText('The template gives no file name.')
   await template(page).fill('{album}')
   await expect(page.getByRole('alert')).toHaveText('Some files would get the same name.')
   await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()

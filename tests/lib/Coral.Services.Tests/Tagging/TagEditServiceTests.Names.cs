@@ -65,6 +65,46 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()));
     }
 
+    /// <summary>Ableton finds "tune.flac.asd" by its tune's name: it gets the new one, in its folder and in another.</summary>
+    [SkippableTheory]
+    [InlineData(null)]
+    [InlineData("New")]
+    public async Task AnAbletonFile_GetsItsTunesName(string? folder)
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        var asd = track.AudioFile.FilePath + ".asd";
+        await File.WriteAllTextAsync(asd, "warp");
+        var there = Path.Combine(folder == null ? Folder : At(folder), "one.flac.asd");
+
+        var result = await Move(service, new Go(track.Id, "one.flac", folder));
+
+        Assert.Equal((1, 1), (result.Saved, result.Results.Count));
+        Assert.Equal("warp", await File.ReadAllTextAsync(there));
+        Assert.False(File.Exists(asd));
+        // Ableton opened the tune meanwhile
+        await File.WriteAllTextAsync(there, "warped again");
+        await Undo(service);
+        Assert.Equal("warped again", await File.ReadAllTextAsync(asd));
+        Assert.False(File.Exists(there));
+    }
+
+    [SkippableFact]
+    public async Task AnAbletonFileWhoseNewNameIsTaken_Stays_AndIsNamed()
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        await File.WriteAllTextAsync(track.AudioFile.FilePath + ".asd", "warp");
+        await File.WriteAllTextAsync(InFolder("one.flac.asd"), "another");
+
+        var result = await Rename(service, (track.Id, "one.flac"));
+
+        Assert.Equal(1, result.Saved);
+        Assert.Equal("Another file is named one.flac.asd.", Assert.Single(result.Results, r => r.Outcome == FileOutcome.NotSaved).Reason);
+        Assert.Equal("another", await File.ReadAllTextAsync(InFolder("one.flac.asd")));
+        Assert.Equal("warp", await File.ReadAllTextAsync(track.AudioFile.FilePath + ".asd"));
+    }
+
     [SkippableFact]
     public async Task ACueFileNextToTheTracks_KeepsItsNameAndBytes()
     {

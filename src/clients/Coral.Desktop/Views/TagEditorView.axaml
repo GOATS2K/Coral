@@ -423,12 +423,19 @@
             <ItemsControl Name="NewNamesList" ItemsSource="{Binding NewNames}" Margin="0,0,0,8" AutomationProperties.Name="New names">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:NewNameLine">
+                  <StackPanel>
+                    <!-- The folder over the names that go there -->
+                    <DockPanel Margin="0,20,0,8" IsVisible="{Binding Folder, Converter={x:Static ObjectConverters.IsNotNull}}">
+                      <c:Icon DockPanel.Dock="Left" Classes="nameNote" Data="{x:Static t:Icons.Folder}" Size="16" Margin="0,2,8,0" VerticalAlignment="Top" />
+                      <TextBlock Classes="newFileName" FontWeight="SemiBold" Text="{Binding Folder}" />
+                    </DockPanel>
                   <Border Classes="newNameRow">
                     <StackPanel Spacing="2">
                       <TextBlock Classes="newFileName" Classes.same="{Binding !Changes}" Text="{Binding Name}" />
                       <TextBlock Classes="nameNote" Classes.error="{Binding Needs}" Text="{Binding Below}" />
                     </StackPanel>
                   </Border>
+                  </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>

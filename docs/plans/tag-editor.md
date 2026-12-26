@@ -2,7 +2,8 @@
 
 Admins fix the tags of tracks, albums, playlists and picked rows in Coral.Web and Coral.Desktop. How it looks and
 behaves is in `docs/design/web/README.md`, "Tag editor". This is how it works and why. Covers are in
-`docs/plans/535-covers-can-be-added-replaced-and-removed.md`. Moving files to folders after their tags is a later part.
+`docs/plans/535-covers-can-be-added-replaced-and-removed.md`. Moving files to folders is in
+`docs/plans/539-renaming-files-after-their-tags-can-also.md`.
 
 It must never damage a file, lose a tag or another app's data, write outside the music folder, or lose a track's
 plays, favourites, playlists and analysis.
@@ -53,7 +54,7 @@ save left.
 
 Both apps make the names from the saved tags while the user types (`TagTemplate.Write`, `formatName` in `tagPattern.ts`),
 tested on `tests/Content/tagging/templates.json`, and send the names
-they show (`TagEditService.Names.cs`). A name with `/`, or with another file type, is refused.
+they show (`TagEditService.Names.cs`). A name with `/`, or with another file type, is refused. A folder is sent on its own.
 
 - **No file is overwritten.** The folder is listed, and names are compared without case and in one Unicode form, on
   every system. `File.Move` without overwrite is the last check. A name another file of the request leaves is free
@@ -65,6 +66,19 @@ they show (`TagEditService.Names.cs`). A name with `/`, or with another file typ
 - **The library keeps the spelling the folder lists.** A Mac's HFS+ drive splits "é" into "e" and an accent, and the scan
   deletes the track of a path it doesn't find.
 - **Undo** gives the old name back, also when the tags changed since. When another file has the old name, it says so.
+- **Folders** (`TagEditService.Folders.cs`). A file moves inside its innermost music folder, links followed.
+  - A folder that exists is used as the disk spells it, since the scan compares paths letter by letter.
+  - `Directory.Move` moves the file: it only ever renames. `File.Move` copies to another drive, and a stop leaves half a file.
+  - A folder is away, never gone, when its music folder is missing, when a link in it leads nowhere, or when it is empty while
+    Coral has tracks in it. Coral makes no folder there. After a crash the file is looked for first, and the folder after.
+  - Everything else in an album's folder goes along, each file as a step without a track, when all music of the folder goes to
+    one album folder. Else it stays. Folders left empty go. A link stays. The files of a music folder itself stay.
+  - The folder above two folders of an album ("Part 01", "Part 02") counts only when it alone is named after the album.
+  - When the new album folder gets no cover of its own, the first one from the folders with music goes there.
+  - Ableton's file (`tune.flac.asd`) is a step right after its tune's, and always has the tune's name.
+  - An album without an album artist has its folder in its key, so the key changes with the last of its tracks.
+  - What Coral remembers of a file (`TrackMemory`) changes with the file. A change that waits for its drive gets a record of
+    its own when the music folder is removed (`TagUndoStore.SetAside`), and goes back when the folder is added again.
 - **Sound analysis** reads the path when it starts a track, so a track that waits is found under its new name.
 
 On Linux and macOS, .NET looks for the new name and then renames. A file another program makes between the two is lost.

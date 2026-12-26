@@ -52,8 +52,11 @@ public static partial class AlbumIdentity
     {
         if (AlbumArtistName(track) is { } albumArtist)
             return "aa:" + Normalize(albumArtist);
-        return "dir:" + Normalize(AlbumDirectory(track.Path));
+        return FolderKey(track.Path);
     }
+
+    /// <summary>The key of an album that is found by its folder.</summary>
+    public static string FolderKey(string trackPath) => "dir:" + Normalize(AlbumDirectory(trackPath));
 
     /// <summary>The folder an album lives in: a disc folder (CD1, Disc 2) counts as its parent.</summary>
     public static string AlbumDirectory(string trackPath)

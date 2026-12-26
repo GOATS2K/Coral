@@ -9,7 +9,8 @@ namespace Coral.Desktop.ViewModels;
 /// <summary>A file in the list of new names: the name it gets, and under it the one it has now, or why it keeps it.</summary>
 /// <param name="Changes">False for a file that keeps its name: drawn in the secondary colour.</param>
 /// <param name="Needs">The line under it says what is wrong: drawn in the error colour.</param>
-public sealed record NewNameLine(string Name, string Below, bool Changes, bool Needs = false);
+/// <param name="Folder">The folder this file and those after it are in afterwards: drawn over the first of them, when files move.</param>
+public sealed record NewNameLine(string Name, string Below, bool Changes, bool Needs = false, string? Folder = null);
 
 /// <summary>A line under the template: what is wrong with it, or what to know before renaming.</summary>
 public sealed record NameNote(string Text, bool Warning = false, bool Error = false);
@@ -27,9 +28,16 @@ public sealed partial class TagEditorDialog
     {
         // A Mac's HFS+ drive spells "é" as "e" and an accent: that is the same name
         public bool Differs => New.Name.Normalize() != File.FileName.Normalize();
-        public bool Changes => Keeps is null && Differs;
+        /// <summary>The new folder, as the disk spells it once the server said so.</summary>
+        public string NewFolder { get; init; } = New.Folder ?? File.Folder;
+        /// <summary>Where the file is after the rename.</summary>
+        public string Folder => Keeps is null ? NewFolder : File.Folder;
+        public bool GoesElsewhere => Lower(NewFolder) != Lower(File.Folder);
+        public bool Moves => Keeps is null && GoesElsewhere;
+        public bool Changes => Keeps is null && (Differs || GoesElsewhere);
+        public string Target => Lower($"{Folder}/{New.Name}");
         /// <summary>Windows and macOS ignore case.</summary>
-        public string Target => $"{File.Folder}/{New.Name}".Normalize().ToLowerInvariant();
+        private static string Lower(string path) => path.Normalize().ToLowerInvariant();
     }
 
     /// <summary>The files as the server has them now: the names come from the saved tags, never from what is typed.</summary>
@@ -38,6 +46,8 @@ public sealed partial class TagEditorDialog
     private bool _fresh;
     /// <summary>The names Rename sends: the ones on screen, once the server has checked them. Until then null.</summary>
     private IReadOnlyList<TrackNameDto>? _checked;
+    /// <summary>The server's last answer: while the user types, its line about the move and its spelling of the folders stay.</summary>
+    private NamesCheckDto? _answer;
     private CancellationTokenSource? _checking;
     private bool _renameRuns;
 
@@ -134,7 +144,9 @@ public sealed partial class TagEditorDialog
             var names = ShowNames();
             if (names.Count == 0) return;
             var check = await _api.CheckNames(names, mine.Token);
-            if (!mine.IsCancellationRequested) SetChecked(ShowNames(check.Problems));
+            if (mine.IsCancellationRequested) return;
+            _answer = check;
+            SetChecked(ShowNames(check.Problems));
         }
         catch (Exception e) when (!mine.IsCancellationRequested)
         {
@@ -149,7 +161,7 @@ public sealed partial class TagEditorDialog
         RenameCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>The names the files have now. The fields keep the tags and the stamps they were made from.</summary>
+    /// <summary>The names and folders the files have now. The fields keep the tags and the stamps they were made from.</summary>
     private void TakeNames(IReadOnlyList<TrackTagsDto> tracks)
     {
         _onServer = tracks.Select(TagFile.From).ToList();
@@ -170,6 +182,7 @@ public sealed partial class TagEditorDialog
         var list = error is not null ? [] : _onServer.Select(f =>
         {
             var named = new Named(f, NewName(RenameTemplate, f), null);
+            if (named.New.Folder is { } asked) named = named with { NewFolder = _answer?.Folders.GetValueOrDefault(asked) ?? asked };
             return named with { Keeps = WhyKept(named, problems) };
         }).ToList();
         var stuck = list.Count > 0 && list.All(x => x.New.Empty.Count > 0);
@@ -178,29 +191,42 @@ public sealed partial class TagEditorDialog
         else if (list.Where(x => x.Keeps is null).DistinctBy(x => new FilePlace(x.File.Folder, x.File.FileName)).GroupBy(x => x.Target).Any(g => g.Count() > 1))
             error = "Some files would get the same name.";
 
-        var names = error is not null ? [] : list.Where(x => x.Changes).Select(x => new TrackNameDto { TrackId = x.File.Id, FileName = x.New.Name }).ToList();
+        var names = error is not null ? [] : list.Where(x => x.Changes)
+            .Select(x => new TrackNameDto { TrackId = x.File.Id, FileName = x.New.Name, Folder = x.Moves ? x.New.Folder : null }).ToList();
+        var moving = error is not null ? [] : list.Where(x => x.Moves).ToList();
         var problem = error ?? (stuck ? $"{EmptyLine(list.SelectMany(x => x.New.Empty).Distinct().ToList())}. Fill in the tag first, or change the template." : null);
         List<NameNote> notes = [];
         if (problem is not null) notes.Add(new(problem, true, true));
         if (HasChanges) notes.Add(new("Your changes are not saved. New names use the saved tags.", true));
-        if (names.Count > 0) notes.Add(new("Other apps, such as Rekordbox, lose renamed files."));
+        if (moving.Count > 0) notes.Add(new(MoveLine(moving.Count, moving.Select(x => x.Folder).Distinct().Count(), _answer?.OldFolders ?? 0)));
         NameNotes = notes;
-        var lines = error is not null ? [] : list.Select(x => new NewNameLine(x.Keeps is null ? x.New.Name : x.File.FileName,
-            stuck ? "Keeps its name" : x.Keeps ?? (x.Changes ? $"Now {x.File.FileName}" : "Same name"), x.Changes, x.Keeps is not null && !stuck)).ToList();
+        var lines = error is not null ? [] : list.GroupBy(x => moving.Count > 0 ? x.Folder : null).SelectMany(folder => folder.Select((x, i) =>
+            new NewNameLine(x.Keeps is null ? x.New.Name : x.File.FileName,
+                stuck ? "Keeps its name" : x.Keeps ?? (x.Differs ? $"Now {x.File.FileName}" : "Same name"), x.Changes, x.Keeps is not null && !stuck,
+                i > 0 || folder.Key is null ? null : folder.Key.Length == 0 ? "Music folder" : folder.Key))).ToList();
         // The answer to a check seldom changes a line: the list is drawn again only then
         if (!NewNames.SequenceEqual(lines)) NewNames = lines;
         RenameCount = names.Count;
         return names;
     }
 
+    /// <summary>"The files move to this folder, with everything else in the old one."</summary>
+    /// <param name="oldFolders">How many folders go whole.</param>
+    private static string MoveLine(int files, int folders, int oldFolders)
+    {
+        var rest = oldFolders switch { 0 => "", 1 => ", with everything else in the old one", _ => ", with everything else in the old ones" };
+        return $"{(files == 1 ? "The file moves" : "The files move")} to {(folders == 1 ? "this folder" : "these folders")}{rest}.";
+    }
+
     private static string? WhyKept(Named x, IReadOnlyDictionary<string, NameProblem>? problems)
     {
         if (x.New.Empty.Count > 0) return EmptyLine(x.New.Empty);
-        if (!x.Differs || problems is null || !problems.TryGetValue(x.File.Id.ToString(), out var problem)) return null;
+        if (!(x.Differs || x.GoesElsewhere) || problems is null || !problems.TryGetValue(x.File.Id.ToString(), out var problem)) return null;
         return problem switch
         {
             NameProblem.Taken => $"Another file is named {x.New.Name}",
-            NameProblem.Reserved => $"Windows cannot use the name {x.New.Name}",
+            NameProblem.Reserved => $"Windows cannot use the name {(x.New.Folder is null ? "" : x.New.Folder + "/")}{x.New.Name}",
+            NameProblem.Unreachable => "Coral cannot reach the new folder",
             _ => "The new name is too long",
         };
     }

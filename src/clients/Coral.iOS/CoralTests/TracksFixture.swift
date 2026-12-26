@@ -7,7 +7,7 @@ import XCTest
 /// A server with `count` tracks, in the page's order ("Track 0000", …): answers trackPage and shuffle by their query.
 final class TracksServer: ClientTransport {
     struct Call: Equatable { var operation: String; var find: String?; var sort: String?; var offset: Int?; var limit: Int? }
-    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = []; var albums: [Album]?; var groups: [String] = []; var gone: String? }
+    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = []; var albums: [Album]?; var groups: [String] = []; var gone: String?; var mixes: [Track] = []; var allMixes: [Track] = []; var mixError: Int? }
     private let state: Mutex<State>
     init(count: Int) { state = Mutex(State(count: count)) }
 
@@ -21,6 +21,10 @@ final class TracksServer: ClientTransport {
     var groups: [String] { state.withLock { $0.groups } }
     /// The server has no label or genre with this id any more.
     func setGone(_ id: String?) { state.withLock { $0.gone = id } }
+    /// The tracks in Mixes, longest first.
+    func setMixes(_ all: [Track]) { state.withLock { $0.mixes = all; $0.allMixes = all } }
+    /// An older server's answer to the calls for Mixes.
+    func setMixError(_ status: Int?) { state.withLock { $0.mixError = status } }
     func setHidden(_ ids: [String]) { state.withLock { $0.hidden = ids } }
     func hold(_ operation: String) { state.withLock { _ = $0.held.insert(operation) } }
     func release(_ operation: String) { state.withLock { _ = $0.held.remove(operation) } }
@@ -56,6 +60,29 @@ final class TracksServer: ClientTransport {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             data = try encoder.encode(now.albums)
+        case "MixTracks", "MarkMixes":
+            if let error = now.mixError { return (HTTPResponse(status: .init(code: error), headerFields: [.contentType: "application/json"]), HTTPBody(#"{"error":"No."}"#)) }
+            if let body {
+                let mark = try await JSONDecoder().decode(Components.Schemas.MixMarkDto.self, from: Data(collecting: body, upTo: 1 << 20))
+                let more = state.withLock { s in
+                    let asked = s.allMixes.filter { mark.trackIds.contains($0.id) }
+                    s.mixes = s.allMixes.filter { t in asked.contains(t) ? mark.isMix : s.mixes.contains(t) }
+                    return mark.isMix ? [] : s.mixes.filter { t in asked.contains { $0.album.id == t.album.id } }.map(\.id)
+                }
+                data = try JSONEncoder().encode(Components.Schemas.MixMarkedDto(changed: mark.trackIds, more: more))
+            } else {
+                // `now` is from when the call came in. 2 a page, so the phone has to ask on.
+                let from = min(call.offset ?? 0, now.mixes.count)
+                let rows = now.mixes[from..<min(from + 2, now.mixes.count)].map { t in
+                    Components.Schemas.TrackDto(id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: 1, discNumber: 1, sortIndex: 0,
+                                                artists: t.artists, album: .init(id: t.album.id, name: t.album.name, artists: [], _type: .album, releaseYear: 0,
+                                                                                 createdAt: .distantPast, favorited: false),
+                                                genres: [], favorited: false, format: t.format)
+                }
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                data = try encoder.encode(Components.Schemas.MixPageDto(total: Int32(now.mixes.count), tracks: rows))
+            }
         case "ExcludedTracks":
             let entries = try now.hidden.map { id in
                 let track = try JSONEncoder().encode(TrackListTests.track(id, id))
@@ -99,7 +126,7 @@ class TracksTestCase: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for o in ["TrackPage", "Shuffle", "GroupTracks"] { server.release(o) }
+        for o in ["TrackPage", "Shuffle", "GroupTracks", "MixTracks"] { server.release(o) }
         if app.api != nil { app.sessionEnded() }
         app = nil; player = nil
         UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)

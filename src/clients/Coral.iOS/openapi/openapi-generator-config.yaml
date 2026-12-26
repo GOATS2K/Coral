@@ -48,6 +48,8 @@ filter:
     - TrackPage
     - Shuffle
     - GroupTracks
+    - MixTracks
+    - MarkMixes
     - SyncArtist
     - GetPlaylists
     - CreatePlaylist

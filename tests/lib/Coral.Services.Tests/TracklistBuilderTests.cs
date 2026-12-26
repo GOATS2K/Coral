@@ -127,12 +127,15 @@ public class TracklistBuilderTests
         Assert.Equal((0, 155, "Tin Roof Rain"), (line.Start, line.End, line.Track!.Title));
     }
 
-    [Fact]
-    public void ATuneThatStartsAgain_IsTwoLines()
+    [Theory]
+    [InlineData(0, "0-95 Tin Roof Rain")]
+    [InlineData(2, "0-125 Tin Roof Rain")] // 25 s between them
+    [InlineData(3, "0-50 Tin Roof Rain; 50-90 ID; 90-140 Tin Roof Rain")] // 40 s
+    public void ATuneThatStartsAgain_IsOneLine_WhenItIsBackToBack(int unknownSteps, string text)
     {
-        var steps = Repeat(3, new Hit(1, 0.99f)).Concat(Repeat(3, new Hit(1, 0.99f, -45))).ToArray();
-        Assert.Equal("0-45 Tin Roof Rain; 45-95 Tin Roof Rain",
-            Text(Build(Result([Named(0, 2, new Hit(1, 0.99f)), Named(3, 5, new Hit(1, 0.99f, -45))], steps))));
+        var again = 3 + unknownSteps;
+        var steps = Repeat(3, new Hit(1, 0.99f)).Concat(Repeat(unknownSteps, Nothing)).Concat(Repeat(3, new Hit(1, 0.99f, -45))).ToArray();
+        Assert.Equal(text, Text(Build(Result([Named(0, 2, new Hit(1, 0.99f)), Named(again, again + 2, new Hit(1, 0.99f, -45))], steps))));
     }
 
     [Fact]

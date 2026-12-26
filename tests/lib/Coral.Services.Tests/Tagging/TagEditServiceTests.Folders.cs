@@ -248,6 +248,51 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
+    [SkippableFact]
+    public async Task AMoveIntoAFolderBelow_BringsTheCover()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (service, _) = await AlbumWithPlaylist();
+        var before = await Capture();
+        var move = await AllTo("Neptune - Discovery/2022 - Discovery");
+
+        Assert.Equal(1, (await CheckMove(service, move)).CoverImages);
+        await Move(service, move);
+
+        Assert.True(File.Exists(InFolder(Path.Combine("2022 - Discovery", "cover.jpg"))));
+        Assert.Empty(OnDisk());
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>An artist's picture over the artist's only album: the album's own image moves, the picture stays.</summary>
+    [SkippableTheory]
+    [InlineData("Another/Tide")]
+    [InlineData("Moon Band/2020 - Tide")]
+    public async Task TheAlbumsOwnImageMoves_NotTheOneOfTheFolderAbove(string to)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            Directory.CreateDirectory(At("Moon Band"));
+            await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), await TagFixtures.Picture(_root, "yellow"));
+            await File.WriteAllBytesAsync(At("Moon Band", "folder.jpg"), await TagFixtures.Picture(_root, "blue"));
+            Directory.Move(folder, At("Moon Band", "Tide"));
+        });
+        var before = await Capture();
+        var move = await AllTo(to);
+
+        Assert.Equal(1, (await CheckMove(service, move)).CoverImages);
+        await Move(service, move);
+
+        Assert.True(File.Exists(Path.Combine(At(to.Split('/')), "cover.jpg")));
+        Assert.False(File.Exists(Path.Combine(At(to.Split('/')), "folder.jpg")));
+        Assert.True(File.Exists(At("Moon Band", "folder.jpg")));
+        Assert.False(Directory.Exists(At("Moon Band", "Tide")));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
     [SkippableTheory]
     [InlineData("half")]
     [InlineData("image")]

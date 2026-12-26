@@ -16,8 +16,7 @@ struct TrackDetailsSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
+            SheetBar(title: "Track details", margin: 10) {} trailing: {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg)
                         .frame(width: 30, height: 30)
@@ -27,8 +26,6 @@ struct TrackDetailsSheet: View {
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("Close")
             }
-            .overlay { SheetTitle(text: "Track details") }
-            .frame(height: 44).padding(.horizontal, 10).padding(.top, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     head
@@ -80,10 +77,10 @@ private struct DetailRow: View {
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            LargeTextRow {
                 Text(title).font(.body)
-                Spacer(minLength: 8)
-                Text(value).font(.body).monospacedDigit().foregroundStyle(SettingsColor.value).lineLimit(1)
+            } trailing: {
+                Text(value).font(.body).monospacedDigit().foregroundStyle(SettingsColor.value).oneLine()
             }
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
@@ -99,9 +96,9 @@ private struct MoodRow: View {
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            LargeTextRow(spacing: 12) {
                 Text(score.label).font(.body)
-                Spacer(minLength: 8)
+            } trailing: { HStack(spacing: 12) {
                 Capsule().fill(Theme.track).frame(width: 96, height: 6)
                     .overlay(alignment: .leading) {
                         Capsule().fill(accent.coral).frame(width: max(6, 96 * CGFloat(score.percent) / 100), height: 6)
@@ -110,7 +107,7 @@ private struct MoodRow: View {
                     .accessibilityHidden(true)
                 Text("\(score.percent)%").font(.body).monospacedDigit().foregroundStyle(SettingsColor.value)
                     .frame(minWidth: 44, alignment: .trailing)
-            }
+            } }
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(score.label)

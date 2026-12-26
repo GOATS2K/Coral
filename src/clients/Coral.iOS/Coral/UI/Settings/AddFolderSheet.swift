@@ -15,13 +15,11 @@ struct AddFolderSheet: View {
     var body: some View {
         let ok = !path.trimmingCharacters(in: .whitespaces).isEmpty && !saving
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            SheetBar(title: "Add folder", margin: 0) {
                 Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
-                Spacer()
+            } trailing: {
                 Button("Add") { submit() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : NewPlaylistInk.disabled).disabled(!ok)
             }
-            .overlay { SheetTitle(text: "Add folder") }
-            .frame(height: 44).padding(.top, 12)
             // The placeholder shows the answer's shape, in the New playlist placeholder colours.
             TextField("", text: $path, prompt: Text("/path/to/music").foregroundStyle(NewPlaylistInk.placeholder))
                 .accessibilityLabel("Folder on the server")

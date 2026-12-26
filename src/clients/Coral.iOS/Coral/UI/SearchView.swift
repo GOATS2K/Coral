@@ -87,7 +87,7 @@ struct SearchView: View {
             } else {
                 let k = kept(r)
                 VStack(alignment: .leading, spacing: 0) {
-                    pills.padding(.top, 8).padding(.bottom, app.reachability.offline ? 4 : 16)
+                    SearchScopes(filter: $filter, downloadedOnly: $downloadedOnly).padding(.top, 8).padding(.bottom, app.reachability.offline ? 4 : 16)
                     if app.reachability.offline {
                         // Offline: the Offline pill alone under the filters; VoiceOver says what it means.
                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
@@ -103,39 +103,6 @@ struct SearchView: View {
         } else {
             Spinner().frame(maxWidth: .infinity).padding(.top, 40)
         }
-    }
-
-    private var pills: some View {
-        let light = scheme == .light
-        return HStack(spacing: 8) {
-            ForEach(Filter.allCases, id: \.self) { f in
-                let on = filter == f
-                Button { filter = f } label: {
-                    Text(f.rawValue).font(.subheadline.weight(on ? .semibold : .regular))
-                        .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
-                        .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
-                        .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
-                        .frame(height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-            // After the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
-            (light ? Color(UIColor(hex: 0x111821, alpha: 0.16)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
-                .accessibilityHidden(true)
-            Button { downloadedOnly.toggle() } label: {
-                Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(downloadedOnly ? (light ? Color.white : Theme.onCoral) : Theme.fg)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(downloadedOnly ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .padding(.horizontal, -6)
-            .accessibilityLabel("Downloaded only")
-            .accessibilityAddTraits(downloadedOnly ? .isSelected : [])
-        }
-        .padding(.vertical, -6)
     }
 
     /// With the filter on, only what has files on the phone (the top result too).
@@ -491,5 +458,47 @@ private struct SearchSongRow: View {
         // No line under the section's last row. Offline, the line greys with its row.
         .overlay(alignment: .bottom) { if !last { Hairline() } }
         .greyed(app.greyed(track: track.id))
+    }
+}
+
+/// The scopes and "Downloaded only", in one row that scrolls sideways when the words need more room.
+struct SearchScopes: View {
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @Binding var filter: SearchView.Filter
+    @Binding var downloadedOnly: Bool
+
+    var body: some View {
+        let light = scheme == .light
+        return ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
+            ForEach(SearchView.Filter.allCases, id: \.self) { f in
+                let on = filter == f
+                Button { filter = f } label: {
+                    Text(f.rawValue).font(.subheadline.weight(on ? .semibold : .regular))
+                        .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                        .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
+                        .background(Capsule().fill(on ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            // After the scopes, behind a hairline, a 32pt "Downloaded only" toggle.
+            (light ? Color(UIColor(hex: 0x111821, alpha: 0.16)) : Color.white.opacity(0.24)).frame(width: 0.5, height: 20).padding(.horizontal, 2)
+                .accessibilityHidden(true)
+            Button { downloadedOnly.toggle() } label: {
+                Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(downloadedOnly ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(downloadedOnly ? AnyShapeStyle(accent.coral) : AnyShapeStyle(SettingsColor.tile)))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .padding(.horizontal, -6)
+            .accessibilityLabel("Downloaded only")
+            .accessibilityAddTraits(downloadedOnly ? .isSelected : [])
+        } }
+        .scrollClipDisabled().scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .padding(.vertical, -6)
     }
 }

@@ -42,7 +42,7 @@ struct OfflineInfo: View {
         if app.nav.offlineInfo {
             ZStack(alignment: .topLeading) {
                 Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { close() }.accessibilityHidden(true)
-                card.padding(.top, 50).padding(.horizontal, 10)
+                FittedScroll { card }.padding(.top, 50).padding(.horizontal, 10)
             }
             .transition(.opacity)
             .onChange(of: app.reachability.offline) { _, off in if !off { close() } }
@@ -51,10 +51,10 @@ struct OfflineInfo: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline)
+            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline).fixedSize(horizontal: false, vertical: true)
             Text("Only downloaded music plays until Coral reaches the server.")
                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            LargeTextStack {
                 // Downloads opens the downloads page itself.
                 Button { close(); app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true } label: { pill("Downloads") }
                 Button {

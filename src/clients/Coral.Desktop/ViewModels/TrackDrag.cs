@@ -32,7 +32,7 @@ public sealed partial class ShellViewModel
     public void DropOn(SidebarPlaylist? playlist, DraggedTracks dragged)
     {
         if (Offline) return; // the toast came when the pointer reached the row
-        if (playlist is null) ShowToast(new ToastViewModel(null, "Tracks can only go to playlists.", null));
+        if (playlist is null) ShowToast(new ToastViewModel(dragged.Cover, "Tracks can only go to playlists.", null));
         else AddToPlaylist(playlist.Playlist.Id, playlist.Name, dragged.Tracks).Forget();
     }
 }

@@ -18,7 +18,7 @@ public partial class TagEditorViewTests
     private sealed record TrackProblem(int Track, NameProblem Problem);
     private sealed record WrongTemplate(string Template, string Says);
 
-    private static NamesCheckDto Problems(params TrackProblem[] list) => new() { Problems = list.ToDictionary(p => Tracks[p.Track - 1].Id.ToString(), p => p.Problem), CoverImages = 0, Folders = new Dictionary<string, string>() };
+    private static NamesCheckDto Problems(params TrackProblem[] list) => new() { Problems = list.ToDictionary(p => Tracks[p.Track - 1].Id.ToString(), p => p.Problem), OldFolders = 0, Folders = new Dictionary<string, string>() };
 
     /// <summary>The app with the editor open. The server's files, its answers and what it was asked are here.</summary>
     private sealed class Names : IDisposable
@@ -130,7 +130,7 @@ public partial class TagEditorViewTests
         app.Files = Read.Select((f, i) => i == 1 ? f with { Tags = f.Tags.Where(t => t.Key != "date").ToList() } : f).ToList();
         app.Check = n => Task.FromResult(Problems() with
         {
-            CoverImages = 1, Folders = n.Any(x => x.Folder == "Test Artist/2021 - Made Up Album") ? new Dictionary<string, string> { ["Test Artist/2021 - Made Up Album"] = "TEST artist/2021 - Made Up Album" } : [],
+            OldFolders = 1, Folders = n.Any(x => x.Folder == "Test Artist/2021 - Made Up Album") ? new Dictionary<string, string> { ["Test Artist/2021 - Made Up Album"] = "TEST artist/2021 - Made Up Album" } : [],
         });
         await app.ToNames();
         Assert.All(app.Editor.NewNames, n => Assert.Null(n.Folder));
@@ -140,13 +140,28 @@ public partial class TagEditorViewTests
         await app.Ready();
 
         var texts = Texts(app.Window);
-        foreach (var text in new[] { "TEST artist/2021 - Made Up Album", "Test Artist/Made Up Album", "The files move to this folder, with the cover image.", "Year is empty", "Rename 2 files" })
+        foreach (var text in new[] { "TEST artist/2021 - Made Up Album", "Test Artist/Made Up Album", "The files move to this folder, with everything else in the old one.", "Year is empty", "Rename 2 files" })
             Assert.Contains(text, texts);
         Assert.Equal(["TEST artist/2021 - Made Up Album", null, "Test Artist/Made Up Album"], app.Editor.NewNames.Select(n => n.Folder));
         Snap(app.Window, "tag-names-folders");
         app.Editor.RenameCommand.Execute(null);
         await Pump(() => app.Shell.Modal is null);
         Assert.All(Assert.Single(app.Renamed), n => Assert.Equal("Test Artist/2021 - Made Up Album", n.Folder));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, "The files move to these folders.")]
+    [InlineData(2, "The files move to these folders, with everything else in the old ones.")]
+    public async Task TheLineAboutTheMoveSaysWhatElseGoes(int oldFolders, string line)
+    {
+        using var app = await Names.Open();
+        app.Check = _ => Task.FromResult(Problems() with { OldFolders = oldFolders });
+        await app.ToNames();
+        app.Editor.RenameTemplate = "{title}/{track}";
+        await Pump(() => false, TimeSpan.FromMilliseconds(400));
+        await app.Ready();
+
+        Assert.Contains(line, Texts(app.Window));
     }
 
     [AvaloniaFact]
@@ -462,7 +477,7 @@ public partial class TagEditorViewTests
         var id = Guid.NewGuid();
         foreach (var rename in new[] { false, true })
         {
-            var handler = new Recorder(rename ? """{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""" : "{\"problems\":{\"" + id + "\":\"Taken\"},\"coverImages\":0,\"folders\":{}}");
+            var handler = new Recorder(rename ? """{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""" : "{\"problems\":{\"" + id + "\":\"Taken\"},\"oldFolders\":0,\"folders\":{}}");
             var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler);
             TrackNameDto[] names = [new() { TrackId = id, FileName = "01 - Tide.flac" }];
             if (rename) Assert.Equal(1, (await api.RenameFiles(names)).Saved);

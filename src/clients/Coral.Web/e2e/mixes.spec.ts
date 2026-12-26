@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { fakeLibraryHub } from './fake-library-hub.ts'
 import { expect, mixOf, mixTrack, real, test, tune, tuneTracks } from './mock-api.ts'
 
 // A mix's tracklist: the offer, the page, edits with Undo, the import, and the player going from tune to tune.
@@ -48,6 +49,41 @@ test('the offer makes a tracklist, and × hides it with Undo', async ({ page, se
   await pick(page, 1, 'Choose track')
   await page.getByRole('dialog', { name: 'Choose track' }).getByRole('listitem', { name: 'Salt Marsh 1' }).click()
   await expect(page.getByText('2 of 3 tracks known · 1 maybe')).toBeVisible()
+})
+
+test('the album counts up while Coral looks, and then says what it found', async ({ page, server }) => {
+  const hub = await fakeLibraryHub(page)
+  const found = mixOf([tune(0, { track: low1 }), tune(300), tune(600, { track: low3, maybe: true, matches: [low3] })])
+  const card = page.locator('.mix-offer')
+  const search = async () => {
+    server.mix = mixOf([], { state: 'Searching' })
+    hub.send('MixChanged', mixTrack.id)
+    await expect(card).toContainText('This can take a few minutes.')
+  }
+  const finish = () => { server.mix = found; hub.send('MixChanged', mixTrack.id) }
+  await page.goto(`/albums/${mixTrack.album.id}`)
+  await expect.poll(() => hub.connections).toBe(1)
+  await search()
+  hub.send('MixMoved', mixTrack.id, { percent: 45, found: 12 })
+  await expect(card).toContainText('12 tracks found so far. 45% of the mix searched.')
+  finish()
+  await expect(card).toHaveText('Scan complete. 1 of 3 tracks found, 1 maybe.Go to tracklist')
+  await card.getByRole('button', { name: 'Hide this' }).click()
+  await expect(card).toBeHidden()
+
+  // On another page a toast tells it, and the album's card stays until the tracklist was opened
+  await search()
+  await page.evaluate(() => { history.pushState(null, '', '/albums'); dispatchEvent(new PopStateEvent('popstate')) })
+  await expect(page.getByRole('heading', { name: 'Night Ferry', level: 1 })).toBeHidden()
+  finish()
+  const toast = page.locator('.toast')
+  await expect(toast).toContainText('Scan complete. 1 of 3 tracks found, 1 maybeNight Ferry Mix')
+  await toast.getByRole('button', { name: 'Go to tracklist' }).click()
+  await expect(page).toHaveURL(page1)
+  await expect(rows(page)).toHaveCount(3)
+  await page.evaluate((to) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')) }, `/albums/${mixTrack.album.id}`)
+  await expect(page.getByRole('heading', { name: 'Night Ferry', level: 1 })).toBeVisible()
+  await expect(card).toBeHidden()
 })
 
 test('the player makes a tracklist from its menu, and then opens it', async ({ page, isMobile }) => {

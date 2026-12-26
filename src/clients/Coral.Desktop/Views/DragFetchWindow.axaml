@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Coral.Desktop.ViewModels"
+        xmlns:v="using:Coral.Desktop.Views"
+        xmlns:c="using:Coral.Desktop.Views.Controls"
+        x:Class="Coral.Desktop.Views.DragFetchWindow"
+        x:DataType="vm:DragFetch"
+        Title="Coral"
+        SizeToContent="WidthAndHeight" CanResize="False" SystemDecorations="None" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        TransparencyLevelHint="Transparent" Background="Transparent" IsHitTestVisible="False">
+  <!-- What is in the hand outside Coral's window while the files come: the drag's chip with a second line and a ring. It
+       follows the pointer (code). The margin is room for the shadow. -->
+  <LayoutTransformControl LayoutTransform="{Binding Transform, Source={x:Static v:Zoom.Shared}}">
+    <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Margin="24,8,24,40" MaxWidth="280" Padding="8,8,16,8">
+      <DockPanel>
+        <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="4" Margin="0,0,12,0" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
+        <c:ProgressRing DockPanel.Dock="Right" Width="20" Height="20" Margin="16,0,0,0" VerticalAlignment="Center" Value="{Binding Fraction}"
+                        Foreground="{DynamicResource Now.AccentText}" Track="{DynamicResource RingTrack}" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Classes="t13 b" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="t13" Text="{Binding Status}" Foreground="{DynamicResource Secondary}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+  </LayoutTransformControl>
+</Window>

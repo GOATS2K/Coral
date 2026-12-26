@@ -66,7 +66,7 @@ final class LibraryUITests: CoralUITestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
-        tapButton("Artists", timeout: 20)
+        openLibrary("Artists")
         XCTAssertTrue(app.buttons["Coral Test Artist, 8 releases"].appears(within: 10), "Coral Test Artist doesn't read 8 releases")
         XCTAssertTrue(app.buttons["Akemi Fox, 1 release"].exists, "Akemi Fox doesn't read 1 release")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Appears on'")).firstMatch.exists, "an Appears on line is left")
@@ -154,6 +154,7 @@ final class LibraryUITests: CoralUITestCase {
         app.buttons["segment-Albums"].tap(); settledShot("c-fav-albums")
         app.buttons["segment-Artists"].tap(); settledShot("c-fav-artists")
         back()
+        tapButton("Library")
         open("Recently played"); shot("c-recent")
         back()
         open("Tracks")

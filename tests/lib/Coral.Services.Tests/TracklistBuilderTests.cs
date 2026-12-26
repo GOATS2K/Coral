@@ -66,6 +66,18 @@ public class TracklistBuilderTests
         Assert.Equal(line ? 2 : 1, Build(result).Count);
     }
 
+    [Theory]
+    [InlineData(0.97f, 0, "0-95 Slow Harbour")]
+    [InlineData(0.96f, 0, "0-50 Slow Harbour; 50-95 ID")] // an unknown tune over its end
+    [InlineData(0.97f, 40, "0-50 Slow Harbour; 50-95 ID")] // not where it would be by then
+    public void ATune_PlaysOnThroughABlend_WhenItIsHeardAgain(float score, float offset, string text)
+    {
+        // Another title is first, so the tune's own is not close enough to grow over the steps
+        Hit[] blend = [new(17, 0.99f), new(0, score, offset)];
+        var steps = Repeat(3, new Hit(0, 0.99f)).Concat([Nothing, Nothing, blend]).ToArray();
+        Assert.Equal(text, Text(Build(Result([Named(0, 2, new Hit(0, 0.99f))], steps))));
+    }
+
     [Fact]
     public void ANamedPart_GrowsWhileItsTitleIsClose_SoALateTuneStartsEarlier()
     {
@@ -193,6 +205,18 @@ public class TracklistBuilderTests
         var lines = Build(Result([], [.. Repeat(5, Nothing), .. Repeat(4, close), .. Repeat(5, Nothing)]));
         Assert.Equal(text, Text(lines));
         Assert.Equal(Enumerable.Range(7, matches).Select(Id), lines[1].Matches);
+    }
+
+    [Theory]
+    [InlineData(2, "0-80 Dub 7?")]
+    [InlineData(1, "0-80 ID")] // first in every step, but only once clearly
+    public void Maybe_WithManyMatches_NeedsAClearLeadInTwoSteps(int clear, string text)
+    {
+        Hit[] ahead = [new(7, 0.98f), new(8, 0.965f)];
+        Hit[] near = [new(7, 0.970f), ..Enumerable.Range(8, 5).Select(i => new Hit(i, 0.969f))];
+        var lines = Build(Result([], [.. Repeat(clear, ahead), .. Repeat(5 - clear, near)]));
+        Assert.Equal(text, Text(lines));
+        Assert.Equal(6, lines[0].Matches.Count);
     }
 
     [Theory]

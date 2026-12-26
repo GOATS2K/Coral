@@ -74,14 +74,30 @@
       <!-- Long tracks that look like a mix: the offline card's look, as Home's cards. -->
       <Border Classes="offline" Height="NaN" MinHeight="56" Padding="16,8,8,8" Margin="0,0,0,32" IsVisible="{Binding Offer, Converter={x:Static ObjectConverters.IsNotNull}}">
         <DockPanel DataContext="{Binding Offer}" x:DataType="vm:MixOfferViewModel">
-          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" Size="22" Margin="0,0,16,0" VerticalAlignment="Center" />
+          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Sparkle}" Size="22" Margin="0,0,16,0" VerticalAlignment="Center" />
           <Button DockPanel.Dock="Right" Classes="plain" Width="36" Height="36" CornerRadius="18" AutomationProperties.Name="Hide this" ToolTip.Tip="Hide this" VerticalAlignment="Center" Command="{Binding HideCommand}">
             <c:Icon Data="{x:Static t:Icons.Close}" Size="18" Foreground="{DynamicResource Secondary}" />
           </Button>
           <Button DockPanel.Dock="Right" Classes="plain pill text" Margin="12,0,8,0" VerticalAlignment="Center" Content="{Binding Button}" Command="{Binding MakeCommand}" />
           <WrapPanel VerticalAlignment="Center">
             <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,4,0" />
-            <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" />
+            <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
+          </WrapPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- The same card while Coral makes the tracklist: the spinner in the glyph's place, and the way to the tracklist. Then what it found. -->
+      <Border Classes="offline" Height="NaN" MinHeight="56" Padding="16,8" Margin="0,0,0,32" IsVisible="{Binding MixWork, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <DockPanel DataContext="{Binding MixWork}" x:DataType="vm:MixWorkViewModel">
+          <Arc DockPanel.Dock="Left" Classes="spinner" Width="22" Height="22" Stroke="{DynamicResource Secondary}" Margin="0,0,16,0" VerticalAlignment="Center" IsVisible="{Binding !IsDone}" />
+          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" Size="22" Margin="0,0,16,0" VerticalAlignment="Center" IsVisible="{Binding IsDone}" />
+          <Button DockPanel.Dock="Right" Classes="plain" Width="36" Height="36" CornerRadius="18" Margin="8,0,0,0" AutomationProperties.Name="Hide this" ToolTip.Tip="Hide this" VerticalAlignment="Center" Command="{Binding HideCommand}" IsVisible="{Binding IsDone}">
+            <c:Icon Data="{x:Static t:Icons.Close}" Size="18" Foreground="{DynamicResource Secondary}" />
+          </Button>
+          <Button DockPanel.Dock="Right" Classes="plain pill text" Margin="12,0,0,0" VerticalAlignment="Center" Content="Go to tracklist" Command="{Binding OpenCommand}" IsVisible="{Binding CanOpen}" />
+          <WrapPanel VerticalAlignment="Center">
+            <TextBlock Classes="num" Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,4,0" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Classes="num" Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
           </WrapPanel>
         </DockPanel>
       </Border>
@@ -122,7 +138,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
                   <v:TrackCells Margin="0,0,4,0" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
                   <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
-                  <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
+                  <TextBlock Classes="num t13 pageDim duration" Text="{Binding Duration}" VerticalAlignment="Center" />
                 </StackPanel>
               </Grid>
             </Button>

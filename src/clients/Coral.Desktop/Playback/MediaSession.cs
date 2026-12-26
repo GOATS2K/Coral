@@ -58,6 +58,7 @@ public sealed class MediaSessionBridge : IDisposable
     private readonly Func<Guid, Task<string?>> _albumArtist;
     private readonly Dictionary<Guid, Task<string?>> _albumArtists = [];
     private Guid? _shown;
+    private NowPlayingInfo? _info;
     private bool? _playing;
     private bool? _canNext;
     private double _told;
@@ -142,16 +143,17 @@ public sealed class MediaSessionBridge : IDisposable
     private void Refresh()
     {
         var current = _player.Current;
-        if (current?.Id == _shown) return;
-        _shown = current?.Id;
+        var info = current?.Track is { } t
+            ? new NowPlayingInfo(t.Title, t.ArtistLine(), t.Album.Name, t.DurationInSeconds, TrackNumber: t.TrackNumber) : null;
+        // The same entry is told again when its tags changed
+        if (current?.Id == _shown && info == _info) return;
+        (_shown, _info) = (current?.Id, info);
         _playing = null;
-        if (current is null)
+        if (current is null || info is null)
         {
             _session.SetTrack(null, null);
             return;
         }
-        var t = current.Track;
-        var info = new NowPlayingInfo(t.Title, t.ArtistLine(), t.Album.Name, t.DurationInSeconds, TrackNumber: t.TrackNumber);
         _session.SetTrack(info, null);
         PushState(force: true);
         // No system controls to show them in (Linux today): don't fetch the cover and album artist.
@@ -165,7 +167,7 @@ public sealed class MediaSessionBridge : IDisposable
         var image = Logged(() => Cover(item.Track), "artwork");
         var albumArtist = Logged(() => AlbumArtist(item.Track.Album.Id), "album artist");
         await Task.WhenAll(image, albumArtist);
-        if (_shown != item.Id || (image.Result is null && albumArtist.Result is null)) return;
+        if (_shown != item.Id || _info != info || (image.Result is null && albumArtist.Result is null)) return;
         try
         {
             _session.SetTrack(info with { AlbumArtist = albumArtist.Result }, image.Result);

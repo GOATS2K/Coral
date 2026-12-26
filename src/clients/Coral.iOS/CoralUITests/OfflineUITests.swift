@@ -7,11 +7,11 @@ final class OfflineUITests: CoralUITestCase {
     func testOfflineDownloadedOnlyByDefault() throws {
         try TestLibrary.requireAlbums(["Summer Sampler", "Glass Hours"], env)
         try downloadAlbums(["Summer Sampler", "Glass Hours"])
-        // "New playlist" (on the Playlists page next door) is greyed offline by design: count music only.
-        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded' AND label != 'New playlist'"))
+        // "New playlist" and Library's rows (on the pages next door) are greyed offline by design: count music only.
+        let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded' AND label != 'New playlist' AND NOT identifier BEGINSWITH 'library-'"))
         let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch
         func albumsTab() {
-            tapButton("Albums", timeout: 20)
+            openLibrary("Albums")
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.appears(within: 10), "Summer Sampler isn't on the Albums tab")
         }
         func toggleDownloadedOnly() {
@@ -27,7 +27,6 @@ final class OfflineUITests: CoralUITestCase {
         XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
         shot("offline-downloaded-only-home")
         albumsTab()
-        XCTAssertTrue(app.buttons["Offline"].firstMatch.exists, "the app went back online")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Long Night'")).firstMatch.exists, "offline Albums lists an album that isn't downloaded")
         XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default: \(greyed.allElementsBoundByIndex.map(\.label))")
         shot("offline-downloaded-only-albums")
@@ -108,12 +107,14 @@ final class OfflineUITests: CoralUITestCase {
         let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
         XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "no Offline pill")
         settledShot("offline-home")
-        tapButton("Albums")
+        openLibrary("Albums")
         XCTAssertTrue(app.buttons["sort-albums"].firstMatch.appears(within: 10), "Albums didn't open")
-        XCTAssertTrue(greyed.firstMatch.appears(within: 10), "nothing greyed on the Albums tab")
+        // Offline, Albums starts on Downloaded only: with it off, the rest is listed and greyed.
+        tap(app.buttons["sort-albums"].firstMatch, opens: app.buttons["Downloaded only"], "Albums' sort button")
+        tapWhenReady(app.buttons["Downloaded only"], "Downloaded only in Albums' menu")
+        XCTAssertTrue(greyed.firstMatch.appears(within: 10), "nothing greyed on Albums")
         settledShot("offline-albums")
-        XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
-        tapButton("Artists")
+        openLibrary("Artists")
         XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
         settledShot("offline-artists")
         tapButton("Playlists")

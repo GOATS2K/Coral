@@ -147,6 +147,9 @@ public static class ModelExtensions
     };
 
     public static string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n:N0} {one}s";
+
+    public static string FoundSoFar(this MixProgressDto p) => $"{Count(p.Found, "track")} found so far.";
+    public static string Searched(this MixProgressDto p) => $"{p.Percent}% of the mix searched.";
 }
 
 /// <summary>More like this rules, as the iOS app ranks them.</summary>

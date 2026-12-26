@@ -12,13 +12,14 @@ export type ScanMoved = {
 }
 
 /**
- * What /hubs/library tells: a scan moved on, or finished, or a mix's tracklist changed (`mix`). `reconnected`: the
+ * What /hubs/library tells: a scan moved on, or finished, or a mix's tracklist changed (`mix`), or its search moved on. `reconnected`: the
  * connection is back after it was down (or the first start failed), so a scan may have finished unheard.
  * `running`: the scans that run now, each time it connects. `ended`: one scan finished or failed.
  */
 export type LibraryListener = {
   progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void
   running?: (scans: ScanMoved[]) => void; ended?: (requestId: string) => void; mix?: (trackId: string) => void
+  mixMoved?: (trackId: string, progress: Schemas['MixProgressDto']) => void
 }
 
 const listeners = new Set<LibraryListener>()
@@ -49,6 +50,7 @@ export function onLibrary(l: LibraryListener) {
     c.on('LibraryScanComplete', ended)
     c.on('LibraryScanFailed', ended)
     c.on('MixChanged', (trackId: string) => listeners.forEach((x) => x.mix?.(trackId)))
+    c.on('MixMoved', (trackId: string, progress: Schemas['MixProgressDto']) => listeners.forEach((x) => x.mixMoved?.(trackId, progress)))
     c.onreconnected(() => { listeners.forEach((x) => x.reconnected?.()); void tellRunning(c) })
     conn = c
     void connect(c, 0)

@@ -3,7 +3,11 @@
     { "template": "{track} - {artist} - {title}", "file": "x.flac", "tags": { "track": "3/12", "artist": "Moon Band", "title": "Tide" }, "name": "03 - Moon Band - Tide.flac", "empty": [] },
     { "template": "{track} {title} {year}", "file": "x.MP3", "tags": { "track": "A1", "title": "Tide", "date": "2021-05-14" }, "name": "A1 Tide 2021.MP3", "empty": [] },
     { "template": "{artist} - {title}", "file": "x.flac", "tags": { "artist": "AC/DC", "title": "What? \"Now\"..." }, "name": "AC-DC - What- -Now-.flac", "empty": [] },
-    { "template": "{track} - {artist} - {title}", "file": "x.flac", "tags": { "track": "3" }, "name": null, "empty": ["artist", "title"] }
+    { "template": "{track} - {artist} - {title}", "file": "x.flac", "tags": { "track": "3" }, "name": null, "empty": ["artist", "title"] },
+    { "template": "{albumartist}/{year} - {album}/{track} - {title}", "file": "x.flac", "tags": { "album_artist": "AC/DC", "date": "1980-07-25", "album": "Back: Black", "track": "1", "title": "Bells" }, "folder": "AC-DC/1980 - Back- Black", "name": "01 - Bells.flac", "empty": [] },
+    { "template": "{artist}\\ {title}", "file": "x.flac", "tags": { "artist": "Moon Band.", "title": "Tide" }, "folder": "Moon Band", "name": "Tide.flac", "empty": [] },
+    { "template": "{artist}/{album}/{title}", "file": "x.flac", "tags": { "artist": "Moon Band", "album": "...", "title": "Tide" }, "name": null, "empty": ["album"] },
+    { "template": "{title}", "file": "x.flac", "tags": { "title": ".." }, "name": null, "empty": ["title"] }
   ],
   "read": [
     { "template": "{track} - {artist} - {title}", "file": "03 - Moon Band - Tide.flac", "tags": {}, "names": ["TRACK", "ARTIST", "TITLE"], "values": ["3", "Moon Band", "Tide"] },

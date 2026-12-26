@@ -2102,7 +2102,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Renames the files of several tracks in their folders: one save, one undo, a result per file. */
+        /** Renames the files of several tracks, and moves them inside their music folder: one save, one undo, a result per file. */
         patch: operations["RenameFiles"];
         trace?: never;
     };
@@ -2905,10 +2905,15 @@ export interface components {
         /** @enum {string} */
         MusicalKeySource: "Tag" | "Estimated";
         /** @enum {string} */
-        NameProblem: "Taken" | "Reserved" | "TooLong";
+        NameProblem: "Taken" | "Reserved" | "TooLong" | "Unreachable";
         NamesCheckDto: {
             problems: {
                 [key: string]: components["schemas"]["NameProblem"];
+            };
+            /** Format: int32 */
+            coverImages: number;
+            folders: {
+                [key: string]: string;
             };
         };
         NeverSplitRequest: {
@@ -3500,6 +3505,7 @@ export interface components {
             /** Format: uuid */
             trackId: string;
             fileName: string;
+            folder?: string | null;
         };
         TrackNamesDto: {
             tracks: components["schemas"]["TrackNameDto"][];

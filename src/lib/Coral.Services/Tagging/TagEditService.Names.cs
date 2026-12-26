@@ -113,7 +113,7 @@ public partial class TagEditService
 
     private async Task<TagWriteResult> RenameOne(Guid userId, TagOperation record, NewName file, FolderNames folders)
     {
-        // Its new folder too: a link in the music folder can lead out of it
+        // Its new folder too, looked at again just before the move
         if (!LibraryPaths.IsInside(file.Path, file.Root) || !LibraryPaths.IsInside(file.Target, file.Root))
             return new TagWriteResult(TagWriteOutcome.Outside);
         // A file before it that could not be renamed still has the name
@@ -163,6 +163,9 @@ public partial class TagEditService
             if (!places.TryGetValue(root, out var inRoot))
                 places[root] = inRoot = new FolderPlaces(this, root);
             var place = name.Folder == null ? new Place(FolderOf(track.FilePath)) : await inRoot.Find(name.Folder);
+            // A link in the music folder can lead out of it: the check says so already
+            if (name.Folder != null && place.Problem == null && !LibraryPaths.IsInside(Path.Combine(place.Folder, name.FileName), root))
+                place = new Place(name.Folder, NameProblem.Unreachable);
             // A folder that can't be used is no place to look into: the file's own stands in for it
             files.Add(new NewName(track.Id, track.FilePath, Path.Combine(place.Problem == null ? place.Folder : FolderOf(track.FilePath), name.FileName),
                 root, name.Folder, place.Problem));

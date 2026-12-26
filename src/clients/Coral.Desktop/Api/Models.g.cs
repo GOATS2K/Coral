@@ -1052,12 +1052,17 @@ public enum NameProblem
     Taken,
     Reserved,
     TooLong,
+    Unreachable,
 }
 
 public sealed record NamesCheckDto
 {
     [JsonPropertyName("problems")]
     public required IReadOnlyDictionary<string, NameProblem> Problems { get; init; }
+    [JsonPropertyName("coverImages")]
+    public required int CoverImages { get; init; }
+    [JsonPropertyName("folders")]
+    public required IReadOnlyDictionary<string, string> Folders { get; init; }
 }
 
 public sealed record NeverSplitRequest
@@ -1797,6 +1802,8 @@ public sealed record TrackNameDto
     public required Guid TrackId { get; init; }
     [JsonPropertyName("fileName")]
     public required string FileName { get; init; }
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
 }
 
 public sealed record TrackNamesDto

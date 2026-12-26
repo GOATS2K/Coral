@@ -6,16 +6,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services.Tagging;
 
-/// <summary>Tag to filename: files get the names the app made from their tags, in their own folder.</summary>
+/// <summary>Tag to filename: files get the names the app made from their tags, in their own folder or in another one of their music folder.</summary>
 public partial class TagEditService
 {
     public const string SameNameReason = "Some files would get the same name.";
 
     private static string TakenReason(string? name) => $"Another file is named {name}.";
 
-    private sealed record NewName(Guid TrackId, string Path, string Target, string Root)
+    /// <param name="Root">The innermost music folder that has the file.</param>
+    /// <param name="Asked">The folder of the request; null: the file stays in its own.</param>
+    private sealed record NewName(Guid TrackId, string Path, string Target, string Root, string? Asked, NameProblem? FolderProblem)
     {
         public string Name => System.IO.Path.GetFileName(Target);
+        public bool Moves => FolderOf(Path) != FolderOf(Target);
+        /// <summary>Why no file may have the name, or be in the folder.</summary>
+        public NameProblem? Problem => FolderProblem ?? (Asked?.Split('/') ?? []).Append(Name).Select(ProblemOf).FirstOrDefault(p => p != null);
     }
 
     /// <summary>
@@ -46,10 +51,15 @@ public partial class TagEditService
     {
         var files = await FilesOf(names, cancellationToken);
         var order = InOrder(files);
-        return new NamesCheckDto(files.Except(order).ToDictionary(f => f.TrackId, f => ProblemOf(f.Name) ?? NameProblem.Taken));
+        return new NamesCheckDto(files.Except(order).ToDictionary(f => f.TrackId, f => f.Problem ?? NameProblem.Taken), CoverImages(order),
+            files.Where(f => f.Asked != null && f.FolderProblem == null && f.Asked != RelativeFolder(f.Root, f.Target)).DistinctBy(f => f.Asked)
+                .ToDictionary(f => f.Asked!, f => RelativeFolder(f.Root, f.Target)));
     }
 
-    /// <summary>Renames the files: one save, one undo, a result per file. A file whose name can't be used keeps its own.</summary>
+    /// <summary>
+    /// Renames the files, and moves those with a folder there: one save, one undo, a result per file. A file whose name
+    /// can't be used keeps its own. The album's cover image goes along when all of its music does, and folders left empty go.
+    /// </summary>
     /// <exception cref="ArgumentException">As <see cref="CheckNames"/>.</exception>
     public async Task<TagsSaveResultDto> Rename(Guid userId, IReadOnlyList<TrackNameDto> names, CancellationToken cancellationToken)
     {
@@ -73,8 +83,9 @@ public partial class TagEditService
         var order = InOrder(files);
         var record = undo.Begin(userId);
         var results = files.Except(order)
-            .Select(f => Result(f, new TagWriteResult(TagWriteOutcome.NameTaken, f.Name), ProblemOf(f.Name))).ToList();
-        var folders = new FolderNames(files.Select(f => f.Path));
+            .Select(f => Result(f, new TagWriteResult(TagWriteOutcome.NameTaken, f.Name), f.Problem)).ToList();
+        var folders = new FolderNames(files.SelectMany(f => new[] { f.Path, f.Target }));
+        var covers = CoverMoves(order);
         foreach (var file in order)
         {
             _progress.Set(userId, SaveKind.Tags, results.Count, files.Count);
@@ -83,6 +94,8 @@ public partial class TagEditService
                 folders.Move(file.Path, file.Target);
             results.Add(Result(file, renamed));
         }
+        await MoveCovers(userId, record, covers, results);
+        await RemoveEmptied(record.Steps.Select(s => FolderOf(s.Path)), order.Where(f => f.Moves).Select(f => FolderOf(f.Target)), await MusicFolders(cancellationToken));
         Finish(userId, record);
         var saved = results.Count(r => r.Outcome == FileOutcome.Saved);
         return new TagsSaveResultDto(results, saved, saved > 0);
@@ -91,20 +104,27 @@ public partial class TagEditService
             new(file.TrackId, Path.GetFileName(result.Ok ? file.Target : file.Path), result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,
                 result.Ok ? null : problem switch
                 {
-                    NameProblem.Reserved => $"Windows cannot use the name {file.Name}.",
+                    NameProblem.Reserved => $"Windows cannot use the name {(file.Asked == null ? file.Name : $"{file.Asked}/{file.Name}")}.",
                     NameProblem.TooLong => "The new name is too long.",
+                    NameProblem.Unreachable => UnreachableReason,
                     _ => Reason(result),
                 }, false);
     }
 
     private async Task<TagWriteResult> RenameOne(Guid userId, TagOperation record, NewName file, FolderNames folders)
     {
-        if (!LibraryPaths.IsInside(file.Path, file.Root))
+        // Its new folder too, looked at again just before the move
+        if (!LibraryPaths.IsInside(file.Path, file.Root) || !LibraryPaths.IsInside(file.Target, file.Root))
             return new TagWriteResult(TagWriteOutcome.Outside);
         // A file before it that could not be renamed still has the name
         if (!folders.Free(file.Path, file.Target))
             return new TagWriteResult(TagWriteOutcome.NameTaken, file.Name);
-        var step = new TagStep { Path = file.Path, Target = file.Target, TrackId = file.TrackId, Renames = true };
+        return await RunNewStep(userId, record, new TagStep { Path = file.Path, Target = file.Target, TrackId = file.TrackId, Renames = true });
+    }
+
+    /// <summary>A rename's step, taken out of the record again when it can't be done.</summary>
+    private async Task<TagWriteResult> RunNewStep(Guid userId, TagOperation record, TagStep step)
+    {
         record.Steps.Add(step);
         var result = await RunRename(userId, record, step);
         if (!result.Ok)
@@ -115,25 +135,48 @@ public partial class TagEditService
         return result;
     }
 
-    /// <summary>The files that get a new name. Two tracks can be one file (in two music folders): it is renamed once.</summary>
+    /// <summary>
+    /// The files that get a new name or folder. Two tracks can be one file (in two music folders): it is renamed once, and
+    /// stays in the inner folder, so in both.
+    /// </summary>
     private async Task<List<NewName>> FilesOf(IReadOnlyList<TrackNameDto> names, CancellationToken cancellationToken)
     {
         var ids = names.Select(n => n.TrackId).ToList();
         var tracks = await context.Tracks.AsNoTracking().Where(t => ids.Contains(t.Id))
-            .Select(t => new { t.Id, t.AudioFile.FilePath, t.AudioFile.Library.LibraryPath }).ToDictionaryAsync(t => t.Id, cancellationToken);
+            .Select(t => new { t.Id, t.AudioFile.FilePath, t.AudioFile.Library.LibraryPath, t.AudioFile.Library.Removing }).ToDictionaryAsync(t => t.Id, cancellationToken);
+        if (tracks.Values.Any(t => t.Removing))
+            throw new ArgumentException(NoSuchFolder);
+        var musicFolders = await MusicFolders(cancellationToken);
+        var places = new Dictionary<string, FolderPlaces>();
         var files = new List<NewName>();
         foreach (var name in names.Where(n => tracks.ContainsKey(n.TrackId)))
         {
             var track = tracks[name.TrackId];
-            // Never out of its folder, never another type, and only what every system can store (":" is a stream on Windows)
-            if (name.FileName.Any(c => c < ' ' || "\\/:*?\"<>|".Contains(c)) || Path.GetExtension(name.FileName) != Path.GetExtension(track.FilePath)
+            // Never another type, and only what every system can store
+            if (!CanBeStored(name.FileName) || Path.GetExtension(name.FileName) != Path.GetExtension(track.FilePath)
                 || Path.GetFileNameWithoutExtension(name.FileName).TrimEnd(' ', '.') is "")
                 throw new ArgumentException($"\"{name.FileName}\" cannot be the name of this file.");
-            files.Add(new NewName(track.Id, track.FilePath, Path.Combine(Path.GetDirectoryName(track.FilePath)!, name.FileName), track.LibraryPath));
+            // Never out of the music folder: no part is empty, "." or ".."
+            if (name.Folder?.Split('/').All(part => CanBeStored(part) && part == part.Trim().TrimEnd(' ', '.') && part != "") == false)
+                throw new ArgumentException($"\"{name.Folder}\" cannot be a folder.");
+            var root = RootOf(track.FilePath, musicFolders) ?? track.LibraryPath;
+            if (!places.TryGetValue(root, out var inRoot))
+                places[root] = inRoot = new FolderPlaces(this, root);
+            var place = name.Folder == null ? new Place(FolderOf(track.FilePath)) : await inRoot.Find(name.Folder);
+            // A link in the music folder can lead out of it: the check says so already
+            if (name.Folder != null && place.Problem == null && !LibraryPaths.IsInside(Path.Combine(place.Folder, name.FileName), root))
+                place = new Place(name.Folder, NameProblem.Unreachable);
+            // A folder that can't be used is no place to look into: the file's own stands in for it
+            files.Add(new NewName(track.Id, track.FilePath, Path.Combine(place.Problem == null ? place.Folder : FolderOf(track.FilePath), name.FileName),
+                root, name.Folder, place.Problem));
         }
-        files = files.DistinctBy(f => f.Path).Where(f => f.Path != f.Target).ToList();
-        return files.DistinctBy(f => FolderNames.Key(f.Target)).Count() == files.Count ? files : throw new ArgumentException(SameNameReason);
+        files = files.DistinctBy(f => f.Path).Where(f => f.Path != f.Target || f.FolderProblem != null).ToList();
+        var usable = files.Where(f => f.FolderProblem == null).ToList();
+        return usable.DistinctBy(f => FolderNames.Key(f.Target)).Count() == usable.Count ? files : throw new ArgumentException(SameNameReason);
     }
+
+    /// <summary>Only what every system can store in a name (":" is a stream on Windows).</summary>
+    private static bool CanBeStored(string name) => !name.Any(c => c < ' ' || "\\/:*?\"<>|".Contains(c));
 
     /// <summary>
     /// The files in the order they can be renamed: a name another file leaves is free after that one. Left out: a name
@@ -141,9 +184,9 @@ public partial class TagEditService
     /// </summary>
     private static List<NewName> InOrder(List<NewName> files)
     {
-        var folders = new FolderNames(files.Select(f => f.Path));
+        var folders = new FolderNames(files.SelectMany(f => new[] { f.Path, f.Target }));
         var order = new List<NewName>();
-        var waiting = files.Where(f => ProblemOf(f.Name) == null).ToList();
+        var waiting = files.Where(f => f.Problem == null).ToList();
         int before;
         do
         {
@@ -175,11 +218,13 @@ public partial class TagEditService
     private async Task<TagWriteResult> RunRename(Guid userId, TagOperation operation, TagStep step)
     {
         if (!File.Exists(step.Path))
-            return new TagWriteResult(Directory.Exists(Path.GetDirectoryName(step.Path)) ? TagWriteOutcome.ChangedSince : TagWriteOutcome.DriveGone);
+            return new TagWriteResult(Directory.Exists(FolderOf(step.Path)) ? TagWriteOutcome.ChangedSince : TagWriteOutcome.DriveGone);
         step.Old = FileProof.Of(step.Path);
         steps.Journal(userId, operation);
         try
         {
+            if (Missing(FolderOf(step.Target)) is { Count: > 0 } missing)
+                steps.MakeFolder(missing);
             steps.Rename(step.Path, step.Target);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -187,54 +232,90 @@ public partial class TagEditService
             // Renamed all the same, or its folder is away: the recovery finds out
             if (!IsAt(step.Path, step.Old))
                 throw;
-            if (!new FolderNames([step.Path]).Free(step.Path, step.Target))
+            if (!new FolderNames([step.Path, step.Target]).Free(step.Path, step.Target))
                 return new TagWriteResult(TagWriteOutcome.NameTaken, Path.GetFileName(step.Target));
+            if (IsOtherDrive(e))
+                return new TagWriteResult(TagWriteOutcome.OtherDrive);
             return e is UnauthorizedAccessException ? new TagWriteResult(TagWriteOutcome.NoAccess) : TagWriter.SwapFailed(e, step.Path);
         }
         // Only a name with accents can be listed otherwise
-        if (!Path.GetFileName(step.Target).IsNormalized(NormalizationForm.FormD))
-            step.Target = Listed(step.Target) ?? step.Target;
+        if (!step.Target.IsNormalized(NormalizationForm.FormD))
+            step.Target = Listed(step.Target, step.Path) ?? step.Target;
         await MovePath(step);
         step.State = TagStepState.Done;
         steps.Journal(userId, operation);
         return TagWriteResult.Written;
     }
 
+    /// <summary>ERROR_NOT_SAME_DEVICE (17) on Windows, EXDEV (18) on Linux and macOS: a drive mounted in the music folder.</summary>
+    internal static bool IsOtherDrive(Exception e) => OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) == 17 : e.HResult == 18;
+
     /// <summary>
     /// The library follows a renamed file: every track of it, and the album of a file that is one of its own
-    /// (<see cref="LooseFiles"/>). The scan finds that album by the file's path, and by its name without a title.
+    /// (<see cref="LooseFiles"/>) or that is found by its folder. The scan finds the first by the file's path, and by its
+    /// name without a title. What is remembered of the file (TrackMemory) follows too: its music folder can be out of
+    /// Coral, or its drive away, while a change that was cut off waits.
     /// </summary>
     private async Task MovePath(TagStep step)
     {
         var tracks = await context.Tracks.Include(t => t.AudioFile).Include(t => t.Album)
             .Where(t => t.AudioFile.FilePath == step.Path).ToListAsync(CancellationToken.None);
+        var remembered = await RememberedOf(step);
+        await MoveFolderKeys(step, tracks, remembered);
         var (oldKey, newKey) = (LooseFiles.GroupKey(step.Path), LooseFiles.GroupKey(step.Target));
         foreach (var track in tracks)
         {
             track.AudioFile.FilePath = step.Target;
             if (track.OwnGroupKey != oldKey && track.Album.GroupKey != oldKey)
                 continue;
-            var rows = await context.TagOverrides.Where(o => o.TrackId == track.Id && o.Key == TagKeys.Title).ToDictionaryAsync(o => o.Key, o => o.Value);
-            var name = AtlFile.Read(step.Target, file =>
-            {
-                AtlOverrides.Apply(file, rows);
-                return LooseFiles.AlbumName(file);
-            });
+            var name = OwnAlbumName(await context.TagOverrides.Where(o => o.TrackId == track.Id && o.Key == TagKeys.Title).ToDictionaryAsync(o => o.Key, o => o.Value));
             if (track.OwnGroupKey == oldKey)
                 (track.OwnGroupKey, track.OwnAlbumName) = (newKey, name);
             if (track.Album.GroupKey == oldKey)
                 (track.Album.GroupKey, track.Album.Name) = (newKey, name);
         }
+        foreach (var track in remembered)
+        {
+            track.FilePath = step.Target;
+            foreach (var album in await context.RememberedAlbums.Where(a => a.GroupKey == oldKey).ToListAsync())
+                (album.GroupKey, album.Name) = (newKey, OwnAlbumName(await context.RememberedTagOverrides
+                    .Where(o => o.TrackId == track.Id && o.Key == TagKeys.Title).ToDictionaryAsync(o => o.Key, o => o.Value)));
+        }
         await steps.SaveDatabase(context, CancellationToken.None);
+
+        string OwnAlbumName(Dictionary<string, string?> title) => AtlFile.Read(step.Target, file =>
+        {
+            AtlOverrides.Apply(file, title);
+            return LooseFiles.AlbumName(file);
+        });
     }
 
-    /// <summary>The rename the other way round, while the library has the file under the new name and the old one is free.</summary>
-    private async Task<TagWriteResult> UndoRename(Guid userId, TagOperation operation, TagStep step)
+    /// <summary>What Coral remembers of the step's file: another file can have been at its path, with another size.</summary>
+    private async Task<List<Database.Models.RememberedTrack>> RememberedOf(TagStep step) =>
+        step.TrackId == null ? [] : (await context.RememberedTracks.Where(t => t.FilePath == step.Path).ToListAsync())
+            .Where(t => t.Id == step.TrackId || t.FileSizeInBytes == step.Old?.Length).ToList();
+
+    /// <summary>
+    /// The rename the other way round, while the library (or its memory) has the file under the new name and the old one is
+    /// free. The old folder is made again when it is gone, never when it is away.
+    /// </summary>
+    private async Task<TagWriteResult> UndoRename(Guid userId, TagOperation operation, TagStep step, List<string> musicFolders)
     {
-        StopIfAway(step.Path);
-        if (!IsListed(step.Path) || !await context.AudioFiles.AnyAsync(f => f.FilePath == step.Path))
+        if (RootOf(step.Path, musicFolders) is not { } root || !LibraryPaths.IsInside(step.Target, root))
             return new TagWriteResult(TagWriteOutcome.ChangedSince);
-        return new FolderNames([step.Path]).Free(step.Path, step.Target)
+        if (!IsListed(step.Path))
+            return await IsAway(step.Path, root)
+                ? throw new DirectoryNotFoundException($"The folder of {step.Path} can't be reached")
+                : new TagWriteResult(TagWriteOutcome.ChangedSince);
+        // An image has no track: it goes back while it is the one that moved
+        if (step.TrackId == null ? step.Old?.SameAs(step.Path) != true
+            : !await context.AudioFiles.AnyAsync(f => f.FilePath == step.Path) && (await RememberedOf(step)).Count == 0)
+            return new TagWriteResult(TagWriteOutcome.ChangedSince);
+        var place = await new FolderPlaces(this, root).Find(RelativeFolder(root, step.Target));
+        if (place.Problem != null)
+            return new TagWriteResult(place.Problem == NameProblem.Taken ? TagWriteOutcome.NameTaken : TagWriteOutcome.DriveGone, Path.GetFileName(place.Folder));
+        step.Target = Path.Combine(place.Folder, Path.GetFileName(step.Target));
+        return new FolderNames([step.Path, step.Target]).Free(step.Path, step.Target)
             ? await RunRename(userId, operation, step)
             : new TagWriteResult(TagWriteOutcome.NameTaken, Path.GetFileName(step.Target));
     }
@@ -242,7 +323,7 @@ public partial class TagEditService
     /// <summary>A rename that was cut off: done when the file is under its new name, and then the library follows it.</summary>
     private async Task RecoverRename(Guid userId, TagOperation operation, TagStep step)
     {
-        var target = Listed(step.Target);
+        var target = Listed(step.Target, step.Path);
         var renamed = target != null && step.Old is { } old && old.SameAs(target) && !IsAt(step.Path, old);
         if (renamed)
         {
@@ -252,23 +333,4 @@ public partial class TagEditService
         step.State = renamed ? TagStepState.Done : TagStepState.Planned;
         steps.Journal(userId, operation);
     }
-
-    /// <summary>
-    /// The file as its folder lists it, null when it isn't there. A Mac's HFS+ drive stores "é" as "e" and an accent:
-    /// the scan compares the library's paths with that spelling, and deletes the track of a file it doesn't find.
-    /// </summary>
-    private static string? Listed(string path)
-    {
-        var name = Path.GetFileName(path).Normalize();
-        var spelled = Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Where(f => Path.GetFileName(f).Normalize() == name).ToList();
-        return spelled.Contains(path) ? path : spelled.FirstOrDefault();
-    }
-
-    /// <summary>
-    /// Whether the folder lists a file spelled so. File.Exists ignores case on Windows and macOS: after a rename from
-    /// "tide" to "Tide" it finds both.
-    /// </summary>
-    private static bool IsListed(string path) => Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Contains(path);
-
-    private static bool IsAt(string path, FileProof file) => file.SameAs(path) && IsListed(path);
 }

@@ -149,6 +149,7 @@ public class ScanWorker : BackgroundService
                 await ProcessRegroup(job, cancellationToken);
                 break;
             case ScanType.Remove:
+                await RecoverTagging(cancellationToken);
                 await ProcessRemove(job);
                 break;
             case ScanType.Tagging:
@@ -381,6 +382,7 @@ public class ScanWorker : BackgroundService
         {
             try
             {
+                scope.ServiceProvider.GetService<Coral.Services.Tagging.TagEditService>()?.SetAside(job.Library.LibraryPath);
                 await scope.ServiceProvider.GetRequiredService<IIndexerService>().RemoveLibrary(job.Library);
             }
             catch

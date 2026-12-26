@@ -22,13 +22,14 @@ describe('tag to filename', () => {
     test(`${c.template} for ${JSON.stringify(c.tags)}`, () => {
       const out = formatName(c.template, file(c as unknown as { file: string; tags: Record<string, string> }))
       expect(out.empty).toEqual(c.empty)
-      if (c.name) expect(out.name).toBe(c.name)
+      if (c.name) expect(out).toMatchObject({ name: c.name, folder: 'folder' in c ? c.folder : null })
     })
   }
 
   test('says what is wrong with a template', () => {
     expect(templateError('{track} - {title}')).toBeNull()
-    expect(templateError('{album}/{title}')).toBe('A file name cannot contain / or \\.')
+    expect(templateError('{album}/{title}')).toBeNull()
+    for (const template of ['{album}//{title}', '/{title}', '..\\{title}']) expect(templateError(template)).toBe('The template gives no folder name.')
     expect(templateError('{track')).toBe('A { has no }.')
     expect(templateError('track}')).toBe('A } has no {.')
     expect(templateError('{} {title}')).toBe('A {} has no tag name.')

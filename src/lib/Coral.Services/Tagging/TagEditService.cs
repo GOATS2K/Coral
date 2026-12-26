@@ -451,6 +451,7 @@ public partial class TagEditService(
         TagWriteOutcome.ChangedSince => ChangedReason,
         TagWriteOutcome.InUse => InUseReason,
         TagWriteOutcome.Outside => OutsideReason,
+        TagWriteOutcome.OtherDrive => OtherDriveReason,
         _ => CheckReason,
     };
 

@@ -48,13 +48,16 @@ public class TagTemplateTests
 
         Assert.Equal(c["empty"]!.AsArray().Select(e => e!.GetValue<string>()), result.Empty);
         if (c["name"] is { } name)
-            Assert.Equal(name.GetValue<string>(), result.Name);
+            Assert.Equal((name.GetValue<string>(), c["folder"]?.GetValue<string>()), (result.Name, result.Folder));
     }
 
     [Theory]
     [InlineData("{track} - {title}", null)]
-    [InlineData("{album}/{title}", @"A file name cannot contain / or \.")]
-    [InlineData(@"{album}\{title}", @"A file name cannot contain / or \.")]
+    [InlineData("{album}/{title}", null)]
+    [InlineData(@"{album}\{title}", null)]
+    [InlineData("{album}//{title}", "The template gives no folder name.")]
+    [InlineData("/{title}", "The template gives no folder name.")]
+    [InlineData("../{title}", "The template gives no folder name.")]
     [InlineData("{track", "A { has no }.")]
     [InlineData("track}", "A } has no {.")]
     [InlineData("{} {title}", "A {} has no tag name.")]

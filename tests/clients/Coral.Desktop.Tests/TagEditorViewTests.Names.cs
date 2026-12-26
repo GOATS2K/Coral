@@ -18,7 +18,7 @@ public partial class TagEditorViewTests
     private sealed record TrackProblem(int Track, NameProblem Problem);
     private sealed record WrongTemplate(string Template, string Says);
 
-    private static NamesCheckDto Problems(params TrackProblem[] list) => new() { Problems = list.ToDictionary(p => Tracks[p.Track - 1].Id.ToString(), p => p.Problem) };
+    private static NamesCheckDto Problems(params TrackProblem[] list) => new() { Problems = list.ToDictionary(p => Tracks[p.Track - 1].Id.ToString(), p => p.Problem), CoverImages = 0, Folders = new Dictionary<string, string>() };
 
     /// <summary>The app with the editor open. The server's files, its answers and what it was asked are here.</summary>
     private sealed class Names : IDisposable
@@ -94,7 +94,7 @@ public partial class TagEditorViewTests
         await Pump(() => false, TimeSpan.FromMilliseconds(400));
         await app.Ready();
         var texts = Texts(app.Window);
-        foreach (var text in new[] { "01 - Test Artist - Paper Lantern.flac", "Now 01 - Paper Lantern.flac", "Other apps, such as Rekordbox, lose renamed files.", "Back", "Rename 3 files" })
+        foreach (var text in new[] { "01 - Test Artist - Paper Lantern.flac", "Now 01 - Paper Lantern.flac", "Back", "Rename 3 files" })
             Assert.Contains(text, texts);
         foreach (var text in new[] { "Save to", "Save", "Cancel", "Add tag", "Album artist", "Your changes are not saved. New names use the saved tags." })
             Assert.DoesNotContain(text, texts);
@@ -118,6 +118,35 @@ public partial class TagEditorViewTests
         app.View.Api.UndoTags(Arg.Any<CancellationToken>()).Returns(Saved(3));
         await app.Shell.UndoToastCommand.ExecuteAsync(null);
         await app.View.Api.Received(1).UndoTags(Arg.Any<CancellationToken>());
+    }
+
+    [AvaloniaFact]
+    public async Task AFolderInTheTemplateGroupsTheNamesAndIsSent()
+    {
+        using var app = await Names.Open(recent: ["{track}. {title}", "{artist}/{title}"]);
+        // Fill from filename reads the name alone
+        Assert.DoesNotContain(app.Editor.TemplatesMenu(), e => e.Label is "Album folder" or "{artist}/{title}");
+        // The second track has no year: it stays where it is
+        app.Files = Read.Select((f, i) => i == 1 ? f with { Tags = f.Tags.Where(t => t.Key != "date").ToList() } : f).ToList();
+        app.Check = n => Task.FromResult(Problems() with
+        {
+            CoverImages = 1, Folders = n.Any(x => x.Folder == "Test Artist/2021 - Made Up Album") ? new Dictionary<string, string> { ["Test Artist/2021 - Made Up Album"] = "TEST artist/2021 - Made Up Album" } : [],
+        });
+        await app.ToNames();
+        Assert.All(app.Editor.NewNames, n => Assert.Null(n.Folder));
+        Assert.Contains("{artist}/{title}", app.Editor.TemplatesMenu().Select(e => e.Label));
+        app.Editor.TemplatesMenu().Single(e => e.Label == "Album folder").Pick!();
+        await Pump(() => false, TimeSpan.FromMilliseconds(400));
+        await app.Ready();
+
+        var texts = Texts(app.Window);
+        foreach (var text in new[] { "TEST artist/2021 - Made Up Album", "Test Artist/Made Up Album", "The files move to this folder, with the cover image.", "Year is empty", "Rename 2 files" })
+            Assert.Contains(text, texts);
+        Assert.Equal(["TEST artist/2021 - Made Up Album", null, "Test Artist/Made Up Album"], app.Editor.NewNames.Select(n => n.Folder));
+        Snap(app.Window, "tag-names-folders");
+        app.Editor.RenameCommand.Execute(null);
+        await Pump(() => app.Shell.Modal is null);
+        Assert.All(Assert.Single(app.Renamed), n => Assert.Equal("Test Artist/2021 - Made Up Album", n.Folder));
     }
 
     [AvaloniaFact]
@@ -187,7 +216,7 @@ public partial class TagEditorViewTests
 
         foreach (var (template, says) in new WrongTemplate[]
                  {
-                     new("{artist}/{title}", @"A file name cannot contain / or \."), new("{album}", "Some files would get the same name."),
+                     new("{artist}//{title}", "The template gives no folder name."), new("{artist}/", "The template gives no file name."), new("{album}", "Some files would get the same name."),
                      new("...", "The template gives no file name."), new("{title", "A { has no }."), new("title}", "A } has no {."), new("{} {title}", "A {} has no tag name."),
                  })
         {
@@ -433,7 +462,7 @@ public partial class TagEditorViewTests
         var id = Guid.NewGuid();
         foreach (var rename in new[] { false, true })
         {
-            var handler = new Recorder(rename ? """{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""" : "{\"problems\":{\"" + id + "\":\"Taken\"}}");
+            var handler = new Recorder(rename ? """{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""" : "{\"problems\":{\"" + id + "\":\"Taken\"},\"coverImages\":0,\"folders\":{}}");
             var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler);
             TrackNameDto[] names = [new() { TrackId = id, FileName = "01 - Tide.flac" }];
             if (rename) Assert.Equal(1, (await api.RenameFiles(names)).Saved);

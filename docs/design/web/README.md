@@ -332,6 +332,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
 - **Dragging tracks** (mouse or pen; touch never starts a drag): a track row, or the player bar's title and cover, dragged onto a playlist in the sidebar joins it at the end, with Add to playlist's toast and Undo. A row that is one of the picked ones takes them all, in list order. While a mix plays the player bar gives the mix; a mix's rows give their own track.
   - In the hand: a 44px chip, 12 right of and below the pointer: padding 0 16 0 8, r12, at most 280 wide, a 30px cover (r4), 12, then the title 13/600 with "…", or "4 tracks". Web: the Dialog fill with the menu edge, drawn by the browser. Desktop: the menu surface.
+  - Desktop: the chip hides while the pointer is outside the window.
   - The playlist under the pointer: the Tile fill and an inset 2px accent ring. Letting go anywhere else, or Esc, changes nothing.
   - Favourites and Recently played go to .4 during a drag. Letting go on one shows the toast "Tracks can only go to playlists."
   - Offline the playlists go to .4 too and take nothing. Over any of these rows the toast says why: "You’re offline" / "You can change playlists when you’re back online." on desktop, "Can’t reach the server." on the web.

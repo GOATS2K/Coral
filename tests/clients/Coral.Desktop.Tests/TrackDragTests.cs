@@ -384,6 +384,40 @@ public class TrackDragTests : IDisposable
         ui.NothingInTheHand();
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheChipHidesOutOfTheWindowAndShowsAgain(bool escape)
+    {
+        using var ui = await Open();
+        var chip = ui.Window.FindControl<Border>("DragChip")!;
+        var inside = ui.At(ui.Pinned("List 1"));
+        ui.Press(ui.Row("Track 4"), 200);
+        await ui.Move(new Point(700, 300));
+        var changes = 0;
+        chip.PropertyChanged += (_, e) => changes += e.Property == Visual.OpacityProperty ? 1 : 0;
+        await ui.Move(inside);
+        Assert.Equal(0, changes); // no flicker from one control to the next
+        Assert.True(Shows());
+
+        await ui.Jump(inside.WithX(-40));
+        Assert.False(Shows());
+        await ui.Jump(inside);
+        Assert.True(Shows());
+        Assert.Equal(inside.X + 12, chip.TranslatePoint(default, ui.Window)!.Value.X, 1);
+
+        await ui.Jump(inside.WithX(-40));
+        if (escape) ui.Window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.LeftMouseButton);
+        await ui.LetGo();
+        ui.NothingInTheHand();
+        ui.Press(ui.Row("Track 4"), 200);
+        await ui.Move(inside);
+        Assert.True(Shows());
+        await ui.LetGo();
+
+        bool Shows() => chip is { IsEffectivelyVisible: true, Opacity: 1 };
+    }
+
     [AvaloniaFact]
     public async Task OfflineTheToastComesOnceForARow()
     {

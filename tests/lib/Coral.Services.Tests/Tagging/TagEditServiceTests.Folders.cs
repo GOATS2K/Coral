@@ -441,7 +441,18 @@ public partial class TagEditServiceTests
             var before = await Capture();
             Directory.CreateSymbolicLink(At("Drive"), "/nowhere/drive");
 
-            Assert.Equal(TagEditService.OutsideReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Out/New"))).Results).Reason);
+            foreach (var folder in new[] { "Out", "Out/New" })
+            {
+                Assert.Equal(NameProblem.Unreachable, (await CheckMove(service, new Go(track.Id, "a.flac", folder))).Problems[track.Id]);
+                Assert.Equal(TagEditService.UnreachableReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", folder))).Results).Reason);
+            }
+            Assert.Equal(NameProblem.Unreachable, (await CheckMove(service, new Go(track.Id, "a.flac", "Drive/New"))).Problems[track.Id]);
+            // A link to a folder in the same music folder is fine
+            Directory.CreateDirectory(At("Real"));
+            Directory.CreateSymbolicLink(At("Link"), At("Real"));
+            Assert.Empty((await CheckMove(service, new Go(track.Id, "a.flac", "Link/New"))).Problems);
+            Directory.Delete(At("Link"));
+            Directory.Delete(At("Real"));
             Assert.Equal("Windows cannot use the name Aux/a.flac.", Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Aux"))).Results).Reason);
             Assert.Equal(TagEditService.UnreachableReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Drive/New"))).Results).Reason);
 

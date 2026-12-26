@@ -152,6 +152,17 @@ public class TrackDragTests : IDisposable
         Assert.Equal(["List 1: Track 1, Track 2"], _adds);
         Assert.Equal(2, ui.Shell.PickedRows.Count);
 
+        // The drag took the button's release: a right-click now still finds the pick, and its menu is the pick's
+        var row = ui.At(ui.Row("Track 2"), 200);
+        ui.Window.MouseDown(row, MouseButton.Right);
+        ui.Window.MouseUp(row, MouseButton.Right);
+        await Pump(() => MenuHost.IsOpen);
+        Assert.Equal(2, ui.Shell.PickedRows.Count);
+        Assert.Contains(ui.Window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "2 tracks");
+        ui.Window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await Pump(() => !MenuHost.IsOpen);
+        Assert.Equal(2, ui.Shell.PickedRows.Count);
+
         ui.Click(ui.Row("Track 2"));
         Assert.Empty(ui.Shell.PickedRows);
     }
@@ -210,6 +221,26 @@ public class TrackDragTests : IDisposable
         Assert.Equal(["List 1: Track 1", "List 2: Track 1", "List 1: Track 2"], _adds);
         Assert.Equal("Track 2", ui.Shell.NowPlaying.UpNext[0].Title);
         Assert.IsType<PlaylistPageViewModel>(ui.Shell.CurrentPage);
+    }
+
+    [AvaloniaFact]
+    public async Task TheAlbumPagesCoverStartsNothing()
+    {
+        var album = Guid.NewGuid();
+        _api.Album(album, Arg.Any<CancellationToken>()).Returns(new AlbumDto
+        {
+            Id = album, Name = "Other", ReleaseYear = 2024, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false, Genres = [], Artists = [], Tracks = [Make.Track("Other track", album)],
+        });
+        using var ui = await Open();
+        ui.Shell.Player.Play([new QueueItem(_tracks[0], null)], 0);
+        ui.Shell.OpenAlbum(album);
+        Button? cover = null;
+        await Pump(() => (cover = ui.Window.GetVisualDescendants().OfType<AlbumView>().FirstOrDefault()?.FindControl<Button>("CoverButton")) is { IsEffectivelyVisible: true, Bounds.Width: > 0 });
+        ui.Press(cover!);
+        await ui.Move(ui.At(ui.Pinned("List 1")));
+        Assert.Null(ui.Shell.Dragged);
+        await ui.LetGo();
+        Assert.Empty(_adds);
     }
 
     [AvaloniaFact]

@@ -72,7 +72,7 @@ public sealed class TrackDrag
     {
         // A tune's start time is edited in its row
         if (source.FindAncestorOfType<Button>(includeSelf: true) is not { } button || source.FindAncestorOfType<TextBox>(includeSelf: true) is not null) return null;
-        if (button.Name is "CoverButton" or "TitleButton") return shell.Player.Current is { } playing ? shell.DragOf(playing.Track) : null;
+        if ((button.Name is "CoverButton" or "TitleButton") && button.FindAncestorOfType<PlayerBar>() is not null) return shell.Player.Current is { } playing ? shell.DragOf(playing.Track) : null;
         if (!button.Classes.Contains("tr")) return null;
         // The Queue page's handle only changes places
         if (source.FindAncestorOfType<Border>(includeSelf: true)?.Classes.Contains("handle") == true) return null;

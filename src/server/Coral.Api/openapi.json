@@ -8669,6 +8669,23 @@
           }
         }
       },
+      "MixProgressDto": {
+        "required": [
+          "found",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "MixState": {
         "enum": [
           "NotAMix",
@@ -8696,6 +8713,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/MixState"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/MixProgressDto"
           }
         }
       },

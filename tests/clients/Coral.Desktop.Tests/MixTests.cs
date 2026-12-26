@@ -372,6 +372,29 @@ public class MixTests
     }
 
     [AvaloniaFact]
+    public async Task TheChosenMatchKeepsItsKeyAndBpmInLine()
+    {
+        _mix = _mix with { Tunes = [Tune(0, _harbour) with { Matches = [_rain, _harbour, _tide] }] };
+        var ui = await Playing(0);
+        ui.Shell.TrackInfo.ShowKey = ui.Shell.TrackInfo.ShowBpm = true;
+        var window = ui.Window(1280, 800);
+        try
+        {
+            var page = await Page(ui);
+            page.Tracklist.Rows[0].ChooseCommand.Execute(null);
+            await Shot(window, "mix-chosen");
+            var cells = window.GetVisualDescendants().OfType<TrackCells>().Where(c => c.IsEffectivelyVisible && c.FindAncestorOfType<TracklistDialogs>() is not null)
+                .Select(c => c.TranslatePoint(default, window)!.Value.X).ToList();
+            Assert.Equal(3, cells.Count);
+            Assert.Single(cells.Distinct());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();
@@ -408,9 +431,29 @@ public class MixTests
             Assert.Null(page.Offer);
             await Shot(window, "mix-searching");
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Finding the tracks in this mix." && t.IsEffectivelyVisible);
+            ui.Shell.MixMoved(_mix.Track.Id, new MixProgressDto { Percent = 45, Found = 12 });
+            Assert.Equal(("12 tracks found so far.", "45% of the mix searched."), (page.MixWork?.Title, page.MixWork?.Detail));
+            await Shot(window, "mix-progress");
             Serve(MixState.Ready);
             await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.Equal(("Scan complete.", "3 of 6 tracks found, 2 maybe."), (page.MixWork?.Title, page.MixWork?.Detail));
+            Assert.Null(ui.Shell.Toast);
+            await Shot(window, "mix-done");
+            page.MixWork!.HideCommand.Execute(null);
             Assert.Null(page.MixWork);
+
+            // On another page a toast tells it, and the album's card stays until the tracklist was opened
+            Serve(MixState.Searching);
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            ui.Shell.GoHomeCommand.Execute(null);
+            Serve(MixState.Ready);
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.Equal(("Scan complete. 3 of 6 tracks found, 2 maybe", "Night Ferry Mix"), (ui.Shell.Toast?.Line, ui.Shell.Toast?.Detail));
+            await Shot(window, "mix-done-toast");
+            Assert.NotNull(MixWorkViewModel.For(ui.Shell, [_mix.Track.Id]));
+            ui.Shell.Toast!.PillAction!();
+            Assert.IsType<MixPageViewModel>(ui.Shell.CurrentPage);
+            Assert.Null(MixWorkViewModel.For(ui.Shell, [_mix.Track.Id]));
         }
         finally
         {

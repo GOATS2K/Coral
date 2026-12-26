@@ -466,9 +466,13 @@ public partial class MainWindow : Window
     /// <summary>A plain press on one of several picked rows: the pick stays until the button is up, as it may be dragged (<see cref="FileDrag"/>).</summary>
     private bool _clearsPick;
 
+    /// <summary>The press became a drag: the picked rows go along, and stay picked.</summary>
+    internal void KeepPick() => _clearsPick = false;
+
     /// <summary>A left press on a track row: with Ctrl/⌘ or Shift it picks and the row doesn't press (no play); a plain one clears the pick.</summary>
     private void OnRowPressed(object? sender, PointerPressedEventArgs e)
     {
+        _clearsPick = false; // any press: a drag took the release that would have done it
         if (Shell is not { } shell || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not { DataContext: TrackRowViewModel row } button
             || !button.Classes.Contains("tr")) return;
@@ -478,6 +482,9 @@ public partial class MainWindow : Window
         button.Focus(NavigationMethod.Pointer);
         e.Handled = true;
     }
+
+    /// <summary>The rail's list: its first row is level with the Playlists item, under the logo (56) and three items (64 each).</summary>
+    private void PlaceRailPlaylists() => RailPlaylists.Margin = new Thickness(8, RailPanel.Margin.Top + 56 + 3 * 64 - 8, 0, 8);
 
     private static bool IsMenuSource(Control c) =>
         c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
@@ -552,6 +559,8 @@ public partial class MainWindow : Window
             SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
             RailPanel.Margin = new Thickness(8, 24, 8, 16);
         }
+        RailPanel.PropertyChanged += (_, e) => { if (e.Property == MarginProperty) PlaceRailPlaylists(); };
+        PlaceRailPlaylists();
         Background = Avalonia.Media.Brushes.Transparent;
         ActualThemeVariantChanged += (_, _) => UpdateSidebar();
         PropertyChanged += (_, e) =>

@@ -12,6 +12,7 @@ struct ArtistGroups: Equatable {
     static let rail = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]
 
     var isEmpty: Bool { letters.isEmpty }
+    var count: Int { groups.values.reduce(0) { $0 + $1.count } }
 
     /// A–Z, then # for names that don't start with a letter.
     nonisolated static func letter(_ name: String) -> String {

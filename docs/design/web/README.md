@@ -81,6 +81,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - Padding 24 12 16. Background: the Sidebar token, with a 1px hairline on its right edge (`inset -1px 0 0`).
 - Brand row: 40 tall, padding 0 8, gap 12, 16 below. Logo 34px. "Coral" is 22/700.
+- The brand row, the search field and the account row keep their height in a low window. The list of playlists gives way.
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
 - **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
@@ -329,7 +330,17 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
-- **Dragging into other apps** (desktop, where "Show in Explorer" is offered): a track row, or the player bar's cover and title, dragged 8px gives the other app the music file, as a copy. A row that is one of the picked ones takes them all, in list order. Playlist rows, Up next and More like this in Now playing change places inside the window, and give their files once the pointer is outside it. The system shows its own drag pointer. No file left: the toast "Can’t find this file."
+- **Dragging tracks** (mouse or pen; touch never starts a drag): a track row, or the player bar's title and cover, dragged onto a playlist in the sidebar joins it at the end, with Add to playlist's toast and Undo. A row that is one of the picked ones takes them all, in list order. While a mix plays the player bar gives the mix; a mix's rows give their own track.
+  - In the hand: a 44px chip, 12 right of and below the pointer: padding 0 16 0 8, r12, at most 280 wide, a 30px cover (r4), 12, then the title 13/600 with "…", or "4 tracks". Web: the Dialog fill with the menu edge, drawn by the browser. Desktop: the menu surface.
+  - Desktop: the chip hides while the pointer is outside the window.
+  - The playlist under the pointer: the Tile fill and an inset 2px accent ring. Letting go anywhere else, or Esc, changes nothing.
+  - Favourites and Recently played go to .4 during a drag. Letting go on one shows the toast "Tracks can only go to playlists."
+  - Offline the playlists go to .4 too and take nothing. Over any of these rows the toast says why: "You’re offline" / "You can change playlists when you’re back online." on desktop, "Can’t reach the server." on the web.
+  - A long list scrolls within 40px of its top and bottom.
+  - With the rail, dragging over its Playlists item opens the playlists beside it until the drag ends: 232 wide, padding 8, r12, 8 from the rail, the first row level with the item, the sidebar's pinned rows. The item takes the Row hover fill.
+  - Desktop: rows that change places (playlist rows, Up next and More like this in Now playing) do so in their list. The drag starts once the pointer is over the sidebar or the rail, or outside the window. Other rows start it after 8px. The Queue's handles only change places.
+  - These never go to a playlist: a greyed row whose track is gone, a tune the library doesn't have, rows in dialogs.
+  - **Into other apps** (desktop, where "Show in Explorer" is offered): the same drag gives the other app the music files, as a copy. The system shows its own drag pointer there. No file left: the toast "Can’t find this file." ("Can’t find these files.") once the pointer leaves the window. A playlist still takes the track.
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".
@@ -822,7 +833,10 @@ A long track can have a tracklist. Its page is like the album page: `/mixes/<tra
 - **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
 - **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
 - **Offer** on the album page: a card in the look of "Can’t reach the server" with the sparkle glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more. "This looks like a mix. Coral can detect the tracks if they are in your library."
-  - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button. It goes when the search ends.
+  - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button.
+    - After the first 5 minutes of the mix the card counts, with the spinner: "12 tracks found so far. 45% of the mix searched." (one mix only). The tracklist's page says the same.
+    - **When the search ends**, the card has the waveform glyph, "Scan complete. 20 of 27 tracks found, 3 maybe." ("No tracks found."), "Go to tracklist" and ×. It goes with ×, or once the tracklist is opened, and only shows for a search that ended while the app was open.
+    - On any page but the mix's and its album's, a banner says it too: "Scan complete. 20 of 27 tracks found", the mix's title below it, and "Go to tracklist".
 
 ### Settings
 

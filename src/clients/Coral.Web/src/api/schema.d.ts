@@ -2803,12 +2803,19 @@ export interface components {
             total: number;
             tracks: components["schemas"]["TrackDto"][];
         };
+        MixProgressDto: {
+            /** Format: int32 */
+            percent: number;
+            /** Format: int32 */
+            found: number;
+        };
         /** @enum {string} */
         MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed" | "Marked";
         MixSummaryDto: {
             /** Format: uuid */
             trackId: string;
             state: components["schemas"]["MixState"];
+            progress?: components["schemas"]["MixProgressDto"];
         };
         MixTextDto: {
             text: string;

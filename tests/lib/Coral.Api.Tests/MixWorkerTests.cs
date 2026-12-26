@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Coral.Api.Workers;
 using Coral.Configuration.Models;
 using Coral.Database.Models;
+using Coral.Dto.Models;
 using Coral.Inference;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
@@ -26,6 +27,7 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
     private readonly IMixIdentifier _identifier = Substitute.For<IMixIdentifier>();
     private readonly IChromaReader _reader = Substitute.For<IChromaReader>();
     private readonly MixQueue _queue = new();
+    private readonly IMixEvents _events = Substitute.For<IMixEvents>();
     private readonly ConcurrentDictionary<Guid, bool> _fingerprints = [];
     private readonly string _file = Path.GetTempFileName();
     private ServiceProvider _services = null!;
@@ -55,7 +57,7 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
         await db.SaveChangesAsync();
         await db.AudioFiles.ExecuteUpdateAsync(s => s.SetProperty(f => f.FilePath, _file));
         db.ChangeTracker.Clear();
-        return new MixWorker(_identifier, _learning, _queue, Substitute.For<IMixEvents>(), _services.GetRequiredService<IServiceScopeFactory>(),
+        return new MixWorker(_identifier, _learning, _queue, _events, _services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System, NullLogger<MixWorker>.Instance);
     }
 
@@ -179,6 +181,27 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
         await worker.SearchWaitingAsync(default);
         Assert.Equal(1, most);
         Assert.Equal([MixState.Ready, MixState.Failed], (await States()).Order());
+    }
+
+    [Fact]
+    public async Task ASearchTellsTheTracksFoundSoFar()
+    {
+        var worker = await Start(MixState.Waiting);
+        await KnowEveryTrack();
+        var track = TestDatabase.Believe.Id;
+        var steps = Enumerable.Range(0, 4).Select(i => new StepScores(i, i * 15, i * 15 + 20, [new TrackScore(0, 0.995f, 1, false, i * 15)])).ToList();
+        var soFar = Nothing with { DurationSeconds = 65, Steps = steps, TrackIds = [track], Segments = [new MixSegment(0, 65, [new MixCandidate(track, 0.995f, 1, false, 0)])] };
+        MixInSearch? during = null;
+        _identifier.IdentifyAsync(default!, default!).ReturnsForAnyArgs(async call =>
+        {
+            await call.Arg<Func<MixPart, Task>>()(new MixPart(soFar, 45));
+            during = _queue.InSearch;
+            return Nothing;
+        });
+        await worker.SearchWaitingAsync(default);
+        Assert.Equal(new MixProgressDto { Percent = 45, Found = 1 }, during?.Progress);
+        await _events.Received(1).Moved(during!.TrackId, during.Progress);
+        Assert.Null(_queue.InSearch);
     }
 
     [Fact]

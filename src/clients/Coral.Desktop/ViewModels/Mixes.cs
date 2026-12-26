@@ -21,7 +21,9 @@ public sealed partial class ShellViewModel
     /// <summary>Longer tracks can get a tracklist: the server takes the others for tunes.</summary>
     private const int MinMixSeconds = 15 * 60;
 
-    private Dictionary<Guid, MixState> _mixes = [];
+    private Dictionary<Guid, MixSummaryDto> _mixes = [];
+    /// <summary>What the searches found that ended while the app ran, until the user has seen it.</summary>
+    private readonly Dictionary<Guid, MixFound> _found = [];
     private HashSet<Guid> _offered = [];
 
     /// <summary>A tracklist was made, changed or removed, or the offers changed.</summary>
@@ -30,7 +32,12 @@ public sealed partial class ShellViewModel
     public bool IsOffered(Guid trackId) => _offered.Contains(trackId);
 
     /// <summary>What Coral does with the track's tracklist; null when it has none.</summary>
-    public MixState? MixStateOf(Guid trackId) => _mixes.TryGetValue(trackId, out var state) ? state : null;
+    public MixState? MixStateOf(Guid trackId) => _mixes.GetValueOrDefault(trackId)?.State;
+
+    /// <summary>How far Coral is with finding the mix's tracks; null when that isn't known.</summary>
+    public MixProgressDto? MixProgressOf(Guid trackId) => _mixes.GetValueOrDefault(trackId)?.Progress;
+
+    public MixFound? MixFoundIn(Guid trackId) => _found.GetValueOrDefault(trackId);
 
     /// <summary>After sign-in, and when the server tells of a change. A failure leaves what is known.</summary>
     public async Task LoadMixes()
@@ -39,9 +46,18 @@ public sealed partial class ShellViewModel
         try
         {
             var list = await api.Mixes();
-            _mixes = list.Mixes.ToDictionary(m => m.TrackId, m => m.State);
+            var ended = list.Mixes.Where(m => m.State == MixState.Ready && MixStateOf(m.TrackId) == MixState.Searching).Select(m => m.TrackId).ToList();
+            _mixes = list.Mixes.ToDictionary(m => m.TrackId);
             _offered = list.Suggested.ToHashSet();
-            MixesChanged?.Invoke();
+            foreach (var id in _found.Keys.Where(id => MixStateOf(id) != MixState.Ready).ToList()) _found.Remove(id);
+            try
+            {
+                foreach (var id in ended) SearchEnded(await api.Mix(id));
+            }
+            finally
+            {
+                MixesChanged?.Invoke();
+            }
         }
         catch (CoralApiException e)
         {
@@ -49,9 +65,36 @@ public sealed partial class ShellViewModel
         }
     }
 
+    internal void MixMoved(Guid trackId, MixProgressDto progress)
+    {
+        if (MixStateOf(trackId) != MixState.Searching) return;
+        _mixes[trackId] = _mixes[trackId] with { Progress = progress };
+        MixesChanged?.Invoke();
+    }
+
+    /// <summary>The album's card tells what was found. Where that isn't open, a toast does; the mix's own page shows the tracks.</summary>
+    private void SearchEnded(MixDto mix)
+    {
+        var id = mix.Track.Id;
+        if (CurrentPage is MixPageViewModel page && page.Id == id) return;
+        var found = _found[id] = MixFound.Of(mix);
+        if (CurrentPage is AlbumPageViewModel album && album.Tracks.Any(t => t.Track.Id == id)) return;
+        ShowToast(new ToastViewModel(null, $"Scan complete. {found.Text}", null)
+        {
+            Icon = Icons.Waveform, Detail = mix.Track.Title, Pill = "Go to tracklist", QuietPill = true, PillAction = () => OpenMix(id),
+        });
+    }
+
+    internal void HideFound(IEnumerable<Guid> trackIds)
+    {
+        foreach (var id in trackIds) _found.Remove(id);
+        MixesChanged?.Invoke();
+    }
+
     private void ClearMixes()
     {
         _mixes = [];
+        _found.Clear();
         _offered = [];
         _saved = null;
         Player.Mix = null;
@@ -85,7 +128,11 @@ public sealed partial class ShellViewModel
         }
     }
 
-    public void OpenMix(Guid trackId) => Navigate(new MixPageViewModel(this, trackId));
+    public void OpenMix(Guid trackId)
+    {
+        HideFound([trackId]);
+        Navigate(new MixPageViewModel(this, trackId));
+    }
 
     /// <summary>Plays the mix from a time: a seek when it already plays.</summary>
     public void PlayMix(MixDto mix, int at)
@@ -282,6 +329,7 @@ public sealed partial class MixPageViewModel : PageViewModel
     /// <summary>What Coral does, beside the spinner; null when it does nothing.</summary>
     public string? Work => Mix is not { Problem: null } m ? null : m.State switch
     {
+        MixState.Searching when Shell.MixProgressOf(Id) is { } progress => $"{progress.FoundSoFar()} {progress.Searched()}",
         MixState.Searching => "Finding the tracks in this mix. This can take a few minutes.",
         MixState.Waiting => "Waiting for another mix to finish.",
         MixState.Learning => string.Create(CultureInfo.InvariantCulture, $"Coral is still learning your library: {m.Learning?.Done ?? 0:N0} of {m.Learning?.Total ?? 0:N0} tracks.")
@@ -303,6 +351,7 @@ public sealed partial class MixPageViewModel : PageViewModel
         if (!_hooked)
         {
             _hooked = true;
+            Shell.MixesChanged += () => OnPropertyChanged(nameof(Work));
             Shell.Player.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(Shell.Player.Paused)) OnPropertyChanged(nameof(ShowsPause));
@@ -711,29 +760,53 @@ public sealed partial class MixOfferViewModel(ShellViewModel shell, IReadOnlyLis
     [RelayCommand] private Task Hide() => shell.HideOffer(trackIds);
 }
 
-/// <summary>In the offer's place on an album's page, while Coral makes the tracklists.</summary>
-/// <param name="State">The mix furthest on: Searching, else Waiting, else Learning.</param>
-public sealed record MixWorkViewModel(ShellViewModel Shell, Guid TrackId, int Count, MixState State)
+/// <summary>What a search found. A "Maybe" is counted on its own.</summary>
+public sealed record MixFound(int Known, int Maybe, int Total)
 {
-    /// <summary>What Coral does for these tracks; null when it does nothing.</summary>
-    public static MixWorkViewModel? For(ShellViewModel shell, IEnumerable<Guid> trackIds)
+    public static MixFound Of(MixDto mix) =>
+        new(mix.Tunes.Count(t => t.HasName() && !t.Maybe), mix.Tunes.Count(t => t.HasName() && t.Maybe), mix.Tunes.Count);
+
+    public string Text => Known + Maybe == 0 ? "No tracks found"
+        : $"{Known} of {ModelExtensions.Count(Total, "track")} found" + (Maybe > 0 ? $", {Maybe} maybe" : "");
+}
+
+/// <summary>In the offer's place on an album's page: Coral makes the tracklists, or has just made them.</summary>
+/// <param name="State">The mix furthest on: Searching, else Waiting, else Learning. Ready: all are done.</param>
+public sealed record MixWorkViewModel(ShellViewModel Shell, Guid TrackId, int Count, MixState State, MixProgressDto? Progress = null, MixFound? Found = null)
+{
+    /// <summary>What Coral does for these tracks, or what it found; null when there is nothing to tell.</summary>
+    public static MixWorkViewModel? For(ShellViewModel shell, IReadOnlyList<Guid> trackIds)
     {
         var working = trackIds.Where(id => shell.MixStateOf(id) is MixState.Searching or MixState.Waiting or MixState.Learning).ToList();
-        if (working.Count == 0) return null;
+        if (working.Count == 0) return Done(shell, trackIds);
         var state = working.Max(id => shell.MixStateOf(id)!.Value);
-        return new(shell, working[0], working.Count, state);
+        return new(shell, working[0], working.Count, state, working.Count == 1 ? shell.MixProgressOf(working[0]) : null);
+    }
+
+    private static MixWorkViewModel? Done(ShellViewModel shell, IReadOnlyList<Guid> trackIds)
+    {
+        var done = trackIds.Where(id => shell.MixFoundIn(id) is not null).ToList();
+        if (done.Count == 0) return null;
+        var found = done.Select(id => shell.MixFoundIn(id)!).ToList();
+        return new(shell, done[0], done.Count, MixState.Ready, Found: new(found.Sum(f => f.Known), found.Sum(f => f.Maybe), found.Sum(f => f.Total)));
     }
 
     private bool One => Count == 1;
+    public bool IsDone => Found is not null;
     public string Title => State switch
     {
+        MixState.Ready => "Scan complete.",
+        _ when Progress is { } progress => progress.FoundSoFar(),
         MixState.Learning => "Coral is still learning your library.",
         MixState.Waiting => "Waiting for another mix to finish.",
         _ => One ? "Finding the tracks in this mix." : $"Finding the tracks in {Count} mixes.",
     };
-    public string Detail => (State == MixState.Searching ? "This can take a few minutes. " : "") + "Coral can only find tracks that are in your library.";
+    public string Detail => Found is { } found ? $"{found.Text}."
+        : Progress is { } progress ? progress.Searched()
+        : (State == MixState.Searching ? "This can take a few minutes. " : "") + "Coral can only find tracks that are in your library.";
     /// <summary>With several mixes, each track's menu has it.</summary>
     public bool CanOpen => One;
 
     public IRelayCommand OpenCommand => new RelayCommand(() => Shell.OpenMix(TrackId));
+    public IRelayCommand HideCommand => new RelayCommand(() => Shell.HideFound(Shell.CurrentPage is AlbumPageViewModel page ? page.Tracks.Select(t => t.Track.Id).ToList() : [TrackId]));
 }

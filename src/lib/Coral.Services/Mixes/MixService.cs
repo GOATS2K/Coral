@@ -79,10 +79,12 @@ public partial class MixService(
     public async Task<MixListDto> List()
     {
         var inMixes = await InMixes();
+        var mixes = await context.MixTracklists.Where(m => m.TrackId != null && !NoTracklist.Contains(m.State))
+            .Select(m => new MixSummaryDto { TrackId = m.TrackId!.Value, State = m.State }).ToListAsync();
+        var search = queue.InSearch;
         return new MixListDto
         {
-            Mixes = await context.MixTracklists.Where(m => m.TrackId != null && !NoTracklist.Contains(m.State))
-                .Select(m => new MixSummaryDto { TrackId = m.TrackId!.Value, State = m.State }).ToListAsync(),
+            Mixes = mixes.Select(m => m.State == MixState.Searching && m.TrackId == search?.TrackId ? m with { Progress = search.Progress } : m).ToList(),
             Suggested = await inMixes.Where(t => !context.MixTracklists.Any(m => m.TrackId == t.Id && m.State != MixState.Marked))
                 .Select(t => t.Id).ToListAsync(),
             InMixes = await inMixes.Select(t => t.Id).ToListAsync(),

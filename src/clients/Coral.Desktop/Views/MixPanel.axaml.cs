@@ -5,7 +5,7 @@ using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>The playing mix's tracklist, in the place of Up next.</summary>
+/// <summary>The playing mix's tracklist. Its header switches to Up next.</summary>
 public partial class MixPanel : UserControl
 {
     public MixPanel()

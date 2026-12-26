@@ -6,7 +6,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.MixPanel"
              x:DataType="vm:NowPlayingViewModel">
-  <!-- While a mix plays, its tracklist takes the place of Up next: the same panel, header and wash. -->
+  <!-- The playing mix's tracklist, beside Up next: the same panel, header and wash. Then the track after the mix. -->
   <Panel Background="{DynamicResource Ground}">
     <c:Wash Brush="{DynamicResource Now.Wash}" />
     <Border Width="1" HorizontalAlignment="Left" Background="{DynamicResource Hairline}" ZIndex="1" />
@@ -17,9 +17,22 @@
                   ToolTip.Tip="Close the tracklist" AutomationProperties.Name="Close the tracklist">
             <c:Icon Data="{x:Static t:Icons.CloseLarge}" Size="18" />
           </Button>
-          <TextBlock Text="Tracklist" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Center" />
+          <v:PanelTitles />
         </DockPanel>
         <v:TuneRows DataContext="{Binding Tracklist}" />
+        <StackPanel IsVisible="{Binding AfterMix, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="After this mix" FontSize="17" LineHeight="22" FontWeight="SemiBold" Margin="12,24,12,4" />
+          <Button DataContext="{Binding AfterMix}" x:DataType="vm:TrackRowViewModel" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
+            <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
+              <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Classes="t15" Text="{Binding Title}" />
+                <TextBlock Classes="t13" Text="{Binding Subtitle}" Foreground="{DynamicResource Now.Secondary}" />
+              </StackPanel>
+              <TextBlock Grid.Column="2" Classes="num t13" Text="{Binding Duration}" Foreground="{DynamicResource Now.Secondary}" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </Panel>

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.NowPlayingPanel"
@@ -22,7 +23,7 @@
           </Button>
           <Button Name="SeeAllButton" DockPanel.Dock="Right" Classes="plain" Margin="8,0,4,0"
                   FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding HasTrack}">See all</Button>
-          <TextBlock Text="Up next" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Center" />
+          <v:PanelTitles />
         </DockPanel>
         <!-- Empty lines are 15/20 secondary, aligned with the rows' content. -->
         <TextBlock Text="{Binding UpNextEmpty}" IsVisible="{Binding NoUpNext}" Margin="12,4" FontSize="15" LineHeight="20"

@@ -150,31 +150,37 @@ public partial class TagEditService
     private static List<CoverMove> CoverMoves(List<NewName> files)
     {
         var goesTo = files.ToDictionary(f => f.Path, f => AlbumIdentity.AlbumDirectory(f.Target));
-        var folders = new SortedSet<string>(StringComparer.Ordinal);
-        var stays = new HashSet<string>();
+        var folders = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        // A file that isn't there (its drive is away, or it was deleted) can't move, so the images of its folders stay
+        var stays = files.Where(f => f.Moves && !File.Exists(f.Path)).SelectMany(f => Above(f.Path)).ToHashSet();
         foreach (var file in files.Where(f => f.Moves))
         {
-            for (var at = FolderOf(file.Path); at.Length >= file.Root.Length && !folders.Contains(at) && !stays.Contains(at); at = FolderOf(at))
+            for (var at = FolderOf(file.Path); at.Length >= file.Root.Length && !folders.ContainsKey(at) && !stays.Contains(at); at = FolderOf(at))
             {
                 if (!MusicIn(at).All(m => goesTo.GetValueOrDefault(m) == goesTo[file.Path]))
                 {
                     stays.Add(at);
                     break;
                 }
-                folders.Add(at);
+                folders[at] = goesTo[file.Path];
                 if (Path.GetPathRoot(at) == at)
                     break;
             }
         }
         var covers = new List<CoverMove>();
         // The deepest first: the album's own image, and not one of the folder above it (an artist's picture)
-        foreach (var folder in folders.OrderByDescending(f => f.Count(c => c == Path.DirectorySeparatorChar)))
+        foreach (var (folder, to) in folders.OrderByDescending(f => f.Key.Count(c => c == Path.DirectorySeparatorChar)))
         {
-            var to = goesTo[MusicIn(folder).First()];
             if (to != folder && covers.All(c => c.AlbumFolder != to) && AlbumArtworkSource.FolderImage(folder) is { } image && HasRoom(to))
                 covers.Add(new CoverMove(folder, image, to));
         }
         return covers;
+
+        static IEnumerable<string> Above(string path)
+        {
+            for (var at = Path.GetDirectoryName(path); at != null; at = Path.GetDirectoryName(at))
+                yield return at;
+        }
 
         bool HasRoom(string album) => !Directory.Exists(album)
             || Directory.EnumerateDirectories(album).Where(d => AlbumIdentity.DiscFolderNumber(d) != null).Append(album)

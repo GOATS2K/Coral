@@ -62,6 +62,63 @@ public class TagWriterTests : IDisposable
     private void NoCopiesLeft() =>
         Assert.Empty(Directory.EnumerateFiles(_directory, "*" + TagWriter.TempSuffix, SearchOption.AllDirectories));
 
+    public static TheoryData<string> CoverFormats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4", "mp3-none" };
+
+    /// <summary>A new cover, then none: the back cover, every tag, Serato's data and the audio stay; Undo's bytes too.</summary>
+    [SkippableTheory]
+    [MemberData(nameof(CoverFormats))]
+    public async Task Cover_AddedReplacedAndRemoved_ChangesNothingElse(string format)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = format == "mp3-none" ? await TagFixtures.BareMp3File(_directory) : await Make(format);
+        var before = TagWriter.Read(path)!;
+        var hash = await new FfmpegAudioHash().HashAsync(path, CancellationToken.None);
+        var snapshot = TagWriter.Snapshot(path)!;
+        var back = new FilePicture(4, "image/png", "", await TagFixtures.Picture(_directory, "gray"));
+        var blue = new FilePicture(3, "image/png", "", await TagFixtures.Picture(_directory, "blue"), 8, 8);
+        var green = new FilePicture(3, "image/png", "", await TagFixtures.Picture(_directory, "green", "900x900"), 900, 900);
+
+        // The fixture's front cover gives way to a back cover alone: then a front cover is added, replaced and removed
+        await Cover(back, back);
+        await Cover(blue, back, blue);
+        await Cover(green, back, green);
+        await Cover(null, back);
+
+        var copy = TagWriter.CopyNameFor(path);
+        Assert.True((await _writer.RestoreCopyAsync(path, copy, snapshot, null, CancellationToken.None)).Ok);
+        TagWriter.Swap(copy, path);
+        Assert.Equal(snapshot, TagWriter.Snapshot(path)!);
+
+        async Task Cover(FilePicture? cover, params FilePicture[] expected)
+        {
+            var result = await _writer.WriteAsync(path, new TagChanges(new Dictionary<string, string?>(), new CoverChange(cover)), null, CancellationToken.None);
+            Assert.True(result.Ok, $"{result.Outcome} {result.Detail}");
+            var now = TagWriter.Read(path)!;
+            Assert.Equal(expected.Select(p => p.Type), now.Pictures.Select(p => p.Type));
+            Assert.All(expected.Zip(now.Pictures), p => Assert.Equal(p.First.Data, p.Second.Data));
+            Assert.Equal(before.Tags, now.Tags);
+            Assert.Equal(before.AppData.Select(a => Convert.ToHexString(a.Data)), now.AppData.Select(a => Convert.ToHexString(a.Data)));
+            Assert.Equal(hash, await new FfmpegAudioHash().HashAsync(path, CancellationToken.None));
+            await Ffprobe(path);
+            NoCopiesLeft();
+        }
+    }
+
+    /// <summary>Two front covers become one, in the first one's place.</summary>
+    [SkippableFact]
+    public async Task Cover_TakesThePlaceOfEveryFrontCover()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = await TagFixtures.Mp3(_directory, 3, repeated: true);
+        var blue = new FilePicture(3, "image/png", "", await TagFixtures.Picture(_directory, "blue"));
+
+        var result = await _writer.WriteAsync(path, new TagChanges(Changes(("title", "x")), new CoverChange(blue)), null, CancellationToken.None);
+
+        Assert.True(result.Ok, result.Detail);
+        Assert.Equal(blue.Data, Assert.Single(TagWriter.Read(path)!.Pictures).Data);
+        Assert.Equal("x", TagWriter.Read(path)!["title"]);
+    }
+
     [SkippableTheory]
     [MemberData(nameof(Formats))]
     public async Task Write_ChangesOnlyWhatWasAsked(string format)

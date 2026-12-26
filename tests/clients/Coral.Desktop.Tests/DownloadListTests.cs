@@ -254,7 +254,8 @@ public class DownloadListTests
         w.Save(w.NextFile()!);
         var running = w.NextFile()!;
         var before = w.List.Index;
-        w.List.Clear([.. w.Disk], next: null);
+        w.Look();
+        w.List.Clear(next: null);
         Assert.Equal(3, w.List.Index.Deleting!.Count); // the file, and the running one with its .part
         w.List.Restore(before);
         Assert.Equal(before.Items, w.List.Items);
@@ -287,7 +288,8 @@ public class DownloadListTests
         var a = Make.Track("A");
         var item = w.Downloading(a);
         var running = w.NextFile()!;
-        w.List.Clear([], next: null);
+        w.Look();
+        w.List.Clear(next: null);
         w.List.Cleared(w.Now);
         Assert.False(w.List.Wants(running));
         // The next user downloads the same track before the old file ended.
@@ -405,7 +407,8 @@ public class DownloadListTests
                 case 5: Remove(w.List.RemoveTrack(tracks[random.Next(tracks.Length)].Id).Files); break;
                 case 6: w.List.Resume(w.Now); break;
                 case 7:
-                    w.List.Clear([.. w.Disk], null);
+                    w.Look();
+                    w.List.Clear(null);
                     w.List.Cleared(w.Now);
                     break;
                 case 8:

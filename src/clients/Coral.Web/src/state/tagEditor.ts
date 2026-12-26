@@ -7,6 +7,8 @@ import type { TagFile } from '../ui/tagPattern'
 export type TagEditorRequest = {
   title: string
   artwork?: Artwork | null
+  /** The album the files are from, whose cover can be changed; none when they are from several. */
+  albumId?: string
   files: TagFile[]
   /** Where changes go: into the files, or only in Coral. Remembered per user on the server. */
   saveTo?: 'files' | 'coral'
@@ -19,8 +21,10 @@ export type TagEditorRequest = {
 export type NotSaved = {
   results: FileResult[]
   saved: number
-  /** Saves the change of these tracks only in Coral. */
-  saveInCoral: (trackIds: string[]) => Promise<void>
+  /** The files kept their names after Tag to filename */
+  renamed?: boolean
+  /** Saves the change of these tracks only in Coral; not for names. */
+  saveInCoral?: (trackIds: string[]) => Promise<void>
 }
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)

@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/albums/{albumId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the album's cover can be saved. */
+        get: operations["AlbumCover"];
+        /** Replaces the album's cover, or removes it when no picture is sent. A result per file. */
+        put: operations["SaveAlbumCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/albums": {
         parameters: {
             query?: never;
@@ -1099,11 +1117,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The mixes that have a tracklist, and the long tracks that look like a mix. */
+        /** The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes. */
         get: operations["Mixes"];
         put?: never;
         /** Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background. */
         post: operations["MakeTracklists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes. */
+        get: operations["MixTracks"];
+        /** Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track. */
+        put: operations["MarkMixes"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1275,11 +1311,29 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Removes a music folder from Coral. Its files stay. The folder reads removing until its tracks are out. Added again, the same files bring back their plays, favourites and playlist places. */
+        delete: operations["RemoveMusicFolder"];
         options?: never;
         head?: never;
         /** Changes a music folder. A new albumsWithoutName groups its files without an album name again, shown as a scan. */
         patch: operations["ChangeMusicFolder"];
+        trace?: never;
+    };
+    "/api/music-folders/{id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many tracks and albums leave Coral when this music folder is removed. Changes nothing. */
+        get: operations["CountRemoval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/music-folders/{id}/album-counts": {
@@ -1932,6 +1986,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{trackId}/file-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins. */
+        get: operations["TrackFileInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/analyse": {
         parameters: {
             query?: never;
@@ -1999,6 +2070,40 @@ export interface paths {
         head?: never;
         /** Changes the tags of several tracks, each with its own changes: one save, one undo, a result per file. */
         patch: operations["SaveTags"];
+        trace?: never;
+    };
+    "/api/tracks/names/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which new file names can't be used, and why. Nothing changes. */
+        post: operations["CheckNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Renames the files of several tracks in their folders: one save, one undo, a result per file. */
+        patch: operations["RenameFiles"];
         trace?: never;
     };
     "/api/tracks/tags/credits/preview": {
@@ -2148,6 +2253,7 @@ export interface components {
         AddMusicFolderRequest: {
             path: string;
             albumsWithoutName?: components["schemas"]["AlbumsWithoutName"];
+            combineWith?: string[] | null;
         };
         AddMusicFoldersRequest: {
             folders: components["schemas"]["AddMusicFolderRequest"][];
@@ -2163,6 +2269,9 @@ export interface components {
             albums: number;
             /** Format: int32 */
             albumsWithOtherChoice?: number | null;
+        };
+        AlbumCoverDto: {
+            folder: boolean;
         };
         AlbumDto: {
             /** Format: uuid */
@@ -2378,6 +2487,8 @@ export interface components {
             currentPassword?: string | null;
             newPassword: string;
         };
+        /** @enum {string} */
+        CoverTarget: "Files" | "Folder" | "Coral";
         CreatePlaylistRequest: {
             name: string;
             description?: string | null;
@@ -2471,6 +2582,7 @@ export interface components {
             path: string;
             reason: components["schemas"]["FolderProblemReason"];
             message: string;
+            folders?: string[] | null;
         };
         FolderProblemListApiError: {
             error: string;
@@ -2478,10 +2590,31 @@ export interface components {
         };
         /** @enum {string} */
         FolderProblemReason: "NotFound" | "CantOpen" | "AlreadyAdded" | "InsideMusicFolder" | "ContainsMusicFolder" | "Repeated";
+        FolderRemoval: {
+            /** Format: int32 */
+            tracks: number;
+            /** Format: int32 */
+            albums: number;
+        };
         GenreDto: {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        GonePlaylistTrackDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            trackId: string;
+            /** Format: int32 */
+            position: number;
+            /** Format: date-time */
+            addedAt: string;
+            title: string;
+            artist: string;
+            /** Format: int32 */
+            durationInSeconds: number;
+            fileGone: boolean;
         };
         GpuDownloadDto: {
             item: string;
@@ -2667,9 +2800,23 @@ export interface components {
         MixListDto: {
             mixes: components["schemas"]["MixSummaryDto"][];
             suggested: string[];
+            inMixes: string[];
+        };
+        MixMarkDto: {
+            trackIds: string[];
+            isMix: boolean;
+        };
+        MixMarkedDto: {
+            changed: string[];
+            more: string[];
+        };
+        MixPageDto: {
+            /** Format: int32 */
+            total: number;
+            tracks: components["schemas"]["TrackDto"][];
         };
         /** @enum {string} */
-        MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed";
+        MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed" | "Marked";
         MixSummaryDto: {
             /** Format: uuid */
             trackId: string;
@@ -2726,6 +2873,7 @@ export interface components {
             pendingScan?: components["schemas"]["ScanJobProgress"];
             albumsWithoutName: components["schemas"]["AlbumsWithoutName"];
             scanHeld: boolean;
+            removing: boolean;
             gpuOffer?: components["schemas"]["GpuOfferDto"];
         };
         MusicFoldersAddedDto: {
@@ -2756,6 +2904,13 @@ export interface components {
         };
         /** @enum {string} */
         MusicalKeySource: "Tag" | "Estimated";
+        /** @enum {string} */
+        NameProblem: "Taken" | "Reserved" | "TooLong";
+        NamesCheckDto: {
+            problems: {
+                [key: string]: components["schemas"]["NameProblem"];
+            };
+        };
         NeverSplitRequest: {
             name: string;
             mergeIds?: string[] | null;
@@ -2914,6 +3069,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             tracks: components["schemas"]["PlaylistTrackDto"][];
+            gone: components["schemas"]["GonePlaylistTrackDto"][];
         };
         PlaylistSummaryDto: {
             /** Format: uuid */
@@ -3276,6 +3432,7 @@ export interface components {
             saved: number;
             canUndo: boolean;
             albumMoves: components["schemas"]["AlbumMoveDto"][];
+            saveId?: string | null;
         };
         TakeOverDto: {
             state: components["schemas"]["PlaybackStateDto"];
@@ -3316,6 +3473,13 @@ export interface components {
         TrackFileDto: {
             path: string;
         };
+        TrackFileInfoDto: {
+            fileName: string;
+            /** Format: int64 */
+            sizeInBytes: number;
+            audioMd5?: string | null;
+            folder?: string | null;
+        };
         TrackIdsRequestDto: {
             trackIds: string[];
         };
@@ -3331,6 +3495,14 @@ export interface components {
             relaxed: number;
             /** Format: float */
             happy: number;
+        };
+        TrackNameDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+        };
+        TrackNamesDto: {
+            tracks: components["schemas"]["TrackNameDto"][];
         };
         TrackPageDto: {
             /** Format: int32 */
@@ -3429,6 +3601,87 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    AlbumCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumCoverDto"];
+                };
+            };
+        };
+    };
+    SaveAlbumCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    SaveTo?: components["schemas"]["CoverTarget"];
+                    /** Format: binary */
+                    Picture?: string;
+                    TrackIds?: string[];
+                    SaveId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     Albums: {
         parameters: {
             query?: {
@@ -5765,6 +6018,71 @@ export interface operations {
             };
         };
     };
+    MixTracks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixPageDto"];
+                };
+            };
+        };
+    };
+    MarkMixes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MixMarkDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixMarkedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     Mix: {
         parameters: {
             query?: never;
@@ -6173,6 +6491,53 @@ export interface operations {
             };
         };
     };
+    RemoveMusicFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     ChangeMusicFolder: {
         parameters: {
             query?: never;
@@ -6204,6 +6569,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CountRemoval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderRemoval"];
                 };
             };
             /** @description Unauthorized */
@@ -7750,6 +8164,37 @@ export interface operations {
             };
         };
     };
+    TrackFileInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackFileInfoDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     AnalyseTrack: {
         parameters: {
             query?: never;
@@ -7908,6 +8353,81 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TagsBatchSaveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CheckNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackNamesDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamesCheckDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RenameFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackNamesDto"];
             };
         };
         responses: {

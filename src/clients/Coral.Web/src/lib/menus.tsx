@@ -1,3 +1,4 @@
+import type { GoneTrack } from '../ui/GoneRow'
 import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Artwork, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import { cachedPlaylists, playlistChanged } from '../api/queries'
@@ -164,14 +165,23 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
   }
   if (opts.playlist) {
     const { id, entryId } = opts.playlist
-    groups.push([{
-      label: 'Remove from playlist', icon: <I.Trash />, destructive: true,
-      onSelect: () => void get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId: id, playlistTrackId: entryId } } }))
-        .then(() => void playlistChanged(), (e: unknown) => console.warn('[menu] remove from playlist', e)),
-    }])
+    groups.push([removeEntryItem(id, entryId)])
   }
   // 272 wide so 'Don’t recommend this track' fits
   return { label: `Options for ${t.title}`, width: 272, groups }
+}
+
+function removeEntryItem(playlistId: string, entryId: string): MenuItem {
+  return {
+    label: 'Remove from playlist', icon: <I.Trash />, destructive: true,
+    onSelect: () => void get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId, playlistTrackId: entryId } } }))
+      .then(() => void playlistChanged(), (e: unknown) => console.warn('[menu] remove from playlist', e)),
+  }
+}
+
+/** A greyed row's menu: it can only leave the list. No playlist: Favourites. */
+export function goneMenu(t: GoneTrack, playlistId?: string): MenuSpec {
+  return { label: `Options for ${t.title}`, width: 272, groups: [[playlistId ? removeEntryItem(playlistId, t.id) : favouriteItem('track', t.trackId, true)]] }
 }
 
 /** A mix opens its tracklist. Another track too long to be one tune can get one. */
@@ -197,11 +207,12 @@ function editTagsItem(of: Track[] | (() => Promise<Track[]>), name?: string, art
     try {
       const tracks = typeof of === 'function' ? await of() : of
       const ids = tracks.map((t) => t.id)
+      const albums = new Set(tracks.map((t) => t.album.id))
       const [files, settings] = await Promise.all([readTags(ids), loadSettings()])
       patterns.recent = settings.recentNames
       openTagEditor({
         title: name ?? (tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`), artwork: artworks ?? artworkOf(tracks[0]),
-        files, saveTo: settings.saveTo,
+        files, saveTo: settings.saveTo, albumId: albums.size === 1 ? [...albums][0] : undefined,
       })
     } catch (e) {
       showToast({ text: e instanceof Error ? e.message : 'Coral could not read the tags.' })

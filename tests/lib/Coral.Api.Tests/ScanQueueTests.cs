@@ -97,6 +97,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     private readonly HeldListing _listing = new();
     private readonly CancellationTokenSource _stop = new();
     private Task? _worker;
+    private readonly RunningScan _running = new();
 
     public ScanQueueTests()
     {
@@ -143,7 +144,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     private void StartWorker()
     {
         var worker = new ScanWorker(Channel, _services.GetRequiredService<DataMigrationStatus>(),
-            _services.GetRequiredService<IServiceScopeFactory>(), NullLogger<ScanWorker>.Instance);
+            _services.GetRequiredService<IServiceScopeFactory>(), NullLogger<ScanWorker>.Instance, running: _running);
         _worker = worker.StartAsync(_stop.Token).ContinueWith(_ => worker.ExecuteTask ?? Task.CompletedTask).Unwrap();
     }
 
@@ -348,6 +349,105 @@ public sealed class ScanQueueTests : IAsyncDisposable
         Assert.Single(_client.Failed, f => f.RequestId == id);
         Assert.False(_listing.Folders.ContainsKey(library.LibraryPath));
         Assert.Empty(Reporter.GetActiveScans());
+    }
+
+    private async Task Remove(MusicLibrary library)
+    {
+        using var scope = _services.CreateScope();
+        var service = new LibraryService(scope.ServiceProvider.GetRequiredService<CoralDbContext>(), Channel, NullLogger<LibraryService>.Instance,
+            Substitute.For<IEmbeddingService>(), null!, null!, runningScan: _running);
+        Assert.True(await service.RemoveMusicFolder(library.Id));
+        // Pressed twice: one removal
+        Assert.True(await service.RemoveMusicFolder(library.Id));
+        Assert.Null(await service.CountRemoval(library.Id));
+        Assert.False(await service.RemoveMusicFolder(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task ADriveInsideIsAway_TheFirstScanEndsWithoutListing_AndLeavesNoScanBehind()
+    {
+        var library = await AddLibrary("/music");
+        var indexer = _services.GetRequiredService<IIndexerService>();
+        indexer.TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>()).Returns(true);
+        var id = await Queue(library);
+        StartWorker();
+        await Ended(id);
+        Assert.Single(_client.Completed, s => s.RequestId == id);
+        Assert.Empty(Reporter.GetActiveScans());
+        Assert.False(_listing.Folders.ContainsKey(library.LibraryPath));
+        var folder = await Folder(library);
+        Assert.Null(folder.Scan ?? folder.PendingScan);
+
+        // The next scan, with the drive back
+        indexer.TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>()).Returns(false);
+        var next = await Queue(library, ScanTrigger.Scheduled);
+        _listing.For(library.LibraryPath).End.SetResult(null);
+        await Ended(next);
+        Assert.True(_listing.Folders.ContainsKey(library.LibraryPath));
+    }
+
+    [Fact]
+    public async Task AHeldOrRemovedFolder_TakesNothingIn()
+    {
+        var held = await AddLibrary("/music", held: true);
+        var removed = await AddLibrary("/other");
+        await Remove(removed);
+        var scans = new[] { await Queue(held), await Queue(removed) };
+        StartWorker();
+        foreach (var id in scans) await Ended(id);
+        await _services.GetRequiredService<IIndexerService>().DidNotReceive().TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>());
+        // The worker's start queued the unfinished removal once more, behind these scans: it may run now, and ends too
+        await Until(() => Reporter.GetActiveScans().Count == 0, "no scan to be left");
+    }
+
+    [Fact]
+    public async Task FolderRemovedWhileItScans_StopsTheScan_AndGoesNext()
+    {
+        var library = await AddLibrary("/music/scanning");
+        var id = await Queue(library);
+        StartWorker();
+        await _listing.For(library.LibraryPath).Started.Task.WaitAsync(Timeout);
+
+        await Remove(library);
+
+        await Ended(id);
+        Assert.Single(_client.Failed, f => f.RequestId == id);
+        await Until(() => _client.Completed.Count == 1, "the removal to end");
+        await _services.GetRequiredService<IIndexerService>().Received(1).RemoveLibrary(Arg.Is<MusicLibrary>(l => l.Id == library.Id));
+        Assert.Empty(Reporter.GetActiveScans());
+    }
+
+    [Fact]
+    public async Task FolderRemovedWhileAnotherScans_WaitsForIt_AndAFailureMakesItOrdinaryAgain()
+    {
+        var other = await AddLibrary("/music/other");
+        var library = await AddLibrary("/music/waits");
+        await Queue(other);
+        StartWorker();
+        var listing = _listing.For(other.LibraryPath);
+        await listing.Started.Task.WaitAsync(Timeout);
+        var indexer = _services.GetRequiredService<IIndexerService>();
+        indexer.RemoveLibrary(Arg.Any<MusicLibrary>()).Returns(Task.FromException(new IOException("disk full")));
+
+        await Remove(library);
+        Assert.True((await Folder(library)).Removing);
+        await indexer.DidNotReceive().RemoveLibrary(Arg.Any<MusicLibrary>());
+
+        listing.End.SetResult(null);
+        await Until(() => _client.Failed.Count == 1, "the removal to fail");
+        Assert.False((await Folder(library)).Removing);
+    }
+
+    [Fact]
+    public async Task RemovalLeftByAStop_RunsAtTheStart()
+    {
+        var library = await AddLibrary("/music/left");
+        using (var scope = _services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<CoralDbContext>().MusicLibraries.ExecuteUpdateAsync(set => set.SetProperty(l => l.Removing, true));
+        StartWorker();
+        await Until(() => _client.Completed.Count == 1, "the removal to end");
+        await _services.GetRequiredService<IIndexerService>().Received(1).RemoveLibrary(Arg.Is<MusicLibrary>(l => l.Id == library.Id));
+        Assert.Empty(_listing.Folders);
     }
 
     [Fact]

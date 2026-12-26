@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, gpuStatus, real, test } from './mock-api.ts'
+import { expect, gpuStatus, pickFolders, real, test } from './mock-api.ts'
 
 // The NVIDIA GPU files: the offer after a big music folder is added, and Settings › Sound analysis › GPU.
 
@@ -9,9 +9,7 @@ const card = (page: Page) => page.locator('.set-card.gpu')
 const dialog = (page: Page) => page.getByRole('dialog')
 
 async function addFolder(page: Page) {
-  await page.goto('/settings/folders')
-  await page.getByRole('textbox', { name: 'Folder path' }).fill('/music/big')
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await (await pickFolders(page, '/music/big')).getByRole('button', { name: 'Done' }).click()
 }
 
 test('Settings hides the GPU group without an NVIDIA GPU', async ({ page }) => {
@@ -97,6 +95,18 @@ test('adding a big folder asks first; No scans on the CPU', async ({ page, serve
   await dialog(page).getByRole('button', { name: 'No' }).click()
   await expect(dialog(page)).toHaveCount(0)
   expect(server.gpuCalls).toEqual(['decline'])
+})
+
+test('Done’s answer is lost, and the folder waits for the GPU: the offer shows all the same', async ({ page, server }) => {
+  server.gpu = gpuStatus('Available')
+  const wizard = await pickFolders(page, '/music/big')
+  await page.route((u) => u.pathname === '/api/music-folders/batch', (r) => {
+    server.folders = [{ id: '00000000-0000-4000-8000-0000000000f1', path: '/music/big', trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: 'FolderName', scanHeld: true }]
+    server.gpu = gpuStatus('Available', { heldScans: 1 })
+    return r.fulfill({ status: 504 })
+  })
+  await wizard.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog(page).getByRole('heading', { name: 'Use your GPU?' })).toBeVisible()
 })
 
 test('Yes shows the files, downloads with progress, then restarts Coral', async ({ page, server }) => {

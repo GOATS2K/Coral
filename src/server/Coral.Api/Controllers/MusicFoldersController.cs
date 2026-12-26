@@ -37,6 +37,9 @@ public record MusicFolderDto
     /// <summary>The folder's scan waits for the GPU question, or for the restart after the GPU download.</summary>
     public bool ScanHeld { get; init; }
 
+    /// <summary>The folder is being removed (DELETE). It leaves the list when that is done.</summary>
+    public bool Removing { get; init; }
+
     /// <summary>
     /// Set on the add response when Coral asks before the scan whether to use the GPU (more than 1,000 audio files and
     /// a usable NVIDIA GPU). The scan waits for the answer: POST /api/gpu/download or POST /api/gpu/offer/decline.
@@ -48,10 +51,12 @@ public record MusicFolderDto
 public record GpuOfferDto(long DownloadBytes);
 
 /// <param name="AlbumsWithoutName">How files without an album name are grouped. FolderName when left out.</param>
+/// <param name="CombineWith">The music folders inside this one to combine it with: the folders of the ContainsMusicFolder problem. Left out, a folder with music folders inside can't be added.</param>
 public record AddMusicFolderRequest(string Path,
-    [EnumDataType(typeof(AlbumsWithoutName), ErrorMessage = UnknownChoice.Message)] AlbumsWithoutName? AlbumsWithoutName = null)
+    [EnumDataType(typeof(AlbumsWithoutName), ErrorMessage = UnknownChoice.Message)] AlbumsWithoutName? AlbumsWithoutName = null,
+    List<string>? CombineWith = null)
 {
-    internal NewMusicFolder ToAdd() => new(Path, AlbumsWithoutName ?? Database.Models.AlbumsWithoutName.FolderName);
+    internal NewMusicFolder ToAdd() => new(Path, AlbumsWithoutName ?? Database.Models.AlbumsWithoutName.FolderName, CombineWith);
 }
 
 public record AddMusicFoldersRequest(List<AddMusicFolderRequest> Folders);
@@ -135,7 +140,7 @@ public class MusicFoldersController : ControllerBase
     [ProducesResponseType<ApiError<List<FolderProblem>>>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<MusicFoldersAddedDto>> AddMusicFolders([FromBody] AddMusicFoldersRequest request)
     {
-        if (request.Folders.Count == 0)
+        if (request.Folders.Count == 0 || request.Folders.Any(f => f is null))
             return BadRequest(new ApiError<List<FolderProblem>>("Choose a folder.", []));
 
         var added = await _libraryService.AddMusicFolders(
@@ -157,10 +162,26 @@ public class MusicFoldersController : ControllerBase
     {
         if (request.AlbumsWithoutName is { } choice)
             await _libraryService.SetAlbumsWithoutName(id, choice);
-        return (await LoadFolders()).SingleOrDefault(f => f.Id == id) is { } folder
+        return (await LoadFolders()).SingleOrDefault(f => f.Id == id && !f.Removing) is { } folder
             ? Ok(folder)
-            : NotFound(new ApiError("Coral doesn’t have this music folder."));
+            : NotFound(new ApiError(NoSuchFolder));
     }
+
+    private const string NoSuchFolder = "Coral doesn’t have this music folder.";
+
+    [HttpGet("{id:guid}/removal")]
+    [EndpointSummary("How many tracks and albums leave Coral when this music folder is removed. Changes nothing.")]
+    [ProducesResponseType<FolderRemoval>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<FolderRemoval>> CountRemoval(Guid id) =>
+        await _libraryService.CountRemoval(id) is { } removal ? Ok(removal) : NotFound(new ApiError(NoSuchFolder));
+
+    [HttpDelete("{id:guid}")]
+    [EndpointSummary("Removes a music folder from Coral. Its files stay. The folder reads removing until its tracks are out. Added again, the same files bring back their plays, favourites and playlist places.")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RemoveMusicFolder(Guid id) =>
+        await _libraryService.RemoveMusicFolder(id) ? Accepted() : NotFound(new ApiError(NoSuchFolder));
 
     [HttpGet("{id:guid}/album-counts")]
     [EndpointSummary("How many albums a music folder has now, and how many it would have with the other albumsWithoutName. Changes nothing.")]
@@ -185,7 +206,7 @@ public class MusicFoldersController : ControllerBase
         var libraries = await _context.MusicLibraries
             .AsNoTracking()
             .OrderBy(l => l.LibraryPath)
-            .Select(l => new { l.Id, l.LibraryPath, l.LastScan, l.ScanHeld, l.AlbumsWithoutName })
+            .Select(l => new { l.Id, l.LibraryPath, l.LastScan, l.ScanHeld, l.AlbumsWithoutName, l.Removing })
             .ToListAsync();
         var trackCounts = await _context.Tracks
             .GroupBy(t => t.AudioFile.LibraryId)
@@ -205,6 +226,7 @@ public class MusicFoldersController : ControllerBase
             Scan = scans.GetValueOrDefault(l.Id),
             PendingScan = scans.ContainsKey(l.Id) ? null : pending.GetValueOrDefault(l.Id),
             ScanHeld = l.ScanHeld,
+            Removing = l.Removing,
             AlbumsWithoutName = l.AlbumsWithoutName,
         }).ToList();
     }

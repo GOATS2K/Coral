@@ -19,6 +19,10 @@ public enum TagWriteOutcome
     NoAccess,
     /// <summary>Coral may not read the file (permissions).</summary>
     CannotRead,
+    /// <summary>Another file has the new name; the detail is that name.</summary>
+    NameTaken,
+    /// <summary>Reached through a link out of the music folder.</summary>
+    Outside,
 }
 
 public record TagWriteResult(TagWriteOutcome Outcome, string? Detail = null)
@@ -221,6 +225,8 @@ public class TagWriter(ILogger<TagWriter> logger)
             return new TagWriteResult(TagWriteOutcome.DriveGone);
         if (e is IOException io && IsInUse(io))
             return new TagWriteResult(TagWriteOutcome.InUse, e.Message);
+        if (e is IOException drive && IsReadOnlyDrive(drive))
+            return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
         if (e is UnauthorizedAccessException)
             return OperatingSystem.IsWindows() && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0
                 ? new TagWriteResult(TagWriteOutcome.InUse, e.Message)
@@ -295,6 +301,10 @@ public class TagWriter(ILogger<TagWriter> logger)
     public static bool IsInUse(IOException e) =>
         OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) is 32 or 33 : e.HResult is 11 or 35;
 
+    /// <summary>A read-only drive, share or Docker mount: ERROR_WRITE_PROTECT (19) on Windows, EROFS (30) on Linux and macOS.</summary>
+    public static bool IsReadOnlyDrive(IOException e) =>
+        OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) == 19 : e.HResult == 30;
+
     // ERROR_SHARING_VIOLATION (32) and ERROR_LOCK_VIOLATION (33), as HRESULTs: only Windows locks a file in use
     private static bool IsSharingViolation(Exception e) => OperatingSystem.IsWindows() && (e.HResult & 0xFFFF) is 32 or 33;
 
@@ -363,17 +373,20 @@ public class TagWriter(ILogger<TagWriter> logger)
 
         if (!SameAppData(original.AppData, written.AppData))
             return "other apps' data differs";
-        if (!SamePictures(original.Pictures, written.Pictures))
+        // Every picture as before, with the new cover in the cover's place
+        var pictures = changes.Cover is { } cover ? CoverPlace.Put(original.Pictures, p => p.Type, cover.Picture) : original.Pictures;
+        if (!SamePictures(pictures, written.Pictures))
             return "the pictures differ";
 
-        return await OtherReaders(path, temp, expected.TryGetValue(TagKeys.Title, out var title) ? title : null, cancellationToken);
+        return await OtherReaders(path, temp, expected.TryGetValue(TagKeys.Title, out var title) ? title : null, cancellationToken, changes.Cover?.Picture);
     }
 
     /// <summary>
     /// A reader other than Coral's own: ATL, which the scan uses, reads the copy as the same audio (and the new title).
     /// The audio bytes are compared before this, so nothing needs to be decoded.
     /// </summary>
-    private static Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken)
+    private static Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken,
+        FilePicture? cover = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         // Each read closes its file again before the swap: Windows can't move a file that is open
@@ -384,6 +397,8 @@ public class TagWriter(ILogger<TagWriter> logger)
         // ATL trims a title's spaces at its ends
         if (title != null && !title.Contains(';') && atlAfter.Title.Trim() != title.Trim())
             return Task.FromResult<string?>("ATL reads another title");
+        if (cover != null && AtlFile.Read(temp, t => AlbumArtworkSource.Picture(t)?.PictureData.AsSpan().SequenceEqual(cover.Data)) != true)
+            return Task.FromResult<string?>("ATL reads another cover");
         return Task.FromResult<string?>(null);
     }
 

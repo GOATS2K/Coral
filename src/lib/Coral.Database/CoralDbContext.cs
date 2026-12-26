@@ -39,6 +39,12 @@ public class CoralDbContext : DbContext
     // Files a scan skipped (no audio), so later scans don't read them again until they change
     public DbSet<SkippedFile> SkippedFiles { get; set; } = null!;
 
+    // What left Coral with its files, until they are back (TrackMemory)
+    public DbSet<RememberedTrack> RememberedTracks { get; set; } = null!;
+    public DbSet<RememberedTagOverride> RememberedTagOverrides { get; set; } = null!;
+    public DbSet<RememberedAlbum> RememberedAlbums { get; set; } = null!;
+    public DbSet<RememberedArtist> RememberedArtists { get; set; } = null!;
+
     // One-time data migrations this install has had applied
     public DbSet<DataMigration> DataMigrations { get; set; } = null!;
 
@@ -188,6 +194,13 @@ public class CoralDbContext : DbContext
         // (Liked Songs keeps one of each in code)
         modelBuilder.Entity<Models.PlaylistTrack>()
             .HasIndex(pt => new { pt.PlaylistId, pt.TrackId });
+
+        // The database has no foreign key: a row keeps its place while its track is gone (RememberedTrack), and the
+        // track comes back with the same id. Queries that read through Track join it, so they leave such rows out.
+        modelBuilder.Entity<Models.PlaylistTrack>()
+            .HasOne(pt => pt.Track).WithMany().HasForeignKey(pt => pt.TrackId).ExcludeForeignKeyFromMigrations();
+        modelBuilder.Entity<RememberedTrack>().HasIndex(t => t.FilePath);
+        modelBuilder.Entity<RememberedTagOverride>().HasIndex(o => o.TrackId);
 
         // Credits: the many-to-many tables carry each credit's place in the tags (AppearanceOrder).
         // Table and column names are the ones EF Core gave the original implicit join tables.

@@ -78,4 +78,28 @@ final class FolderScanTests: XCTestCase {
         XCTAssertEqual(FolderScanState(folders[0]), .idle)
         XCTAssertEqual(line(folders[1]), "Scanning · 840 of 1,350")
     }
+
+    // MARK: The scans of all folders (a library tab with no albums)
+
+    private func line(_ scans: [Components.Schemas.ScanJobProgress], held: Bool = false) -> String? {
+        FolderScanState(scans, held: held).text(locale: gb)
+    }
+
+    func testTheLineIsAboutTheFolderThatIsFurthest() {
+        let waiting = D.scan(.waiting), listing = D.scan(.listing, found: 12_400), reading = D.scan(.reading, done: 3_240, total: 8_300)
+        XCTAssertEqual(line([waiting]), "Waiting to scan")
+        XCTAssertEqual(line([waiting, listing]), "Scanning · 12,400 files found")
+        XCTAssertEqual(line([waiting, listing, reading]), "Scanning · 3,240 of 8,300")
+    }
+
+    func testAnalysingIsNoScan() {
+        let analysing = D.scan(.analysing, done: 596, total: 596)
+        XCTAssertEqual(FolderScanState([analysing], held: false), .idle)
+        XCTAssertEqual(line([analysing, D.scan(.waiting)]), "Waiting to scan")
+    }
+
+    func testAHeldFolderCountsAsAScan() {
+        XCTAssertEqual(line([], held: true), "Waiting to scan")
+        XCTAssertFalse(FolderScanState([], held: false).busy)
+    }
 }

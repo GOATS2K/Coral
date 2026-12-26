@@ -57,6 +57,71 @@ public partial class IndexerServiceTests
         Assert.False(await Pending(library));
     }
 
+    /// <summary>A cover saved with Only Coral for the album of these files.</summary>
+    private async Task ChooseCover(byte[] picture, params string[] files)
+    {
+        var album = await AlbumIdOf(files[0]);
+        var name = Coral.Services.Tagging.CoverStore.Add(picture);
+        foreach (var file in files)
+        {
+            var track = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == file).Select(t => t.Id).SingleAsync();
+            TestDatabase.Context.TagOverrides.Add(new TagOverride
+            {
+                TrackId = track, Key = Coral.Services.Tagging.TagKeys.Cover, Value = Coral.Services.Tagging.CoverRows.Value(album, name),
+            });
+        }
+        await new ArtworkService(TestDatabase.Context, Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtworkService>.Instance)
+            .Show(album, Coral.Services.Tagging.CoverStore.PathOf(name));
+        TestDatabase.Context.ChangeTracker.Clear();
+    }
+
+    private async Task<bool> ShowsCover(string file, byte[] picture)
+    {
+        var album = await AlbumIdOf(file);
+        var artwork = await TestDatabase.Context.Artworks.AsNoTracking().SingleOrDefaultAsync(a => a.AlbumId == album);
+        return artwork != null && ArtworkImage.SamePicture(artwork.GetPath(ArtworkSize.Original)!, picture);
+    }
+
+    /// <summary>A folder's cover chosen in Coral is there again after a switch to Unknown Album and back, also when its files went to two albums.</summary>
+    [Fact]
+    public async Task ChangeThereAndBack_KeepsACoverChosenInCoral()
+    {
+        var root = NewLibraryFolder();
+        var ana = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        var bo = await Loose(Path.Combine(root, "Downloads"), "2.flac", "Bo", "Two");
+        var library = LibraryAt(root, AlbumsWithoutName.FolderName);
+        await ScanLibrary(CreateServices(), library);
+        var blue = SolidPng(SkiaSharp.SKColors.Blue);
+        await ChooseCover(blue, ana, bo);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        Assert.NotEqual(await AlbumIdOf(ana), await AlbumIdOf(bo));
+        Assert.False(await ShowsCover(ana, blue));
+
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal(await AlbumIdOf(ana), await AlbumIdOf(bo));
+        Assert.True(await ShowsCover(ana, blue));
+    }
+
+    /// <summary>An album that gets a new id by the change keeps its cover at once, before any scan.</summary>
+    [Fact]
+    public async Task Change_KeepsACoverChosenInCoral_OnTheNewAlbum()
+    {
+        var root = NewLibraryFolder();
+        var one = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        var two = await Loose(Path.Combine(root, "Downloads"), "2.flac", "Ana", "Two");
+        var library = LibraryAt(root, AlbumsWithoutName.UnknownAlbum);
+        await ScanLibrary(CreateServices(), library);
+        var old = await AlbumIdOf(one);
+        var blue = SolidPng(SkiaSharp.SKColors.Blue);
+        await ChooseCover(blue, one, two);
+
+        await Change(library, AlbumsWithoutName.FolderName);
+
+        Assert.NotEqual(old, await AlbumIdOf(one));
+        Assert.True(await ShowsCover(one, blue));
+    }
+
     private Task<bool> Pending(MusicLibrary library) =>
         TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id).Select(l => l.AlbumNamesPending).SingleAsync();
 

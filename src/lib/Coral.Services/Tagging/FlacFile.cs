@@ -16,6 +16,31 @@ internal static class FlacPicture
         var data = reader.Bytes(reader.UInt32BigEndian());
         return new FilePicture(type, mime, description, data);
     }
+
+    public static byte[] ToBytes(FilePicture picture)
+    {
+        using var stream = new MemoryStream();
+        void Number(int value)
+        {
+            var bytes = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+            stream.Write(bytes);
+        }
+        void Part(byte[] bytes)
+        {
+            Number(bytes.Length);
+            stream.Write(bytes);
+        }
+        Number(picture.Type);
+        Part(Encoding.ASCII.GetBytes(picture.Mime));
+        Part(Encoding.UTF8.GetBytes(picture.Description));
+        Number(picture.Width);
+        Number(picture.Height);
+        Number(24); // colour depth
+        Number(0); // colours used: none, it has no palette
+        Part(picture.Data);
+        return stream.ToArray();
+    }
 }
 
 /// <summary>
@@ -92,6 +117,10 @@ internal sealed class FlacFile : ITagFormat
             else
                 blocks.Insert(1, block);
         }
+
+        if (changes.Cover is { } cover)
+            blocks = CoverPlace.Put(blocks, b => b.Type == Picture ? FlacPicture.Parse(b.Body).Type : null,
+                cover.Picture is { } picture ? new Block(Picture, FlacPicture.ToBytes(picture)) : null);
 
         // Padding takes up the change, so the audio stays where it was; without enough, the padding stays as it was
         var oldSize = parsed.Blocks.Sum(b => 4 + b.Body.Length);

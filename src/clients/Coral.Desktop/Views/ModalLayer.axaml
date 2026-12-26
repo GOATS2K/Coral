@@ -75,6 +75,13 @@
     <Style Selector=".short Border.gpuDialog.wide">
       <Setter Property="Margin" Value="0,24" />
     </Style>
+    <Style Selector="Border.addMusic">
+      <Setter Property="Width" Value="540" />
+      <Setter Property="Margin" Value="0,120,0,24" />
+    </Style>
+    <Style Selector=".short Border.addMusic">
+      <Setter Property="Margin" Value="0,24" />
+    </Style>
   </UserControl.Styles>
   <!-- The artist chooser and dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
   <Panel IsVisible="{Binding Modal, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -457,6 +464,66 @@
             </ScrollViewer>
           </Border>
         </DataTemplate>
+        <!-- Adding music: 540 at top 120 (24 in a window under 768 tall). Its box gives way when the window is low. -->
+        <DataTemplate DataType="vm:AddMusicWizard">
+          <Border Classes="dialog addMusic" Padding="24">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Add your music" Margin="0,0,0,16" />
+              <c:DialogButtons DockPanel.Dock="Bottom" Margin="0,20,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton" Classes.primary="{Binding !Picking}" Content="Done" Command="{Binding DoneCommand}" />
+              </c:DialogButtons>
+              <TextBlock DockPanel.Dock="Bottom" Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"
+                         IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <v:AddMusicView />
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+        <!-- A click on a music folder: the choice for its albums without a name. -->
+        <DataTemplate DataType="vm:MusicFolderDialog">
+          <Border Classes="dialog addMusic" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="Music folder" Margin="0,0,0,16" />
+              <DockPanel Margin="0,0,0,20">
+                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,10,0" />
+                <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource Secondary}" />
+              </DockPanel>
+              <v:AlbumsWithoutNameView />
+              <TextBlock Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"
+                         IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <DockPanel Margin="0,20,0,0">
+                <Button DockPanel.Dock="Left" Classes="plain dlgRemove" Content="Remove folder" Command="{Binding RemoveCommand}" IsEnabled="{Binding !Busy}" />
+                <c:DialogButtons>
+                  <Button Classes="plain dlgButton cancel" Content="Cancel"
+                          Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                  <Button Classes="plain dlgButton primary" Content="Save" Command="{Binding SaveCommand}" />
+                </c:DialogButtons>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+        <!-- Remove folder: what leaves Coral, then Cancel / Remove. -->
+        <DataTemplate DataType="vm:RemoveFolderDialog">
+          <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="Remove this folder?" Margin="0,0,0,16" />
+              <DockPanel Margin="0,0,0,16">
+                <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,10,0" />
+                <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource Secondary}" />
+              </DockPanel>
+              <TextBlock Classes="dlgBody" Text="{Binding Leaves}" />
+              <TextBlock Classes="dlgBody" Text="Everything comes back when you add the folder again." Margin="0,12,0,0" IsVisible="{Binding HasTracks}" />
+              <TextBlock Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"
+                         IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <c:DialogButtons Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton destructive" Content="Remove" Command="{Binding ConfirmCommand}" />
+              </c:DialogButtons>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
         <!-- Files to download (Sound analysis' Download): the lead, the list in the Pill fill (scrolls inside), Cancel / Download. -->
         <DataTemplate DataType="vm:GpuFilesDialog">
           <Border Classes="dialog gpuDialog wide" Padding="24">
@@ -554,6 +621,10 @@
         <!-- The tag editor (admins): its own view, in the middle of the window. -->
         <DataTemplate DataType="vm:TagEditorDialog">
           <v:TagEditorView />
+        </DataTemplate>
+        <!-- An album's cover, large: its own view, in the middle of the window. -->
+        <DataTemplate DataType="vm:CoverDialog">
+          <v:CoverView />
         </DataTemplate>
         <!-- After a save, N files not saved: "M files saved.", each file with its reason and Save in Coral, then Done. -->
         <DataTemplate DataType="vm:NotSavedDialog">

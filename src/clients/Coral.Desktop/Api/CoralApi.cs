@@ -14,6 +14,8 @@ public sealed class CoralApiException(ApiError error, HttpStatusCode? status = n
     public HttpStatusCode? Status { get; } = status;
     /// <summary>The server answered /api/Auth/status with requiresSetup.</summary>
     public bool NeedsSetup { get; init; }
+    /// <summary>Why the batch of music folders wasn't added: a problem for each folder that can't be.</summary>
+    public IReadOnlyList<FolderProblem>? FolderProblems { get; init; }
     public bool Unreachable => Status is null && !NeedsSetup;
     public bool Unauthorized => Status == HttpStatusCode.Unauthorized;
 
@@ -118,10 +120,22 @@ public interface ICoralApi
     Task ChangePassword(string current, string fresh, CancellationToken ct = default);
     Task Logout(CancellationToken ct = default);
     Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
-    /// <summary>The new folder; its <c>GpuOffer</c> is set when its scan waits for the GPU answer.</summary>
-    Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default);
+    /// <summary>
+    /// Adds every folder, or none: then the exception has a problem for each folder that can't be added. The answer's
+    /// <c>GpuOffer</c> is set when the scans wait for the GPU answer.
+    /// </summary>
+    Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default);
+    /// <summary>What albums without a name are called in a folder.</summary>
+    Task<FolderRemoval> CountRemoval(Guid id, CancellationToken ct = default);
+    Task RemoveMusicFolder(Guid id, CancellationToken ct = default);
+    Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default);
+    /// <summary>The music in a folder that isn't added yet. Ask again once a second until it is done.</summary>
+    Task<FolderCount> CountMusic(string path, CancellationToken ct = default);
+    /// <summary>The server's drives, and the folders in one of its folders.</summary>
+    Task<IReadOnlyList<string>> RootDirectories(CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListDirectories(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
-    /// <summary>The server's OS (the folder placeholder follows it). Never cached.</summary>
+    /// <summary>The server's OS (paths compare by it). Never cached.</summary>
     Task<SystemInfoDto> SystemInfo(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
 
@@ -165,10 +179,19 @@ public interface ICoralApi
     /// <summary>One save, one undo, a result per file. A tag not sent stays; "" removes it.</summary>
     /// <param name="remember">False for "Save in Coral" in the not-saved dialog: where the next save goes stays.</param>
     Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true);
+    /// <summary>Which new file names can't be used, and why. Nothing changes.</summary>
+    Task<NamesCheckDto> CheckNames(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default);
+    /// <summary>Renames the tracks' files in their folders: one save, one undo, a result per file.</summary>
+    Task<TagsSaveResultDto> RenameFiles(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default);
     /// <summary>The main artists, guests and remixers Coral reads from an artist and a title, as the scan will.</summary>
     Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default);
     /// <summary>Takes back the user's last save of tags.</summary>
     Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default);
+    /// <summary>Where the album's cover can be saved.</summary>
+    Task<AlbumCoverDto> AlbumCover(Guid albumId, CancellationToken ct = default);
+    /// <summary>A new cover for the whole album, or none. Undo is <see cref="UndoTags"/>.</summary>
+    /// <param name="trackIds">"Save in Coral": only the tracks <paramref name="saveId"/>'s save could not write.</param>
+    Task<TagsSaveResultDto> SaveAlbumCover(Guid albumId, byte[]? picture, CoverTarget saveTo, IReadOnlyList<Guid>? trackIds = null, string? saveId = null, CancellationToken ct = default);
     /// <summary>How far the user's save is ("38 of 200"), or null when none runs.</summary>
     Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default);
     /// <summary>Where changes go and the recent templates; never cached.</summary>
@@ -197,6 +220,11 @@ public sealed class CoralApi : ICoralApi
     };
 
     private readonly HttpClient _http;
+    /// <summary>
+    /// For cover saves and Undo: they wait for other saves and write every file of an album. The server finishes them
+    /// also when the app stops waiting, and the next save would then take the old pictures' only copy.
+    /// </summary>
+    private readonly HttpClient _slow;
     private readonly Action<Tokens> _onTokens;
     private readonly Action _onSignedOut;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -236,11 +264,17 @@ public sealed class CoralApi : ICoralApi
         _tokens = tokens;
         _onTokens = onTokens;
         _onSignedOut = onSignedOut;
+        handler ??= NewHandler();
         _http = NewClient(baseUri, handler);
+        _slow = NewClient(baseUri, handler);
+        _slow.Timeout = TimeSpan.FromMinutes(10);
     }
 
+    /// <summary>A server that can't be reached fails as fast for every call.</summary>
+    private static SocketsHttpHandler NewHandler() => new() { PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(15) };
+
     private static HttpClient NewClient(Uri baseUri, HttpMessageHandler? handler) =>
-        new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, disposeHandler: handler is null)
+        new(handler ?? NewHandler(), disposeHandler: handler is null)
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(15),
@@ -578,8 +612,26 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default) =>
         Get<IReadOnlyList<MusicFolderDto>>("api/music-folders", ct);
 
-    public Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default) =>
-        Call<MusicFolderDto>(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }, ct);
+    public Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default) =>
+        Call<MusicFoldersAddedDto>(HttpMethod.Post, "api/music-folders/batch", request, ct);
+
+    public Task<FolderRemoval> CountRemoval(Guid id, CancellationToken ct = default) =>
+        Get<FolderRemoval>($"api/music-folders/{id}/removal", ct);
+
+    public Task RemoveMusicFolder(Guid id, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/music-folders/{id}"), ct);
+
+    public Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default) =>
+        Call<MusicFolderDto>(HttpMethod.Patch, $"api/music-folders/{id}", new ChangeMusicFolderRequest { AlbumsWithoutName = albumsWithoutName }, ct);
+
+    public Task<FolderCount> CountMusic(string path, CancellationToken ct = default) =>
+        Get<FolderCount>($"api/music-folders/count?path={Uri.EscapeDataString(path)}", ct);
+
+    public Task<IReadOnlyList<string>> RootDirectories(CancellationToken ct = default) =>
+        Get<IReadOnlyList<string>>("api/Onboarding/root-directories", ct);
+
+    public Task<IReadOnlyList<string>> ListDirectories(string path, CancellationToken ct = default) =>
+        Get<IReadOnlyList<string>>($"api/Onboarding/list-directories?path={Uri.EscapeDataString(path)}", ct);
 
     public Task ScanAll(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/scan"), ct);
@@ -693,8 +745,27 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default) =>
         Call<IReadOnlyList<CreditDto>>(HttpMethod.Post, "api/tracks/tags/credits/preview", new CreditsRequestDto { Artist = artist, Title = title }, ct);
 
+    public Task<NamesCheckDto> CheckNames(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default) =>
+        Call<NamesCheckDto>(HttpMethod.Post, "api/tracks/names/check", new TrackNamesDto { Tracks = names }, ct);
+
+    public Task<TagsSaveResultDto> RenameFiles(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default) =>
+        Authorized(() => Request(HttpMethod.Patch, "api/tracks/names", new TrackNamesDto { Tracks = names }), r => Read<TagsSaveResultDto>(r, ct), ct, _slow);
+
     public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
-        Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+        Authorized(() => Request(HttpMethod.Post, "api/tracks/tags/undo", null), r => Read<TagsSaveResultDto>(r, ct), ct, _slow);
+
+    public Task<AlbumCoverDto> AlbumCover(Guid albumId, CancellationToken ct = default) => Get<AlbumCoverDto>($"api/albums/{albumId}/cover", ct);
+
+    public Task<TagsSaveResultDto> SaveAlbumCover(Guid albumId, byte[]? picture, CoverTarget saveTo, IReadOnlyList<Guid>? trackIds = null, string? saveId = null,
+        CancellationToken ct = default) =>
+        Authorized(() =>
+        {
+            var form = new MultipartFormDataContent { { new StringContent(saveTo.ToString()), "SaveTo" } };
+            if (picture is not null) form.Add(new ByteArrayContent(picture), "Picture", "cover");
+            foreach (var id in trackIds ?? []) form.Add(new StringContent(id.ToString()), "TrackIds");
+            if (saveId is not null) form.Add(new StringContent(saveId), "SaveId");
+            return new HttpRequestMessage(HttpMethod.Put, $"api/albums/{albumId}/cover") { Content = form };
+        }, r => Read<TagsSaveResultDto>(r, ct), ct, _slow);
 
     public Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default) =>
         Authorized(() => new HttpRequestMessage(HttpMethod.Get, "api/tracks/tags/progress"),
@@ -772,10 +843,11 @@ public sealed class CoralApi : ICoralApi
         new(method, path) { Content = body is null ? null : JsonContent.Create(body, body.GetType(), options: Json) };
 
     /// <summary>Sends with the bearer token; on 401, refreshes once and replays.</summary>
-    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct)
+    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct, HttpClient? http = null)
     {
+        http ??= _http;
         var sent = _tokens.Access;
-        using (var response = await SendRaw(_http, Bearer(request(), sent), ct))
+        using (var response = await SendRaw(http, Bearer(request(), sent), ct))
         {
             if (response.StatusCode != HttpStatusCode.Unauthorized)
                 return await read(await EnsureSuccess(response, ct));
@@ -786,7 +858,7 @@ public sealed class CoralApi : ICoralApi
             _onSignedOut();
             throw new CoralApiException(new ApiError { Error = "Your session ended. Sign in again." }, HttpStatusCode.Unauthorized);
         }
-        using var retry = await SendRaw(_http, Bearer(request(), fresh), ct);
+        using var retry = await SendRaw(http, Bearer(request(), fresh), ct);
         if (retry.StatusCode == HttpStatusCode.Unauthorized) _onSignedOut();
         return await read(await EnsureSuccess(retry, ct));
     }
@@ -857,7 +929,22 @@ public sealed class CoralApi : ICoralApi
     {
         if (response.IsSuccessStatusCode) return response;
         var text = await response.Content.ReadAsStringAsync(ct);
-        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode);
+        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode) { FolderProblems = ProblemsFrom(text, response.StatusCode) };
+    }
+
+    /// <summary>The problems of the batch call's 400; null for every other answer.</summary>
+    private static IReadOnlyList<FolderProblem>? ProblemsFrom(string body, HttpStatusCode status)
+    {
+        if (status != HttpStatusCode.BadRequest) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<FolderProblemListApiError>(body, Json)?.Data;
+        }
+        catch (JsonException)
+        {
+            // Not a failure: another call's 400, with no folder problems in it.
+            return null;
+        }
     }
 
     /// <summary>Most endpoints answer errors with ApiError ({"error": ...}); a few still send {"message": ...}.</summary>

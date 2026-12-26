@@ -25,6 +25,19 @@ public interface IIndexerService
     Task FinalizeIndexing(MusicLibrary library, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Takes a music folder out of Coral, from the database alone: its files are never touched, and may be away. What
+    /// belongs to its tracks is remembered (<see cref="TrackMemory"/>).
+    /// </summary>
+    Task RemoveLibrary(MusicLibrary library);
+
+    /// <summary>
+    /// Before the first scan of a music folder that was added with Combine: the music folders inside it become part of
+    /// it, in the database alone. Their tracks stay as they are.
+    /// </summary>
+    /// <returns>True when the drive of one of them is away: nothing was changed, and this scan must not run.</returns>
+    Task<bool> TakeInFoldersInside(MusicLibrary library, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Joins the split albums of this library and splits joins that no longer hold (<see cref="AlbumJoins"/>), from
     /// the database alone. Then deletes emptied albums, sets order, credits and types, and writes the search text of
     /// every joined album, and clears <see cref="MusicLibrary.AlbumJoinsPending"/>. Run again after a stop, it
@@ -86,7 +99,10 @@ public partial class IndexerService : IIndexerService
         _logger = logger;
         _artworkService = artworkService;
         _embeddingService = embeddingService;
+        _memory = new TrackMemory(context, artworkService, embeddingService, logger);
     }
+
+    private readonly TrackMemory _memory;
 
 
     public async Task DeleteTrack(string filePath)
@@ -142,7 +158,7 @@ public partial class IndexerService : IIndexerService
     private ATL.Track ReadFile(string path)
     {
         var track = AtlFile.Read(path);
-        if (_overrides.TryGetValue(path, out var overrides))
+        if ((_overrides.GetValueOrDefault(path) ?? _memory.Match(track)) is { } overrides)
             AtlOverrides.Apply(track, overrides);
         return track;
     }
@@ -437,6 +453,9 @@ public partial class IndexerService : IIndexerService
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
     {
+        // The user chose this album's cover, or none, in Coral: it stays
+        if (await CoverRows.Decide(_context, album.Id))
+            return;
         if (UnknownAlbum.Is(album.GroupKey))
             return;
         // Regrouping changes no file: an album that got no tracks keeps the cover it has
@@ -767,7 +786,7 @@ public partial class IndexerService : IIndexerService
     private async Task RefreshSearchOfMovedTracks()
     {
         var moved = await _context.AlbumMoves.Select(m => m.TrackId).Distinct().ToListAsync();
-        await TrackSearchText.RefreshRows(_context, moved, CancellationToken.None);
+        await TrackSearchText.Refresh(_context, moved, CancellationToken.None);
     }
 
     private HashSet<Guid> MovedAlbums() =>
@@ -879,11 +898,12 @@ public partial class IndexerService : IIndexerService
         var keyAndBpm = MusicalKeys.ReadTags(atlTrack);
 
         // Create new track using bulk extensions
+        var old = _memory.Returning(atlTrack.Path);
         var track = await _context.Tracks.GetOrAddBulk(
             t => t.AudioFile!.FilePath,
             () => new Track
             {
-                Id = Guid.NewGuid(),
+                Id = old?.Id ?? Guid.NewGuid(),
                 Title = trackTitle,
                 Comment = TextSanitizer.SanitizeForUtf8(atlTrack.Comment),
                 Genre = genres.FirstOrDefault(),
@@ -902,8 +922,9 @@ public partial class IndexerService : IIndexerService
                 Bpm = keyAndBpm.Bpm,
                 BpmSource = keyAndBpm.Bpm != null ? BpmSource.Tag : null,
                 SearchText = searchText,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = old?.CreatedAt ?? DateTime.UtcNow
             });
+        if (old != null) TrackMemory.GiveAnalysis(track, old);
         SetOwnRelease(track, album, atlTrack);
         track.GroupedBy = LooseFiles.IsLoose(atlTrack) ? _albumsWithoutName : null;
         SetOwnTags(track, tags, label);
@@ -1144,12 +1165,13 @@ public partial class IndexerService : IIndexerService
                 _logger.LogDebug("Creating new artist: {Artist}", sanitizedName);
                 var original = sanitizedName.ToLowerInvariant();
                 var normalized = original.RemoveDiacritics();
+                var old = _memory.ReturningArtist(sanitizedName);
                 return new Artist
                 {
-                    Id = Guid.NewGuid(),
+                    Id = old?.Id ?? Guid.NewGuid(),
                     Name = sanitizedName,
                     SearchText = original == normalized ? original : $"{original} {normalized}",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = old?.CreatedAt ?? DateTime.UtcNow
                 };
             });
     }
@@ -1567,6 +1589,7 @@ public partial class IndexerService : IIndexerService
         var missingFiles = indexedFiles
             .Where(f => (!onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id)) || secondCopies.Contains(f.Id))
             .ToList();
+        // A whole drive can be missing: EF.Parameter sends the list as one parameter, as SQLite takes 32,766
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 
         if (!missingFiles.Any()) return [];
@@ -1575,7 +1598,7 @@ public partial class IndexerService : IIndexerService
         // in this scan (IndexDirectoryGroups), and marked as not read in the database first, so a scan stopped before
         // that reads them on the next one.
         var looseFolders = (await _context.Tracks.AsNoTracking()
-                .Where(t => missingFileIds.Contains(t.AudioFile.Id) && t.OwnAlbumTagged == false)
+                .Where(t => EF.Parameter(missingFileIds).Contains(t.AudioFile.Id) && t.OwnAlbumTagged == false)
                 .Select(t => t.AudioFile.FilePath)
                 .ToListAsync())
             .Select(path => Path.GetDirectoryName(path)!)
@@ -1583,37 +1606,30 @@ public partial class IndexerService : IIndexerService
         foreach (var folder in looseFolders)
         {
             var others = await StoredLooseFiles(folder);
-            await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !missingFileIds.Contains(f.Id))
+            await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !EF.Parameter(missingFileIds).Contains(f.Id))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
         }
         _looseFoldersToRead.UnionWith(looseFolders);
 
-        // Get track IDs before deleting them (for embedding cleanup)
         var trackIds = await _context.Tracks
-            .Where(t => missingFileIds.Contains(t.AudioFile.Id))
+            .Where(t => EF.Parameter(missingFileIds).Contains(t.AudioFile.Id))
             .Select(t => t.Id)
             .ToListAsync();
-
-        var deletedTracks = await _context.Tracks
-            .Where(f => missingFileIds.Contains(f.AudioFile.Id))
-            .ExecuteDeleteAsync();
-
-        if (deletedTracks > 0)
+        // The drive of a folder in here may only be unplugged: remembered, the tracks come back with it. A second copy
+        // of a path isn't: its track is still here under another id.
+        var copies = await _context.Tracks.Where(t => EF.Parameter(secondCopies).Contains(t.AudioFile.Id)).Select(t => t.Id).ToListAsync();
+        var withMusic = onDisk.Where(DirectoryScanner.IsAudioPath).Select(Path.GetDirectoryName).ToHashSet(StringComparer.Ordinal);
+        await using (var transaction = _context.Database.CurrentTransaction == null ? await _context.Database.BeginTransactionAsync() : null)
         {
-            _logger.LogInformation("Deleted {Tracks} missing tracks", deletedTracks);
-
-            // Delete embeddings from DuckDB
-            if (trackIds.Any())
-            {
-                try
-                {
-                    await _embeddingService.DeleteEmbeddingsAsync(trackIds);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to delete embeddings for {Count} tracks", trackIds.Count);
-                }
-            }
+            await _context.PlaylistTracks.Where(p => EF.Parameter(copies).Contains(p.TrackId)).ExecuteDeleteAsync();
+            await _context.Tracks.Where(t => EF.Parameter(copies).Contains(t.Id)).ExecuteDeleteAsync();
+            await _memory.Remember(trackIds.Except(copies).ToList(), path => withMusic.Contains(Path.GetDirectoryName(path)));
+            if (transaction != null) await transaction.CommitAsync();
+        }
+        if (trackIds.Count > 0)
+        {
+            _logger.LogInformation("Deleted {Tracks} missing tracks", trackIds.Count);
+            await SetEmbeddingsAside(trackIds);
         }
 
         // One of them can be the last track of an album whose other tracks an unfinished regroup moved
@@ -1622,10 +1638,89 @@ public partial class IndexerService : IIndexerService
 
         // Finally, delete the missing file entries
         await _context.AudioFiles
-            .Where(f => missingFileIds.Contains(f.Id))
+            .Where(f => EF.Parameter(missingFileIds).Contains(f.Id))
             .ExecuteDeleteAsync();
         
         return missingFiles.Select(m => new IndexEvent(IndexerOperation.Delete, m.FilePath, null)).ToList();
+    }
+
+    private async Task SetEmbeddingsAside(IReadOnlyCollection<Guid> trackIds)
+    {
+        try
+        {
+            await _embeddingService.SetAsideAsync(trackIds);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to set the embeddings of {Count} tracks aside", trackIds.Count);
+        }
+    }
+
+    public async Task RemoveLibrary(MusicLibrary library)
+    {
+        var trackIds = await _context.Tracks.Where(t => t.AudioFile.LibraryId == library.Id).Select(t => t.Id).ToListAsync();
+        await using (var transaction = _context.Database.CurrentTransaction == null ? await _context.Database.BeginTransactionAsync() : null)
+        {
+            await _memory.Remember(trackIds, _ => false);
+            await _context.AudioFiles.Where(f => f.LibraryId == library.Id).ExecuteDeleteAsync();
+            await _context.SkippedFiles.Where(f => f.LibraryId == library.Id).ExecuteDeleteAsync();
+            await _context.MusicLibraries.Where(l => l.Id == library.Id).ExecuteDeleteAsync();
+            // Albums that other folders have a part of may split now: the next scan sees to it
+            await _context.MusicLibraries.ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, true));
+            if (transaction != null) await transaction.CommitAsync();
+        }
+        await SetEmbeddingsAside(trackIds);
+        _context.ChangeTracker.Clear();
+        await FollowEmptiedAlbums();
+        await DeleteEmptyArtistsAndAlbums();
+        if (await RefreshAlbums(null, CancellationToken.None))
+            await DeleteEmptyArtistsAndAlbums();
+        await _memory.RecallAlbumsAndArtists();
+        _logger.LogInformation("Removed the music folder {Directory} with {Tracks} tracks. Its files stay.", library.LibraryPath, trackIds.Count);
+    }
+
+    public async Task<bool> TakeInFoldersInside(MusicLibrary library, CancellationToken cancellationToken)
+    {
+        // Older versions let one folder be inside another without asking: those that were scanned stay two folders
+        if (library.LastScan != default
+            || await _context.AudioFiles.AnyAsync(f => f.LibraryId == library.Id, cancellationToken)
+            || await _context.SkippedFiles.AnyAsync(f => f.LibraryId == library.Id, cancellationToken))
+            return false;
+        var root = LibraryPaths.Normalize(library.LibraryPath);
+        var inside = (await _context.MusicLibraries.AsNoTracking().Where(l => l.LibraryPath != "").ToListAsync(cancellationToken))
+            .Where(l => LibraryPaths.IsInside(LibraryPaths.Normalize(l.LibraryPath), root)).ToList();
+        if (inside.Count == 0 || LibraryPaths.Overlap(inside.Select(l => LibraryPaths.Normalize(l.LibraryPath)).ToList()))
+            return false;
+
+        foreach (var folder in inside)
+        {
+            // An unplugged drive can leave its empty mount folder
+            if (await _context.AudioFiles.AnyAsync(f => f.LibraryId == folder.Id, cancellationToken)
+                && !await SlowDisk.Read(() => Directory.Exists(folder.LibraryPath)
+                    && FolderFiles.All(folder.LibraryPath, cancellationToken).Any(f => DirectoryScanner.IsAudioPath(f.Name)), cancellationToken))
+            {
+                _logger.LogWarning("{Inside} has no audio files now. The scan of {Directory} waits for them.", folder.LibraryPath, library.LibraryPath);
+                return true;
+            }
+        }
+
+        var ids = inside.Select(l => l.Id).ToList();
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync(CancellationToken.None) : null;
+        // Work they had not finished, read again: it can be marked at any time. On the object, as this scan reads it there
+        foreach (var folder in await _context.MusicLibraries.AsNoTracking().Where(l => ids.Contains(l.Id)).ToListAsync(CancellationToken.None))
+        {
+            library.AlbumJoinsPending |= folder.AlbumJoinsPending;
+            library.LooseFilesPending |= folder.LooseFilesPending;
+            library.AlbumNamesPending |= folder.AlbumNamesPending;
+        }
+        await _context.SaveChangesAsync(CancellationToken.None);
+        await _context.AudioFiles.Where(f => ids.Contains(f.LibraryId)).ExecuteUpdateAsync(set => set.SetProperty(f => f.LibraryId, library.Id), CancellationToken.None);
+        await _context.SkippedFiles.Where(f => ids.Contains(f.LibraryId)).ExecuteUpdateAsync(set => set.SetProperty(f => f.LibraryId, library.Id), CancellationToken.None);
+        await _context.MusicLibraries.Where(l => ids.Contains(l.Id)).ExecuteDeleteAsync(CancellationToken.None);
+        if (transaction != null) await transaction.CommitAsync(CancellationToken.None);
+        _logger.LogInformation("{Directory} took in {Folders}", library.LibraryPath, string.Join(", ", inside.Select(l => l.LibraryPath)));
+        return false;
     }
 
     private async Task DeleteEmptyArtistsAndAlbums()
@@ -1894,7 +1989,6 @@ public partial class IndexerService : IIndexerService
     {
         library = await GetLibrary(library);
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
-        _overrides = await TagOverrideStore.ByPath(_context, library.Id, cancellationToken);
         // LastScan is set only when a scan finishes, so a first scan stopped and run again is still a first scan
         _firstScan = library.LastScan == default;
         _fileDates.Clear();
@@ -1914,6 +2008,11 @@ public partial class IndexerService : IIndexerService
             await DeleteEmptyArtistsAndAlbums();
 
         var events = await DeleteMissingTracks(library, cancellationToken);
+        // What an earlier scan made and could not finish, then what this one may find again
+        await _memory.Recall();
+        await _memory.Load(library.LibraryPath);
+        // After Recall: tags it gave back count too, when a file is read again
+        _overrides = await TagOverrideStore.ByPath(_context, library.Id, cancellationToken);
         if (events.Count > 0)
             await TracksChanged(library);
         foreach (var deleteEvent in events)
@@ -1993,6 +2092,7 @@ public partial class IndexerService : IIndexerService
 
                 await MarkFilesRead();
                 await WriteAlbumDates();
+                await _memory.Recall();
 
                 // A first scan can run for hours: its albums show their artists meanwhile. FinalizeIndexing does this
                 // again for every album, when all of their tracks are in.
@@ -2092,6 +2192,7 @@ public partial class IndexerService : IIndexerService
         // stopped after Apply's transaction gets its search text on the next run.
         var joined = await AlbumJoins.JoinedAlbumsOf(_context, library, CancellationToken.None);
         await AlbumSearchText.Refresh(_context, joins.ChangedAlbums.Concat(joined).ToHashSet(), CancellationToken.None);
+        await CoverRows.Follow(_context, _artworkService, library.Id);
         _tracksChanged = false;
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
@@ -2180,6 +2281,7 @@ public partial class IndexerService : IIndexerService
 
         // Clear change tracker before cleanup to ensure fresh queries
         _context.ChangeTracker.Clear();
+        await _memory.Recall();
 
         // Favourites follow regrouped tracks, then the pieces of one release join (and a join that no longer holds
         // splits). Then orphaned albums and artists go (album/genre changes during rescans).
@@ -2203,6 +2305,7 @@ public partial class IndexerService : IIndexerService
                 await DeleteEmptyArtistsAndAlbums();
         }
 
+        await _memory.RecallAlbumsAndArtists();
         if (ended)
             await AlbumRedirects.DeleteGivenBack(_context);
         _oldAlbums = null;

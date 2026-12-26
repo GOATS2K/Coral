@@ -152,7 +152,7 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
 /// (Discard your changes?) names its Cancel and goes back to that dialog with <paramref name="back"/>.
 /// </summary>
 public sealed partial class ConfirmDialog(string title, string body, string confirmLabel, Func<Task> confirm, string cancelLabel = "Cancel", object? back = null)
-    : ObservableObject
+    : ObservableObject, IDialogOver
 {
     public string Title { get; } = title;
     public string Body { get; } = body;

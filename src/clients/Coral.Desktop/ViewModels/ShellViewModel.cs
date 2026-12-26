@@ -106,6 +106,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var scratch = Path.Combine(sessions.Folder, "downloads");
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         Player.LocalFile = Downloads.Local;
+        Player.FindFile = Downloads.FindFile;
         RecentSearches = new RecentSearches(this);
         DownloadMarks.Blocked = ShowNotDownloaded;
         // A filtered screen picks up music as it lands on (or leaves) this computer.
@@ -173,6 +174,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Setting up a new server: its two steps cover the window (step 2 is already signed in).</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(IsSettingUp))] private SetupViewModel? _setup;
     public bool IsSettingUp => Setup is not null;
+    partial void OnSetupChanged(SetupViewModel? oldValue, SetupViewModel? newValue) => oldValue?.Music?.Close();
     /// <summary>First start: "Use this computer" or "Connect to a server" covers the window.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(ShowsWelcome))] private WelcomeViewModel? _welcome;
     public bool ShowsWelcome => Welcome is not null;
@@ -323,7 +325,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
-        ResumeAfterUpdate();
+        ResumeMusic();
         LoadSidebarThenHeldScans().Forget();
         LoadExcludedTracks().Forget();
         LoadMixes().Forget();
@@ -336,15 +338,15 @@ public sealed partial class ShellViewModel : ObservableObject
         await CheckHeldScans();
     }
 
-    /// <summary>The music here before Coral restarted for an update (resume.json); used once, at the first sign-in.</summary>
+    /// <summary>The music here when Coral closed (resume.json); used once, at the first sign-in.</summary>
     public PlayerState? ResumeState { get; set; }
 
-    /// <summary>After a restart for an update: the queue, the track and the position as they were, paused.</summary>
-    private void ResumeAfterUpdate()
+    /// <summary>The queue, the track and the position as they were, paused.</summary>
+    private void ResumeMusic()
     {
         if (ResumeState is not { } state) return;
         ResumeState = null;
-        Console.Error.WriteLine($"[Coral] updates: carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
+        Console.Error.WriteLine($"[Coral] carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
         Player.Resume(state with { Playing = false });
     }
 
@@ -466,6 +468,7 @@ public sealed partial class ShellViewModel : ObservableObject
         StopListening().Forget();
         SignIn.Password = "";
         ForgetGpuOffer();
+        _addMusicWaits = false;
         Modal = null;
         Toast = null;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
@@ -645,7 +648,8 @@ public sealed partial class ShellViewModel : ObservableObject
     // MARK: Shared helpers
 
     /// <summary>An album's cover by id (the artwork endpoint needs no token; 404 when there is none).</summary>
-    public Uri? AlbumArt(Guid albumId, string size = "Small") => Api?.Resolve($"api/Artwork?albumId={albumId}&size={size}");
+    public Uri? AlbumArt(Guid albumId, string size = "Small") =>
+        Api?.Resolve($"api/Artwork?albumId={albumId}&size={size}{(_coverChanges.TryGetValue(albumId, out var changes) ? $"&v={changes}" : "")}");
 
     public Uri? Art(ArtworkDto? artwork, bool large = false) => Api?.Resolve(large ? artwork?.Original : artwork?.Medium);
 

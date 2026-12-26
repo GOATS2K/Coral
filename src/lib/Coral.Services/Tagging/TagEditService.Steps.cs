@@ -1,5 +1,6 @@
 using Coral.Database.Models;
 using Coral.Dto.Models;
+using Coral.Services.Indexer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -85,11 +86,12 @@ public partial class TagEditService
         var made = await steps.Copy(() => makeCopy(step.Target));
         if (!made.Ok)
             return made;
-        step.New = FileProof.Of(step.Target, TagHash(step.Target, step.Path));
+        if (!step.Removes)
+            step.New = FileProof.Of(step.Target, step.Image ? FileHash(step.Target) : TagHash(step.Target, step.Path));
         step.State = TagStepState.Ready;
         steps.Journal(userId, operation);
         StopIfAway(step.Path);
-        if (step.Old is not { } old || !old.SameAs(step.Path))
+        if (step.Image ? !IsOldImage(step) : step.Old?.SameAs(step.Path) != true)
         {
             steps.Delete(step.Target);
             step.State = TagStepState.Planned;
@@ -98,14 +100,17 @@ public partial class TagEditService
         }
         try
         {
-            steps.Swap(step.Target, step.Path);
+            if (step.Removes)
+                steps.Delete(step.Path);
+            else
+                steps.Swap(step.Target, step.Path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // A folder away: the step and its copy stay written down, and the operation waits for it
             StopIfAway(step.Path);
             // Done all the same (it failed after the rename): written down as done, and the operation goes back
-            if (step.New.SameAs(step.Path) && !File.Exists(step.Target))
+            if (step.Removes ? !File.Exists(step.Path) : step.New!.SameAs(step.Path) && !File.Exists(step.Target))
             {
                 step.State = TagStepState.Done;
                 steps.Journal(userId, operation);
@@ -120,6 +125,79 @@ public partial class TagEditService
         steps.Journal(userId, operation);
         return TagWriteResult.Written;
     }
+
+    // MARK: A cover image in the album's folder
+
+    /// <summary>A save's image step: a new image, one in place of the old, or the old one gone (no data). The old bytes are kept first.</summary>
+    private async Task<TagWriteResult> SwapImage(Guid userId, TagOperation operation, string path, byte[]? data)
+    {
+        var old = File.Exists(path);
+        var kept = old ? $"image-{Guid.NewGuid():N}" : null;
+        if (kept != null)
+            steps.Create(undo.FileIn(userId, operation, kept), await File.ReadAllBytesAsync(path));
+        var step = new TagStep
+        {
+            Path = path, Target = TagWriter.CopyNameFor(path), Image = true, Removes = data == null, KeptTag = kept,
+            Old = old ? FileProof.Of(path, FileHash(path)) : null,
+        };
+        operation.Steps.Add(step);
+        steps.Journal(userId, operation);
+        var result = await RunSwap(userId, operation, step, copy => ImageCopy(path, copy, data));
+        if (!result.Ok)
+        {
+            operation.Steps.Remove(step);
+            steps.Journal(userId, operation);
+        }
+        return result;
+    }
+
+    /// <summary>The image step the other way round, only while the image is exactly what the save left.</summary>
+    private async Task<TagWriteResult> UndoImage(Guid userId, TagOperation operation, TagStep step)
+    {
+        StopIfAway(step.Path);
+        var kept = step.KeptTag == null ? null : undo.FileIn(userId, operation, step.KeptTag);
+        if (!IsOldImage(step) || (!step.Removes && !File.Exists(kept)))
+            return new TagWriteResult(TagWriteOutcome.ChangedSince);
+        step.Target = TagWriter.CopyNameFor(step.Path);
+        steps.Journal(userId, operation);
+        var data = step.Removes ? null : await File.ReadAllBytesAsync(kept!);
+        return await RunSwap(userId, operation, step, copy => ImageCopy(step.Path, copy, data));
+    }
+
+    /// <summary>The new image's copy next to it, read again and compared.</summary>
+    private static async Task<TagWriteResult> ImageCopy(string path, string copy, byte[]? data)
+    {
+        if (data == null)
+            return TagWriteResult.Written;
+        try
+        {
+            await using (var file = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await file.WriteAsync(data);
+                file.Flush(flushToDisk: true);
+            }
+            if (!System.OperatingSystem.IsWindows() && File.Exists(path))
+                File.SetUnixFileMode(copy, File.GetUnixFileMode(path));
+            if ((await File.ReadAllBytesAsync(copy)).AsSpan().SequenceEqual(data))
+                return TagWriteResult.Written;
+            File.Delete(copy);
+            return new TagWriteResult(TagWriteOutcome.CheckFailed);
+        }
+        catch (IOException e) when (TagWriter.IsReadOnlyDrive(e))
+        {
+            return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            return new TagWriteResult(TagWriteOutcome.NoAccess, e.Message);
+        }
+    }
+
+    /// <summary>Whether the image is as before the step: the same file, or still none.</summary>
+    private static bool IsOldImage(TagStep step) =>
+        step.Old is { } old ? old.SameAs(step.Path) && FileHash(step.Path) == old.TagHash : !File.Exists(step.Path);
+
+    private static string FileHash(string path) => CoverStore.Hash(File.ReadAllBytes(path));
 
     private Task<AudioFile?> AudioFileOf(Guid trackId, CancellationToken cancellationToken) =>
         context.Tracks.Where(t => t.Id == trackId).Select(t => t.AudioFile).FirstOrDefaultAsync(cancellationToken);
@@ -216,13 +294,14 @@ public partial class TagEditService
     /// <summary>The Undo of a save: its done steps in reverse order, each the other way round, in the save's folder.</summary>
     private TagOperation Reverse(Guid userId, TagOperation save)
     {
-        var undone = new TagOperation(save.At, save.Folder) { IsUndo = true, Overrides = save.Overrides };
+        var undone = new TagOperation(save.At, save.Folder) { IsUndo = true, Overrides = save.Overrides, Covers = save.Covers };
         foreach (var step in Enumerable.Reverse(save.Steps).Where(s => s.State == TagStepState.Done))
         {
-            undone.Steps.Add(new TagStep
+            undone.Steps.Add(step.Renames ? step with { Path = step.Target, Target = step.Path, State = TagStepState.Planned } : new TagStep
             {
                 Path = step.Path, Target = TagWriter.CopyNameFor(step.Path), TrackId = step.TrackId,
                 Old = step.New, KeptTag = step.KeptTag, AudioDigest = step.AudioDigest,
+                Image = step.Image, Removes = step.Image && step.Old == null,
             });
         }
         return undone;
@@ -237,7 +316,8 @@ public partial class TagEditService
         {
             // The record is Coral's own, but its paths are checked as if they weren't: in a music folder
             var result = roots.Any(root => LibraryPaths.IsInside(step.Path, root))
-                ? await UndoSwap(userId, operation, step, cancellationToken)
+                ? step.Renames ? await UndoRename(userId, operation, step)
+                : step.Image ? await UndoImage(userId, operation, step) : await UndoSwap(userId, operation, step, cancellationToken)
                 : new TagWriteResult(TagWriteOutcome.ChangedSince);
             var name = Path.GetFileName(step.Path);
             results.Add(new FileResultDto(step.TrackId ?? Guid.Empty, name, result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,
@@ -246,7 +326,7 @@ public partial class TagEditService
 
         if (!operation.DatabaseUndone)
         {
-            results.AddRange(await UndoDatabase(operation, cancellationToken));
+            results.AddRange(await UndoDatabase(userId, operation, cancellationToken));
             operation.DatabaseUndone = true;
             steps.Journal(userId, operation);
         }
@@ -318,16 +398,20 @@ public partial class TagEditService
         TagWriteOutcome.NoAccess => NoAccessReason,
         TagWriteOutcome.CannotRead => CannotReadReason,
         TagWriteOutcome.DriveGone => DriveGoneReason,
+        TagWriteOutcome.NameTaken => TakenReason(result.Detail),
         _ => ChangedSinceSave,
     };
 
-    /// <summary>The database part of an Undo: Coral-only rows, as they were.</summary>
-    private async Task<List<FileResultDto>> UndoDatabase(TagOperation operation, CancellationToken cancellationToken)
+    /// <summary>The database part of an Undo: Coral-only rows and the album's shown cover, as they were.</summary>
+    private async Task<List<FileResultDto>> UndoDatabase(Guid userId, TagOperation operation, CancellationToken cancellationToken)
     {
         var results = new List<FileResultDto>();
         // Coral-only rows back as they were, in reverse order (a save can touch one row twice)
         foreach (var row in Enumerable.Reverse(operation.Overrides))
         {
+            // Its music folder was removed since: there is no track to change
+            if (!await context.Tracks.AnyAsync(t => t.Id == row.TrackId, cancellationToken))
+                continue;
             var current = await context.TagOverrides.FirstOrDefaultAsync(o => o.TrackId == row.TrackId && o.Key == row.Key, cancellationToken);
             if (!row.Existed)
             {
@@ -345,6 +429,20 @@ public partial class TagEditService
             current.FileValue = row.FileValue;
             current.WritePending = row.WritePending;
             await steps.SaveDatabase(context, cancellationToken);
+        }
+        foreach (var cover in operation.Covers)
+        {
+            if (await AlbumRedirects.Resolve(context, cover.AlbumId, cancellationToken) is not { } albumId)
+                continue;
+            try
+            {
+                await artwork.Show(albumId, cover.File == null ? null : undo.FileIn(userId, operation, cover.File));
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException)
+            {
+                // Never a reason to keep the files from going back
+                logger.LogWarning(e, "Coral could not show the old cover of album {Album} again", albumId);
+            }
         }
         foreach (var id in operation.Overrides.Select(o => o.TrackId).Distinct().Where(id => operation.Steps.All(s => s.TrackId != id)))
             results.Add(new FileResultDto(id, "", FileOutcome.Saved, null, false));
@@ -375,6 +473,7 @@ public partial class TagEditService
             }
         }
         undo.Prune();
+        await CoverStore.Prune(context, undo, cancellationToken);
     }
 
     /// <summary>
@@ -391,7 +490,12 @@ public partial class TagEditService
             return;
         }
         foreach (var step in operation.Steps.Where(s => s.State != TagStepState.Done))
-            RecoverSwap(userId, operation, step);
+        {
+            if (step.Renames)
+                await RecoverRename(userId, operation, step);
+            else
+                RecoverSwap(userId, operation, step);
+        }
         // A save cut off goes back, through its Undo; an Undo cut off goes on. Either way every file ends as it was
         await RunUndo(userId, operation.IsUndo ? operation : Reverse(userId, operation), cancellationToken);
     }
@@ -403,7 +507,9 @@ public partial class TagEditService
 
     private void RecoverSwap(Guid userId, TagOperation operation, TagStep step)
     {
-        if (step.New is { } copy && copy.SameAs(step.Path) && SafeTagHash(step.Path) == copy.TagHash)
+        if (step.Removes ? !File.Exists(step.Path)
+            : step.Image ? step.New?.SameAs(step.Path) == true && FileHash(step.Path) == step.New.TagHash
+            : step.New is { } copy && copy.SameAs(step.Path) && SafeTagHash(step.Path) == copy.TagHash)
             step.State = TagStepState.Done;
         else
         {

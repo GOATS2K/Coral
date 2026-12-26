@@ -336,13 +336,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
     [RelayCommand] private void OpenMusicFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
 
-    /// <summary>"Add a music folder": on this computer the system's folder picker, else Settings › Music folders.</summary>
-    [RelayCommand]
-    private Task AddMusicFolder() => Shell.Guarded(async () =>
-    {
-        if (Shell.UsesThisComputer && Shell.PickFolder is not null) await Shell.PickAndAddFolder();
-        else Shell.Navigate(new MusicFoldersPageViewModel(Shell));
-    });
+    [RelayCommand] private void AddMusicFolder() => Shell.OpenAddMusic();
 }
 
 // MARK: Album
@@ -433,13 +427,24 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         if (!ids.SequenceEqual(Offer?.TrackIds ?? [])) Offer = ids.Count > 0 ? new MixOfferViewModel(Shell, ids) : null;
     }
 
+    [RelayCommand] private void OpenCover() => DropCover(null);
+
+    /// <summary>Opens the cover, with a picture dropped on it.</summary>
+    public void DropCover(Func<Task<Stream?>>? dropped)
+    {
+        if (Album is { } a) Shell.OpenCover(a, dropped);
+    }
+
     private bool _hooked;
     private CardSection? _similar, _moreBy;
 
     protected override async Task Load()
     {
         var album = await Fetch();
+        Shell.CoverSeen(album);
         Album = album;
+        OnPropertyChanged(nameof(Cover));
+        Relight();
         Favorited = Shell.IsFavourite(Id, album.Favorited);
         if (Shell.HasDownloads && Download is null)
         {

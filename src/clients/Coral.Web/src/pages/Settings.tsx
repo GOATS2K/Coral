@@ -20,6 +20,7 @@ import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
 import { GpuFilesDialog } from '../ui/GpuOffer'
 import * as I from '../ui/icons'
+import { LastFm, type LastFmStatus } from '../ui/LastFm'
 import { Page } from '../ui/Shell'
 
 /** Settings and its pages: a 640px column of cards under the h1. */
@@ -137,6 +138,9 @@ export function Settings() {
   const app = useServer(keys.appVersion, appVersion, { gcTime: 0 })
   const server = useServer(keys.serverVersion, serverVersion, { gcTime: 0 })
 
+  // Not loaded yet: GET /api/integrations/lastfm answers this after the design is approved.
+  const lastFm = useServer<LastFmStatus>(keys.lastFm, () => Promise.reject(new Error('Not wired')), { enabled: false })
+
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
     groups: [qualities.map((q) => ({
@@ -221,6 +225,7 @@ export function Settings() {
             <Toggle title="Show BPM" on={showBpm} onChange={setShowBpm} />
           </Card>
         </Group>
+        <LastFm status={lastFm.data} />
         <AboutGroup app={app.data ?? ''} server={server.data?.text ?? ''} update={server.data?.update} />
         <button className="card-button" onClick={() => void signOut()}><span className="label">Sign out</span></button>
       </div>

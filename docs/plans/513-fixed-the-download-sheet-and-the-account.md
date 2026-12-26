@@ -89,7 +89,8 @@ All follow what the app does already: at the accessibility sizes, things beside 
 - **More options**: the menu scrolls, labels wrap, and the detail goes under the label. The scroll view is only as high as the
   menu (`FittedScroll`), so a tap on the dimmed page below it still closes it.
 - **Sort menus** (`SortMenu`): rows get a minimum height of 44pt, and the text wraps. At the accessibility sizes the menu is as wide as the
-  page, the download glyph beside "Downloaded only" is left out so its words stay whole, and the menu scrolls when it needs more room.
+  page, the download glyph beside "Downloaded only" is left out to give the words room ("Downloaded" is 2pt too wide for an SE, so it breaks with a
+  hyphen there), and the menu scrolls when it needs more room.
 - **Search**: the scopes keep their full words in a row that scrolls sideways.
 - **Sheet titles**: `SheetTitle` moves to its own line under the buttons. The five sheets share one `SheetBar`, which replaces
   their five copies of it.

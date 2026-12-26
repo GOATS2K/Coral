@@ -269,9 +269,8 @@ struct SortMenu<Value: Hashable>: View {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
                                 .frame(width: 18).opacity(downloadedOnly.wrappedValue ? 1 : 0)
-                            Text("Downloaded only").font(.body)
-                            Spacer(minLength: 0)
-                            // Left out at the accessibility sizes: "Downloaded" needs its room on an iPhone SE.
+                            Text("Downloaded only").font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                            // Left out at the accessibility sizes: the words need its room.
                             if !typeSize.isAccessibilitySize { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)).frame(width: 18) }
                         }
                         .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 44)
@@ -288,8 +287,7 @@ struct SortMenu<Value: Hashable>: View {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
                                 .frame(width: 18).opacity(selection == o.0 ? 1 : 0)
-                            Text(o.1).font(.body)
-                            Spacer(minLength: 0)
+                            Text(o.1).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 44)
                         .contentShape(Rectangle())

@@ -23,7 +23,8 @@ struct DownloadSheet: View {
     private let album: Album?
 
     var body: some View {
-        FittedSheet(opening: showsAAC ? 352 : 306) { choices } bottom: { downloadButton }
+        let height: CGFloat = showsAAC ? 352 : 306
+        FittedSheet(opening: height, minimum: height) { choices } bottom: { downloadButton }
             // One card, which iOS floats 8pt from the screen's edges, with the grabber.
             .presentationBackground(SheetColor.card)
     }

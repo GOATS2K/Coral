@@ -151,7 +151,7 @@ struct SettingsStepperRow: View {
             Text(title).font(.body)
         } trailing: {
             HStack(spacing: 8) {
-                Text(text).font(.body).monospacedDigit()
+                Text(text).font(.body).monospacedDigit().fixedSize()
                 PlusMinus(label: label, value: $value, range: range)
             }
         }

@@ -39,6 +39,7 @@ import { TagEditor } from './ui/TagEditor'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
+import { DragChip } from './ui/TrackDrag'
 
 /** Follows the system appearance unless the user picked one; sets data-theme on <html>. */
 function useTheme() {
@@ -117,6 +118,7 @@ function Shell() {
       <PlayerBar />
       <NarrowChrome />
       <ToastHost />
+      <DragChip />
       <MenuHost />
       <PlaylistDialogs />
       <TrackDetailsDialog />

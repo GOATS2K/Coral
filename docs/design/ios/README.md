@@ -312,7 +312,18 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   Playlists.
 - **Home offline with nothing downloaded**: "Nothing downloaded yet" and a Downloads pill that opens Settings ›
   Downloads.
-- **First run**: Home empty, scanning, and empty for a non-admin user, each with one line and one action.
+- **No music on the server**: the empty state on Home (`music.note`), Albums (`square.stack`) and Artists (`person`), at
+  the height of "Nothing downloaded yet".
+  - Admins: "Add your music" on Home, "No albums yet", "No artists yet", each with "Add a music folder", which opens
+    Settings › Music folders.
+  - Other users: "No music yet" on Home, the same titles on Albums and Artists, and in the pill's place, 8pt under the
+    title, "Ask the server’s admin to add a music folder." (subheadline, dim).
+  - It shows only after the server said that no scan is going on, and then that it has no albums. Until then the page
+    loads. Offline and a failed load come first.
+- **First scan**: with no albums yet, the scan's line from Settings › Music folders stands in the place of "Loading your
+  library…" under the ring ("Waiting to scan", "Scanning · 12,400 files found", "Scanning · 3,240 of 8,300"). It is about
+  one folder: the one being read, else the one listing. The albums appear by themselves while the scan runs. A folder
+  that waits for the GPU answer counts as a scan (admins only: the server tells no one else). Sound analysis does not.
 - **Search nothing**: a 44pt magnifier over the title and hint, centred, 156pt under the bar. Hint: "Check the
   spelling, or try an artist, album or track name."
 - **More like this empty**: "Similar tracks appear here after Coral analyses this track." Album

@@ -396,7 +396,8 @@ public sealed class ScanQueueTests : IAsyncDisposable
         StartWorker();
         foreach (var id in scans) await Ended(id);
         await _services.GetRequiredService<IIndexerService>().DidNotReceive().TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>());
-        Assert.Empty(Reporter.GetActiveScans());
+        // The worker's start queued the unfinished removal once more, behind these scans: it may run now, and ends too
+        await Until(() => Reporter.GetActiveScans().Count == 0, "no scan to be left");
     }
 
     [Fact]

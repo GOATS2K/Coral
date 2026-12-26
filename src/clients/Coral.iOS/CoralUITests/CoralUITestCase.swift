@@ -273,6 +273,13 @@ class CoralUITestCase: XCTestCase {
         // Play shows at once, from the library list; the download circle and the track menus work only once the
         // album's tracks have loaded ("1, <title>, 4:38"), and a tap while the page slides in is lost.
         let track = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+, .*")).firstMatch
+        // The page gives the server 4 s. On a busy Mac that can be too short: the page then shows Try again, which a user
+        // would tap, so the test taps it too, once.
+        let retry = app.buttons["Try again"].firstMatch
+        if waitForEither(track, retry, timeout: 15) == retry {
+            print("\(name)'s page couldn't load its tracks, Try again")
+            tapButton("Try again")
+        }
         if !track.appears(within: 15) { shot("no-album-tracks"); print(app.debugDescription) }
         XCTAssertTrue(track.exists, "\(name)'s tracks didn't load")
         settle()

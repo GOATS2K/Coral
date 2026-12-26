@@ -1764,6 +1764,22 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         Assert.True(epsilon is { G: > 200, R: < 50, B: < 50 }, $"Epsilon: {epsilon}");
     }
 
+    [Fact]
+    public async Task ScanLibrary_AlbumFolder_BlackFolderImageLosesToEmbeddedArt()
+    {
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Zeta");
+        await Tag(CopyTestFile(folder, 0, "1.flac"), "Zeta", "Z", "Z", "One", SolidPng(SkiaSharp.SKColors.Red));
+        await Tag(CopyTestFile(folder, 1, "2.flac"), "Zeta", "Z", "Z", "Two", SolidPng(SkiaSharp.SKColors.Red));
+        await File.WriteAllBytesAsync(Path.Combine(folder, "folder.jpg"), SolidPng(SkiaSharp.SKColors.Black));
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(CreateServices(), library);
+
+        var zeta = await ArtworkColour(library, "Zeta");
+        Assert.True(zeta is { R: > 200, G: < 50, B: < 50 }, $"Zeta: {zeta}");
+    }
+
     private async Task<Pixel?> ArtworkColourOf(Guid albumId)
     {
         var artwork = await TestDatabase.Context.Artworks.AsNoTracking().FirstOrDefaultAsync(a => a.AlbumId == albumId);
@@ -2446,6 +2462,21 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         Assert.Equal(before.Id, after.Id);
         var colour = CentreColour(after.GetPath(ArtworkSize.Original)!);
         Assert.True(colour is { R: > 200, G: > 200, B: < 50 }, $"cover: {colour}");
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_CopyOfABlackFolderImage_IsFixed()
+    {
+        var (_, _, track) = await RedAlbum("Black Folder Cover", folderImage: true);
+        // As beta 2 saved it: the folder's image copied as it is, in its own size
+        var before = await CoverOf(track);
+        await File.WriteAllBytesAsync(before.GetPath(ArtworkSize.Original)!, SolidPng(SkiaSharp.SKColors.Black));
+
+        await RunRepairCutCovers();
+
+        Assert.NotEqual(before.Id, (await CoverOf(track)).Id);
+        var bottom = await BottomColour(track);
+        Assert.True(bottom is { R: > 200, G: < 50, B: < 50 }, $"bottom: {bottom}");
     }
 
     [Fact]

@@ -10,8 +10,8 @@ namespace Coral.Services.Indexer;
 /// Fixes covers saved from a picture ATL read only in part (a drive that gives files in portions, see
 /// <see cref="AtlFile"/>): black, or black below the top. The saved original was encoded again, so it is a whole
 /// JPEG; the embedded picture is read again, whole, and compared (<see cref="ArtworkImage.LooksCut"/>). Only a cover
-/// that looks cut is replaced. Every other cover stays: one from a folder image (also when the image is gone), one
-/// from another track, and one whose pictures can't be read. Reads music files only, never writes them.
+/// that looks cut or is all black is replaced. Every other cover stays: one from a folder image (also when the image is
+/// gone), one from another track, and one whose pictures can't be read. Reads music files only, never writes them.
 /// <para>
 /// The saved cover is looked at first: only one that is black at the bottom can be cut, and only for those is a
 /// music file read.
@@ -128,7 +128,7 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
         }
     }
 
-    /// <summary>Replaces the cover when it looks cut.</summary>
+    /// <summary>Replaces the cover when it looks cut or is all black.</summary>
     private async Task<Outcome> Repair(CoverRow cover, CancellationToken cancellationToken)
     {
         // Only a cover that is black at the bottom can be cut. Every other cover is done here, without the music
@@ -159,7 +159,9 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
             bool cut;
             try
             {
-                cut = await Task.Run(() => ArtworkImage.LooksCut(cover.Original, picture.PictureData), cancellationToken);
+                // An all-black cover can also be a copy of a black folder image, of any size
+                cut = await Task.Run(() => ArtworkImage.LooksCut(cover.Original, picture.PictureData)
+                                           || ArtworkImage.AllBlack(cover.Original), cancellationToken);
             }
             catch (InvalidDataException)
             {

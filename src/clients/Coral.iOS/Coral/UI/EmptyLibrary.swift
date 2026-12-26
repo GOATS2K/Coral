@@ -24,14 +24,16 @@ struct EmptyLibrary: View {
     }
 }
 
-/// Runs `FirstScan` while its tab is on screen, with nothing over it, Coral in front and the server in reach.
+/// Runs `FirstScan` while its tab is on screen, with no page or Settings over it, Coral in front and the server in
+/// reach. (An album opened from Search shows in this tab: its page needs the server first.)
 struct FirstScanWatch: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     let section: Section
 
     var body: some View {
-        let on = app.nav.tab == section && !app.nav.accountOpen && scenePhase == .active && !app.reachability.offline
+        let on = app.nav.tab == section && app.nav.path.isEmpty && !app.nav.accountOpen
+            && scenePhase == .active && !app.reachability.offline
         Color.clear.accessibilityHidden(true).task(id: on) { if on { await app.firstScan.watch() } }
     }
 }

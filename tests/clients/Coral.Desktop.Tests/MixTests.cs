@@ -340,6 +340,27 @@ public class MixTests
     }
 
     [AvaloniaFact]
+    public async Task ATimeAfterTheHour_ShowsInFull()
+    {
+        _mix = _mix with { Tunes = [Tune(3600, _harbour), Tune(36_000 + 3599, _rain)] };
+        var ui = await Playing(0);
+        var window = ui.Window(1280, 800);
+        try
+        {
+            await Page(ui);
+            await Shot(window, "mix-hours");
+            var times = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tuneTime") && b.IsEffectivelyVisible)
+                .Select(b => b.GetVisualDescendants().OfType<TextBlock>().Single()).ToList();
+            Assert.Equal(["1:00:00", "10:59:59"], times.Select(t => t.Text));
+            Assert.All(times, t => Assert.False(t.TextLayout.TextLines[0].HasCollapsed));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();

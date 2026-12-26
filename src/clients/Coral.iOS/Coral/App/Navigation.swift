@@ -17,6 +17,8 @@ extension EnvironmentValues {
 final class Navigation {
     /// The offline card's Downloads button: Settings opens straight onto its Downloads page.
     var settingsOpensDownloads = false
+    /// The empty library's Add a music folder: Settings opens straight onto Music folders.
+    var settingsOpensFolders = false
     /// The greyed-track notice and other short notices.
     var toast: Toast?
     /// An album or playlist page's art is behind the status bar (see HeroStatusBar).
@@ -55,7 +57,7 @@ final class Navigation {
     func reset() {
         for s in stacks.values { s.routes = [] }
         tab = .home
-        accountOpen = false; settingsOpensDownloads = false; nowPlayingOpen = false; offlineInfo = false
+        accountOpen = false; settingsOpensDownloads = false; settingsOpensFolders = false; nowPlayingOpen = false; offlineInfo = false
         newPlaylist = nil; addToPlaylist = nil; trackDetails = nil; downloadTrack = nil
         toast = nil; queueNotice = nil
         heroStatusBar = false

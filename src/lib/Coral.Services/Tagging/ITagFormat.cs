@@ -11,6 +11,13 @@ internal interface ITagFormat
     /// <exception cref="UnsupportedTagFormatException">The file has a form Coral can't write safely.</exception>
     FileTags Read(Stream stream);
 
+    /// <summary>
+    /// The value as the file gives it back after a write ("01" is "1" in a format that stores numbers), or null when that
+    /// is no tag at all.
+    /// </summary>
+    /// <exception cref="TagValueException">The format can't hold the value.</exception>
+    string? StoredAs(string key, string value) => value;
+
     /// <summary>Writes <paramref name="source"/> with the changes to <paramref name="target"/> (empty, at 0).</summary>
     void Write(Stream source, Stream target, TagChanges changes);
 
@@ -33,10 +40,13 @@ internal interface ITagFormat
 /// <summary>A file Coral reads but can't write safely: a format left out, or a form of one it doesn't write.</summary>
 public class UnsupportedTagFormatException(string message) : Exception(message);
 
+/// <summary>A value the file's format can't hold. The message is the line the user sees.</summary>
+public class TagValueException(string message) : Exception(message);
+
 /// <summary>The formats Coral writes, by file type.</summary>
 internal static class TagFormats
 {
-    /// <summary>The format for a file, or null for a type Coral doesn't write (m4a, wma and others).</summary>
+    /// <summary>The format for a file, or null for a type Coral doesn't write (wma and others).</summary>
     public static ITagFormat? For(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".flac" => new FlacFile(),
@@ -44,6 +54,7 @@ internal static class TagFormats
         ".ogg" or ".oga" or ".opus" => new OggFile(),
         ".wav" => new ChunkFile(aiff: false),
         ".aif" or ".aiff" => new ChunkFile(aiff: true),
+        ".m4a" or ".mp4" or ".alac" => new Mp4File(),
         _ => null,
     };
 

@@ -886,7 +886,7 @@ public partial class IndexerService : IIndexerService
         var trackTitle = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)
             ? atlTrack.Title
             : Path.GetFileName(atlTrack.Path))!;
-        var trackIsrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
+        var trackIsrc = ReleaseTags.Isrc(atlTrack);
         var tags = ReleaseTags.Read(atlTrack);
         var label = await GetRecordLabelBulk(tags.Label);
         var searchText = BuildTrackSearchText(
@@ -1033,7 +1033,7 @@ public partial class IndexerService : IIndexerService
         existingTrack.DiscNumber = atlTrack.DiscNumber;
         existingTrack.TrackNumber = atlTrack.TrackNumber;
         existingTrack.DurationInSeconds = atlTrack.Duration;
-        existingTrack.Isrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
+        existingTrack.Isrc = ReleaseTags.Isrc(atlTrack);
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
         MusicalKeys.Apply(existingTrack, MusicalKeys.ReadTags(atlTrack));
         SetOwnRelease(existingTrack, newAlbum, atlTrack);

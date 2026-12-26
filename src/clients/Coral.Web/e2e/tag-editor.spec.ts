@@ -224,3 +224,125 @@ test('a long save says how far it is, and goes on when the editor closes', async
   finish()
   await expect(page.getByText('Saved 3 files.')).toBeVisible()
 })
+
+// MARK: Tag to filename
+
+type Names = { tracks: { trackId: string; fileName: string }[] }
+
+/** The names' routes over the editor's; `problems` answers the check. The names it got are in `renamed`. */
+async function renaming(page: Page, problems: Record<string, string> = {}, answer: (body: Names) => unknown = all) {
+  const server = await editor(page, all)
+  const renamed: Names[] = []
+  await page.route('**/api/tracks/names/check', (route) => route.fulfill({ json: { problems } }))
+  await page.route('**/api/tracks/names', (route) => {
+    renamed.push(route.request().postDataJSON() as Names)
+    return route.fulfill({ json: answer(renamed.at(-1)!) })
+  })
+  await open(page)
+  return { ...server, renamed }
+}
+
+const names = (page: Page) => page.getByRole('list', { name: 'New names' }).getByRole('listitem')
+const template = (page: Page) => page.getByRole('textbox', { name: 'Template' })
+const toNames = (page: Page) => page.getByRole('button', { name: 'Tag to filename' }).click()
+
+test('tag to filename shows every new name, renames the files, and Undo takes it back', async ({ page }) => {
+  const server = await renaming(page)
+  await toNames(page)
+  await expect(names(page).first()).toContainText('01 - Tidal Lines - Low Tide 1.flac')
+  await expect(names(page).first()).toContainText('Now 01 - Low Tide 1.flac')
+  await expect(page.getByText('Other apps, such as Rekordbox, lose renamed files.')).toBeVisible()
+  await template(page).fill('{track}. {title}')
+  await expect(names(page).nth(2)).toContainText('03. Low Tide 3.flac')
+  await page.getByRole('button', { name: 'Rename 3 files' }).click()
+
+  await expect(page.getByText('Renamed 3 files.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(server.renamed).toEqual([{ tracks: ids.map((trackId, i) => ({ trackId, fileName: `0${i + 1}. Low Tide ${i + 1}.flac` })) }])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => server.undone()).toBe(1)
+})
+
+test('a file with an empty tag or a taken name keeps its name and says why', async ({ page }) => {
+  const server = await renaming(page, { [ids[1]]: 'Taken' })
+  await page.route('**/api/tracks/tags/read', (route) => route.fulfill({
+    json: ids.map((id, i) => { const t = tagsOf(id, i); return i ? t : { ...t, tags: t.tags.filter((x) => x.key !== 'artist') } }),
+  }))
+  await page.reload()
+  await open(page)
+  await toNames(page)
+  await template(page).fill('{track} {artist} {title}')
+  await expect(names(page).nth(0)).toContainText('Artist is empty')
+  await expect(names(page).nth(1)).toContainText('Another file is named 02 Tidal Lines Low Tide 2.flac')
+  await page.getByRole('button', { name: 'Rename 1 file' }).click()
+  await expect.poll(() => server.renamed).toEqual([{ tracks: [{ trackId: ids[2], fileName: '03 Tidal Lines Low Tide 3.flac' }] }])
+})
+
+test('a template that cannot be used says so, and nothing can be renamed', async ({ page }) => {
+  await renaming(page)
+  await toNames(page)
+  await template(page).fill('{album}/{title}')
+  await expect(page.getByRole('alert')).toHaveText('A file name cannot contain / or \\.')
+  await template(page).fill('{album}')
+  await expect(page.getByRole('alert')).toHaveText('Some files would get the same name.')
+  await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
+})
+
+test('a name the drive spells with separate accents is the same name', async ({ page }) => {
+  await renaming(page)
+  await page.route('**/api/tracks/tags/read', (route) => route.fulfill({
+    json: ids.map((id, i) => ({ ...tagsOf(id, i), fileName: 'Beyonce\u0301.flac', tags: [{ key: 'title', value: 'Beyonc\u00e9', coralOnly: false, fileValue: null }] })).slice(0, 1),
+  }))
+  await page.reload()
+  await open(page)
+  await toNames(page)
+  await template(page).fill('{title}')
+  await expect(names(page)).toContainText(['Same name'])
+  await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
+})
+
+test('a {} without a tag name says so, and the typed values stay', async ({ page }) => {
+  await renaming(page)
+  await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
+  await toNames(page)
+  await template(page).fill('')
+  for (const typed of ['{}', '{ }', '{}{title}']) {
+    await template(page).selectText()
+    await template(page).pressSequentially(typed)
+    await expect(page.getByRole('alert')).toHaveText('A {} has no tag name.')
+    await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
+  }
+  await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('textbox', { name: 'Genre', exact: true })).toHaveValue('Dub')
+})
+
+test('typed values that are not saved stay in the editor after a rename', async ({ page }) => {
+  const server = await renaming(page)
+  await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
+  await toNames(page)
+  await expect(page.getByText('Your changes are not saved. New names use the saved tags.')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('textbox', { name: 'Genre', exact: true })).toHaveValue('Dub')
+  await toNames(page)
+  await page.getByRole('button', { name: 'Rename 3 files' }).click()
+
+  await expect(page.getByText('Renamed 3 files.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Genre', exact: true })).toHaveValue('Dub')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => server.saved.length).toBe(1)
+  expect(server.saved[0].tracks.map((t) => t.tags)).toEqual([{ genre: 'Dub' }, { genre: 'Dub' }, { genre: 'Dub' }])
+})
+
+test('a file that cannot be renamed is listed with its reason', async ({ page }) => {
+  await renaming(page, {}, (body) => ({
+    results: body.tracks.map((t, i) => ({ trackId: t.trackId, fileName: `0${i + 1}.flac`, outcome: i ? 'Saved' : 'NotSaved', reason: i ? null : 'This file is in use.', canSaveInCoral: false })),
+    saved: 2, canUndo: true,
+  }))
+  await toNames(page)
+  await page.getByRole('button', { name: 'Rename 3 files' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('1 file not renamed')
+  await expect(dialog).toContainText('2 files renamed.')
+  await expect(dialog).toContainText('This file is in use.')
+  await expect(dialog.getByRole('button', { name: 'Save in Coral' })).toHaveCount(0)
+})

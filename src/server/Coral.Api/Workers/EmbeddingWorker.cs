@@ -8,6 +8,7 @@ using Coral.Services;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.Services.Mixes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Coral.Api.Workers;
@@ -327,6 +328,12 @@ public class EmbeddingWorker : BackgroundService
         }
         onClaimed();
 
+        if (!await InLibraryAsync(track.Id))
+        {
+            _logger.LogDebug("{FilePath} left the library while it waited", track.AudioFile.FilePath);
+            return false;
+        }
+
         if (!job.Reanalyse && await _embeddingService.HasEmbeddingAsync(track.Id))
         {
             _logger.LogDebug("Embedding already exists for track {FilePath}", track.AudioFile.FilePath);
@@ -342,15 +349,25 @@ public class EmbeddingWorker : BackgroundService
         return true;
     }
 
+    private async Task<bool> InLibraryAsync(Guid trackId)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CoralDbContext>().Tracks.AnyAsync(t => t.Id == trackId);
+    }
+
     private async Task RunJobAsync(CancellationToken stoppingToken, EmbeddingJob job, SemaphoreSlim semaphore)
     {
         var track = job.Track;
+        var path = track.AudioFile.FilePath;
         var sw = Stopwatch.StartNew();
         try
         {
-            var analysis = await _analyser.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
+            path = await PathNow(track);
+            var analysis = await _analyser.RunAnalysis(path, track.DurationInSeconds, stoppingToken);
             // From here on a stop waits: with the embedding stored and the rest not, the track would never get its key and BPM.
             stoppingToken.ThrowIfCancellationRequested();
+            // Its music folder was removed meanwhile
+            if (!await InLibraryAsync(track.Id)) return;
             await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
             await StoreFingerprintAsync(track, analysis.Fingerprint);
             await using (var scope = _scopeFactory.CreateAsyncScope())
@@ -375,7 +392,10 @@ public class EmbeddingWorker : BackgroundService
 
             try
             {
-                await _embeddingService.RecordFailedEmbeddingAsync(track.Id, ex.Message);
+                // Not when it left the library, with its drive or its music folder: it is analysed when it is back.
+                // Nor when it was renamed while it was read: the next start analyses it
+                if (await InLibraryAsync(track.Id) && await PathNow(track) == path)
+                    await _embeddingService.RecordFailedEmbeddingAsync(track.Id, ex.Message);
             }
             catch (Exception recordEx)
             {
@@ -391,6 +411,14 @@ public class EmbeddingWorker : BackgroundService
                 await ReportCompletedAsync(job.RequestId);
             Interlocked.Decrement(ref _inFlight);
         }
+    }
+
+    /// <summary>The track's file as the library has it now: it can be renamed while the job waits.</summary>
+    private async Task<string> PathNow(Coral.Database.Models.Track track)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CoralDbContext>().Tracks
+            .Where(t => t.Id == track.Id).Select(t => t.AudioFile.FilePath).FirstOrDefaultAsync() ?? track.AudioFile.FilePath;
     }
 
     /// <summary>

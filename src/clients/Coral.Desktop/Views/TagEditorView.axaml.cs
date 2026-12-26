@@ -15,6 +15,7 @@ namespace Coral.Desktop.Views;
 public partial class TagEditorView : UserControl
 {
     private ModalLayer? _layer;
+    private TagEditorDialog? _dialog;
 
     public TagEditorView()
     {
@@ -54,7 +55,19 @@ public partial class TagEditorView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
+        if (_dialog is not null) _dialog.PropertyChanged -= OnDialog;
+        _dialog = DataContext as TagEditorDialog;
+        if (_dialog is not null) _dialog.PropertyChanged += OnDialog;
         if (_layer is not null) Fit(_layer.Bounds.Size);
+    }
+
+    /// <summary>Back and Rename go, or are greyed, when pressed: without a focus no key gets here, so Tag to filename takes it.</summary>
+    private void OnDialog(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(TagEditorDialog.Renaming) or nameof(TagEditorDialog.Busy)) Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsKeyboardFocusWithin) RenameButton.Focus();
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnLayerSize(object? sender, SizeChangedEventArgs e) => Fit(e.NewSize);

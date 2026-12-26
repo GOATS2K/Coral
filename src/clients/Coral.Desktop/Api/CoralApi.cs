@@ -126,6 +126,8 @@ public interface ICoralApi
     /// </summary>
     Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default);
     /// <summary>What albums without a name are called in a folder.</summary>
+    Task<FolderRemoval> CountRemoval(Guid id, CancellationToken ct = default);
+    Task RemoveMusicFolder(Guid id, CancellationToken ct = default);
     Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default);
     /// <summary>The music in a folder that isn't added yet. Ask again once a second until it is done.</summary>
     Task<FolderCount> CountMusic(string path, CancellationToken ct = default);
@@ -177,6 +179,10 @@ public interface ICoralApi
     /// <summary>One save, one undo, a result per file. A tag not sent stays; "" removes it.</summary>
     /// <param name="remember">False for "Save in Coral" in the not-saved dialog: where the next save goes stays.</param>
     Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true);
+    /// <summary>Which new file names can't be used, and why. Nothing changes.</summary>
+    Task<NamesCheckDto> CheckNames(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default);
+    /// <summary>Renames the tracks' files in their folders: one save, one undo, a result per file.</summary>
+    Task<TagsSaveResultDto> RenameFiles(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default);
     /// <summary>The main artists, guests and remixers Coral reads from an artist and a title, as the scan will.</summary>
     Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default);
     /// <summary>Takes back the user's last save of tags.</summary>
@@ -609,6 +615,12 @@ public sealed class CoralApi : ICoralApi
     public Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default) =>
         Call<MusicFoldersAddedDto>(HttpMethod.Post, "api/music-folders/batch", request, ct);
 
+    public Task<FolderRemoval> CountRemoval(Guid id, CancellationToken ct = default) =>
+        Get<FolderRemoval>($"api/music-folders/{id}/removal", ct);
+
+    public Task RemoveMusicFolder(Guid id, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/music-folders/{id}"), ct);
+
     public Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default) =>
         Call<MusicFolderDto>(HttpMethod.Patch, $"api/music-folders/{id}", new ChangeMusicFolderRequest { AlbumsWithoutName = albumsWithoutName }, ct);
 
@@ -732,6 +744,12 @@ public sealed class CoralApi : ICoralApi
 
     public Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default) =>
         Call<IReadOnlyList<CreditDto>>(HttpMethod.Post, "api/tracks/tags/credits/preview", new CreditsRequestDto { Artist = artist, Title = title }, ct);
+
+    public Task<NamesCheckDto> CheckNames(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default) =>
+        Call<NamesCheckDto>(HttpMethod.Post, "api/tracks/names/check", new TrackNamesDto { Tracks = names }, ct);
+
+    public Task<TagsSaveResultDto> RenameFiles(IReadOnlyList<TrackNameDto> names, CancellationToken ct = default) =>
+        Authorized(() => Request(HttpMethod.Patch, "api/tracks/names", new TrackNamesDto { Tracks = names }), r => Read<TagsSaveResultDto>(r, ct), ct, _slow);
 
     public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
         Authorized(() => Request(HttpMethod.Post, "api/tracks/tags/undo", null), r => Read<TagsSaveResultDto>(r, ct), ct, _slow);

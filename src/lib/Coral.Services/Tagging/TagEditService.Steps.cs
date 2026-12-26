@@ -297,7 +297,7 @@ public partial class TagEditService
         var undone = new TagOperation(save.At, save.Folder) { IsUndo = true, Overrides = save.Overrides, Covers = save.Covers };
         foreach (var step in Enumerable.Reverse(save.Steps).Where(s => s.State == TagStepState.Done))
         {
-            undone.Steps.Add(new TagStep
+            undone.Steps.Add(step.Renames ? step with { Path = step.Target, Target = step.Path, State = TagStepState.Planned } : new TagStep
             {
                 Path = step.Path, Target = TagWriter.CopyNameFor(step.Path), TrackId = step.TrackId,
                 Old = step.New, KeptTag = step.KeptTag, AudioDigest = step.AudioDigest,
@@ -316,7 +316,8 @@ public partial class TagEditService
         {
             // The record is Coral's own, but its paths are checked as if they weren't: in a music folder
             var result = roots.Any(root => LibraryPaths.IsInside(step.Path, root))
-                ? step.Image ? await UndoImage(userId, operation, step) : await UndoSwap(userId, operation, step, cancellationToken)
+                ? step.Renames ? await UndoRename(userId, operation, step)
+                : step.Image ? await UndoImage(userId, operation, step) : await UndoSwap(userId, operation, step, cancellationToken)
                 : new TagWriteResult(TagWriteOutcome.ChangedSince);
             var name = Path.GetFileName(step.Path);
             results.Add(new FileResultDto(step.TrackId ?? Guid.Empty, name, result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,
@@ -397,6 +398,7 @@ public partial class TagEditService
         TagWriteOutcome.NoAccess => NoAccessReason,
         TagWriteOutcome.CannotRead => CannotReadReason,
         TagWriteOutcome.DriveGone => DriveGoneReason,
+        TagWriteOutcome.NameTaken => TakenReason(result.Detail),
         _ => ChangedSinceSave,
     };
 
@@ -407,6 +409,9 @@ public partial class TagEditService
         // Coral-only rows back as they were, in reverse order (a save can touch one row twice)
         foreach (var row in Enumerable.Reverse(operation.Overrides))
         {
+            // Its music folder was removed since: there is no track to change
+            if (!await context.Tracks.AnyAsync(t => t.Id == row.TrackId, cancellationToken))
+                continue;
             var current = await context.TagOverrides.FirstOrDefaultAsync(o => o.TrackId == row.TrackId && o.Key == row.Key, cancellationToken);
             if (!row.Existed)
             {
@@ -485,7 +490,12 @@ public partial class TagEditService
             return;
         }
         foreach (var step in operation.Steps.Where(s => s.State != TagStepState.Done))
-            RecoverSwap(userId, operation, step);
+        {
+            if (step.Renames)
+                await RecoverRename(userId, operation, step);
+            else
+                RecoverSwap(userId, operation, step);
+        }
         // A save cut off goes back, through its Undo; an Undo cut off goes on. Either way every file ends as it was
         await RunUndo(userId, operation.IsUndo ? operation : Reverse(userId, operation), cancellationToken);
     }

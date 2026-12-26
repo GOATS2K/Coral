@@ -40,6 +40,7 @@ public enum ScanType
     Index,   // Regular library indexing (full or incremental)
     Rename,  // Handle file renames to preserve metadata
     Regroup, // Group the files without an album name again, after the folder's choice for them changed
+    Remove,  // Take a music folder out of Coral (MusicLibrary.Removing)
     Tagging  // The tag editor's work (saves, undo, recovery): never beside a scan
 }
 

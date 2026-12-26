@@ -123,6 +123,8 @@ public class ScanAnalysisQueueTests(DatabaseFixture fixture) : TransactionTestBa
         private static IndexEvent Created(string name) => new(IndexerOperation.Create, $"/music/{name}.flac",
             new Track { Id = Guid.NewGuid(), Title = name, AudioFile = new AudioFile { FilePath = $"/music/{name}.flac" } });
 
+        public Task RemoveLibrary(MusicLibrary library) => throw new NotSupportedException();
+        public Task<bool> TakeInFoldersInside(MusicLibrary library, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task DeleteTrack(string filePath) => throw new NotSupportedException();
         public Task HandleRename(string oldPath, string newPath) => throw new NotSupportedException();
     }

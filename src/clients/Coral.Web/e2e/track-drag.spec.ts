@@ -104,7 +104,8 @@ test('Queue and Up next rows go, and still change places', { tag: '@firefox' }, 
   await expect(next.first()).toHaveAccessibleName('Low Tide 2')
 
   await page.getByRole('link', { name: 'See all' }).click()
-  const queue = page.locator('.content .tr')
+  // The album page has the same rows: only the Queue's have a handle
+  const queue = page.locator('.content .tr:has(.handle)')
   await expect(queue.nth(2)).toHaveAccessibleName('Low Tide 3')
   await dragTo(page, queue.nth(2), night(page))
   await expect.poll(() => sent[1]).toEqual([lowTide.tracks[2].id])

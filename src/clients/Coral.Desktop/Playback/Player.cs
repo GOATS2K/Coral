@@ -857,6 +857,24 @@ public sealed partial class Player : ObservableObject
         RefreshNext();
     }
 
+    /// <summary>Shows new tags on the queue's entries. The entries, the sound and the position stay as they are.</summary>
+    public void ShowNew(IReadOnlyList<SimpleTrackDto> tracks)
+    {
+        var fresh = tracks.ToDictionary(t => t.Id);
+        var changed = false;
+        for (var i = 0; i < _queue.Count; i++)
+        {
+            if (!fresh.TryGetValue(_queue[i].Track.Id, out var track) || Same(_queue[i].Track, track)) continue;
+            _queue[i] = _queue[i] with { Track = track };
+            changed = true;
+        }
+        if (changed) Changed();
+
+        // A record compares its lists by reference
+        static bool Same(SimpleTrackDto a, SimpleTrackDto b) =>
+            a == b with { Artists = a.Artists, Genres = a.Genres } && a.Artists.SequenceEqual(b.Artists) && a.Genres.SequenceEqual(b.Genres);
+    }
+
     private void ShuffleUpcoming()
     {
         _unshuffled = _queue.Where(q => !q.Auto).Select(q => q.Id).ToList();

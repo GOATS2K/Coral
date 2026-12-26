@@ -135,6 +135,10 @@ jobs:
       rid: win-x64
       platform: windows
       version: ${{ needs.version.outputs.version }}
+    # Coral's own Last.fm key: tags only, so no pull request and no run by hand has it.
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   server-linux-x64:
     name: Server (linux-x64)
@@ -145,6 +149,9 @@ jobs:
       rid: linux-x64
       platform: linux
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   server-linux-arm64:
     name: Server (linux-arm64)
@@ -155,6 +162,9 @@ jobs:
       rid: linux-arm64
       platform: linux
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   server-macos-arm64:
     name: Server (osx-arm64)
@@ -166,6 +176,9 @@ jobs:
       platform: macos
       mac: ${{ needs.version.outputs.mac }}
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   server-macos-x64:
     name: Server (osx-x64)
@@ -177,6 +190,9 @@ jobs:
       platform: macos
       mac: ${{ needs.version.outputs.mac }}
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   # Each platform's package and checks (desktop.yml), after that platform's libmpv was built and verified.
   desktop-windows:
@@ -187,6 +203,9 @@ jobs:
     with:
       rid: win-x64
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   desktop-linux:
     name: Desktop (linux-x64)
@@ -197,6 +216,9 @@ jobs:
       rid: linux-x64
       full: ${{ needs.version.outputs.desktop == 'full' }}
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   desktop-macos:
     name: Desktop (osx-arm64)
@@ -207,6 +229,9 @@ jobs:
       rid: osx-arm64
       mac: ${{ needs.version.outputs.mac }}
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_API_KEY || '' }}
+      LASTFM_SHARED_SECRET: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.LASTFM_SHARED_SECRET || '' }}
 
   # Tags only, in the "release" environment (limited to v* tags). The one job that signs for macOS: Coral.app and the
   # two macOS server zips.
@@ -584,3 +609,19 @@ jobs:
           if [ -f "source/docs/releases/$GITHUB_REF_NAME.md" ]; then notes=(--notes-file "source/docs/releases/$GITHUB_REF_NAME.md"); fi
           gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Coral $GITHUB_REF_NAME" "${notes[@]}" "${flags[@]}"
+
+  # The Docker image of the release, with Coral's Last.fm key: ghcr.io/goats2k/coral:<version> and :release, the newest
+  # release (betas too). :latest stays main's image, which has no key.
+  server-image:
+    name: Server image
+    needs: [version, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      release: ${{ needs.version.outputs.version }}
+    secrets:
+      LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+      LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}

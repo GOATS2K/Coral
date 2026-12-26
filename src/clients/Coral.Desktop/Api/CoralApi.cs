@@ -52,6 +52,8 @@ public interface ICoralApi
     Task<ArtistListItemDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default);
     /// <summary>Every track at once.</summary>
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
+    /// <summary>These tracks as they are now, in no order; one the library doesn't have is left out.</summary>
+    Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
     /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
@@ -138,6 +140,14 @@ public interface ICoralApi
     /// <summary>The server's OS (paths compare by it). Never cached.</summary>
     Task<SystemInfoDto> SystemInfo(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+
+    Task<LastFmDto> LastFm(CancellationToken ct = default);
+    /// <summary>Starts connecting and answers Last.fm's page. 424 when the server can't reach Last.fm.</summary>
+    Task<LastFmConnectDto> ConnectLastFm(CancellationToken ct = default);
+    /// <summary>Stops waiting for Last.fm's page, or disconnects.</summary>
+    Task DisconnectLastFm(CancellationToken ct = default);
+    /// <summary>The offer to send the plays from before the connection.</summary>
+    Task AnswerLastFmOffer(bool send, CancellationToken ct = default);
 
     // The NVIDIA GPU files (admins; others get 403).
     Task<GpuStatusDto> Gpu(CancellationToken ct = default);
@@ -471,6 +481,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default) => Get<IReadOnlyList<TrackDto>>("api/tracks", ct);
 
+    public Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<IReadOnlyList<SimpleTrackDto>>(HttpMethod.Post, "api/tracks/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
+
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
 
@@ -490,7 +503,7 @@ public sealed class CoralApi : ICoralApi
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/recommendations", ct);
 
     public Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default) =>
-        Get<IReadOnlyList<SimpleTrackDto>>($"api/playlists/{id}/recommendations", ct);
+        Get<IReadOnlyList<SimpleTrackDto>>($"api/playlists/{id}/recommendations?limit=1000", ct);
 
     public Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/radio", ct);
@@ -638,6 +651,20 @@ public sealed class CoralApi : ICoralApi
 
     public Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default) =>
         Get<SoundAnalysisStatusDto>("api/sound-analysis", ct);
+
+    public Task<LastFmDto> LastFm(CancellationToken ct = default) => Get<LastFmDto>("api/integrations/lastfm", ct);
+
+    public Task<LastFmConnectDto> ConnectLastFm(CancellationToken ct = default) =>
+        Call<LastFmConnectDto>(HttpMethod.Post, "api/integrations/lastfm/connect", null, ct);
+
+    public Task DisconnectLastFm(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, "api/integrations/lastfm"), ct);
+
+    public Task AnswerLastFmOffer(bool send, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/integrations/lastfm/recent-plays")
+        {
+            Content = JsonContent.Create(new LastFmRecentPlaysRequest { Send = send }, options: Json),
+        }, ct);
 
     public Task<GpuStatusDto> Gpu(CancellationToken ct = default) => Get<GpuStatusDto>("api/gpu", ct);
 
@@ -822,7 +849,7 @@ public sealed class CoralApi : ICoralApi
     {
         if (_cache is null || path.StartsWith("api/Auth", StringComparison.OrdinalIgnoreCase) || path.StartsWith("api/stream") ||
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
-            path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") ||
+            path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") || path.StartsWith("api/integrations") ||
             path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase) ||
             // Random answers, and every Find text is a new address. Offline, the Tracks page uses the downloads.
             path.StartsWith("api/tracks/shuffle") || path.StartsWith("api/tracks/page") ||

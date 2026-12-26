@@ -58,7 +58,7 @@ public class QuickSearchTests
     private static TrackDto Full(SimpleTrackDto t) => new()
     {
         Id = t.Id, Title = t.Title, DurationInSeconds = t.DurationInSeconds, TrackNumber = 1, DiscNumber = 1, Artists = t.Artists, Genres = [],
-        Favorited = false, Format = t.Format,
+        Favorited = false, Format = t.Format, Key = t.Key, Bpm = t.Bpm, BpmSource = t.BpmSource,
         Album = new SimpleAlbumDto { Id = t.Album.Id, Name = t.Album.Name, Artists = [], ReleaseYear = 2020, CreatedAt = DateTimeOffset.Now, Favorited = false },
     };
 
@@ -120,6 +120,42 @@ public class QuickSearchTests
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             await Task.Delay(20);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task TracksShowKeyAndBpmWhenTheyAreOn()
+    {
+        var track = Make.Track("Low Tide") with
+        {
+            Key = new TrackKeyDto { Camelot = "8A", Name = "A minor", Source = MusicalKeySource.Tag }, Bpm = 174.2, BpmSource = BpmSource.Tag,
+        };
+        _default = Result(tracks: [track, Make.Track("Low Sun")], albums: [Album("Low Tide")]);
+        var ui = await Open();
+        try
+        {
+            await Type(ui, "low");
+            await Settle();
+            Assert.Empty(Cells());
+
+            ui.Shell.TrackInfo.ShowKey = true;
+            ui.Shell.TrackInfo.ShowBpm = true;
+            await Settle();
+            // A track without them keeps empty cells; the album has none
+            Assert.Equal(["8A", "174 BPM", "", ""], Cells().Select(c => c.Text ?? ""));
+            // The selection's "Play" doesn't move them
+            double[] Places() => Cells().Select(c => c.TranslatePoint(default, ui.Window)!.Value.X).ToArray();
+            var before = Places();
+            Press(ui.Window, PhysicalKey.ArrowDown);
+            await Settle();
+            Assert.Equal(before, Places());
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+
+        List<TextBlock> Cells() => ui.Window.GetVisualDescendants().OfType<TrackCells>()
+            .SelectMany(c => c.GetVisualDescendants().OfType<TextBlock>()).Where(t => t.IsEffectivelyVisible).ToList();
     }
 
     // MARK: Keys

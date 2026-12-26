@@ -92,6 +92,21 @@ when you first start the server.
 
 Every account on the server can see the server's folders and add music folders. Give accounts only to people you trust.
 
+## Last.fm
+
+Each user connects their own Last.fm account in Settings. A server built from source, and the Docker image `:latest`,
+have no Last.fm key, so Settings doesn't show it. Make a key at <https://www.last.fm/api/account/create>, put it in
+`config.json` (with Docker: `/config/config.json`), then restart Coral:
+
+```json
+"LastFm": {
+  "ApiKey": "...",
+  "SharedSecret": "..."
+}
+```
+
+Or set the variables `CORAL_LastFm__ApiKey` and `CORAL_LastFm__SharedSecret`. This key wins over the one in a release.
+
 ## Update check
 
 Once a day, the server asks GitHub if there is a new version. To turn this off, set `Enabled` to `false` under

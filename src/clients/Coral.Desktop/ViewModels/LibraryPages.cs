@@ -260,16 +260,15 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     // MARK: More like this
 
-    /// <summary>The server sends up to 50; Show more adds 10 at a time up to that.</summary>
-    public const int RecommendationsMax = 50;
-    private const int RecommendationsStep = 10;
+    private const int RecommendationsFirst = 10;
+    private const int RecommendationsMore = 50;
 
     private List<PlaylistRecommendationViewModel> _recommendations = [];
-    private int _recommendationsShown = RecommendationsStep;
+    private int _recommendationsShown = RecommendationsFirst;
     private bool _recommendationsAsked;
     private int _recommendationsFetch;
 
-    /// <summary>The rows on screen: the first <see cref="RecommendationsStep"/>, plus 10 per Show more.</summary>
+    /// <summary>The rows on screen: the first <see cref="RecommendationsFirst"/>, plus <see cref="RecommendationsMore"/> per Show more.</summary>
     public ObservableCollection<PlaylistRecommendationViewModel> MoreLikeThis { get; } = [];
     /// <summary>The server answered. Until then (and after a failed request) the section stays hidden.</summary>
     [ObservableProperty] private bool _recommendationsLoaded;
@@ -279,7 +278,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     public bool HasMoreLikeThis => MoreLikeThis.Count > 0;
     /// <summary>"Coral hasn’t analysed these tracks yet." (iOS copy).</summary>
     public bool NoMoreLikeThis => ShowRecommendations && _recommendations.Count == 0;
-    public bool CanShowMore => _recommendations.Count > _recommendationsShown && _recommendationsShown < RecommendationsMax;
+    public bool CanShowMore => _recommendations.Count > _recommendationsShown;
 
     partial void OnRecommendationsLoadedChanged(bool value) => ShownChanged();
 
@@ -291,8 +290,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         {
             var tracks = await Api.RecommendationsForPlaylist(Id);
             if (fetch != _recommendationsFetch) return;
-            _recommendations = tracks.Take(RecommendationsMax).Select(Recommendation).ToList();
-            _recommendationsShown = RecommendationsStep;
+            _recommendations = tracks.Select(Recommendation).ToList();
+            _recommendationsShown = RecommendationsFirst;
             RecommendationsLoaded = true;
             RefreshMoreLikeThis();
         }
@@ -339,7 +338,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     [RelayCommand]
     private void ShowMore()
     {
-        _recommendationsShown = Math.Min(_recommendationsShown + RecommendationsStep, RecommendationsMax);
+        _recommendationsShown += RecommendationsMore;
         RefreshMoreLikeThis();
     }
 

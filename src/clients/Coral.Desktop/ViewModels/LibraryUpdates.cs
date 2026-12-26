@@ -88,8 +88,21 @@ public sealed partial class ShellViewModel
         if (Offline) return;
         CurrentPage?.EnsureLoaded().Forget();
         LoadSidebar().Forget();
+        RefreshQueue().Forget();
         // New long tracks to offer, or a tracklist changed while the hub was down
         LoadMixes().Forget();
+    }
+
+    /// <summary>
+    /// The queue's tracks with their new tags, in the player bar, Now playing, the Queue page and the system's media
+    /// controls. While another device plays, that device does this, and its queue comes here.
+    /// </summary>
+    private async Task RefreshQueue()
+    {
+        if (Player.Remote is not null || Player.Queue.Count == 0) return;
+        var version = LibraryVersion;
+        var tracks = await Api!.ReadTracks(Player.Queue.Select(q => q.Track.Id).Distinct().ToList());
+        if (version == LibraryVersion && Player.Remote is null) Player.ShowNew(tracks);
     }
 
     /// <summary>How often Home asks again while a large scan saves its tracks in batches.</summary>

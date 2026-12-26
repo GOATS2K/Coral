@@ -153,7 +153,7 @@ public class TagWriter(ILogger<TagWriter> logger)
                     if (!format.Snapshot(written).AsSpan().SequenceEqual(snapshot))
                         return "the tag is not the one kept";
                 }
-                return await OtherReaders(path, temp, null, cancellationToken);
+                return await OtherReaders(format, path, temp, null, cancellationToken);
             });
 
     private async Task<TagWriteResult> WriteCopyCoreAsync(string path, string temp, FileStamp? expected, Action<ITagFormat, Stream, Stream> write,
@@ -380,21 +380,21 @@ public class TagWriter(ILogger<TagWriter> logger)
         if (!SamePictures(pictures, written.Pictures))
             return "the pictures differ";
 
-        return await OtherReaders(path, temp, expected.TryGetValue(TagKeys.Title, out var title) ? title : null, cancellationToken, changes.Cover?.Picture);
+        return await OtherReaders(format, path, temp, expected.TryGetValue(TagKeys.Title, out var title) ? title : null, cancellationToken, changes.Cover?.Picture);
     }
 
     /// <summary>
     /// A reader other than Coral's own: ATL, which the scan uses, reads the copy as the same audio (and the new title).
     /// The audio bytes are compared before this, so nothing needs to be decoded.
     /// </summary>
-    private static Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken,
+    private static Task<string?> OtherReaders(ITagFormat format, string path, string temp, string? title, CancellationToken cancellationToken,
         FilePicture? cover = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         // Each read closes its file again before the swap: Windows can't move a file that is open
         var atlBefore = AtlFile.Read(path, t => new AtlSeen(t.AudioFormat.MainID, t.DurationMs, t.Title));
         var atlAfter = AtlFile.Read(temp, t => new AtlSeen(t.AudioFormat.MainID, t.DurationMs, t.Title));
-        if (atlAfter.Format != atlBefore.Format || Math.Abs(atlAfter.DurationMs - atlBefore.DurationMs) > 1)
+        if (atlAfter.Format != atlBefore.Format || Math.Abs(Length(temp, atlAfter) - Length(path, atlBefore)) > 1)
             return Task.FromResult<string?>("ATL reads the copy as other audio");
         // ATL trims a title's spaces at its ends
         if (title != null && !title.Contains(';') && atlAfter.Title.Trim() != title.Trim())
@@ -402,6 +402,12 @@ public class TagWriter(ILogger<TagWriter> logger)
         if (cover != null && AtlFile.Read(temp, t => AlbumArtworkSource.Picture(t)?.PictureData.AsSpan().SequenceEqual(cover.Data)) != true)
             return Task.FromResult<string?>("ATL reads another cover");
         return Task.FromResult<string?>(null);
+
+        double Length(string file, AtlSeen seen)
+        {
+            using var stream = OpenRead(file);
+            return format.LengthMs(stream) ?? seen.DurationMs;
+        }
     }
 
     /// <summary>The tags the copy must have: the old ones with the changes.</summary>

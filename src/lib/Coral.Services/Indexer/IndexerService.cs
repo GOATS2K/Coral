@@ -442,7 +442,7 @@ public partial class IndexerService : IIndexerService
 
     /// <summary>
     /// Queues the album's artwork (see AlbumArtworkSource). A folder that is one album: its image (the user's choice),
-    /// kept once the album has artwork; with no image there, its tracks' art. Anywhere else (Downloads, loose files):
+    /// kept once the album has artwork; with no image there, or an all-black one, its tracks' art. Anywhere else (Downloads, loose files):
     /// the first of these tracks with embedded art that reads completely, never the folder's image. On a rescan a
     /// track's own art replaces what the album had, and an album that gained tracks from another (regrouped, tags
     /// fixed) is picked again.
@@ -489,6 +489,9 @@ public partial class IndexerService : IIndexerService
                 _albumsPickedThisScan.Add(album.Id);
                 return;
             }
+            // An all-black image shows nothing: the tracks' own art is used instead
+            if (await SlowDisk.Read(() => ArtworkImage.AllBlack(folderImage), cancellationToken))
+                folderImage = null;
         }
         if (folderImage == null && !embedded)
         {

@@ -31,9 +31,13 @@ it back. Ableton's file always has its tune's name.
 whether the new folder has room for it.
 
 - **The album's own folder** is `AlbumIdentity.AlbumDirectory` of the file, so CD1 and CD2 count as their parent.
-  - The folder above counts too when its name has the album's name in it and is not the artist's name. "All Eyez On Me" needs
-    this: its music is in `Part 01` and `Part 02`, and `cover.jpg` is above them.
-  - An artist's folder does not match, so its picture stays. A music folder itself never counts.
+  - The folder above counts only when all of this is true: the album's music is split over two or more folders directly in it,
+    its name has the album's name in it and is not the artist's name, and the names of those folders do not have the album's
+    name. "All Eyez On Me" needs this: its music is in `Part 01` and `Part 02`, and `cover.jpg` is above them.
+  - So an artist's picture stays. "Korn - Discography" with the one folder "Korn" has no split album. With "Korn (CD 1)" and
+    "Korn (CD 2)", those folders have the album's name, so each is an album folder and the one above is not.
+  - When in doubt, the files above stay. An album with only `Part 01` leaves a cover above it behind, which #539 moved.
+  - A music folder itself never counts.
 - **All or nothing.** The rest goes when every music file in the own folder and below it goes to one album folder. Music that
   Coral does not know, or a file that is not on the disk, keeps the rest where it is. It is checked again after the music
   moved, as for the cover today.
@@ -95,7 +99,8 @@ Server (`TagEditServiceTests.Folders.cs` and `.Names.cs`), real files, bytes com
 - Half an album moves, or a music file Coral does not know is there: the rest stays.
 - A name taken in the new folder: both files keep their bytes, the result names the file, the others go.
 - `CD1` and `CD2` into one folder and into `Disc 1` and `Disc 2`, each with a `rip.log`. `Part 01` and `Part 02` with files above them.
-- An artist's picture and a text file in the folder above stay. Files next to loose music in a music folder stay.
+- An artist's picture and a text file in the folder above stay: "Moon Band" with one album, "Tide - Discography" with the
+  self-titled album in one folder, and with it in "Tide (CD 1)" and "Tide (CD 2)". Files next to loose music in a music folder stay.
 - A new folder below the old one. A link to a folder outside: nothing behind it moves.
 - `TheCoverStays` keeps its "half" case. With an image or other music in the new folder, the cover now goes, and both images are there.
 - `AStopInAMove_PutsTheAlbumBack` gets stops at an `.asd` and in the middle of the rest, for the move and for its Undo.
@@ -120,10 +125,9 @@ None that stop the work. I assumed:
 Known limits:
 
 - Undo does not make empty subfolders again.
-- An artist's folder that has the album's name in it, is spelled otherwise than the artist's tag, and holds only this album
-  counts as the album's folder.
+- Files above a split album stay when its folders have the album's name too ("Tide/Tide CD1", "Tide/Tide CD2").
 
 ## Size
 
-About 130 lines of app code: 115 on the server, 15 in the two apps. About 60 lines go, most of them the cover's own rules.
+About 135 lines of app code: 120 on the server, 15 in the two apps. About 60 lines go, most of them the cover's own rules.
 Generated files are not counted.

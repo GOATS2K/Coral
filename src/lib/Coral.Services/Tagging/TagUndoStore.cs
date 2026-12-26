@@ -36,7 +36,7 @@ public record TagStep
     /// <summary>An image that goes: New stays null.</summary>
     public bool Removes { get; init; }
 
-    /// <summary>The file at Path gets the name Target, also in another folder, and no copy is made. Old: the file, the same under both names. Without a TrackId it is the album's cover image.</summary>
+    /// <summary>The file at Path gets the name Target, also in another folder, and no copy is made. Old: the file, the same under both names. Without a TrackId it is a file that goes along with the music.</summary>
     public bool Renames { get; init; }
 
     /// <summary>The digest of the file's audio, which the swap keeps.</summary>

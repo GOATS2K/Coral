@@ -2882,7 +2882,7 @@ export interface components {
                 [key: string]: components["schemas"]["NameProblem"];
             };
             /** Format: int32 */
-            coverImages: number;
+            oldFolders: number;
             folders: {
                 [key: string]: string;
             };

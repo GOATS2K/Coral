@@ -6,6 +6,7 @@ using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
+using NSubstitute;
 using Velopack;
 using Velopack.Logging;
 
@@ -823,6 +824,23 @@ public class UpdateTests : IDisposable
         Assert.Equal(1, after.Index);
         Assert.True(after.Paused);
         Assert.Equal(tracks[1].Id, after.Current!.Track.Id);
+    }
+
+    [Fact]
+    public async Task MusicFromLastTimeStaysPausedWhenTheServerAnswersLate()
+    {
+        var api = Make.Api();
+        var link = await api.Stream(Guid.NewGuid(), "original", "original");
+        api.Stream(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>()).Returns(
+            _ => throw CoralApiException.UnreachableServer(new HttpRequestException()), _ => link);
+        var engine = new FakeEngine();
+        var player = new Player(engine, () => api) { Autoplay = false };
+        player.Resume(new PlayerState([new QueueItem(Make.Track("One"), null)], 0, false, 42, false, null, RepeatMode.Off, false, null, null));
+        await Until(() => engine.Playlist.Count > 0); // it asks again after 5 s
+        player.Handle(new EngineEvent.FileLoaded());
+        Assert.True(player.Paused);
+        Assert.Equal(42, player.Position);
+        Assert.DoesNotContain("play", engine.Calls);
     }
 
     [Fact]

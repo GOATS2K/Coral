@@ -117,9 +117,9 @@ public sealed class ThisComputer : IAsyncDisposable
         return true;
     });
 
-    /// <summary>A track's file, for mpv to open; null without the built-in server or for an unknown track.</summary>
+    /// <summary>A track’s file, for mpv to open, once the library is open; null without the built-in server or for an unknown track.</summary>
     public async Task<string?> FileOf(Guid trackId, CancellationToken ct = default) =>
-        Current is EmbeddedConnection e ? await e.Coral.GetLocalFile(trackId, ct) : null;
+        await Ready(ct) is EmbeddedConnection e ? await e.Coral.GetLocalFile(trackId, ct) : null;
 
     /// <summary>
     /// This device on the library on this computer: sent with every sign-in, so the server signs the same device in

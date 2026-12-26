@@ -49,6 +49,9 @@ INFO or NAME and AUTH. INFO is read as UTF-8, or as Latin-1 when it isn't valid 
 **Writing.**
 
 - Every chunk keeps its place and order. A file without an ID3 chunk gets one (v2.3) at the end: `id3 ` in WAV, `ID3 ` in AIFF.
+- **A new tag starts full.** The new ID3 chunk first gets every known tag Coral shows for the file (from INFO, or NAME and
+  AUTH), then the change. So after a save of only the genre, an app that reads only ID3 still finds the title and artist.
+  An ID3 chunk that lacks some of these tags gets them in the same way. A new INFO gets every tag of its list from ID3.
 - With two ID3 chunks, both stay, each with its own version and frames (one can hold Serato or Traktor data). The change
   goes into both. Known tags the older one holds also get the value Coral shows, so no old title is left. A new or
   removed cover goes into both as well.
@@ -64,18 +67,23 @@ INFO or NAME and AUTH. INFO is read as UTF-8, or as Latin-1 when it isn't valid 
 | Form | What happens |
 |---|---|
 | Wrong RIFF or FORM size, every chunk whole | Written, with the right size |
-| Bytes after the last chunk, outside the stated size, or only zeros | Written. They stay at the end, byte for byte |
+| Only zeros after the last chunk | Written. They stay at the end, byte for byte |
 | Pad byte counted in the ID3 chunk's size (the tester's AIFF), or zeros after the tag in its chunk | Written. The chunk then ends with the tag |
 | Other bytes after the tag in its chunk | Written. They stay there |
 | The tag says it is longer than its chunk, every frame fits | Written, with the right size |
 | No pad byte after an odd last chunk | Written. The pad byte is added when a chunk follows |
 | A frame that goes past the chunk; a chunk that goes past the file | Refused |
-| Other bytes at the end that the stated size includes, or that hold `ID3`, `id3 ` or `INFO` | Refused: a tag could hide there |
+| Any other bytes that belong to no chunk: a chunk's size is 4 bytes off, or padding stands between chunks | Refused: a whole `id3 ` chunk can stand behind them |
+| A file of 0 bytes, or too short for its header | Refused |
 | No `fmt ` or `data` (`COMM` or `SSND`), or two of one | Refused |
 | RF64, BW64, RIFX, an ID3 tag before `RIFF`, a result over 4 GB | Refused |
 
-A refused file shows the line Coral has for this: "Coral cannot write the tags of this file.", with "Save in Coral". The
-exact cause goes into the exception, as for the other formats.
+The user's 3 WAVs with junk are of that kind: ffprobe, ATL and Coral don't see the tag behind it. Coral never looks for the
+tag and never adds a second one.
+
+A refused file is not changed, and its changes can be saved in Coral. `ChunkFile` refuses with
+`UnsupportedTagFormatException`, so the editor and the save both show the line Coral has for this: "Coral cannot write the tags of this file.", with "Save in Coral". The exact cause goes into the exception,
+as for the other formats.
 
 **Checks before the swap**, as for the other formats, in `TagWriter`:
 
@@ -119,7 +127,13 @@ Tests run on files built in the test, with ffmpeg audio in 16 and 24 bit:
   - `ID3 ` (v2.3 and v2.4) and a later `id3 `, each with its own title, Serato data and cover
   - the tester's AIFF: COMM, SSND, `ID3 ` v2.3, no padding, a 300 kB cover, the pad byte counted
   - INFO only, NAME and AUTH only, no tag, a title in UTF-8, AIFF-C (`sowt`)
-- One test for each row of "Unusual files". A refused file stays as it was.
+- A save of only the genre on a file with INFO only, and on one with NAME and AUTH only. The bytes of the new ID3 chunk
+  alone, read with `Mp3File`, hold the genre and every tag the file had. The same for an ID3 chunk without a title next to
+  an INFO with one, and for a new INFO in a WAV with only ID3.
+- One test for each row of "Unusual files". A refused file stays as it was. For hidden tags there are three files with a
+  whole `id3 ` chunk (v2.3): behind a chunk whose size is 4 too small, behind one 4 too large, and behind padding.
+- A WAV with a hidden tag and an .aiff of 0 bytes in the editor (`TagEditServiceTests`): the line shows, and "Save in Coral"
+  works for the WAV. For the empty file the test also checks that the editor opens without an error.
 - The two tests that use a WAV as the type Coral can't write use an M4A.
 - The scan reads the new values after a save (`TagEditServiceTests`), and Undo there.
 

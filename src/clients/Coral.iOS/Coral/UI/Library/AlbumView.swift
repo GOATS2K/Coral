@@ -110,6 +110,7 @@ struct AlbumView: View {
             } else if let detail {
                 // The server didn't answer: the saved tracks stay under the notice.
                 if loadFailed { LoadFailedNotice { reload += 1 }.padding(.top, 20) }
+                MixOffer(tracks: detail.tracks).padding(.top, 20)
                 tracks(detail).padding(.top, 16)
                 if !app.reachability.offline { similarSection.padding(.top, 32) }
             } else if let error = loader.errorMessage {

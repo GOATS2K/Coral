@@ -45,6 +45,8 @@ struct MixTuneRow: View {
     let played: Bool
     /// The hairline under it: not between the tunes of a double.
     let line: Bool
+    /// "Maybe · 3 matches" on the mix's page, where the menu has Choose track.
+    var countMatches = false
     let action: () -> Void
 
     var body: some View {
@@ -65,7 +67,7 @@ struct MixTuneRow: View {
                         .foregroundStyle(playing ? accent.playingText : tune.unknown || tune.maybe ? accent.secondary : Theme.fg)
                     if !tune.artistLine.isEmpty {
                         HStack(spacing: 6) {
-                            if tune.maybe { MaybePill() }
+                            if tune.maybe { MaybePill(matches: countMatches ? tune.matches.count : 1) }
                             Text(tune.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                         }
                     }

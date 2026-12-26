@@ -8,6 +8,7 @@ struct MixPage: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let id: String
+    @State private var choosing: MixTune?
 
     private var mix: Mix? { player.mix.mixes[id] }
     private var artwork: Artwork? { mix.flatMap { app.catalog.artwork($0.track.album.id) } }
@@ -20,6 +21,7 @@ struct MixPage: View {
         } menu: {
             if let mix { TrackMenuItems(track: mix.track) }
         }
+        .sheet(item: $choosing) { ChooseTrackSheet(tune: $0) }
         .onAppear { lighting?.lightPage(app.api?.url(artwork?.medium), in: section) }
     }
 
@@ -64,10 +66,10 @@ struct MixPage: View {
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, tune in
                 let doubled = i + 1 < lines.count && lines[i + 1].over
                 HStack(spacing: 4) {
-                    MixTuneRow(tune: player.mix.checked(tune), playing: playing.contains(tune.id), played: false, line: !doubled) {
+                    MixTuneRow(tune: player.mix.checked(tune), playing: playing.contains(tune.id), played: false, line: !doubled, countMatches: true) {
                         if !app.explainGreyed(mix.track) { play(mix, from: Double(tune.start)) }
                     }
-                    if let track = tune.track { menu(tune, track) }
+                    if tune.track != nil || tune.matches.count > 1 { menu(tune) }
                 }
                 .greyed(app.greyed(track: id))
             }
@@ -75,19 +77,22 @@ struct MixPage: View {
         .overlay(alignment: .top) { Theme.line.frame(height: 1) }
     }
 
-    private func menu(_ tune: MixTune, _ track: Track) -> some View {
+    private func menu(_ tune: MixTune) -> some View {
         Menu {
             if player.mix.checked(tune).maybe {
                 Button { withAnimation(Theme.ease) { player.mix.confirm(tune.id) } } label: { Label("This is right", systemImage: "checkmark") }
-                Divider()
             }
-            TrackMenuItems(track: track)
+            if tune.matches.count > 1 {
+                Button { choosing = tune } label: { Label("Choose track", systemImage: "list.bullet") }
+            }
+            Divider()
+            if let track = tune.track { TrackMenuItems(track: track) }
         } label: {
             Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .tint(Theme.fg).padding(.trailing, -10)
-        .accessibilityLabel("More options for \(track.title)")
+        .accessibilityLabel("More options for \(tune.name)")
     }
 
     private func play(_ mix: Mix, from start: Double) {

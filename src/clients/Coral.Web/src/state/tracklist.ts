@@ -16,6 +16,9 @@ export const shownMixAtom = atom((get) => {
   return mix && mix.tunes.length > 0 && get(currentAtom)?.track.id === mix.track.id ? mix : null
 })
 
+/** Up next was picked in the panel beside the player, for this mix. The next mix starts with its tracklist. */
+export const upNextPickedAtom = atom<string | null>(null)
+
 /** The tune at a position. One played over it ("w/") doesn't take its place. */
 export const tuneAt = (tunes: Tune[], position: number) => tunes.filter((t) => !t.over && t.start <= position).at(-1) ?? null
 

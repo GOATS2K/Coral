@@ -119,6 +119,53 @@ public class MixTests
         Assert.IsType<MixPageViewModel>(ui.Shell.CurrentPage);
     }
 
+    [AvaloniaFact]
+    public async Task ThePanel_SwitchesBetweenTheTracklistAndUpNext()
+    {
+        var ui = await Playing(1100);
+        var window = ui.Window(1280, 800);
+        try
+        {
+            await Page(ui);
+            ui.Shell.NowPlayingOpen = true;
+            await Shot(window, "panel-tracklist");
+            var now = ui.Shell.NowPlaying;
+            Assert.Equal("Last Boat", now.AfterMix?.Title);
+            Assert.True(window.GetVisualDescendants().OfType<MixPanel>().Single().IsEffectivelyVisible);
+
+            Title("Up next").Command!.Execute(null);
+            await Shot(window, "panel-up-next");
+            Assert.True(window.GetVisualDescendants().OfType<NowPlayingPanel>().Single().IsEffectivelyVisible);
+            // An edit or a new search of the same mix keeps the choice
+            _mix = _mix with { Revision = 2 };
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.True(now.ShowsUpNext);
+
+            ui.Shell.NowPlayingOpen = false;
+            ui.Shell.UpNextWidth = 300;
+            ui.Shell.NowPlayingOpen = true;
+            await Shot(window, "panel-up-next-narrow");
+            Assert.Equal(17, Title("Up next").FontSize);
+            Title("Tracklist").Command!.Execute(null);
+            await Shot(window, "panel-tracklist-narrow");
+            Assert.True(now.ShowsTracklist);
+
+            // After the mix only Up next is left, and the next mix starts with its tracklist
+            now.UpNextPicked = true;
+            ui.Player.Jump(1);
+            Assert.False(now.HasTracklist);
+            ui.Player.Jump(0);
+            await Until(() => now.HasTracklist);
+            Assert.True(now.ShowsTracklist);
+
+            Button Title(string text) => window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Classes.Contains("panelTitle") && b.Content as string == text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(100, 214)]
     [InlineData(214, 655)] // "w/" is no step

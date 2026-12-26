@@ -27,7 +27,7 @@ import { PlayerBar } from './ui/Player'
 import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { MixPage, MixPanel } from './ui/Tracklist'
-import { shownMixAtom } from './state/tracklist'
+import { shownMixAtom, upNextPickedAtom } from './state/tracklist'
 import { mixMoved, useFoundMixes, usePlayingMix } from './lib/mixes'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
@@ -219,8 +219,11 @@ function ToArtist() {
   return <Navigate to={`/artists/${id}`} replace />
 }
 
-/** While a mix plays, its tracklist takes the place of Up next once it has lines. */
+/** While a mix with lines plays, the panel shows its tracklist, or Up next once that is picked. */
 function SidePanel({ style }: { style: React.CSSProperties }) {
   const mix = useAtomValue(shownMixAtom)
-  return mix ? <MixPanel mix={mix} style={style} /> : <NowPlayingPanel style={style} />
+  const [picked, pick] = useAtom(upNextPickedAtom)
+  const id = mix?.track.id ?? null
+  useEffect(() => { if (picked && picked !== id) pick(null) }, [picked, id, pick])
+  return mix && picked !== id ? <MixPanel mix={mix} style={style} /> : <NowPlayingPanel style={style} />
 }

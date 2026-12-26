@@ -16,6 +16,8 @@ import { foundMixesAtom, foundText, knownTunes, maybeTunes, shownMixAtom, tuneAr
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
+import { AfterMix } from './NowPlaying'
+import { PanelTitles } from './PanelTitles'
 import { Page } from './Shell'
 import { EmptyLine, PageState, Spinner } from './States'
 import { TrackRow, TrackSubtitle } from './TrackRow'
@@ -267,7 +269,7 @@ function WorkCard({ icon, title, text, open, hide }: { icon: ReactNode; title: s
   )
 }
 
-/** Beside the player, in the place of Up next while a mix plays. It follows the mix. */
+/** Beside the player while a mix plays. It follows the mix, and its header switches to Up next. */
 export function MixPanel({ mix, style }: { mix: Mix; style: React.CSSProperties }) {
   const setOpen = useSetAtom(nowPlayingOpenAtom)
   const [view, setView] = useState<View>({ kind: 'list' })
@@ -281,10 +283,11 @@ export function MixPanel({ mix, style }: { mix: Mix; style: React.CSSProperties 
       <div className="np-wash" aria-hidden="true" />
       <div className="panel tl-panel">
         <div className="np-head">
-          <h2>Tracklist</h2>
+          <PanelTitles />
           <button className="ib" aria-label="Close the tracklist" onClick={() => setOpen(false)}><I.Close size={18} /></button>
         </div>
         <Rows mix={mix} show={setView} follow />
+        <AfterMix />
       </div>
       <Views mix={mix} view={view} setView={setView} />
     </aside>

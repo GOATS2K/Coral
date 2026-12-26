@@ -319,12 +319,27 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
     const from = await width()
     await page.getByRole('separator', { name: 'Width of Up next' }).press('ArrowLeft')
     await expect.poll(width).toBeGreaterThan(from)
+    // What comes after the mix, and all of Up next behind the other title
+    const tracklist = page.getByRole('complementary', { name: 'Tracklist' })
+    await expect(tracklist.getByRole('heading', { name: 'After this mix' })).toBeVisible()
+    await expect(tracklist.getByRole('listitem', { name: 'Low Tide 3' })).toBeVisible()
+    await tracklist.getByRole('button', { name: 'Up next' }).click()
+    const upNext = page.getByRole('complementary', { name: 'Up next' })
+    await expect(upNext.getByRole('listitem', { name: 'Low Tide 3' })).toBeVisible()
+    await expect(upNext.getByRole('link', { name: 'See all' })).toBeVisible()
+    await upNext.getByRole('button', { name: 'Tracklist' }).click()
+    await expect(tracklist).toBeVisible()
+    await tracklist.getByRole('button', { name: 'Up next' }).click()
   }
   // Past the last tune the queue moves on
   await next.click()
   await expect(now).toContainText('Low Tide 3')
   await expect(now).not.toContainText('Night Ferry Mix')
-  if (wide) await expect(page.getByRole('complementary', { name: 'Up next' })).toBeVisible()
+  if (!wide) return
+  await expect(page.getByRole('complementary', { name: 'Up next' })).toBeVisible()
+  // The next mix starts with its tracklist
+  await page.getByRole('button', { name: 'Previous track' }).click()
+  await expect(page.getByRole('complementary', { name: 'Tracklist' })).toBeVisible()
 })
 
 test('a mix that can’t play is skipped, past its tunes', async ({ page, server }, info) => {

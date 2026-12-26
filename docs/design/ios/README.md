@@ -94,7 +94,7 @@ At the accessibility text sizes (AX1 to AX5), on an iPhone SE too, everything ca
   whole. "Hidden from recommendations" stops growing at AX3.
 - Text wraps. A row has a minimum height, never a fixed one.
 - A menu or sheet higher than the screen scrolls. It is never higher than its content, so a tap below it closes it. The
-  download sheet's button stays in view.
+  download sheet's button stays in view, and so do the buttons of New playlist and Add folder above the keyboard.
 - With a title in the page bar, back is only its chevron, in a 44pt target.
 - These keep a fixed size, because their place does: the account circle's initial (15pt), the A to Z letters (11pt), the mini
   player's text (it stops at xxLarge). Touch and hold shows the circle and the mini player's title large.

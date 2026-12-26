@@ -61,6 +61,8 @@ struct FittedScroll<Content: View>: View {
 struct FittedSheet<Content: View, Bottom: View>: View {
     /// The height it opens with, before the content is measured.
     let opening: CGFloat
+    /// Lower content is centred in this height.
+    var minimum: CGFloat = 0
     @ViewBuilder let content: Content
     @ViewBuilder let bottom: Bottom
     @State private var contentHeight: CGFloat?
@@ -70,9 +72,10 @@ struct FittedSheet<Content: View, Bottom: View>: View {
         VStack(spacing: 0) {
             ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 } }
                 .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: contentHeight)
             bottom.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
         }
-        .presentationDetents([.height(contentHeight.map { $0 + bottomHeight } ?? opening)])
+        .presentationDetents([.height(contentHeight.map { max(minimum, $0 + bottomHeight) } ?? opening)])
         .presentationDragIndicator(.visible)
     }
 }

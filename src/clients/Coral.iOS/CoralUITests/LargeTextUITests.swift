@@ -14,11 +14,20 @@ final class LargeTextUITests: CoralUITestCase {
         return name
     }
 
+    /// Half a screen at a time: scrollTo's swipe goes past a button between two tall rows.
+    private func dragTo(_ element: XCUIElement) -> Bool {
+        for _ in 0..<10 where !(element.exists && element.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+        }
+        return element.exists && element.isHittable
+    }
+
     func testDownloadSheet() throws {
         signIn()
         let name = try openTheAlbum()
         let circle = app.buttons["Download \(name)"].firstMatch
-        XCTAssertTrue(scrollTo(circle), "no download circle")
+        XCTAssertTrue(dragTo(circle), "no download circle")
         let confirm = app.buttons["download-confirm"]
         tap(circle, opens: confirm, "the download circle")
         settledShot("large-download-sheet")
@@ -31,13 +40,13 @@ final class LargeTextUITests: CoralUITestCase {
         signIn()
         let name = try openTheAlbum()
         let play = app.buttons["Play \(name)"].firstMatch
-        XCTAssertTrue(scrollTo(play), "no Play")
+        XCTAssertTrue(dragTo(play), "no Play")
         tapWhenReady(play, "Play")
         openNowPlaying()
         let more = app.buttons["np-more"].firstMatch, equalizer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equalizer'")).firstMatch
         tap(more, opens: equalizer, "More options")
         settledShot("large-more-options")
-        XCTAssertTrue(scrollTo(equalizer), "Equalizer can't be reached")
+        XCTAssertTrue(dragTo(equalizer), "Equalizer can't be reached")
         // The dimmed page beside the menu closes it. No element of its own is there to tap.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap()
         XCTAssertTrue(equalizer.disappears(within: 5), "a tap beside the menu didn't close it")
@@ -59,13 +68,14 @@ final class MoreOptionsUITests: CoralUITestCase {
         openAlbum(name)
         tapWhenReady(app.buttons["Play \(name)"].firstMatch, "Play")
         openNowPlaying()
-        let details = app.buttons["Track details"].firstMatch, menu = app.otherElements["Track options"].firstMatch
-        tap(app.buttons["np-more"].firstMatch, opens: details, "More options")
+        // The menu's rows: Equalizer, then one for each artist.
+        let equalizer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equalizer'")).firstMatch
+        tap(app.buttons["np-more"].firstMatch, opens: equalizer, "More options")
         settle()
-        let below = menu.frame.maxY + 40
-        XCTAssertLessThan(below, app.frame.maxY, "the menu fills the screen")
-        // The page has no element of its own under the menu.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: menu.frame.midX, dy: below)).tap()
-        XCTAssertTrue(details.disappears(within: 5), "a tap below the menu didn't close it")
+        let row = equalizer.frame
+        XCTAssertLessThan(row.maxY, app.frame.height * 0.75, "the menu fills the screen")
+        // Under the menu, in its column. The page has no element of its own there.
+        app.coordinate(withNormalizedOffset: CGVector(dx: row.midX / app.frame.width, dy: 0.95)).tap()
+        XCTAssertTrue(equalizer.disappears(within: 5), "a tap below the menu didn't close it")
     }
 }

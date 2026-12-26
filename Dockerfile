@@ -37,7 +37,14 @@ COPY --from=frontend-build /src/src/clients/Coral.Web/dist/ src/server/Coral.Api
 # The commit and its date for Settings › About (Directory.Build.targets); the version comes from VERSION.
 ARG CORAL_COMMIT=""
 ARG CORAL_COMMIT_DATE=""
-RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && \
+# A release (server-image.yml) gives its version and Coral's Last.fm key. The key is a build secret: it is in no layer's
+# history. Docker's cache doesn't look at secrets, so the version makes a release build this step again.
+ARG CORAL_RELEASE=""
+RUN --mount=type=secret,id=lastfm_api_key --mount=type=secret,id=lastfm_shared_secret \
+    export LASTFM_API_KEY="$(cat /run/secrets/lastfm_api_key 2>/dev/null)" \
+           LASTFM_SHARED_SECRET="$(cat /run/secrets/lastfm_shared_secret 2>/dev/null)" && \
+    echo "Release: ${CORAL_RELEASE:-none}" && \
+    RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && \
     dotnet publish src/server/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
     -r "$RID" --self-contained \
     -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true \

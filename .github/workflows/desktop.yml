@@ -2,7 +2,7 @@ name: Desktop package
 
 # One Coral Desktop package (Packaging/package.sh) and its checks, for one RID. The Release workflow calls it once per
 # platform, each after that platform's libmpv was built and verified, so one platform's missing runner doesn't stop
-# the others. It gets no secrets.
+# the others. Its only secret is Coral's Last.fm key, on a tag and only in the step that builds the package.
 on:
   workflow_call:
     inputs:
@@ -22,6 +22,12 @@ on:
         description: the runner for osx-arm64 (Release's version job)
         type: string
         default: macos-latest
+    secrets:
+      LASTFM_API_KEY:
+        description: Coral's own Last.fm key, with its secret. Empty but for a tag; the build then has no Last.fm.
+        required: false
+      LASTFM_SHARED_SECRET:
+        required: false
 
 permissions:
   contents: read
@@ -52,6 +58,9 @@ jobs:
           # For licenses/SOURCES.txt: a pull request's own commit (its merge commit is not kept).
           CORAL_SOURCE_REPO: ${{ github.repository }}
           CORAL_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Read by Directory.Build.targets. In no other step.
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
         run: |
           src/clients/Coral.Desktop/Packaging/package.sh ${{ inputs.rid }} ${{ inputs.version }} \
             "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/package"

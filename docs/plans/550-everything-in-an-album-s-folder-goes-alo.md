@@ -44,11 +44,13 @@ whether the new folder has room for it.
 - **Where a file goes.** It keeps its place: `Scans/back/01.png` goes to `<new>/Scans/back/01.png`.
   - The files of a disc folder follow its music when that goes to a disc folder of its own (`CD1` → `Disc 1`). Otherwise the
     subfolder keeps its name (`<new>/CD1/rip.log`), so two logs with one name never meet.
-  - One exception, as today: when the only cover is in a disc folder and the discs become one folder, it goes next to the music.
-    Coral looks for it there.
+  - **The cover**, as #539 does: when the new album folder has no cover of its own after the move, the first one found in the
+    folders with music goes there. Also when CD1 and CD2 have one each, and from folders like `Part 01`.
 - **Steps.** One `TagStep.Renames` without a track per file, as the cover has now. Recovery and Undo need no new kind of step.
 - **Nothing is overwritten.** A name that is taken in the new folder stays. The user sees it in the "1 file not renamed"
   dialog that is there today, with "Another file is named rip.log."
+  - Files the system makes (`.DS_Store`, `Thumbs.db`, `desktop.ini`) stay without a word when their name is taken or they are
+    gone, also in Undo. They do not count for the line above the list.
 - **Links are not followed or moved.** A link in the folder stays, and the old folder with it. The target is checked with its
   links followed (`LibraryPaths.IsInside`), as for the music.
 - **Empty subfolders** of the old folder go, through `RemoveEmptied`.
@@ -99,6 +101,8 @@ Server (`TagEditServiceTests.Folders.cs` and `.Names.cs`), real files, bytes com
 - Half an album moves, or a music file Coral does not know is there: the rest stays.
 - A name taken in the new folder: both files keep their bytes, the result names the file, the others go.
 - `CD1` and `CD2` into one folder and into `Disc 1` and `Disc 2`, each with a `rip.log`. `Part 01` and `Part 02` with files above them.
+- `CD1` and `CD2`, and `Part 01` and `Part 02`, with a `cover.jpg` each: the first is next to the music, the second goes along.
+- A `.DS_Store` that is in the way, in the move and in Undo: both stay, and no result names it.
 - An artist's picture and a text file in the folder above stay: "Moon Band" with one album, "Tide - Discography" with the
   self-titled album in one folder, and with it in "Tide (CD 1)" and "Tide (CD 2)". Files next to loose music in a music folder stay.
 - A new folder below the old one. A link to a folder outside: nothing behind it moves.
@@ -114,7 +118,7 @@ checks run the rest. Then I repeat "In the app now" by hand, also with "All Eyez
 
 ## Open questions
 
-None that stop the work. I assumed:
+None. The user agreed to these:
 
 - The cover goes also when the new folder has another image or other music. #539 left it behind then. Now "everything else"
   counts, and only a taken name stays.

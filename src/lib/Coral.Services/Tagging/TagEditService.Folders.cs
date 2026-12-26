@@ -6,7 +6,7 @@ using ScanPaths = Coral.Services.Indexer.LibraryPaths;
 
 namespace Coral.Services.Tagging;
 
-/// <summary>Tag to filename with folders in the template: where a file goes, the album's cover image, and folders left empty.</summary>
+/// <summary>Tag to filename with folders in the template: where a file goes, the rest of the album's folder, and folders left empty.</summary>
 public partial class TagEditService
 {
     public const string NoSuchFolder = "Coral doesn’t have this music folder.";
@@ -138,79 +138,155 @@ public partial class TagEditService
         }
     }
 
-    // MARK: The cover image
+    // MARK: The rest of an album's folder
 
-    /// <param name="From">The folder whose music all goes to one album folder.</param>
-    private sealed record CoverMove(string From, string Image, string AlbumFolder);
+    /// <summary>Ableton's file for a tune: "tune.flac.asd" next to "tune.flac". Ableton finds it by that name alone.</summary>
+    private static string AbletonFile(string path) => path + ".asd";
+
+    private sealed record RestFile(string Path)
+    {
+        public required string Target { get; set; }
+        /// <summary>Systems make it by themselves, so nobody has to know that it stays.</summary>
+        public bool IsSystems => IsSystemFile(Path);
+    }
+
+    private static bool IsSystemFile(string path) => System.IO.Path.GetFileName(path).ToLowerInvariant() is ".ds_store" or "thumbs.db" or "desktop.ini";
+
+    /// <summary>What goes along when all music of an album's folder goes to one album folder: every other file in it.</summary>
+    private sealed record RestFolder(string From, string To, string Root)
+    {
+        public List<RestFile> Files { get; } = [];
+        /// <summary>The folder itself and those in it.</summary>
+        public List<string> Folders { get; } = [];
+        /// <summary>False when something in it is left where it is: a link, or a music folder.</summary>
+        public bool Whole { get; set; } = true;
+    }
 
     /// <summary>
-    /// The cover images that go along: every music file in the image's folder and below it goes to one new album folder
-    /// (CD1 and CD2 count as their parent), which has no other music and no image.
+    /// The album folders that go whole: every music file in them and below goes to one album folder (CD1 and CD2 count as
+    /// their parent). Never a music folder itself.
     /// </summary>
-    private static List<CoverMove> CoverMoves(List<NewName> files)
+    private static List<RestFolder> RestMoves(List<NewName> files, List<string> musicFolders)
     {
         var goesTo = files.ToDictionary(f => f.Path, f => AlbumIdentity.AlbumDirectory(f.Target));
-        var folders = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        // A file that isn't there (its drive is away, or it was deleted) can't move, so the images of its folders stay
-        var stays = files.Where(f => f.Moves && !File.Exists(f.Path)).SelectMany(f => Above(f.Path)).ToHashSet();
-        foreach (var file in files.Where(f => f.Moves))
+        var rest = new List<RestFolder>();
+        foreach (var album in files.Where(f => f.Moves).GroupBy(f => goesTo[f.Path]))
         {
-            for (var at = FolderOf(file.Path); at.Length >= file.Root.Length && !folders.ContainsKey(at) && !stays.Contains(at); at = FolderOf(at))
+            var folders = new List<RestFolder>();
+            foreach (var from in AlbumFolders([.. album]).Where(from => !folders.Any(f => ScanPaths.IsInside(from, f.From))))
             {
-                if (!MusicIn(at).All(m => goesTo.GetValueOrDefault(m) == goesTo[file.Path]))
-                {
-                    stays.Add(at);
-                    break;
-                }
-                folders[at] = goesTo[file.Path];
-                if (Path.GetPathRoot(at) == at)
-                    break;
+                var root = album.First(f => ScanPaths.IsInside(f.Path, from)).Root;
+                // A file that isn't there (its drive is away, or it was deleted) can't move, so the rest stays
+                if (from.Length <= root.Length || files.Any(f => ScanPaths.IsInside(f.Path, from) && !File.Exists(f.Path))
+                    || !MusicIn(from).All(m => (goesTo.GetValueOrDefault(m) ?? AlbumIdentity.AlbumDirectory(m)) == album.Key))
+                    continue;
+                var folder = new RestFolder(from, album.Key, root);
+                Collect(folder, from, album.Key);
+                folders.Add(folder);
             }
-        }
-        var covers = new List<CoverMove>();
-        // The deepest first: the album's own image, and not one of the folder above it (an artist's picture)
-        foreach (var (folder, to) in folders.OrderByDescending(f => f.Key.Count(c => c == Path.DirectorySeparatorChar)))
-        {
-            if (to != folder && covers.All(c => c.AlbumFolder != to) && AlbumArtworkSource.FolderImage(folder) is { } image && HasRoom(to))
-                covers.Add(new CoverMove(folder, image, to));
-        }
-        return covers;
+            // The cover: Coral looks for it next to the music and in the album's folder
+            var others = folders.SelectMany(f => f.Files).ToList();
+            if (AlbumArtworkSource.FolderImage(album.Key) == null && !others.Any(f => FolderOf(f.Target) == album.Key && AlbumArtworkSource.IsImage(f.Path))
+                && album.Select(f => FolderOf(f.Path)).Distinct().Order(StringComparer.Ordinal).Select(AlbumArtworkSource.FolderImage)
+                    .Select(image => others.Find(f => f.Path == image)).FirstOrDefault(f => f != null) is { } cover)
+                cover.Target = Path.Combine(album.Key, Path.GetFileName(cover.Path));
+            folders.ForEach(f => f.Files.RemoveAll(file => file.Path == file.Target));
+            rest.AddRange(folders);
 
-        static IEnumerable<string> Above(string path)
-        {
-            for (var at = Path.GetDirectoryName(path); at != null; at = Path.GetDirectoryName(at))
-                yield return at;
-        }
+            void Collect(RestFolder into, string folder, string target)
+            {
+                into.Folders.Add(folder);
+                foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }))
+                {
+                    var path = Path.Combine(folder, entry.Name);
+                    // The new folder can be below the old one
+                    if (path == into.To)
+                        continue;
+                    if (entry.LinkTarget != null || musicFolders.Any(m => ScanPaths.Comparer.Equals(Path.TrimEndingDirectorySeparator(m), path)))
+                        into.Whole = false;
+                    else if (entry is DirectoryInfo)
+                        Collect(into, path, DiscFolderOf(path) ?? Path.Combine(target, entry.Name));
+                    // A tune takes its own Ableton file along
+                    else if (!DirectoryScanner.IsAudioPath(path) && !album.Any(f => AbletonFile(f.Path) == path))
+                        into.Files.Add(new RestFile(path) { Target = Path.Combine(target, entry.Name) });
+                }
+            }
 
-        bool HasRoom(string album) => !Directory.Exists(album)
-            || Directory.EnumerateDirectories(album).Where(d => AlbumIdentity.DiscFolderNumber(d) != null).Append(album)
-                .All(f => AlbumArtworkSource.FolderImage(f) == null && MusicIn(f, below: false).All(m => goesTo.GetValueOrDefault(m) == album));
+            // Where a folder's music goes, when that is a disc folder no other music goes to
+            string? DiscFolderOf(string folder) =>
+                album.FirstOrDefault(f => FolderOf(f.Path) == folder) is { } one && FolderOf(one.Target) is var disc && disc != album.Key
+                && album.All(f => FolderOf(f.Path) == folder == (FolderOf(f.Target) == disc)) ? disc : null;
+        }
+        return rest;
     }
 
-    private static IEnumerable<string> MusicIn(string folder, bool below = true) =>
-        Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = below, AttributesToSkip = 0 }).Where(DirectoryScanner.IsAudioPath);
-
-    /// <summary>How many images move; none unless every album folder that files move to gets one.</summary>
-    private static int CoverImages(List<NewName> files)
+    /// <summary>
+    /// The folders the files of an album are in. The one above them ("All Eyez On Me", with Part 01 and Part 02) only when
+    /// it alone is named after the album, so never an artist's folder. In doubt the files above stay.
+    /// </summary>
+    private static List<string> AlbumFolders(List<NewName> files)
     {
-        var covers = CoverMoves(files);
-        return files.Where(f => f.Moves).All(f => covers.Any(c => c.AlbumFolder == AlbumIdentity.AlbumDirectory(f.Target))) ? covers.Count : 0;
+        var folders = files.Select(f => AlbumIdentity.AlbumDirectory(f.Path)).Distinct().OrderBy(f => f.Length).ToList();
+        var album = files[0].Album;
+        return folders.Count > 1 && files.All(f => f.Album.Id == album.Id) && folders.All(f => FolderOf(f) == FolderOf(folders[0]))
+            && HasName(FolderOf(folders[0])) && !folders.Any(HasName)
+            && !album.Artists.Any(a => AlbumIdentity.Normalize(a) == AlbumIdentity.Normalize(Path.GetFileName(FolderOf(folders[0]))))
+            ? [FolderOf(folders[0])] : folders;
+
+        bool HasName(string folder) => AlbumIdentity.Normalize(Path.GetFileName(folder)).Contains(AlbumIdentity.Normalize(album.Name));
     }
 
-    /// <summary>After the music: the images whose folders it all left. One that can't move stays, and says why.</summary>
-    private async Task MoveCovers(Guid userId, TagOperation record, List<CoverMove> covers, List<FileResultDto> results)
+    private static IEnumerable<string> MusicIn(string folder) =>
+        Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Where(DirectoryScanner.IsAudioPath);
+
+    /// <summary>How many old album folders have other files that go along; 0 when something stays in a folder that files leave.</summary>
+    private static int OldFolders(List<NewName> files, List<RestFolder> rest)
     {
-        foreach (var cover in covers)
+        var names = new FolderNames(rest.SelectMany(r => r.Files).SelectMany(f => new[] { f.Path, f.Target }));
+        return files.Where(f => f.Moves).All(f => rest.Any(r => r.From != r.To && r.Whole && ScanPaths.IsInside(f.Path, r.From))) && rest.All(GoesWhole)
+            ? rest.Count(r => r.Files.Any(f => !f.IsSystems)) : 0;
+
+        bool GoesWhole(RestFolder folder)
         {
-            // A file that stayed keeps the image with it. The new folder can be below the old one
-            if (MusicIn(cover.From).Any(m => AlbumIdentity.AlbumDirectory(m).Normalize() != cover.AlbumFolder.Normalize()))
+            foreach (var file in folder.Files.Where(f => !f.IsSystems))
+            {
+                if (!names.Free(file.Path, file.Target))
+                    return false;
+                names.Move(file.Path, file.Target);
+            }
+            return true;
+        }
+    }
+
+    /// <summary>After the music: the rest of the folders it all left.</summary>
+    /// <returns>The folders that are left, for <see cref="RemoveEmptied"/>.</returns>
+    private async Task<List<string>> MoveRest(Guid userId, TagOperation record, List<RestFolder> rest, FolderNames names, List<FileResultDto> results)
+    {
+        var left = new List<string>();
+        foreach (var folder in rest)
+        {
+            // A file that stayed keeps the rest with it. The new folder can be below the old one
+            if (MusicIn(folder.From).Any(m => AlbumIdentity.AlbumDirectory(m).Normalize() != folder.To.Normalize()))
                 continue;
-            var step = new TagStep { Path = cover.Image, Target = Path.Combine(cover.AlbumFolder, Path.GetFileName(cover.Image)), Renames = true };
-            var moved = await RunNewStep(userId, record, step);
-            if (!moved.Ok)
-                results.Add(new FileResultDto(Guid.Empty, Path.GetFileName(cover.Image), FileOutcome.NotSaved, Reason(moved), false));
+            foreach (var file in folder.Files)
+                await MoveAlong(userId, record, file.Path, file.Target, folder.Root, names, results);
+            if (folder.From != folder.To)
+                left.AddRange(folder.Folders);
         }
+        return left;
     }
+
+    /// <summary>Moves a file that isn't a track, never over another one. One that can't move stays, and says why.</summary>
+    private async Task MoveAlong(Guid userId, TagOperation record, string path, string target, string root, FolderNames names, List<FileResultDto> results)
+    {
+        var moved = await RenameOne(userId, record, new TagStep { Path = path, Target = target, Renames = true }, root, names);
+        if (!moved.Ok && !StaysUnsaid(path, moved))
+            results.Add(new FileResultDto(Guid.Empty, Path.GetFileName(path), FileOutcome.NotSaved, Reason(moved), false));
+    }
+
+    /// <summary>A system's own file that is in the way, or gone: it helps nobody to read about it.</summary>
+    private static bool StaysUnsaid(string path, TagWriteResult result) =>
+        IsSystemFile(path) && result.Outcome is (TagWriteOutcome.NameTaken or TagWriteOutcome.ChangedSince);
 
     // MARK: Albums that are found by their folder
 

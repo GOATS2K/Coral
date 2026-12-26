@@ -1059,8 +1059,8 @@ public sealed record NamesCheckDto
 {
     [JsonPropertyName("problems")]
     public required IReadOnlyDictionary<string, NameProblem> Problems { get; init; }
-    [JsonPropertyName("coverImages")]
-    public required int CoverImages { get; init; }
+    [JsonPropertyName("oldFolders")]
+    public required int OldFolders { get; init; }
     [JsonPropertyName("folders")]
     public required IReadOnlyDictionary<string, string> Folders { get; init; }
 }

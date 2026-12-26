@@ -15,13 +15,15 @@ public partial class TagEditService
 
     /// <param name="Root">The innermost music folder that has the file.</param>
     /// <param name="Asked">The folder of the request; null: the file stays in its own.</param>
-    private sealed record NewName(Guid TrackId, string Path, string Target, string Root, string? Asked, NameProblem? FolderProblem)
+    private sealed record NewName(Guid TrackId, string Path, string Target, string Root, string? Asked, NameProblem? FolderProblem, OldAlbum Album)
     {
         public string Name => System.IO.Path.GetFileName(Target);
         public bool Moves => FolderOf(Path) != FolderOf(Target);
         /// <summary>Why no file may have the name, or be in the folder.</summary>
         public NameProblem? Problem => FolderProblem ?? (Asked?.Split('/') ?? []).Append(Name).Select(ProblemOf).FirstOrDefault(p => p != null);
     }
+
+    private sealed record OldAlbum(Guid Id, string Name, List<string> Artists);
 
     /// <summary>
     /// The names in some folders, compared as Windows and macOS do on every system: without case, in one Unicode form.
@@ -51,14 +53,15 @@ public partial class TagEditService
     {
         var files = await FilesOf(names, cancellationToken);
         var order = InOrder(files);
-        return new NamesCheckDto(files.Except(order).ToDictionary(f => f.TrackId, f => f.Problem ?? NameProblem.Taken), CoverImages(order),
+        return new NamesCheckDto(files.Except(order).ToDictionary(f => f.TrackId, f => f.Problem ?? NameProblem.Taken),
+            OldFolders(order, RestMoves(order, await MusicFolders(cancellationToken))),
             files.Where(f => f.Asked != null && f.FolderProblem == null && f.Asked != RelativeFolder(f.Root, f.Target)).DistinctBy(f => f.Asked)
                 .ToDictionary(f => f.Asked!, f => RelativeFolder(f.Root, f.Target)));
     }
 
     /// <summary>
     /// Renames the files, and moves those with a folder there: one save, one undo, a result per file. A file whose name
-    /// can't be used keeps its own. The album's cover image goes along when all of its music does, and folders left empty go.
+    /// can't be used keeps its own. The rest of an album's folder goes along when all of its music does, and folders left empty go.
     /// </summary>
     /// <exception cref="ArgumentException">As <see cref="CheckNames"/>.</exception>
     public async Task<TagsSaveResultDto> Rename(Guid userId, IReadOnlyList<TrackNameDto> names, CancellationToken cancellationToken)
@@ -84,18 +87,21 @@ public partial class TagEditService
         var record = undo.Begin(userId);
         var results = files.Except(order)
             .Select(f => Result(f, new TagWriteResult(TagWriteOutcome.NameTaken, f.Name), f.Problem)).ToList();
-        var folders = new FolderNames(files.SelectMany(f => new[] { f.Path, f.Target }));
-        var covers = CoverMoves(order);
+        var musicFolders = await MusicFolders(cancellationToken);
+        var rest = RestMoves(order, musicFolders);
+        var folders = new FolderNames(files.SelectMany(f => new[] { f.Path, f.Target })
+            .Concat(rest.SelectMany(r => r.Files).SelectMany(f => new[] { f.Path, f.Target })));
         foreach (var file in order)
         {
             _progress.Set(userId, SaveKind.Tags, results.Count, files.Count);
-            var renamed = await RenameOne(userId, record, file, folders);
-            if (renamed.Ok)
-                folders.Move(file.Path, file.Target);
+            var renamed = await RenameOne(userId, record,
+                new TagStep { Path = file.Path, Target = file.Target, TrackId = file.TrackId, Renames = true }, file.Root, folders);
             results.Add(Result(file, renamed));
+            if (renamed.Ok && File.Exists(AbletonFile(file.Path)))
+                await MoveAlong(userId, record, AbletonFile(file.Path), AbletonFile(file.Target), file.Root, folders, results);
         }
-        await MoveCovers(userId, record, covers, results);
-        await RemoveEmptied(record.Steps.Select(s => FolderOf(s.Path)), order.Where(f => f.Moves).Select(f => FolderOf(f.Target)), await MusicFolders(cancellationToken));
+        var left = await MoveRest(userId, record, rest, folders, results);
+        await RemoveEmptied(record.Steps.Select(s => FolderOf(s.Path)), order.Where(f => f.Moves).Select(f => FolderOf(f.Target)).Concat(left), musicFolders);
         Finish(userId, record);
         var saved = results.Count(r => r.Outcome == FileOutcome.Saved);
         return new TagsSaveResultDto(results, saved, saved > 0);
@@ -111,23 +117,21 @@ public partial class TagEditService
                 }, false);
     }
 
-    private async Task<TagWriteResult> RenameOne(Guid userId, TagOperation record, NewName file, FolderNames folders)
+    /// <summary>A rename's step, taken out of the record again when it can't be done.</summary>
+    private async Task<TagWriteResult> RenameOne(Guid userId, TagOperation record, TagStep step, string root, FolderNames folders)
     {
         // Its new folder too, looked at again just before the move
-        if (!LibraryPaths.IsInside(file.Path, file.Root) || !LibraryPaths.IsInside(file.Target, file.Root))
+        if (!LibraryPaths.IsInside(step.Path, root) || !LibraryPaths.IsInside(step.Target, root))
             return new TagWriteResult(TagWriteOutcome.Outside);
         // A file before it that could not be renamed still has the name
-        if (!folders.Free(file.Path, file.Target))
-            return new TagWriteResult(TagWriteOutcome.NameTaken, file.Name);
-        return await RunNewStep(userId, record, new TagStep { Path = file.Path, Target = file.Target, TrackId = file.TrackId, Renames = true });
-    }
-
-    /// <summary>A rename's step, taken out of the record again when it can't be done.</summary>
-    private async Task<TagWriteResult> RunNewStep(Guid userId, TagOperation record, TagStep step)
-    {
+        if (!folders.Free(step.Path, step.Target))
+            return new TagWriteResult(TagWriteOutcome.NameTaken, Path.GetFileName(step.Target));
+        var target = step.Target;
         record.Steps.Add(step);
         var result = await RunRename(userId, record, step);
-        if (!result.Ok)
+        if (result.Ok)
+            folders.Move(step.Path, target);
+        else
         {
             record.Steps.Remove(step);
             steps.Journal(userId, record);
@@ -143,7 +147,11 @@ public partial class TagEditService
     {
         var ids = names.Select(n => n.TrackId).ToList();
         var tracks = await context.Tracks.AsNoTracking().Where(t => ids.Contains(t.Id))
-            .Select(t => new { t.Id, t.AudioFile.FilePath, t.AudioFile.Library.LibraryPath, t.AudioFile.Library.Removing }).ToDictionaryAsync(t => t.Id, cancellationToken);
+            .Select(t => new
+            {
+                t.Id, t.AudioFile.FilePath, t.AudioFile.Library.LibraryPath, t.AudioFile.Library.Removing,
+                Album = new OldAlbum(t.AlbumId, t.Album.Name, t.Album.Artists.Select(a => a.Artist.Name).ToList()),
+            }).ToDictionaryAsync(t => t.Id, cancellationToken);
         if (tracks.Values.Any(t => t.Removing))
             throw new ArgumentException(NoSuchFolder);
         var musicFolders = await MusicFolders(cancellationToken);
@@ -168,7 +176,7 @@ public partial class TagEditService
                 place = new Place(name.Folder, NameProblem.Unreachable);
             // A folder that can't be used is no place to look into: the file's own stands in for it
             files.Add(new NewName(track.Id, track.FilePath, Path.Combine(place.Problem == null ? place.Folder : FolderOf(track.FilePath), name.FileName),
-                root, name.Folder, place.Problem));
+                root, name.Folder, place.Problem, track.Album));
         }
         files = files.DistinctBy(f => f.Path).Where(f => f.Path != f.Target || f.FolderProblem != null).ToList();
         var usable = files.Where(f => f.FolderProblem == null).ToList();
@@ -307,9 +315,8 @@ public partial class TagEditService
             return await IsAway(step.Path, root)
                 ? throw new DirectoryNotFoundException($"The folder of {step.Path} can't be reached")
                 : new TagWriteResult(TagWriteOutcome.ChangedSince);
-        // An image has no track: it goes back while it is the one that moved
-        if (step.TrackId == null ? step.Old?.SameAs(step.Path) != true
-            : !await context.AudioFiles.AnyAsync(f => f.FilePath == step.Path) && (await RememberedOf(step)).Count == 0)
+        // Any other file goes back as it is now: Ableton writes its own again when it opens the tune
+        if (step.TrackId != null && !await context.AudioFiles.AnyAsync(f => f.FilePath == step.Path) && (await RememberedOf(step)).Count == 0)
             return new TagWriteResult(TagWriteOutcome.ChangedSince);
         var place = await new FolderPlaces(this, root).Find(RelativeFolder(root, step.Target));
         if (place.Problem != null)

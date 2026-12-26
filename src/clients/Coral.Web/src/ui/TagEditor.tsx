@@ -418,7 +418,7 @@ function useNameCheck(names: NewName[]) {
     return () => { stale = true; clearTimeout(wait) }
   }, [asked])
   const ready = last?.asked === asked
-  // While the user types, the line about the cover and the spelling of the folders stay
+  // While the user types, the line about the move and the spelling of the folders stay
   return { ready, check: last ? { ...last.check, problems: ready ? last.check.problems : {} } : undefined }
 }
 
@@ -440,7 +440,7 @@ function RenamePane({ files, template, setTemplate, menu, setMenu, check, unsave
           <ul className="tag-notes">
             {problem && <li className="error" role="alert"><I.Warning size={16} />{problem}</li>}
             {unsaved && <li className="warn"><I.Warning size={16} />Your changes are not saved. New names use the saved tags.</li>}
-            {moving.length > 0 && <li>{moveLine(moving.length, new Set(moving.map((x) => x.folder)).size, check?.coverImages ?? 0)}</li>}
+            {moving.length > 0 && <li>{moveLine(moving.length, new Set(moving.map((x) => x.folder)).size, check?.oldFolders ?? 0)}</li>}
           </ul>
         )}
       </section>

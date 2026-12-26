@@ -167,7 +167,8 @@ public partial class TagEditService
             }
         }
         var covers = new List<CoverMove>();
-        foreach (var folder in folders)
+        // The deepest first: the album's own image, and not one of the folder above it (an artist's picture)
+        foreach (var folder in folders.OrderByDescending(f => f.Count(c => c == Path.DirectorySeparatorChar)))
         {
             var to = goesTo[MusicIn(folder).First()];
             if (to != folder && covers.All(c => c.AlbumFolder != to) && AlbumArtworkSource.FolderImage(folder) is { } image && HasRoom(to))
@@ -195,8 +196,8 @@ public partial class TagEditService
     {
         foreach (var cover in covers)
         {
-            // A file that stayed keeps the image with it
-            if (MusicIn(cover.From).Any())
+            // A file that stayed keeps the image with it. The new folder can be below the old one
+            if (MusicIn(cover.From).Any(m => AlbumIdentity.AlbumDirectory(m).Normalize() != cover.AlbumFolder.Normalize()))
                 continue;
             var step = new TagStep { Path = cover.Image, Target = Path.Combine(cover.AlbumFolder, Path.GetFileName(cover.Image)), Renames = true };
             var moved = await RunNewStep(userId, record, step);

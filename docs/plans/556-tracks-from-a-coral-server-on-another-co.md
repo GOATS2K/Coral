@@ -16,13 +16,13 @@
 A drag out of the window works the same with a server on another computer. The other app gets the original file, whole, with
 its real name.
 
-## From task 553 (branch read, PR #427 not merged yet)
+## From task 553 (merged, PR #427)
 
 - `Views/FileDrag.cs` is the one drag for playlists and files. `ShellViewModel.Dragged`, `DraggedTracks` and `DropOn` hold the
   tracks and the drop on a playlist. The chip in the window is `DragChip`.
 - Its state `_looking` is what this task needs: Coral still holds the pointer, the chip follows it, letting go on a playlist
   adds the tracks, Escape ends it. The system's drag has not started.
-- Everything on that branch could be read. This plan is for the code after that merge.
+- The merged code is the code this plan was written against.
 
 ## When it fetches, and when the system's drag starts
 
@@ -56,6 +56,9 @@ does not open an app. The other app has to be visible already.
   old position, so Coral waits for a move.
 - **Not tried:** Explorer, Finder, Ableton Live, a pen. This box has none of them. The first build step is only the late start,
   tried by hand on Windows and macOS with a slow server (see Tests). If it fails there, the plan comes back to the user.
+  The build agent has no such computer, so this is still to do before the merge.
+- **Tried after the build**, the real app on X11 with the `coral` server and fetching switched on for the try: the chip outside the
+  window, the late start, letting go early and the "Ready" toast, going back into the window.
 
 ## Letting go
 
@@ -136,24 +139,25 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 ## Files
 
 - `Services/DragFiles.cs` (new): gives the paths for tracks. It looks for the file, copies the download, or fetches it with
-  `DownloadTransfer` as `<track id>.<type>.part` in the album's folder, sets the server's time and moves it to its real name. A connection that ends early is an error today already. Used only on the
+  `DownloadTransfer` as `<track id>.audio.part` in the album's folder, sets the server's time and moves it to its real name. A connection that ends early is an error today already. Used only on the
   UI thread, with one running task per track, so it needs no lock.
 - `Views/FileDrag.cs`: the start of the fetch, the chip window, the late start of the system's drag, letting go.
 - `Services/DownloadTransfer.cs`, `DownloadList.cs`: `FetchResult.Failed` says when the disk is full. A saved original gets the server's time.
 - `Services/DownloadFiles.cs`: a copy to another drive keeps the time.
 - `Services/DownloadModels.cs`, `DownloadStore`: `FileName` in an entry, and the original of a track.
-- `Api/CoralApi.cs`: `TrackFileInfo`, which the server has already.
+- `Api/CoralApi.cs`: `TrackFileInfo`. Its answer is never saved for offline use, or an old one would hide a change.
 - Server: `ModifiedAt` in `TrackFileInfoDto` and `TracksController`, `FileName` and `FileModifiedAt` in `DownloadTrackDto` and `TrackDeliveryService`. Then `openapi.json`, `schema.d.ts` and `Models.g.cs` as the tools write them.
   Added fields need no new `VERSION`: 2.1.0 is not released yet.
 - `docs/design/web/README.md`: "Into other apps" and Downloads.
 
 ## Tests
 
+- `DragFilesTests` in `Coral.Desktop.EmbeddedTests`, a real server over HTTP: the same bytes, again after a tag edit that keeps the size, and after its Undo.
 - New `DragFilesTests`: real name and same bytes, a copy of a download, an AAC download is fetched instead, offline with and without a saved
   name, reuse, a file edited on the server with the same size (a dragged one and a downloaded one) is fetched and goes to "(2)", the
   older file stays, an edit during the fetch, no `modifiedAt`, a download from before this, a file another app changed, names Windows can't store, a path in the name, a cut connection, full disk, Location gone,
   no half file under a real name in any of these, one fetch for the same track twice, sign out.
-- `FileDragTests` get a server on another computer: no request after a press, click, reorder, hover or drop on a playlist. A fetch only after leaving
+- New `RemoteDragTests`, the real window with a server on another computer: no request after a press, click, reorder, hover or drop on a playlist. A fetch only after leaving
   the window. List order. Letting go early, then the second drag at once. Escape. Back into the window. Each toast. Nothing on Linux.
 - Run with them: `TrackDragTests` (553), `DownloadTests`, `DownloadListTests`, `DownloadWorkerTests`, `OfflineViewTests`, `ShowInExplorerTests`,
   and the server's tests for the new fields: a real `TagWriter` edit that keeps the size, and its Undo, change `modifiedAt`. `DownloadWorkerTests`
@@ -167,6 +171,7 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 - After a crash during a fetch, a `.part` file can stay in the album's folder. The next drag of that track replaces it.
 
 - A program on the server that changes a file and keeps both its size and its time is not seen.
+- Two files of one album folder with the same name, size and time (two discs of WAV files) count as one file.
 - A drive that does not store the time gets a new copy at each drag.
 
 ## Open questions
@@ -179,4 +184,5 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 
 ## Size
 
-About 315 lines of app code, without tests and generated files: desktop 300 (51 are on this branch), server 15.
+Planned: about 315 lines of app code, without tests and generated files. Built: 573 added and 38 removed (desktop 551, server 22).
+The files' part (`DragFiles`) and the pointer's part (`FileDrag`) are each about twice what was planned.

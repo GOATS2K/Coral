@@ -340,7 +340,13 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - With the rail, dragging over its Playlists item opens the playlists beside it until the drag ends: 232 wide, padding 8, r12, 8 from the rail, the first row level with the item, the sidebar's pinned rows. The item takes the Row hover fill.
   - Desktop: rows that change places (playlist rows, Up next and More like this in Now playing) do so in their list. The drag starts once the pointer is over the sidebar or the rail, or outside the window. Other rows start it after 8px. The Queue's handles only change places.
   - These never go to a playlist: a greyed row whose track is gone, a tune the library doesn't have, rows in dialogs.
-  - **Into other apps** (desktop, where "Show in Explorer" is offered): the same drag gives the other app the music files, as a copy. The system shows its own drag pointer there. No file left: the toast "Can’t find this file." ("Can’t find these files.") once the pointer leaves the window. A playlist still takes the track.
+  - **Into other apps** (desktop, Windows and macOS): the same drag gives the other app the original music files, as a copy. The system shows its own drag pointer there. No file left: the toast "Can’t find this file." ("Can’t find these files.") once the pointer leaves the window. A playlist still takes the track. With a server on this computer it works where "Show in Explorer" is offered.
+  - **Files from a server on another computer** are fetched once the pointer leaves the window with tracks in the hand. The system's drag starts when all of them are there and the pointer moves.
+    - The chip outside the window: the chip above with a second line 13px secondary, "Getting file" ("Getting 4 files"), 8 above and below, and a 20px progress ring in the accent, 16 from the text. It shows after 200 ms.
+    - Let go outside too early: the fetch goes on, and a sticky toast with the cover shows the same two lines and a bar. Then "Ready. Drag it again." ("Ready. Drag them again.") for 4 seconds.
+    - Letting go in the window, on a playlist, or Esc stops the fetch.
+    - Failures are toasts with the cover: "Couldn’t reach the server.", "This computer is out of space.", "Coral can’t save to the download folder.", "Can’t find this file.", "The download stopped. Try again."
+    - The files go to <Location>/<Artist> - <Album> with their own names. They are no downloads, and Coral never deletes them.
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".

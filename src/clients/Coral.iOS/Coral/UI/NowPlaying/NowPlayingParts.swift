@@ -35,7 +35,28 @@ enum Fade {
 }
 
 /// The title and artist a SwapFade shows.
-struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
+struct Swap: Equatable {
+    let id: UUID?
+    let title: String
+    let artist: String
+    var maybe = false
+    var unknown = false
+
+    init(_ s: NowShowing?) {
+        id = s?.id; title = s?.title ?? ""; artist = s?.line ?? ""
+        maybe = s?.maybe ?? false; unknown = s?.unknown ?? false
+    }
+}
+
+/// Before the artist when Coral isn't sure of a mix's tune.
+struct MaybePill: View {
+    var body: some View {
+        Text("Maybe").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.track))
+            .fixedSize()
+    }
+}
 
 /// The cover's Wash behind everything: its colour running down into the ground, the blurred cover laid over it
 /// at overlay blend, and the dot grid at .35.

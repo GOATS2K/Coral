@@ -11,7 +11,7 @@ struct MiniPlayer: View {
     @Environment(Accent.self) private var accent
 
     var body: some View {
-        let item = player.current
+        let item = player.showing
         let failed = player.error != nil && player.canSkipError
         HStack(spacing: 10) {
             Button { app.nav.nowPlayingOpen = true } label: {
@@ -19,18 +19,22 @@ struct MiniPlayer: View {
                     Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 34, height: 34)
                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(item?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .foregroundStyle(item?.unknown == true ? Theme.accessoryDim : Theme.fg)
                         // The artist line stays even while another device
                         // plays; the device shows only in Now Playing's Play on button and sheet (and VoiceOver).
-                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
-                            .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
+                        HStack(spacing: 6) {
+                            if item?.maybe == true, !failed { MaybePill() }
+                            Text(failed ? "Can’t play this track · skipping" : item?.line ?? "").font(.caption)
+                                .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(remote.playingOn.map { "\(item?.track.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
+            .accessibilityLabel(remote.playingOn.map { "\(item?.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
             if player.buffering, !failed {
                 Button { player.toggle() } label: {
                     Spinner(ring: Self.track, head: Theme.fg, diameter: 15.6, line: 2.2).frame(width: 40, height: 40)

@@ -41,7 +41,7 @@ struct NowPlayingView: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .top) {
-                Wash(glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
+                Wash(glow: app.api?.url(player.showing?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
                      settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
                     // The Queue and the Equaliser cover it but leave it in the window: stop its dot grid.
                     .environment(\.dotGridPaused, queueOpen || eqOpen)
@@ -116,9 +116,9 @@ struct NowPlayingView: View {
     /// The cover, 24pt in from each edge (radius 14, a soft shadow). Paused, it shrinks to 94%.
     /// Swiped sideways, the covers of the tracks before and after it come in from the sides (`CoverSwipe`).
     private func art(_ w: CGFloat) -> some View {
-        let item = player.current
-        let n = player.neighbours
-        let url = { (q: QueueItem?) in q.map { ImageStore.fullSize($0.artwork, api: app.api, offline: app.reachability.offline) } }
+        let item = player.showing
+        let n = player.showingNeighbours
+        let url = { (q: NowShowing?) in q.map { ImageStore.fullSize($0.artwork, api: app.api, offline: app.reachability.offline) } }
         return CoverSwipe(width: w, current: item.map { .init(id: $0.id, url: url($0) ?? nil) },
                           previous: n.previous.map { .init(id: $0.id, url: url($0) ?? nil) },
                           next: n.next.map { .init(id: $0.id, url: url($0) ?? nil) },
@@ -126,7 +126,7 @@ struct NowPlayingView: View {
                           crossfade: reduceMotion ? 0.2 : 0.24,
                           goNext: { player.next() }, goPrevious: { player.previous(restart: false) })
             .accessibilityElement()
-            .accessibilityLabel(item.map { "Cover of \($0.track.album.name)" } ?? "")
+            .accessibilityLabel(item.map { "Cover of \($0.coverName)" } ?? "")
     }
 
     /// The top bar's height under the status bar.
@@ -190,8 +190,7 @@ struct NowPlayingView: View {
 
     /// The artist line under the title opens the artist: one credited artist goes straight there, several open a
     /// list of them with their roles, as Go to artist in the track menu.
-    @ViewBuilder private func artistLink(_ label: some View, _ track: Track?) -> some View {
-        let artists = track?.creditedArtists ?? []
+    @ViewBuilder private func artistLink(_ label: some View, _ artists: [TrackArtist]) -> some View {
         if artists.count == 1, let a = artists.first {
             Button { goToArtist(a) } label: { label }.buttonStyle(.plain).accessibilityHint("Opens the artist")
         } else if artists.count > 1 {
@@ -244,7 +243,7 @@ struct NowPlayingView: View {
         // An album without a cover flies its no-cover tile.
         let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image
         // The old cover stays in the bar until the copy lands on it (the copy's completion swaps it under it).
-        barHold = app.api?.url(player.current?.artwork?.small)
+        barHold = app.api?.url(player.showing?.artwork?.small)
         lighting?.nextChange = MoreLikeThisTap.settle
         flight = CoverFlight.Request(image: img, from: rect, to: barArt)
         // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
@@ -260,10 +259,10 @@ struct NowPlayingView: View {
     }
 
     private var compactHeader: some View {
-        let item = player.current
+        let item = player.showing
         // The cover is held until the copy lands; the title, artist and progress change when it
         // takes off: out over 120 ms (ease-in), in over 180 ms (ease-out) from 120 ms.
-        let shown: (id: UUID?, title: String, artist: String) = (item?.id, item?.track.title ?? "", item?.track.artistLine ?? "")
+        let shown = Swap(item)
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button { app.nav.nowPlayingOpen = false } label: {
@@ -277,10 +276,14 @@ struct NowPlayingView: View {
                             .frame(width: 40, height: 40)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { barArt = $0 }
                         // The old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
-                        SwapFade(value: Swap(id: shown.id, title: shown.title, artist: shown.artist), lift: 6) { v in
+                        SwapFade(value: shown, lift: 6) { v in
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(v.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(v.artist).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                                    .foregroundStyle(v.unknown ? accent.secondary : Theme.fg)
+                                HStack(spacing: 6) {
+                                    if v.maybe { MaybePill() }
+                                    Text(v.artist).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                                }
                             }
                         }
                         Spacer(minLength: 0)
@@ -313,11 +316,12 @@ struct NowPlayingView: View {
 
     @ViewBuilder private var panel: some View {
         let item = player.current
+        let showing = player.showing
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 // A track change: the old title and artist fade out (120 ms ease-in), then the new fade in
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
-                SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
+                SwapFade(value: Swap(showing)) { v in
                     VStack(alignment: .leading, spacing: 2) {
                         // A title too long for the line scrolls (`Marquee`) or wraps: Settings › Appearance.
                         Group {
@@ -328,8 +332,12 @@ struct NowPlayingView: View {
                                 Marquee(text: v.title) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
                             }
                         }
+                        .foregroundStyle(v.unknown ? accent.secondary : Theme.fg)
                         .accessibilityIdentifier("np-title")
-                        artistLink(Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), item?.track)
+                        artistLink(HStack(spacing: 6) {
+                            if v.maybe { MaybePill() }
+                            Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1)
+                        }, showing?.artists ?? [])
                     }
                 }
                 Spacer(minLength: 0)

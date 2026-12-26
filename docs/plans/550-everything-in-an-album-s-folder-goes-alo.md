@@ -135,3 +135,5 @@ Known limits:
 
 About 135 lines of app code: 120 on the server, 15 in the two apps. About 60 lines go, most of them the cover's own rules.
 Generated files are not counted.
+
+As built: 181 lines of app code came, 93 went. The server has 168 of the new ones.

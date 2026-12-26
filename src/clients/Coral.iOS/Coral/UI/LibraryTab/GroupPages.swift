@@ -103,6 +103,7 @@ struct AlbumCollection: View {
 /// The albums on this phone; the button opens Settings › Downloads.
 struct DownloadedPage: View {
     @Environment(AppModel.self) private var app
+    @DownloadedOnly("albumsDownloadedOnly") private var albumsDownloadedOnly
     @AppStorage("libraryLayout") private var layout = "list"
     var body: some View {
         let albums = app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums)
@@ -114,7 +115,10 @@ struct DownloadedPage: View {
             }
         }) {
             if albums.isEmpty {
-                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { app.nav.path = [.albums] }
+                DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") {
+                    albumsDownloadedOnly = false
+                    app.nav.path = [.albums]
+                }
             } else {
                 AlbumCollection(albums: albums, grid: layout == "grid")
             }

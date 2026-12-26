@@ -69,5 +69,14 @@ final class LibraryTabUITests: CoralUITestCase {
         tapWhenReady(back(to: "Library"), "back")
         XCTAssertTrue(app.buttons["library-albums"].firstMatch.appears(within: 10), "no overview offline")
         settledShot("library-offline")
+        // Nothing is downloaded: Show all albums turns off Albums' Downloaded only, which is on offline.
+        let downloads = app.buttons["library-row-downloads"].firstMatch
+        XCTAssertTrue(scrollTo(downloads), "no Downloads row")
+        tapWhenReady(downloads, "Downloads")
+        tapWhenReady(app.buttons["Show all albums"].firstMatch, "Show all albums")
+        let sort = app.buttons["sort-albums"].firstMatch
+        XCTAssertTrue(sort.appears(within: 10), "Albums didn't open")
+        XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "Albums still shows downloaded only")
+        XCTAssertTrue(app.staticTexts["Nothing downloaded yet"].firstMatch.disappears(within: 5), "Albums is empty")
     }
 }

@@ -18,6 +18,8 @@ namespace Coral.Services
         /// <summary>The tracks with these ids that exist, by id.</summary>
         public Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds);
         public Task<Track?> GetTrack(Guid trackId);
+        /// <summary>The track's file, without the track. Null: no such track.</summary>
+        public Task<TrackFile?> GetTrackFile(Guid trackId);
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
         /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
@@ -79,7 +81,11 @@ namespace Coral.Services
         /// False: no such folder.
         /// </summary>
         public Task<bool> SetAlbumsWithoutName(Guid libraryId, AlbumsWithoutName choice);
-        public Task RemoveMusicLibrary(Guid libraryId);
+
+        /// <summary>What leaves Coral with this folder. Null: no such folder.</summary>
+        public Task<FolderRemoval?> CountRemoval(Guid libraryId);
+        /// <summary>Marks the folder and queues its removal (ScanType.Remove). Its files are never touched. False: no such folder.</summary>
+        public Task<bool> RemoveMusicFolder(Guid libraryId);
         public Task<MusicLibrary?> GetMusicLibrary(Guid libraryId);
         Task<List<SimpleAlbumDto>> GetRecentlyAddedAlbums();
     }
@@ -87,6 +93,9 @@ namespace Coral.Services
     /// <param name="Problems">Empty when the folders were added.</param>
     /// <param name="ScansHeld">The scans wait for the GPU offer's answer.</param>
     public record AddFoldersResult(IReadOnlyList<MusicLibrary> Libraries, IReadOnlyList<FolderProblem> Problems, bool ScansHeld);
+
+    /// <param name="Albums">Those with no track in another folder.</param>
+    public record FolderRemoval(int Tracks, int Albums);
 
     public class LibraryService : ILibraryService
     {
@@ -98,11 +107,13 @@ namespace Coral.Services
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
         private readonly TrackListCache? _trackList;
+        private readonly RunningScan? _runningScan;
 
         /// <param name="trackList">The server's one cache of the Tracks list (a singleton); null: none.</param>
         public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IAlbumMappingHelper albumMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
-            TrackListCache? trackList = null)
+            TrackListCache? trackList = null, RunningScan? runningScan = null)
         {
+            _runningScan = runningScan;
             _trackList = trackList;
             _context = context;
             _scanChannel = scanChannel;
@@ -131,6 +142,11 @@ namespace Coral.Services
                 .ThenInclude(a => a.AudioMetadata)
                 .FirstOrDefaultAsync(t => t.Id == trackId);
         }
+
+        public Task<TrackFile?> GetTrackFile(Guid trackId) => _context.Tracks
+            .Where(t => t.Id == trackId)
+            .Select(t => new TrackFile(t.AudioFile.FilePath, (long)t.AudioFile.FileSizeInBytes, t.AudioFile.Codec))
+            .FirstOrDefaultAsync();
 
         public async Task<TrackDto?> GetTrackDto(Guid trackId)
         {
@@ -924,32 +940,42 @@ namespace Coral.Services
             }
             return new AddFoldersResult(libraries, [], hold);
 
-            Task<List<string>> StoredPaths() => _context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
+            Task<List<string>> StoredPaths() => _context.MusicLibraries.OrderBy(l => l.LibraryPath).Select(l => l.LibraryPath).ToListAsync(cancellationToken);
         }
 
         public async Task<bool> SetAlbumsWithoutName(Guid libraryId, AlbumsWithoutName choice)
         {
             // In one step: of two equal requests, one changes it
             var changed = await _context.MusicLibraries
-                .Where(l => l.Id == libraryId && l.AlbumsWithoutName != choice)
+                .Where(l => l.Id == libraryId && l.AlbumsWithoutName != choice && !l.Removing)
                 .ExecuteUpdateAsync(set => set
                     .SetProperty(l => l.AlbumsWithoutName, choice)
                     .SetProperty(l => l.AlbumNamesPending, true));
-            var library = await _context.MusicLibraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == libraryId);
+            var library = await _context.MusicLibraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == libraryId && !l.Removing);
             if (library != null && changed > 0)
                 await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()));
             return library != null;
         }
 
-        public async Task RemoveMusicLibrary(Guid libraryId)
+        public async Task<FolderRemoval?> CountRemoval(Guid libraryId)
         {
-            var library = await _context.MusicLibraries.FindAsync(libraryId);
-            if (library != null)
+            if (!await _context.MusicLibraries.AnyAsync(l => l.Id == libraryId && !l.Removing)) return null;
+            return new FolderRemoval(
+                await _context.Tracks.CountAsync(t => t.AudioFile.LibraryId == libraryId),
+                await _context.Albums.CountAsync(a => a.Tracks.Any() && a.Tracks.All(t => t.AudioFile.LibraryId == libraryId)));
+        }
+
+        public async Task<bool> RemoveMusicFolder(Guid libraryId)
+        {
+            var marked = await _context.MusicLibraries.Where(l => l.Id == libraryId && !l.Removing)
+                .ExecuteUpdateAsync(set => set.SetProperty(l => l.Removing, true));
+            var library = await _context.MusicLibraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == libraryId);
+            if (library != null && marked > 0)
             {
-                _context.MusicLibraries.Remove(library);
-                await _context.SaveChangesAsync();
-                _logger.LogInformation("Removed music library {LibraryId} ({Path})", libraryId, library.LibraryPath);
+                _runningScan?.Stop(libraryId);
+                await _scanChannel.Queue(new ScanJob(library, ScanType.Remove, RequestId: Guid.NewGuid()));
             }
+            return library != null;
         }
 
         public async Task<MusicLibrary?> GetMusicLibrary(Guid libraryId)

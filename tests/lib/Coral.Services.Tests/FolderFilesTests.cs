@@ -1,4 +1,5 @@
 using Coral.Services.Indexer;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using OperatingSystem = System.OperatingSystem;
 
@@ -223,10 +224,11 @@ public sealed class FolderFilesTests : IDisposable
     public async Task AFinishedCount_IsForgotten_WhenNobodyAsks()
     {
         Music("A", 3);
-        using var counter = new FolderCounter(TimeSpan.FromSeconds(10), keepFor: TimeSpan.FromMilliseconds(50));
+        var time = new FakeTimeProvider();
+        using var counter = new FolderCounter(TimeSpan.FromSeconds(10), keepFor: TimeSpan.FromMinutes(1), time);
         Assert.Equal(3, (await Finish(counter, _root)).Found);
         Music("B", 4);
-        await Task.Delay(150);
+        time.Advance(TimeSpan.FromMinutes(1.1));
         // Counted again: asked for at once, it can still say 0
         Assert.Equal(7, (await Finish(counter, _root)).Found);
     }
@@ -245,22 +247,43 @@ public sealed class FolderFilesTests : IDisposable
     [Fact]
     public async Task Count_Grows_AndStopsWhenNobodyAsks()
     {
-        for (var i = 0; i < 1500; i++)
-            Music($"{i / 100}/{i}", 1);
-        using var counter = new FolderCounter(stopAfter: TimeSpan.FromMilliseconds(40), keepFor: TimeSpan.FromMinutes(1));
+        foreach (var album in new[] { "A", "B", "C" })
+            Music(album, 1);
+        var time = new FakeTimeProvider();
+        var listings = 0;
+        var firstAlbumRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var goOn = new ManualResetEventSlim();
 
-        Assert.False(counter.Ask(_root).Done);
-        using var timeout = new CancellationTokenSource(Timeout);
-        while (counter.Ask(_root) is { Found: 0 })
-            await Task.Delay(1, timeout.Token);
-        var part = counter.Ask(_root);
-        Assert.False(part.Done, "counted all before it could be asked: make the folder larger");
-        Assert.InRange(part.Found, 1, 1499);
+        // The count's own listing, which waits after its second folder: the root, and the first album
+        IEnumerable<FileInfo> Held(string root, Action afterEachFolder, CancellationToken stop)
+        {
+            Interlocked.Increment(ref listings);
+            var read = 0;
+            return FolderFiles.AllForACount(root, () =>
+            {
+                if (++read == 2)
+                {
+                    firstAlbumRead.TrySetResult();
+                    goOn.Wait(Timeout, CancellationToken.None);
+                }
+                afterEachFolder();
+            }, stop);
+        }
+
+        var stopAfter = TimeSpan.FromSeconds(10);
+        using var counter = new FolderCounter(stopAfter, keepFor: TimeSpan.FromMinutes(1), time, Held);
+        counter.Ask(_root);
+        await firstAlbumRead.Task.WaitAsync(Timeout);
+        Assert.Equal(new FolderCount(_root, 1, Done: false, null), counter.Ask(_root));
 
         // Nobody asks: it stops by itself, and the next request starts again
+        time.Advance(stopAfter * 1.1);
+        goOn.Set();
+        using var timeout = new CancellationTokenSource(Timeout);
         while (counter.Running > 0)
             await Task.Delay(5, timeout.Token);
-        Assert.Equal(1500, (await Finish(counter, _root)).Found);
+        Assert.Equal(3, (await Finish(counter, _root)).Found);
+        Assert.Equal(2, listings);
     }
 
     [Fact]

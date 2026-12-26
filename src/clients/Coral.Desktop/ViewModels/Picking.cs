@@ -24,7 +24,7 @@ public sealed partial class ShellViewModel
     private IEnumerable? _pickSource;
     private TrackRowViewModel? _pickAnchor;
 
-    public static bool CanPick(TrackRowViewModel row) => row.QueueId is null;
+    public static bool CanPick(TrackRowViewModel row) => row.QueueId is null && !row.Gone;
 
     /// <summary>The list's track rows, in its order.</summary>
     private static List<TrackRowViewModel> RowsOf(IEnumerable? source) => source?.OfType<TrackRowViewModel>().ToList() ?? [];
@@ -56,7 +56,7 @@ public sealed partial class ShellViewModel
             var to = rows.IndexOf(row);
             var low = Math.Min(from, to);
             var high = Math.Max(from, to);
-            for (var i = 0; i < rows.Count; i++) rows[i].Picked = i >= low && i <= high;
+            for (var i = 0; i < rows.Count; i++) rows[i].Picked = i >= low && i <= high && CanPick(rows[i]);
             return true;
         }
         // A row whose page hasn't loaded has no track to add or remove: only a Shift range takes it in
@@ -94,8 +94,13 @@ public sealed partial class ShellViewModel
             return PickMenu(picked.Select(r => r.Track).ToList());
         }
         ClearPick();
-        return TrackMenu(row.Target);
+        return row.Target is { } target ? TrackMenu(target) : GoneMenu(row);
     }
+
+    /// <summary>A greyed row's menu: it can only leave the list.</summary>
+    private IReadOnlyList<MenuEntry> GoneMenu(TrackRowViewModel row) => row is { PlaylistId: { } list, PlaylistTrackId: { } entry }
+        ? [new("Remove from playlist", Icons.Trash, () => RemoveFromPlaylist(list, entry).Forget()) { Destructive = true }]
+        : [new("Remove from favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, row.Track.Id, false).Forget())];
 
     /// <summary>The pick's menu: an "N tracks" header, Play next, Add to queue, Add to playlist ›, then for admins Edit tags.</summary>
     public IReadOnlyList<MenuEntry> PickMenu(IReadOnlyList<SimpleTrackDto> tracks) =>

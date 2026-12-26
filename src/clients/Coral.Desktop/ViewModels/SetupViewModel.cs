@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,9 +15,9 @@ public enum SetupStep
 
 /// <summary>
 /// First run of a server that isn't set up, in the app: "Create the admin account" (Username, Password, Continue),
-/// then "Add your music" (the folders, an add row, Done). When the server stops answering, "Can’t reach Coral" takes
+/// then "Add your music" (the wizard). When the server stops answering, "Can’t reach Coral" takes
 /// the form's place, and what the user typed stays (the password is cleared). Each command runs on the UI thread; the
-/// retry and the scan watch end once this setup is no longer the shell's.
+/// retry ends once this setup is no longer the shell's.
 /// </summary>
 public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, string typedServer) : ObservableObject
 {
@@ -34,7 +33,11 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     public bool IsAccountForm => IsAccount && !Down;
     public bool IsMusicForm => IsMusic && !Down;
     public string Title => Step == SetupStep.Account ? "Create the admin account" : "Add your music";
-    partial void OnStepChanged(SetupStep value) => OnPropertyChanged(nameof(Title));
+    partial void OnStepChanged(SetupStep value)
+    {
+        OnPropertyChanged(nameof(Title));
+        if (value == SetupStep.Music) Music = new AddMusicWizard(Shell, Added, GoDown);
+    }
 
     // Step 1
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ContinueCommand))] private string _username = "";
@@ -43,13 +46,8 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     /// <summary>Ring and warning on Username (the server refused the name).</summary>
     [ObservableProperty] private bool _usernameProblem;
 
-    // Step 2
-    public ObservableCollection<FolderRow> Folders { get; } = [];
-    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(AddCommand))] private string _newPath = "";
-    /// <summary>The add row's placeholder follows the server's OS.</summary>
-    [ObservableProperty] private string _folderPlaceholder = "/path/to/music";
-    /// <summary>The server runs on this computer: the add row offers the system's folder picker.</summary>
-    [ObservableProperty] private bool _canPickFolder;
+    /// <summary>Step 2: the wizard. It is kept while the server is away.</summary>
+    [ObservableProperty] private AddMusicWizard? _music;
 
     /// <summary>The line under the group, in the error colour.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasMessage))] private string? _message;
@@ -59,12 +57,9 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsAccountForm), nameof(IsMusicForm), nameof(Form))] private bool _down;
     public bool Form => !Down;
 
-    /// <summary>For tests: how often Try again runs by itself while the server is down, and how often a scan is read.</summary>
+    /// <summary>For tests: how often Try again runs by itself while the server is down.</summary>
     internal TimeSpan RetryEvery { get; set; } = TimeSpan.FromSeconds(10);
-    internal TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
-    /// <summary>For tests: the latest step 2 load, the scan watch and the retry loop, to wait on.</summary>
-    internal Task Loading { get; private set; } = Task.CompletedTask;
-    internal Task Watching { get; private set; } = Task.CompletedTask;
+    /// <summary>For tests: the retry loop, to wait on.</summary>
     internal Task Retrying { get; private set; } = Task.CompletedTask;
 
     private HttpMessageHandler? Handler => Shell.SignIn.Handler;
@@ -72,7 +67,6 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     private bool IsOpen => Shell.Setup == this;
 
     private bool CanContinue() => Username.Trim().Length > 0 && Password.Length > 0;
-    private bool CanAdd() => !string.IsNullOrWhiteSpace(NewPath);
 
     partial void OnUsernameChanged(string value) => UsernameProblem = false;
 
@@ -101,8 +95,6 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
                 return;
             }
             Step = SetupStep.Music;
-            Loading = LoadMusic();
-            await Loading;
         }, "create the first user", e =>
         {
             // Someone else finished the setup meanwhile.
@@ -124,94 +116,17 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         if (e is CoralApiException answer) refused?.Invoke(answer);
     });
 
-    /// <summary>Step 2's data: whether the picker is offered, the placeholder, the folders. Unreachable → Down.</summary>
-    private async Task LoadMusic()
-    {
-        if (Shell.Api is not { } api) return;
-        await Asked(async () => Show(api, await ReadMusic(api)), "setup folders");
-    }
-
-    /// <summary>Sets whether the picker is offered and the placeholder, and answers the folders.</summary>
-    private async Task<IReadOnlyList<MusicFolderDto>> ReadMusic(ICoralApi api)
-    {
-        CanPickFolder = await LocalServer.IsLocalAsync(api.Base);
-        FolderPlaceholder = MusicFoldersPageViewModel.PlaceholderFor(await MusicFoldersPageViewModel.ServerOs(api), CanPickFolder);
-        return await api.MusicFolders();
-    }
-
-    private DateTime _readUntil;
-
-    /// <summary>The hub told of a scan (an older server lists it only once counted): the rows follow it.</summary>
-    internal void ScanHeard()
-    {
-        if (IsOpen && !Down && Shell.Api is { } api && Watching.IsCompleted) Watching = Watch(api);
-    }
-
-    /// <summary>The folder rows; while a scan runs or waits, the watch follows it.</summary>
-    private async Task Reload(ICoralApi api) => Show(api, await api.MusicFolders());
-
-    private void Show(ICoralApi api, IReadOnlyList<MusicFolderDto> folders)
+    /// <summary>The folders are in Coral: Home shows their scan.</summary>
+    private void Added(MusicFoldersAddedDto? added)
     {
         if (!IsOpen) return;
-        Folders.Clear();
-        foreach (var f in folders) Folders.Add(new FolderRow(f.Path, MusicFoldersPageViewModel.Detail(f)));
-        if ((folders.Any(FolderScans.Busy) || DateTime.UtcNow < _readUntil) && Watching.IsCompleted) Watching = Watch(api);
+        Later();
+        Shell.MusicAdded(added);
     }
 
-    private async Task Watch(ICoralApi api)
-    {
-        try
-        {
-            while (IsOpen && !Down)
-            {
-                await Task.Delay(WatchEvery);
-                if (!IsOpen || Down) return;
-                var folders = await api.MusicFolders();
-                Show(api, folders);
-                if (!folders.Any(FolderScans.Busy) && DateTime.UtcNow >= _readUntil) return;
-            }
-        }
-        catch (CoralApiException e) when (e.Unreachable)
-        {
-            Guard.Log("setup folders", e);
-            GoDown();
-        }
-        catch (Exception e)
-        {
-            Guard.Log("setup folders", e);
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanAdd))]
-    private Task Add() => AddFolder(Typed);
-
-    private string Typed => MusicFoldersPageViewModel.TypedPath(NewPath, CanPickFolder);
-
-    /// <summary>The folder from the system's folder picker (a server on this computer): it is added at once.</summary>
-    public Task AddPicked(string path) => AddFolder(path);
-
-    private async Task AddFolder(string path)
-    {
-        if (Shell.Api is not { } api) return;
-        Message = null;
-        await Asked(async () =>
-        {
-            var folder = await api.AddMusicFolder(path);
-            _readUntil = FolderScans.ReadUntil(folder);
-            if (Typed == path) NewPath = "";
-            await Reload(api);
-            // A large folder: the GPU offer opens over this step; its scan starts once the offer closes.
-            if (folder is { GpuOffer: { } offer } && IsOpen)
-                Shell.OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, () =>
-                {
-                    if (IsOpen && !Down) Loading = LoadMusic();
-                });
-        }, "add a music folder");
-    }
-
-    /// <summary>Setup ends; Home shows the scan or the empty state.</summary>
+    /// <summary>"Add music later": setup ends on Home.</summary>
     [RelayCommand]
-    private void Done()
+    private void Later()
     {
         if (!IsOpen) return;
         Shell.Setup = null;
@@ -246,8 +161,8 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     }
 
     /// <summary>
-    /// Step 1 reads the status: still not set up → the form; set up meanwhile → the sign-in page. Step 2 reloads the
-    /// folders: they answer → the form.
+    /// Step 1 reads the status: still not set up → the form; set up meanwhile → the sign-in page. Step 2 asks for
+    /// the folders: they answer → the wizard, with what was picked.
     /// </summary>
     // Can't fail: its own catch logs every error, and it runs again by itself.
     [RelayCommand]
@@ -263,11 +178,9 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
                 else Shell.LeaveSetup(Username.Trim(), setUpByOthers: true);
                 return;
             }
-            if (Shell.Api is not { } api) return;
-            var folders = await ReadMusic(api);
-            if (!IsOpen) return;
+            if (Music is not { } music) return;
+            await music.Back();
             Down = false;
-            Show(api, folders);
         }
         catch (Exception e)
         {

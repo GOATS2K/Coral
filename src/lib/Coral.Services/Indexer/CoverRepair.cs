@@ -135,6 +135,9 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
         // drive, which may be slow (network) or off
         if (!await Task.Run(() => ArtworkImage.BlackAtBottom(cover.Original), cancellationToken))
             return Outcome.Kept;
+        // A cover the user chose in Coral is no copy of a file's picture
+        if (await Tagging.CoverRows.Decide(context, cover.AlbumId))
+            return Outcome.Kept;
 
         var tracks = (await context.Tracks.AsNoTracking()
                 .Where(t => t.AlbumId == cover.AlbumId)

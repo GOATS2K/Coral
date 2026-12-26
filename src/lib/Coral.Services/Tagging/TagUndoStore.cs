@@ -27,6 +27,18 @@ public record TagStep
     /// <summary>The file's old tag, in the operation's folder (a name, never a path), for Undo.</summary>
     public string? KeptTag { get; init; }
 
+    /// <summary>
+    /// The file is a cover image in the album's folder: Old is null when there was none, KeptTag holds the old image's
+    /// bytes, and a proof's TagHash is the hash of the whole file.
+    /// </summary>
+    public bool Image { get; init; }
+
+    /// <summary>An image that goes: New stays null.</summary>
+    public bool Removes { get; init; }
+
+    /// <summary>The file at Path gets the name Target, and no copy is made. Old: the file, the same under both names.</summary>
+    public bool Renames { get; init; }
+
     /// <summary>The digest of the file's audio, which the swap keeps.</summary>
     public string? AudioDigest { get; init; }
 }
@@ -54,6 +66,9 @@ public record FileProof(long Length, DateTime LastWriteUtc, string? TagHash = nu
 /// <summary>A Coral-only row before a save: whether it was there, and its values.</summary>
 public record UndoOverride(Guid TrackId, string Key, bool Existed, string? Value, string? FileValue, bool WritePending);
 
+/// <summary>The cover an album showed before a save: Coral's own copy of it in the operation's folder, null for none.</summary>
+public record KeptCover(Guid AlbumId, string? File);
+
 /// <summary>
 /// One save or Undo of a user: its steps, written down before each is made, and what it changed in the
 /// database. A start finishes or takes back every operation that isn't finished (TagEditService.Recover), by what
@@ -64,6 +79,7 @@ public record TagOperation(DateTime At, string Folder)
 {
     public List<TagStep> Steps { get; init; } = [];
     public List<UndoOverride> Overrides { get; init; } = [];
+    public List<KeptCover> Covers { get; init; } = [];
     /// <summary>Files whose write waits (playing, or held by another app): their swap joins this operation later.</summary>
     public List<Guid> Waiting { get; init; } = [];
 

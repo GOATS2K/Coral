@@ -20,6 +20,13 @@ internal sealed record FetchJob(string Key, DownloadEntry Entry, Uri Url, string
     public string Part => DownloadList.PartOf(File);
 }
 
+/// <summary>Finds out about a folder before anything moves out of it (<see cref="DownloadFiles.Check"/>).</summary>
+internal sealed record CheckJob(string From, string To) : DownloadJob;
+
+/// <summary>Moves one file to the folder in use.</summary>
+/// <param name="SameDrive">A rename is enough.</param>
+internal sealed record MoveJob(string From, string To, bool SameDrive) : DownloadJob;
+
 /// <summary>A question to the server about a download. Its answer counts only while the list still waits for it.</summary>
 internal sealed record PlanRequest(DownloadItem Item);
 
@@ -63,6 +70,15 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     private TimeSpan? _deleteAt = index.Deleting is { Count: > 0 } ? TimeSpan.Zero : null;
     private bool _deleteFailedBefore;
 
+    private string? _chosen = index.Location;
+    private List<string> _movingFrom = [.. index.MovingFrom ?? []];
+    /// <summary>Folders files may move out of, and whether each is on the drive of <see cref="Location"/>.</summary>
+    private readonly Dictionary<string, bool> _checked = [];
+    /// <summary>Files that couldn't be moved: the others go first.</summary>
+    private readonly HashSet<string> _unmoved = [];
+    /// <summary>Until then nothing moves.</summary>
+    private TimeSpan? _moveAt;
+
     /// <summary>Downloads to ask the server about, and when.</summary>
     private readonly Dictionary<string, TimeSpan> _plans = [];
     /// <summary>Downloads the server is being asked about.</summary>
@@ -75,18 +91,22 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     private readonly Dictionary<string, TimeSpan> _held = [];
     private TimeSpan? _pausedUntil;
 
-    /// <summary>The names in the folder when it was last read; null while it can't be read.</summary>
-    private HashSet<string>? _names;
+    /// <summary>The names in <see cref="Location"/> and in each folder of <see cref="MovingFrom"/> when they were last read; null while one can't be read.</summary>
+    private Dictionary<string, HashSet<string>?> _names = [];
     /// <summary>The tracks on the disk when the folder could last be read.</summary>
     private IReadOnlyDictionary<Guid, string>? _known;
-    /// <summary>Sizes of files the list has none for, by path.</summary>
+    /// <summary>Sizes of files the list has none for, by name.</summary>
     private readonly Dictionary<string, long> _sizes = [];
     private IReadOnlyDictionary<Guid, string>? _local;
 
     /// <summary>The downloads, newest first. Every change makes a new list, so a reader can keep one.</summary>
     public IReadOnlyList<DownloadItem> Items { get; private set; } = index.Items.Select(i => i with { Entries = i.Entries.Select(Checked).ToList() }).ToList();
     public DownloadOwner? Owner { get; private set; } = index.Owner;
-    public string Location { get; private set; } = location;
+    /// <summary>The folder in use: the one the saved list names wins over the one in the preferences.</summary>
+    public string Location => _chosen ?? location;
+    public IReadOnlyList<string> MovingFrom => _movingFrom;
+    /// <summary>While a folder has a file, that one counts and the one in <see cref="Location"/> doesn't: it can be an older one.</summary>
+    private IEnumerable<string> Folders => _movingFrom.Append(Location);
     /// <summary>Why nothing can be saved in <see cref="Location"/> now, or null.</summary>
     public string? LocationProblem { get; private set; }
     /// <summary>The folder a Change couldn't use, until the next Change.</summary>
@@ -100,12 +120,14 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     public TimeSpan DeleteRetry { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>What downloads.json holds.</summary>
-    public DownloadIndex Index => new(Items, _deleting.ToList(), Owner);
+    public DownloadIndex Index => new(Items, _deleting.ToList(), Owner, _chosen, _movingFrom);
     public bool HoldsDownloads => Items.Any(i => i.Entries.Any(e => e.Status == DownloadEntry.Downloaded));
 
     // MARK: Files
 
-    public string FileOf(DownloadEntry e) => Path.Combine(Location, $"{e.Track.Id}.{e.Container ?? "audio"}");
+    private static string NameOf(DownloadEntry e) => $"{e.Track.Id}.{e.Container ?? "audio"}";
+    /// <summary>Where a download puts the file.</summary>
+    private string FileOf(DownloadEntry e) => Path.Combine(Location, NameOf(e));
     public static string PartOf(string file) => file + ".part";
 
     /// <summary>An entry whose container could lead out of the folder never downloads, and names no file.</summary>
@@ -119,44 +141,56 @@ internal sealed class DownloadList(string location, DownloadIndex index)
 
     private Dictionary<Guid, string> ReadLocal()
     {
-        var entries = Items.SelectMany(i => i.Entries);
-        if (_names is { } names)
-        {
-            var here = new Dictionary<Guid, string>();
-            foreach (var e in entries)
-                if (!here.ContainsKey(e.Track.Id) && FileOf(e) is var f && names.Contains(Path.GetFileName(f)) && !IsGoing(f)) here[e.Track.Id] = f;
-            _known = here;
-            return here;
-        }
-        // The folder is away, or wasn't read yet: what downloads.json records as saved, and what was last seen there.
-        // So finished downloads don't turn back into downloads.
-        var known = new Dictionary<Guid, string>((_known ?? new Dictionary<Guid, string>()).Where(k => !IsGoing(k.Value)));
-        foreach (var e in entries.Where(e => e.Status == DownloadEntry.Downloaded && !IsGoing(FileOf(e)))) known.TryAdd(e.Track.Id, FileOf(e));
-        return known;
+        var local = new Dictionary<Guid, string>();
+        foreach (var e in Items.SelectMany(i => i.Entries))
+            if (!local.ContainsKey(e.Track.Id) && (Folders.FirstOrDefault(f => Has(f, NameOf(e))) ?? Folders.FirstOrDefault(f => MayHave(f, e))) is { } folder)
+                local[e.Track.Id] = Path.Combine(folder, NameOf(e));
+        _known = local;
+        return local;
     }
 
-    public bool IsOnDisk(DownloadEntry e) => Local.GetValueOrDefault(e.Track.Id) == FileOf(e);
+    private bool Has(string folder, string name) => _names.GetValueOrDefault(folder)?.Contains(name) == true && !IsGoing(Path.Combine(folder, name));
+
+    /// <summary>
+    /// The folder is away, or wasn't read yet: what downloads.json records as saved, and what was last seen there, counts.
+    /// So finished downloads don't turn back into downloads.
+    /// </summary>
+    private bool MayHave(string folder, DownloadEntry e) => _names.GetValueOrDefault(folder) is null && Path.Combine(folder, NameOf(e)) is var file
+        && !IsGoing(file) && (e.Status == DownloadEntry.Downloaded || _known?.GetValueOrDefault(e.Track.Id) == file);
+
+    public bool IsOnDisk(DownloadEntry e) => Path.GetFileName(Local.GetValueOrDefault(e.Track.Id)) == NameOf(e);
 
     /// <summary>The size of a file on the disk. A saved entry has it; 0 when nobody knows.</summary>
     public long SizeOf(DownloadEntry e) =>
-        e.Status != DownloadEntry.Downloaded && _sizes.GetValueOrDefault(FileOf(e)) is > 0 and var size ? size : e.Size ?? _sizes.GetValueOrDefault(FileOf(e));
+        e.Status != DownloadEntry.Downloaded && _sizes.GetValueOrDefault(NameOf(e)) is > 0 and var size ? size : e.Size ?? _sizes.GetValueOrDefault(NameOf(e));
 
-    /// <summary>The worker read the folder.</summary>
-    /// <param name="names">The names in it; null when it can't be read (an unplugged drive, no permission).</param>
-    public void Seen(HashSet<string>? names)
+    /// <summary>The worker read the folders.</summary>
+    /// <param name="names">The names in <see cref="Location"/>; null when it can't be read (an unplugged drive, no permission).</param>
+    /// <param name="from">The same for each folder of <see cref="MovingFrom"/>.</param>
+    public void Seen(HashSet<string>? names, IReadOnlyDictionary<string, HashSet<string>?>? from = null)
     {
-        _names = names;
+        _names = new Dictionary<string, HashSet<string>?>(from ?? new Dictionary<string, HashSet<string>?>()) { [Location] = names };
         _local = null;
+        // One that went away can come back as another folder.
+        foreach (var folder in _checked.Keys.Where(f => _names.GetValueOrDefault(f) is null).ToList()) _checked.Remove(folder);
+        if (_movingFrom.RemoveAll(IsEmpty) > 0) Unsaved = true;
         if (names is null) return;
-        foreach (var path in _sizes.Keys.Where(p => !names.Contains(Path.GetFileName(p))).ToList()) _sizes.Remove(path);
+        foreach (var name in _sizes.Keys.Where(n => _names.Values.All(here => here?.Contains(n) == false)).ToList()) _sizes.Remove(name);
         foreach (var path in _held.Keys.Where(p => names.Contains(Path.GetFileName(p))).ToList()) _held.Remove(path);
     }
 
+    /// <summary>Whether a folder of <see cref="MovingFrom"/> holds nothing of the list any more.</summary>
+    private bool IsEmpty(string folder) => _names.GetValueOrDefault(folder) is null ? !HoldsDownloads
+        : !FileNames.Any(n => Has(folder, n) || Has(folder, PartOf(n)));
+
+    private IEnumerable<string> FileNames => Items.SelectMany(i => i.Entries).Select(NameOf);
+
     /// <summary>Files on the disk whose size only the disk knows.</summary>
     public IReadOnlyList<string> Unsized => Items.SelectMany(i => i.Entries)
-        .Where(e => (e.Status != DownloadEntry.Downloaded || e.Size is null) && IsOnDisk(e)).Select(FileOf).Where(f => !_sizes.ContainsKey(f)).Distinct().ToList();
+        .Where(e => (e.Status != DownloadEntry.Downloaded || e.Size is null) && IsOnDisk(e))
+        .Where(e => !_sizes.ContainsKey(NameOf(e))).Select(e => Local[e.Track.Id]).Distinct().ToList();
 
-    public void Sized(string file, long size) => _sizes[file] = size;
+    public void Sized(string file, long size) => _sizes[Path.GetFileName(file)] = size;
 
     // MARK: What the user does
 
@@ -190,36 +224,41 @@ internal sealed class DownloadList(string location, DownloadIndex index)
         Forget(key);
         var others = Items.Where(i => i.Key != key).SelectMany(i => i.Entries).Select(e => e.Track.Id).ToHashSet();
         Replace(Items.Where(i => i.Key != key));
-        return new Removal(item.Entries.Where(e => !others.Contains(e.Track.Id)).Select(FileOf).ToList(), item.JobId);
+        return new Removal(item.Entries.Where(e => !others.Contains(e.Track.Id)).SelectMany(FilesOf).ToList(), item.JobId);
     }
 
     /// <summary>A track's Remove download: from every download that has it.</summary>
     public Removal RemoveTrack(Guid trackId)
     {
         Woken();
-        var files = Items.SelectMany(i => i.Entries).Where(e => e.Track.Id == trackId).Select(FileOf).Distinct().ToList();
+        var files = Items.SelectMany(i => i.Entries).Where(e => e.Track.Id == trackId).SelectMany(FilesOf).Distinct().ToList();
         // A download with only this track goes; one the server hasn't planned yet has no tracks, and stays.
         Replace(Items.Where(i => i.Entries.Count == 0 || i.Entries.Any(e => e.Track.Id != trackId))
             .Select(i => i with { Entries = i.Entries.Where(e => e.Track.Id != trackId).ToList() }));
         return new Removal(files);
     }
 
+    /// <summary>All paths a track's file can have, with the .part files a crash left in the folders it moves out of.</summary>
+    private IEnumerable<string> FilesOf(DownloadEntry e) => Folders.Select(f => Path.Combine(f, NameOf(e)))
+        .Concat(Folders.Where(f => Has(f, PartOf(NameOf(e)))).Select(f => Path.Combine(f, PartOf(NameOf(e)))));
+
     /// <summary>
     /// Sign out, and another account that signs in: every download goes, the finished and the running ones. The caller
     /// saves the list first, then calls <see cref="Cleared"/>, or <see cref="Restore"/> when it can't be saved.
     /// </summary>
-    /// <param name="here">The names in the folder now; null when it can't be read.</param>
     /// <param name="next">Whose downloads come next.</param>
-    public void Clear(HashSet<string>? here, DownloadOwner? next)
+    public void Clear(DownloadOwner? next)
     {
         foreach (var e in Items.SelectMany(i => i.Entries))
+        foreach (var folder in Folders)
         {
-            var file = FileOf(e);
+            var file = Path.Combine(folder, NameOf(e));
             // The running download can still land. With the folder away, the files recorded as saved are in it.
             var running = Fetching?.TrackId == e.Track.Id;
-            if (e.Status == DownloadEntry.Downloaded || running || here?.Contains(Path.GetFileName(file)) == true) _deleting.Add(Path.GetFullPath(file));
-            if (running || here?.Contains(Path.GetFileName(PartOf(file))) == true) _deleting.Add(Path.GetFullPath(PartOf(file)));
+            if (e.Status == DownloadEntry.Downloaded || running || Has(folder, NameOf(e))) _deleting.Add(Path.GetFullPath(file));
+            if (running || Has(folder, PartOf(NameOf(e)))) _deleting.Add(Path.GetFullPath(PartOf(file)));
         }
+        _movingFrom = [];
         Replace([]);
         Owner = next;
     }
@@ -243,6 +282,8 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     {
         _deleting.Clear();
         _deleting.UnionWith(index.Deleting ?? []);
+        _chosen = index.Location;
+        _movingFrom = [.. index.MovingFrom ?? []];
         Replace(index.Items);
         Owner = index.Owner;
     }
@@ -277,6 +318,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     {
         _held.Clear();
         _pausedUntil = null;
+        _moveAt = null;
     }
 
     private void Forget(string key)
@@ -298,29 +340,80 @@ internal sealed class DownloadList(string location, DownloadIndex index)
         return true;
     }
 
+    /// <summary>Folders whose files stand in <see cref="Location"/> too and that weren't checked yet: <see cref="Change"/> needs that.</summary>
+    public IReadOnlyList<string> Unchecked => _movingFrom.Where(f => !_checked.ContainsKey(f) && Copies(f).Any()).ToList();
+
+    /// <summary>The files in <see cref="Location"/> that don't count, as <paramref name="folder"/> still has them.</summary>
+    private IEnumerable<string> Copies(string folder) => FileNames.Where(n => Has(folder, n) && Has(Location, n)).Select(n => Path.Combine(Location, n));
+
     /// <summary>
-    /// Before files move to <paramref name="targets"/>: a path there that still has to be deleted leaves the list, as the new
-    /// file takes it. The caller saves this first, so no later try, also after a restart, deletes the new file.
+    /// Another folder is in use now, and the files move there one by one. A copy of a file that is still in an old folder goes
+    /// first, so each file is in one folder only. The caller saves this, or calls <see cref="Restore"/> when it can't.
     /// </summary>
-    /// <returns>The paths that left the list.</returns>
-    public IReadOnlyList<string> Take(IEnumerable<string> targets)
+    public void Change(string folder, TimeSpan now)
     {
-        var taken = targets.Where(_deleting.Remove).ToList();
-        if (taken.Count > 0) Unsaved = true;
-        return taken;
+        var copies = _movingFrom.Where(_checked.ContainsKey).SelectMany(Copies).ToList();
+        if (copies.Count > 0) Delete(copies, now);
+        if (HoldsDownloads || _names.GetValueOrDefault(Location) is not null) _movingFrom.Add(Location);
+        _movingFrom.Remove(folder);
+        _chosen = folder;
+        _checked.Clear();
+        _unmoved.Clear();
+        LocationProblem = null;
+        _local = null;
+        Woken();
+        Unsaved = true;
     }
 
-    /// <summary>The files are in another folder now.</summary>
-    public void Moved(string folder)
+    /// <summary>What <see cref="DownloadFiles.Check"/> found out about a folder of <see cref="MovingFrom"/>.</summary>
+    public void Checked(string folder, FolderCheck check, TimeSpan now)
     {
-        Woken();
-        Location = folder;
-        LocationProblem = null;
-        Refused = null;
-        _known = null;
-        _names = null;
-        _local = null;
-        Unsaved = true;
+        if (check == FolderCheck.Unknown) _moveAt = now + DownloadStore.LocationRetry;
+        else if (check == FolderCheck.SameFolder)
+        {
+            _movingFrom.Remove(folder);
+            _local = null;
+            Unsaved = true;
+        }
+        else
+        {
+            _checked[folder] = check == FolderCheck.SameDrive;
+            // What a crash left when this folder was the one in use.
+            if (FileNames.Select(PartOf).Where(n => Has(folder, n)).Select(n => Path.Combine(folder, n)).ToList() is { Count: > 0 } parts) Delete(parts, now);
+        }
+    }
+
+    /// <summary>The next step of the move. It needs no server.</summary>
+    private DownloadJob? NextMove(TimeSpan now)
+    {
+        if (_movingFrom.Count == 0 || _moveAt > now) return null;
+        foreach (var folder in _movingFrom.Where(f => _names.GetValueOrDefault(f) is not null))
+        {
+            if (!_checked.TryGetValue(folder, out var sameDrive)) return new CheckJob(folder, Location);
+            var names = FileNames.Where(n => Has(folder, n)).ToList();
+            if ((names.Find(n => !_unmoved.Contains(n)) ?? names.FirstOrDefault()) is not { } name) continue;
+            var to = Path.GetFullPath(Path.Combine(Location, name));
+            // An older file there still had to go. The new one takes its path, and the saved list must not name it then.
+            if (_deleting.Remove(to) | _deleting.Remove(PartOf(to))) Unsaved = true;
+            return new MoveJob(Path.Combine(folder, name), to, sameDrive);
+        }
+        _moveAt = now + DownloadStore.LocationRetry;
+        return null;
+    }
+
+    /// <summary>A move ended.</summary>
+    public void Moved(MoveJob job, MoveResult result, TimeSpan now)
+    {
+        var name = Path.GetFileName(job.From);
+        if (result.Leftover is { } file) Delete([file], now);
+        if (result.Problem is null)
+        {
+            _unmoved.Remove(name);
+            return;
+        }
+        // Each one had its turn: again from the first.
+        if (!_unmoved.Add(name)) _unmoved.Clear();
+        _moveAt = now + DownloadStore.LocationRetry;
     }
 
     // MARK: Deleting
@@ -344,7 +437,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     public void Deleted(IReadOnlyList<string> gone, TimeSpan now)
     {
         _deleting.ExceptWith(gone);
-        foreach (var file in gone) _names?.Remove(Path.GetFileName(file));
+        foreach (var file in gone) _names.GetValueOrDefault(Path.GetDirectoryName(file)!)?.Remove(Path.GetFileName(file));
         _local = null;
         if (gone.Count > 0) Unsaved = true;
         DeleteLater(now);
@@ -376,6 +469,11 @@ internal sealed class DownloadList(string location, DownloadIndex index)
             _deleteAt = null;
             return new DeleteJob(_deleting.ToList(), Logs: !_deleteFailedBefore);
         }
+        return NextFile(now, server) ?? NextMove(now);
+    }
+
+    private FetchJob? NextFile(TimeSpan now, Uri? server)
+    {
         if (Offline || server is null || _pausedUntil > now) return null;
         // Oldest download first.
         foreach (var item in Items.Reverse())
@@ -427,8 +525,8 @@ internal sealed class DownloadList(string location, DownloadIndex index)
         {
             case FetchResult.Saved saved:
                 _refused.Remove(job.Key);
-                _names?.Add(Path.GetFileName(job.File));
-                _sizes[job.File] = saved.Size;
+                _names.GetValueOrDefault(Location)?.Add(Path.GetFileName(job.File));
+                _sizes[Path.GetFileName(job.File)] = saved.Size;
                 ChangeEntries(e => e.Track.Id == job.TrackId && e.Container == job.Entry.Container,
                     e => e with { Status = DownloadEntry.Downloaded, Size = saved.Size > 0 ? saved.Size : e.Size, Error = null });
                 break;
@@ -440,6 +538,9 @@ internal sealed class DownloadList(string location, DownloadIndex index)
                 break;
             case FetchResult.ServerAway:
                 _failed.Add(job.Key);
+                break;
+            // Of the folder in use before a Change…: it says nothing about this one.
+            case FetchResult.FolderAway when job.Folder != Path.GetDirectoryName(FileOf(job.Entry)):
                 break;
             case FetchResult.FolderAway away:
                 Folder(away.Problem);
@@ -472,7 +573,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     public TimeSpan? WakeAt(TimeSpan now)
     {
         TimeSpan? first = null;
-        foreach (var at in _held.Values.Concat(_plans.Values).Append(_deleteAt ?? now).Append(_pausedUntil ?? now))
+        foreach (var at in _held.Values.Concat(_plans.Values).Append(_deleteAt ?? now).Append(_pausedUntil ?? now).Append(_moveAt ?? now))
             if (at > now && (first is null || at < first)) first = at;
         return first;
     }

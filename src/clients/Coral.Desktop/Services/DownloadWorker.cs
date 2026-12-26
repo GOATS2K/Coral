@@ -56,17 +56,24 @@ internal sealed class DownloadWorker
 
     // MARK: A round
 
+    private void Read() => _list.Seen(_files.Names(_list.Location), _list.MovingFrom.ToDictionary(f => f, _files.Names));
+
     private void Round()
     {
         var now = Now;
-        _list.Seen(_files.Names(_list.Location));
+        Read();
         foreach (var file in _list.Unsized) _list.Sized(file, _files.Length(file));
         _space = _files.Space(_list.Location);
 
         // Stopped, removed or cleared: its end comes as a message, and only then the next job starts.
         if (_running is { Job: FetchJob fetch } running && !_list.Wants(fetch)) running.Stop.Cancel();
         var next = _running is null ? _list.Next(now, _server.Server) : null;
-        if (_list.Unsaved) Save();
+        // A move that couldn't be written down first doesn't start.
+        if (_list.Unsaved && Save() is { } problem && next is MoveJob move)
+        {
+            _list.Moved(move, new MoveResult(problem), now);
+            next = null;
+        }
         if (next is not null) Start(next);
         Ask(now);
         Show();
@@ -118,12 +125,14 @@ internal sealed class DownloadWorker
         {
             FetchJob fetch => Fetch(fetch, stop.Token),
             DeleteJob delete => Task.FromResult(Delete(delete, stop.Token)),
+            CheckJob check => Task.FromResult(Check(check)),
+            MoveJob move => Move(move, stop.Token),
             _ => throw new InvalidOperationException($"{job}"),
         }));
         running.End.ContinueWith(_ => _loop.Post(() => Finish(running)), TaskScheduler.Default).Forget();
     }
 
-    /// <summary>Waits for the job's end and tells the list. Once: a move has waited for it already when its message comes.</summary>
+    /// <summary>Waits for the job's end and tells the list. Once: a command has waited for it already when its message comes.</summary>
     private async Task Finish(RunningJob running)
     {
         if (!ReferenceEquals(_running, running)) return;
@@ -182,6 +191,31 @@ internal sealed class DownloadWorker
         };
     }
 
+    private Action Check(CheckJob job)
+    {
+        var check = _files.Check(job.From, job.To);
+        return () => _list.Checked(job.From, check, Now);
+    }
+
+    private async Task<Action> Move(MoveJob job, CancellationToken stop)
+    {
+        var result = await DownloadMove.Run(job, _files, stop);
+        if (result.Problem is { } problem) Console.Error.WriteLine($"[Downloads] moving {job.From} later: {problem}");
+        else if (result.Leftover is { } left) Console.Error.WriteLine($"[Downloads] deleting {left} later");
+        return () => _list.Moved(job, result, Now);
+    }
+
+    /// <summary>Ends the file being moved, so a command knows where each file is.</summary>
+    private async Task StopMove()
+    {
+        if (_running is { Job: MoveJob or CheckJob } running)
+        {
+            running.Stop.Cancel();
+            await Finish(running);
+        }
+        Read();
+    }
+
     // MARK: Commands. The task ends once the change is saved and shown.
 
     /// <summary>Reads the folder and the free space again.</summary>
@@ -191,18 +225,20 @@ internal sealed class DownloadWorker
 
     public Task Stop(string key) => _loop.Do(() => _server.Cancel(_list.Stop(key)));
 
-    public Task Remove(string key) => _loop.Do(() => Removed([_list.Remove(key)]));
+    public Task Remove(string key) => _loop.Do(() => Removed(() => [_list.Remove(key)]));
 
-    public Task RemoveTrack(Guid trackId) => _loop.Do(() => Removed([_list.RemoveTrack(trackId)]));
+    public Task RemoveTrack(Guid trackId) => _loop.Do(() => Removed(() => [_list.RemoveTrack(trackId)]));
 
-    public Task RemoveAll() => _loop.Do(() => Removed(_list.Items.Select(i => _list.Remove(i.Key)).ToList()));
+    public Task RemoveAll() => _loop.Do(() => Removed(() => _list.Items.Select(i => _list.Remove(i.Key)).ToList()));
 
     /// <summary>
     /// Shows the list without them, then deletes the files. The round saves the list after that, with the files that couldn't
     /// be deleted.
     /// </summary>
-    private async Task<bool> Removed(IReadOnlyList<Removal> removals)
+    private async Task<bool> Removed(Func<IReadOnlyList<Removal>> remove)
     {
+        if (_list.MovingFrom.Count > 0) await StopMove();
+        var removals = remove();
         Show();
         foreach (var removal in removals) _server.Cancel(removal.JobId);
         // The file that downloads now ends first, so it can't land after the delete.
@@ -240,19 +276,20 @@ internal sealed class DownloadWorker
     });
 
     /// <returns>Why the last account's downloads are still here, or null.</returns>
-    public Task<string?> SignedIn(DownloadOwner owner) => _loop.Do(() =>
+    public Task<string?> SignedIn(DownloadOwner owner) => _loop.Do(async () =>
     {
-        if (_list.IsOther(owner)) return ClearNow(owner).Problem;
+        if (_list.IsOther(owner)) return (await ClearNow(owner)).Problem;
         _list.Own(owner);
         return null;
     });
 
     public Task<ClearResult> Clear(DownloadOwner? next) => _loop.Do(() => ClearNow(next));
 
-    private ClearResult ClearNow(DownloadOwner? next)
+    private async Task<ClearResult> ClearNow(DownloadOwner? next)
     {
+        await StopMove();
         var before = _list.Index;
-        _list.Clear(_files.Names(_list.Location), next);
+        _list.Clear(next);
         // Written down first: files that no saved list names would stay on the disk for good after a restart.
         if (Save() is { } problem && before.Items.Count > 0)
         {
@@ -273,50 +310,27 @@ internal sealed class DownloadWorker
         return problem is null;
     });
 
-    /// <summary>
-    /// Moves the files on the disk into another folder. The running job ends first, and nothing starts before the last file
-    /// has moved: the loop is here all that time.
-    /// </summary>
-    /// <returns>Why the folder can't be used (nothing changes then), or null once moved.</returns>
+    /// <summary>Uses another folder. The files on the disk move there one by one after this.</summary>
+    /// <returns>Why the folder can't be used (nothing changes then), or null.</returns>
     public Task<string?> MoveTo(string folder) => _loop.Do(async () =>
     {
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         _list.Refused = null;
-        if (Path.GetFullPath(folder) == Path.GetFullPath(_list.Location)) return null;
-        if (_files.Unwritable(folder) is { } problem)
+        if (folder == Path.TrimEndingDirectorySeparator(Path.GetFullPath(_list.Location))) return null;
+        var problem = _files.Unwritable(folder);
+        if (problem is null)
         {
-            Console.Error.WriteLine($"[Downloads] can't use {folder}: {problem}");
-            _list.Refused = folder;
-            return problem;
+            await StopMove();
+            // Before the change deletes a copy: when both paths are one folder, it is the only file.
+            foreach (var from in _list.Unchecked) _list.Checked(from, _files.Check(from, _list.Location), Now);
+            var before = _list.Index;
+            _list.Change(folder, Now);
+            problem = Save();
+            if (problem is null) return null;
+            _list.Restore(before);
         }
-        if (_running is { } running)
-        {
-            running.Stop.Cancel();
-            await Finish(running);
-        }
-        _list.Seen(_files.Names(_list.Location));
-        var moving = _list.Items.SelectMany(i => i.Entries).Where(_list.IsOnDisk).Select(_list.FileOf).Distinct().ToList();
-        string Target(string from) => Path.GetFullPath(Path.Combine(folder, Path.GetFileName(from)));
-        // An older file there still has to go: the new one takes its path, which leaves the saved list first.
-        var taken = _list.Take(moving.Select(Target));
-        if (taken.Count > 0 && Save() is not null) _list.Delete(taken, Now);
-        foreach (var from in moving)
-        {
-            var to = Target(from);
-            // The saved list still names the path: the track downloads again.
-            if (_list.IsGoing(to))
-            {
-                _list.Delete([from], Now);
-                continue;
-            }
-            try { _files.Move(from, to); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // That track downloads again into the new folder, and the old file goes when it can.
-                Console.Error.WriteLine($"[Downloads] couldn't move {from}: {e.Message}");
-                _list.Delete(taken.Contains(to) ? [from, to] : [from], Now);
-            }
-        }
-        _list.Moved(folder);
-        return null as string;
+        Console.Error.WriteLine($"[Downloads] can't use {folder}: {problem}");
+        _list.Refused = folder;
+        return problem;
     });
 }

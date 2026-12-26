@@ -6,14 +6,15 @@ import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '.
 import { signOut } from '../lib/signOut'
 import { trackArtists } from '../lib/albums'
 import { recommendAgain } from '../lib/recommendations'
-import { devicesChanged, foldersChanged, keys, loadExcluded, queryClient } from '../api/queries'
+import { devicesChanged, keys, loadExcluded, queryClient } from '../api/queries'
 import { plural, totalLength } from '../lib/format'
-import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
+import { folderStatus, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
 import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
+import { AddFolder, FolderOptions, FolderPath, RemoveFolder } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
@@ -361,26 +362,27 @@ export function Sessions() {
   )
 }
 
+/** A folder's row opens "Music folder". While Coral removes the folder it is no button. */
+function FolderRow({ folder, onOpen }: { folder: Schemas['MusicFolderDto']; onOpen: () => void }) {
+  const row = (
+    <>
+      <span className="ico"><I.Folder size={22} /></span>
+      <span className="title"><FolderPath path={folder.path} /></span>
+      <span className="value small num">{folderStatus(folder)}</span>
+      {!folder.removing && <span className="chev"><I.Chevron size={16} /></span>}
+    </>
+  )
+  return folder.removing
+    ? <div className="set-row with-icon">{row}</div>
+    : <button type="button" className="set-row with-icon" onClick={onOpen}>{row}</button>
+}
+
 export function MusicFolders() {
   const { folders, scanning, reload } = useMusicFolders()
-  const placeholder = useFolderPlaceholder()
-  const [path, setPath] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  const add = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!path.trim()) return
-    try {
-      const { data } = await api.POST('/api/music-folders', { body: { path: path.trim() } })
-      // The add's gpuOffer: the scan waits, and the app's offer (HeldScanOffer) asks about the GPU.
-      if (data?.gpuOffer) void foldersChanged()
-    } catch (err) {
-      return setError(err instanceof APIError ? err.message : 'Coral can’t add that folder.')
-    }
-    setPath('')
-    setError(null)
-    reload()
-  }
+  const [adding, setAdding] = useState(false)
+  const [opened, setOpened] = useState<Schemas['MusicFolderDto']>()
+  const [removing, setRemoving] = useState(false)
+  const close = () => { setOpened(undefined); setRemoving(false) }
   const scan = async () => {
     try {
       await get(api.POST('/api/scan'))
@@ -395,25 +397,20 @@ export function MusicFolders() {
       <div className="set-col">
         <h1 className="page-title">Music folders</h1>
         <Card className="folders">
-          <form onSubmit={(e) => void add(e)}>
-            {(folders.data ?? []).map((f) => (
-              <div key={f.id} className="set-row with-icon">
-                <span className="ico"><I.Folder size={22} /></span>
-                <span className="title ell">{f.path}</span>
-                <span className="value small num">{folderStatus(f)}</span>
-              </div>
-            ))}
-            <label className="set-row with-icon add">
-              <span className="ico"><I.Plus size={22} /></span>
-              <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
-              <button className="pill text small" disabled={!path.trim()}>Add</button>
-            </label>
-          </form>
+          {(folders.data ?? []).map((f) => (
+            <FolderRow key={f.id} folder={f} onOpen={() => setOpened(f)} />
+          ))}
+          <button type="button" className="set-row with-icon" onClick={() => setAdding(true)}>
+            <span className="ico"><I.Plus size={22} /></span>
+            <span className="title">Add a music folder</span>
+          </button>
         </Card>
-        {error && <p className="set-footer" role="alert">{error}</p>}
         <Card>
           <button className="set-row centred brand" disabled={scanning} onClick={() => void scan()}>{scanning ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
+        {adding && <AddFolder onClose={() => setAdding(false)} />}
+        {opened && !removing && <FolderOptions folder={opened} onClose={close} onRemove={() => setRemoving(true)} />}
+        {opened && removing && <RemoveFolder folder={opened} onClose={close} onCancel={() => setRemoving(false)} />}
       </div>
     </Page>
   )

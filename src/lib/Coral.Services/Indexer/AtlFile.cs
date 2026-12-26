@@ -98,7 +98,7 @@ public static class AtlFile
     public static string? DateText(Track track) =>
         DateOverrides.TryGetValue(track, out var date)
             ? (date.Length == 0 ? null : date)
-            : DateReaders(track).Select(DateText).FirstOrDefault(text => text != null);
+            : TagReaders(track).Select(DateText).FirstOrDefault(text => text != null);
 
     /// <summary>
     /// A date changed only in Coral (the tag editor), as typed ("2021-05-14"; empty: removed), for a track as the scan
@@ -124,8 +124,8 @@ public static class AtlFile
     /// <summary>Whether this ATL still has what <see cref="DateText(Track)"/> reads (a test guards it on upgrades).</summary>
     public static bool DateTextReadable => FileIOField != null && TagDataField != null;
 
-    /// <summary>The track's tags, in the order ATL looks for a date in them: its only tag, or each of several.</summary>
-    private static IEnumerable<MetaDataHolder> DateReaders(Track track)
+    /// <summary>The track's tags, in the order ATL looks in them: its only tag, or each of several.</summary>
+    private static IEnumerable<MetaDataHolder> TagReaders(Track track)
     {
         var fileIO = FileIOField?.GetValue(track);
         if (fileIO?.GetType().GetProperty("Metadata")?.GetValue(fileIO) is not IMetaDataIO metadata)
@@ -136,6 +136,9 @@ public static class AtlFile
         var readers = metadata.GetType().GetField("metaReaders", Hidden)?.GetValue(metadata) as IEnumerable<IMetaDataIO>;
         return readers?.OfType<MetaDataHolder>() ?? [];
     }
+
+    /// <summary>Whether the file has a title of its own: ATL gives an untitled track its file name.</summary>
+    public static bool HasTitle(Track track) => TagReaders(track).Any(tag => !string.IsNullOrWhiteSpace(tag.Title));
 
     /// <summary>The first of the values ATL joined into one text (a tag written twice).</summary>
     private static string? FirstValue(string? value) => value?.Split('\u02f5')[0];

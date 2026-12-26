@@ -68,23 +68,17 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
         {
             using var explain = ((SqliteConnection)command.Connection!).CreateCommand();
             explain.Transaction = (SqliteTransaction?)command.Transaction;
-            // SQLite's plan leaves out triggers. The one for search reads the whole search table
-            explain.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = $name";
+            // SQLite's plan leaves out triggers. A new search text runs one
             var updated = System.Text.RegularExpressions.Regex.Match(command.CommandText, """^\s*UPDATE "(\w+)".*?"SearchText" =""", System.Text.RegularExpressions.RegexOptions.Singleline);
-            if (updated.Success)
-            {
-                explain.Parameters.AddWithValue("$name", updated.Groups[1].Value + "_fts_au");
-                if ((long)explain.ExecuteScalar()! > 0)
-                    return "SCAN the search table, in a trigger";
-                explain.Parameters.Clear();
-            }
+            var lines = updated.Success
+                ? TriggerPlans.Of((SqliteConnection)command.Connection!, updated.Groups[1].Value + "_fts_au", explain.Transaction)
+                : [];
             explain.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
             foreach (DbParameter p in command.Parameters)
                 explain.Parameters.Add(new SqliteParameter(p.ParameterName, p.Value));
             try
             {
                 using var reader = explain.ExecuteReader();
-                var lines = new List<string>();
                 while (reader.Read())
                     lines.Add(reader.GetString(3));
                 return string.Join(" | ", lines);
@@ -108,8 +102,8 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
         await using var fill = connection.CreateCommand();
         fill.CommandText = $"""
             CREATE TEMP TABLE Numbers AS WITH RECURSIVE c(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM c WHERE n < {Labels - 1}) SELECT n FROM c;
-            INSERT INTO MusicLibraries (Id, AlbumJoinsPending, AlbumNamesPending, AlbumsWithoutName, CreatedAt, LastScan, LibraryPath, LooseFilesPending, ScanHeld, UpdatedAt, WatchForChanges)
-                VALUES ('{library.ToString().ToUpperInvariant()}', 0, 0, 0, {now}, {now}, $root, 0, 0, {now}, 0);
+            INSERT INTO MusicLibraries (Removing, Id, AlbumJoinsPending, AlbumNamesPending, AlbumsWithoutName, CreatedAt, LastScan, LibraryPath, LooseFilesPending, ScanHeld, UpdatedAt, WatchForChanges)
+                VALUES (0, '{library.ToString().ToUpperInvariant()}', 0, 0, 0, {now}, {now}, $root, 0, 0, {now}, 0);
             INSERT INTO RecordLabels (Id, Name, CreatedAt, UpdatedAt) SELECT {Id("AAAAAAAA", "n")}, 'Label ' || n, {now}, {now} FROM Numbers;
             INSERT INTO Genres (Id, Name, CreatedAt, UpdatedAt) SELECT {Id("BBBBBBBB", "n")}, 'Genre ' || n, {now}, {now} FROM Numbers;
             INSERT INTO Artists (Id, Name, SearchText, CreatedAt, UpdatedAt) SELECT {Id("CCCCCCCC", "n")}, 'Artist ' || n, 'artist ' || n, {now}, {now} FROM Numbers WHERE n < {Artists};
@@ -211,9 +205,8 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
                 Assert.Equal(counts.AlbumsWithOtherChoice, albums);
                 Assert.Equal(Albums - LooseFolders + (choice == AlbumsWithoutName.UnknownAlbum ? LooseArtists : LooseFolders), albums);
 
-                // json_each is the list of ids in the query itself
                 var wholeTables = statements.All.Where(s => s.Value.Runs > Often)
-                    .Where(s => s.Value.Plan.Split(" | ").Any(line => line.StartsWith("SCAN ") && !line.Contains("VIRTUAL TABLE") && !line.StartsWith("SCAN CONSTANT")))
+                    .Where(s => s.Value.Plan.Split(" | ").Any(TriggerPlans.ReadsAWholeTable))
                     .Select(s => $"{s.Value.Runs} x: {s.Key}\n{s.Value.Plan}").ToList();
                 Assert.True(wholeTables.Count == 0, "Whole tables read again and again:\n" + string.Join("\n\n", wholeTables));
                 // With the disk and a busy machine. Alone it takes a few seconds

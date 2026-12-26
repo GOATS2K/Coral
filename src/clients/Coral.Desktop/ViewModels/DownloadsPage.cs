@@ -138,16 +138,11 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
         Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : folder;
 
     /// <summary>Change… (or Use default): the files move to the folder; one Coral can't write changes nothing.</summary>
-    public void ChangeLocation(string folder)
+    public void ChangeLocation(string folder) => Shell.Guarded(async () =>
     {
-        Shell.Guarded(() =>
-        {
-            if (Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
-            return Task.CompletedTask;
-        }).Forget();
-        _shape = null;
-        Rebuild();
-    }
+        // An older version of Coral reads the folder from the preferences.
+        if (await Store.MoveTo(folder) is null) Shell.SavePrefs(Shell.Prefs with { DownloadLocation = Store.Location });
+    }).Forget();
 
     [RelayCommand]
     private void UseDefault() => ChangeLocation(DownloadStore.DefaultLocation);

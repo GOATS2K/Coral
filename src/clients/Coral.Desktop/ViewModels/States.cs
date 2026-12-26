@@ -13,7 +13,7 @@ public sealed partial class ShellViewModel
     /// The server stopped answering: a 56px card above the page's h1. What's loaded keeps playing; Coral checks
     /// again every few seconds and the card goes away on its own once the server answers.
     /// </summary>
-    [ObservableProperty] private bool _offline;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DropBlocked))] private bool _offline;
 
     partial void OnOfflineChanged(bool value)
     {

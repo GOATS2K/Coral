@@ -88,7 +88,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
                   className={dragClass(i)}
                   rowProps={draggable ? {
                     draggable: true,
-                    onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; setDrag({ from: i, rec: null, over: i, after: false }) },
+                    onDragStart: () => setDrag({ from: i, rec: null, over: i, after: false }),
                     onDragOver: over(i),
                     onDragEnd: () => setDrag(null),
                   } : undefined} />
@@ -104,7 +104,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
                 <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)}
                   rowProps={draggable ? {
                     draggable: true,
-                    onDragStart: (e) => { e.dataTransfer.effectAllowed = 'copy'; setDrag({ from: null, rec: t, over: upNext.length ? upNext.length - 1 : 0, after: true }) },
+                    onDragStart: () => setDrag({ from: null, rec: t, over: upNext.length ? upNext.length - 1 : 0, after: true }),
                     onDragEnd: () => setDrag(null),
                   } : undefined} />
               ))}

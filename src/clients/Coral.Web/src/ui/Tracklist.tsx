@@ -127,7 +127,7 @@ function Rows({ mix, show, follow }: { mix: Mix; show: (v: View) => void; follow
   return (
     <div className={`tl-rows${follow ? ' follow' : ''}`} role="list" ref={box}>
       {tunes.map((t, i) => (
-        <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)}
+        <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)} noDrag={!t.track}
           className={`${hasName(t) ? '' : 'tl-id'}${t.maybe ? ' tl-unsure' : ''}${follow && i < nowIndex ? ' tl-done' : ''}`} subtitle={subtitle(t, i)}
           lead={<span onDoubleClick={(e) => e.stopPropagation()}><Time mix={mix} tune={t} /></span>} />
       ))}
@@ -222,10 +222,28 @@ export function MixOffer({ tracks }: { tracks: Track[] }) {
   if (!n) return null
   return (
     <div className="offline-card mix-offer" role="status">
-      <I.Waveform size={22} />
-      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can find the tracks in {n === 1 ? 'it' : 'them'}.</span></span>
+      <I.Sparkle size={22} />
+      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can detect the tracks if they are in your library.</span></span>
       <button type="button" className="pill text" onClick={() => void makeTracklists(mixes)}>{n === 1 ? 'Make a tracklist' : 'Make tracklists'}</button>
       <button type="button" className="ib" aria-label="Hide this" onClick={() => void hideOffer(mixes)}><I.Close size={18} /></button>
+    </div>
+  )
+}
+
+/** In the offer's place while Coral makes the tracklists. Several mixes: each track's menu goes to its tracklist. */
+export function MixWork({ tracks }: { tracks: Track[] }) {
+  const mixes = (useMixes()?.mixes ?? []).filter((m) => tracks.some((t) => t.id === m.trackId))
+  const working = mixes.filter((m) => m.state === 'Searching' || m.state === 'Waiting' || m.state === 'Learning')
+  const n = working.length
+  if (!n) return null
+  const searching = working.some((m) => m.state === 'Searching')
+  const title = searching ? `Finding the tracks in ${n === 1 ? 'this mix' : `${n} mixes`}.`
+    : working.some((m) => m.state === 'Waiting') ? 'Waiting for another mix to finish.' : 'Coral is still learning your library.'
+  return (
+    <div className="offline-card mix-offer" role="status">
+      <Spinner />
+      <span className="msg"><b>{title}</b> <span>{searching && 'This can take a few minutes. '}Coral can only find tracks that are in your library.</span></span>
+      {n === 1 && <button type="button" className="pill text" onClick={() => go(`/mixes/${working[0].trackId}`)}>Go to tracklist</button>}
     </div>
   )
 }
@@ -285,7 +303,7 @@ function Pick({ mix, tune, done }: { mix: Mix; tune: Tune; done: () => void }) {
       <input className="field" placeholder="Artist - Title" aria-label="Track" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="tl-rows" role="list">
         {shown && <h3 className="tl-group">{matchCount(tune)}</h3>}
-        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay onPlay={() => pick(t)}
+        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay noDrag onPlay={() => pick(t)}
           trail={shown && !tune.maybe && <span className="tl-check">{t.id === tune.track?.id && <span role="img" aria-label="Chosen"><I.Check size={18} /></span>}</span>}
           subtitle={`${t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ')} · ${t.album.name}`} />)}
       </div>

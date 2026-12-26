@@ -340,6 +340,61 @@ public class MixTests
     }
 
     [AvaloniaFact]
+    public async Task ATimeAfterTheHour_ShowsInFull()
+    {
+        _mix = _mix with { Tunes = [Tune(3600, _harbour), Tune(36_000 + 3599, _rain)] };
+        var ui = await Playing(0);
+        var window = ui.Window(1280, 800);
+        try
+        {
+            await Page(ui);
+            await Shot(window, "mix-hours");
+            var times = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tuneTime") && b.IsEffectivelyVisible)
+                .Select(b => b.GetVisualDescendants().OfType<TextBlock>().Single()).ToList();
+            Assert.Equal(["1:00:00", "10:59:59"], times.Select(t => t.Text));
+            Assert.All(times, t => Assert.False(t.TextLayout.TextLines[0].HasCollapsed));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ThePlayerBarsMenu_MakesOrOpensTheTracklist()
+    {
+        var shell = (await Playing(0)).Shell;
+        Assert.Contains("Go to tracklist", shell.PlayerBarMenu(_mix.Track.Simple()).Select(m => m.Label));
+        Assert.DoesNotContain(shell.PlayerBarMenu(_harbour.Simple()), m => m.Label.Contains("tracklist"));
+
+        shell.PlayerBarMenu(Track("Long Mix", "Tallow", 3600).Simple()).Single(m => m.Label == "Make a tracklist").Pick!();
+        await _api.Received(1).MakeTracklists(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>());
+    }
+
+    [AvaloniaFact]
+    public async Task TheChosenMatchKeepsItsKeyAndBpmInLine()
+    {
+        _mix = _mix with { Tunes = [Tune(0, _harbour) with { Matches = [_rain, _harbour, _tide] }] };
+        var ui = await Playing(0);
+        ui.Shell.TrackInfo.ShowKey = ui.Shell.TrackInfo.ShowBpm = true;
+        var window = ui.Window(1280, 800);
+        try
+        {
+            var page = await Page(ui);
+            page.Tracklist.Rows[0].ChooseCommand.Execute(null);
+            await Shot(window, "mix-chosen");
+            var cells = window.GetVisualDescendants().OfType<TrackCells>().Where(c => c.IsEffectivelyVisible && c.FindAncestorOfType<TracklistDialogs>() is not null)
+                .Select(c => c.TranslatePoint(default, window)!.Value.X).ToList();
+            Assert.Equal(3, cells.Count);
+            Assert.Single(cells.Distinct());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();
@@ -362,6 +417,23 @@ public class MixTests
             await page.Offer!.MakeCommand.ExecuteAsync(null);
             await _api.Received().MakeTracklists(Arg.Is<IReadOnlyList<Guid>>(ids => ids.Single() == _mix.Track.Id), Arg.Any<CancellationToken>());
             Assert.IsType<MixPageViewModel>(ui.Shell.CurrentPage);
+
+            // Back on the album while Coral looks: the card says so, until the tracklist is there
+            void Serve(MixState state) => _api.Mixes(Arg.Any<CancellationToken>()).Returns(new MixListDto
+            {
+                Mixes = [new MixSummaryDto { TrackId = _mix.Track.Id, State = state }], Suggested = [], InMixes = [_mix.Track.Id],
+            });
+            Serve(MixState.Searching);
+            await ui.Shell.LoadMixes();
+            ui.Shell.OpenAlbum(album);
+            page = (AlbumPageViewModel)ui.Shell.CurrentPage!;
+            await Until(() => page.MixWork is not null);
+            Assert.Null(page.Offer);
+            await Shot(window, "mix-searching");
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Finding the tracks in this mix." && t.IsEffectivelyVisible);
+            Serve(MixState.Ready);
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.Null(page.MixWork);
         }
         finally
         {

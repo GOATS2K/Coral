@@ -8,8 +8,6 @@ struct HubView: View {
     let section: Section
     @State private var page: Int?
     @State private var pull: CGFloat = 0
-    /// The A–Z index's latest pick on the Artists page (a fresh value each time, so the same letter jumps again).
-    @State private var artistJump: LetterJump?
     /// Sections whose large title has scrolled under the top bar (frosted inline bar).
     @State private var scrolledUnder: Set<Section> = []
     @Environment(\.colorScheme) private var scheme
@@ -37,8 +35,6 @@ struct HubView: View {
                 if !app.reachability.offline { DownloadPill() }   // on the 16pt page margin
                 Spacer()
                 switch s {
-                case .artists: ArtistsSortButton()
-                case .albums: AlbumsControls()
                 case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
@@ -88,9 +84,7 @@ struct HubView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 page(.home) { HomePage() }
-                page(.artists) { ArtistsPage(jump: artistJump) }
-                    .overlay(alignment: .trailing) { LetterIndex(letters: app.catalog.artistIndex.all.letters) { artistJump = $0 } }
-                page(.albums) { AlbumsPage() }
+                page(.library) { LibraryPage() }
                 page(.playlists) { PlaylistsPage() }
             }
             .scrollTargetLayout()
@@ -101,6 +95,8 @@ struct HubView: View {
             // A swipe settled on another section: select it in the tab bar, then put this copy back on its own
             // section for when its tab is picked again.
             guard phase == .idle, let p = page, p != section.rawValue, let s = Section(rawValue: p) else { return }
+            // The swipe showed the Library overview, so that is what it lands on.
+            if s == .library, app.nav.tab != .library { app.nav.stacks[.library]!.routes = [] }
             app.nav.tab = s
             Task { @MainActor in page = section.rawValue }
         }
@@ -238,7 +234,7 @@ struct HomePage: View {
         let albums = offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         LazyVStack(alignment: .leading, spacing: 28) {
             if app.catalog.albums.isEmpty {
-                if offline { OfflineEmpty() } else { LibraryStatus(section: .home) }
+                if offline { OfflineEmpty() } else { LibraryStatus() }
             } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
                     app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
@@ -359,13 +355,14 @@ private struct FavouriteArtists: View {
 /// again, or the empty page once the library is known to be empty.
 struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
-    let section: Section
+    /// The Albums or Artists page; nil: Home and the Library overview.
+    var route: Route? = nil
 
     var body: some View {
         let scan = app.firstScan.state.text()
         let error = app.catalog.libraryError ?? app.firstScan.error
         if app.firstScan.confirmedEmpty, scan == nil, error == nil, !app.reachability.offline {
-            EmptyLibrary(section: section)
+            EmptyLibrary(route: route)
         } else {
             status(scan: scan, error: error)
         }

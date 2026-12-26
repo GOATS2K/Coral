@@ -111,6 +111,8 @@ black, or black below the top.
     border or a dark lower part is fixed when it was cut, and kept when it is whole.
   With k = 0 the whole cover is black. A JPEG saved again at quality 75 is not cut: all its rows match. A cover from
   another picture is not cut, because its top doesn't match.
+- An all-black cover (`ArtworkImage.AllBlack`: no pixel above 8 of 255) also counts as cut, whatever its size, when a
+  track has a picture. It can be a copy of a black folder image (section 6).
 - The cover looks cut: replace it. Every other result keeps the cover. This keeps a folder cover that Coral copied
   into `ExtractedArtwork`, also when the folder image has been moved or deleted since, and a cover from another
   track of the album.
@@ -133,6 +135,12 @@ black, or black below the top.
 
 `{what}` is "the embedded picture" or the image's path, as in the messages of today. The existing warning
 "Couldn't read the picture embedded in {Track}: {Reason}" stays and shows the new reason.
+
+### 6. Black folder images (added 26 Dec 2026)
+
+A tester's library had 94 covers that were the same all-black 200x200 JPEG, copied from the albums' folders. In a folder
+that is one album, `PickArtwork` now treats an all-black folder image as no image, so the tracks' pictures are used. An
+album with no other picture has no cover. The repair above fixes the covers saved before.
 
 ## Files
 

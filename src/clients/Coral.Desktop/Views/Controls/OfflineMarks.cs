@@ -47,8 +47,11 @@ public static class Offline
         Update(c);
     }
 
-    private static void Update(Control c) =>
-        c.Opacity = DownloadStore.Current is { } s && s.Missing(GetTarget(c)) ? 0.4 : 1;
+    private static void Update(Control c)
+    {
+        if (DownloadStore.Current is { } s && s.Missing(GetTarget(c))) c.Opacity = 0.4;
+        else c.ClearValue(Visual.OpacityProperty); // a style can grey it (a playlist while tracks are dragged offline)
+    }
 
     private static bool IsAttachedToVisualTree(this Control c) => TopLevel.GetTopLevel(c) is not null;
 }

@@ -400,6 +400,25 @@ public sealed partial class ShellViewModel
     private async Task<string?> FileOf(Guid trackId) =>
         UsesBuiltInServer ? await Local!.FileOf(trackId) : (await Api!.TrackFile(trackId)).Path;
 
+    /// <summary>The tracks' files that are on this computer now, in the tracks' order.</summary>
+    public async Task<IReadOnlyList<string>> FilesOf(IReadOnlyList<SimpleTrackDto> tracks)
+    {
+        var paths = await Task.WhenAll(tracks.Select(async t =>
+        {
+            try
+            {
+                return await FileOf(t.Id);
+            }
+            catch (CoralApiException e) when (!e.Unreachable)
+            {
+                Guard.Log($"file of track {t.Id}", e);
+                return null;
+            }
+        }));
+        // Away from the UI thread: a sleeping network drive can take seconds to answer.
+        return await Task.Run(() => paths.OfType<string>().Where(File.Exists).ToList());
+    }
+
     /// <summary>Opens the track's folder with the file selected; "Can’t find this file." when it's gone or its drive is off.</summary>
     public async Task ShowTrackFile(Guid trackId, Uri? cover)
     {

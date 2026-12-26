@@ -99,6 +99,26 @@ public class TrackFileControllerTests(DatabaseFixture fixture) : TransactionTest
     }
 
     [Fact]
+    public async Task Info_ReadsTheSizeAndTheTimeFromTheDisk()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"coral-file-info-{Guid.NewGuid():N}.mp3");
+        var written = new DateTime(2024, 5, 1, 10, 0, 0, DateTimeKind.Utc);
+        File.WriteAllBytes(path, new byte[7]);
+        File.SetLastWriteTimeUtc(path, written);
+        await Store(path, 4, "mp3"); // an older size: the file changed since the last scan
+        try
+        {
+            Assert.Equal((7, written), ((await Info()).SizeInBytes, (await Info()).ModifiedAt));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+        // Not there now: the last size, and no time
+        Assert.Equal((4, null), ((await Info()).SizeInBytes, (await Info()).ModifiedAt));
+    }
+
+    [Fact]
     public async Task Info_User_GetsNoPartOfThePath()
     {
         await SignIn(UserRole.User);

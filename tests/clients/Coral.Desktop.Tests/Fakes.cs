@@ -135,6 +135,7 @@ internal static class Make
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
         api.Mixes(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new MixListDto { Mixes = [], Suggested = [], InMixes = [] }));
+        api.ReadTracks(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
         ServeTracks(api, []);
         // The wizard that adds music: an empty disk, and counts that are done.
         api.RootDirectories(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));

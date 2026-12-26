@@ -66,6 +66,18 @@ public class TracklistBuilderTests
         Assert.Equal(line ? 2 : 1, Build(result).Count);
     }
 
+    [Theory]
+    [InlineData(0.97f, 0, "0-95 Slow Harbour")]
+    [InlineData(0.96f, 0, "0-50 Slow Harbour; 50-95 ID")] // an unknown tune over its end
+    [InlineData(0.97f, 40, "0-50 Slow Harbour; 50-95 ID")] // not where it would be by then
+    public void ATune_PlaysOnThroughABlend_WhenItIsHeardAgain(float score, float offset, string text)
+    {
+        // Another title is first, so the tune's own is not close enough to grow over the steps
+        Hit[] blend = [new(17, 0.99f), new(0, score, offset)];
+        var steps = Repeat(3, new Hit(0, 0.99f)).Concat([Nothing, Nothing, blend]).ToArray();
+        Assert.Equal(text, Text(Build(Result([Named(0, 2, new Hit(0, 0.99f))], steps))));
+    }
+
     [Fact]
     public void ANamedPart_GrowsWhileItsTitleIsClose_SoALateTuneStartsEarlier()
     {

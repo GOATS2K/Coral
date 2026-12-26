@@ -23,11 +23,14 @@
     <Style Selector="Button.quickRow.selected">
       <Setter Property="Background" Value="{DynamicResource Pill}" />
     </Style>
+    <!-- Keeps its place on every row, so nothing moves with the selection -->
     <Style Selector="Button.quickRow TextBlock.action">
-      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Width" Value="34" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="Opacity" Value="0" />
     </Style>
     <Style Selector="Button.quickRow.selected TextBlock.action">
-      <Setter Property="IsVisible" Value="True" />
+      <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="TextBlock.quickHeader">
       <Setter Property="FontSize" Value="13" />
@@ -67,7 +70,7 @@
                       <DataTemplate DataType="vm:QuickRow">
                         <Button Classes="plain quickRow" Classes.selected="{Binding IsSelected}" c:Offline.Target="{Binding Target}"
                                 AutomationProperties.Name="{Binding Name}">
-                          <Grid ColumnDefinitions="40,*,Auto">
+                          <Grid ColumnDefinitions="40,*,Auto,Auto">
                             <Panel Width="40" Height="40">
                               <Border CornerRadius="20" Background="{DynamicResource Tile}" IsVisible="{Binding IsArtist}">
                                 <c:Icon Data="{x:Static t:Icons.Person}" Size="22" Foreground="{DynamicResource Secondary}" />
@@ -79,7 +82,11 @@
                               <TextBlock Classes="t15" Text="{Binding Title}" />
                               <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Classes="t13 dim action" Text="{Binding Action}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                            <Panel Grid.Column="2" IsVisible="{Binding Track, Converter={x:Static ObjectConverters.IsNotNull}}">
+                              <v:TrackCells DataContext="{Binding Track}" Margin="16,0,0,0"
+                                            IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
+                            </Panel>
+                            <TextBlock Grid.Column="3" Classes="t13 dim action" Text="{Binding Action}" VerticalAlignment="Center" Margin="16,0,0,0" />
                           </Grid>
                         </Button>
                       </DataTemplate>

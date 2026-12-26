@@ -329,6 +329,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
+- **Dragging into other apps** (desktop, where "Show in Explorer" is offered): a track row, or the player bar's cover and title, dragged 8px gives the other app the music file, as a copy. A row that is one of the picked ones takes them all, in list order. Playlist rows, Up next and More like this in Now playing change places inside the window, and give their files once the pointer is outside it. The system shows its own drag pointer. No file left: the toast "Can’t find this file."
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".
@@ -482,7 +483,8 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **List:** under a hairline, padding 0 8 8, at most 560 tall (less on short windows), then it scrolls. Groups in this order, each under a 13/18 600 secondary header (padding 12 12 4): Top result (1), Tracks (4), Albums (3), Artists (3), Playlists (3). The top result is left out of its own group. Playlists are the user's playlists whose name contains the text.
 - **Rows:** 52 tall, padding 0 12, gap 16, r8. A 40px tile: the cover at r4 with the art inner edge, for artists a round Tile-fill tile with a 22px person glyph, for playlists the 40px mosaic. Title 15/20, second line 13/18 secondary, each one line with "…".
   - Top result: "Track · Artist", "Album · Artist", "Artist". Tracks: "Artist · Album". Albums: "Artist · Year". Artists: "Artist". Playlists: "N tracks".
-- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. The first row is selected when results come.
+- **Key and BPM** on tracks, before the row's right end: the columns of track rows, each only when its switch in Settings is on.
+- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. Its place (34 wide) is kept on every row, so nothing moves with the selection. The first row is selected when results come.
 - **Last row:** after a hairline (margin 8 12), a 40px Tile-fill tile with a 20px magnifier and "Show all results". It opens the Search page with the typed text.
 - **Just opened:** web shows the field row alone. Desktop shows its recent searches under the field (the "Recent searches" rows, ten at most).
 - **Loading:** after 300 ms with no answer for the current text, the 22px spinner at the field row's right end. The rows for the older text stay until the new answer comes. A late answer for older text never replaces newer rows.
@@ -753,7 +755,7 @@ The Discography page is gone: its old address opens the artist page.
   - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
   - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
-  - 10 rows, then the Show more pill (+10, up to 50).
+  - 10 rows, then the Show more pill (+50, until every track that fits the playlist is there).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 - **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile (r8, the Tile fill, the note glyph in the secondary colour, 16 from the field) sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
 - **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic (36px quarters), the field prefilled and all of it selected, and Save.

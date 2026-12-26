@@ -149,6 +149,30 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
     }
 
     [Fact]
+    public async Task GetRecommendations_AHigherLimit_GivesTheSameFiftyThenTheRest()
+    {
+        var db = TestDatabase;
+        var userId = db.SignIn();
+        var tracks = new List<Track>();
+        for (var i = 0; i < 80; i++)
+        {
+            tracks.Add(await AddRelease($"Near LP {i}", $"Near {i}", db.Tatora));
+            await _embeddings.InsertEmbeddingAsync(tracks[i].Id, Vector(i));
+        }
+        var playlists = new UserPlaylistService(db.Context, Library(), new FavoritedMappingHelper(db.Context), new PlaylistRecommender(Library(), _embeddings));
+        var playlist = (await playlists.CreatePlaylist(userId,
+            new CreatePlaylistRequest("Set", null, tracks.Take(10).Select(t => t.Id).ToList()))).Playlist!;
+
+        var few = (await playlists.GetRecommendations(userId, playlist.Id, seed: 3))!.Select(t => t.Id).ToList();
+        var all = (await playlists.GetRecommendations(userId, playlist.Id, seed: 3, limit: 1000))!.Select(t => t.Id).ToList();
+
+        Assert.Equal(50, few.Count);
+        Assert.True(all.Count > 50, $"{all.Count} tracks");
+        Assert.Equal(few, all.Take(50));
+        Assert.Equal(all.Count, all.Distinct().Count());
+    }
+
+    [Fact]
     public async Task GetRecommendations_NothingFartherThanThePlaylistsFarthestTrack()
     {
         // A tight playlist; one library track near it (within 0.2 of its tracks) but farther from its centre than any

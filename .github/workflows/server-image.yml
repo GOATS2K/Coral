@@ -63,6 +63,12 @@ permissions:
   contents: read
   packages: write
 
+# A new commit on a pull request stops its older run. Every other run has a group of its own, so nothing stops or queues
+# a run of main or a release.
+concurrency:
+  group: server-image-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   IMAGE: ghcr.io/goats2k/coral
   SOURCE: https://github.com/GOATS2K/Coral

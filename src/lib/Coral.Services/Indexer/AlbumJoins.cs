@@ -45,6 +45,8 @@ public record AlbumJoinResult(IReadOnlyCollection<Guid> ChangedAlbums, int Joine
 /// <item>iTunes: album folders <c>root/artist/album</c> under one root, with one album name and no album artist tag.</item>
 /// <item>iPod: folders F00 to F49 under one parent, with one album name and one album artist tag, or none on any of
 /// them.</item>
+/// <item>Loose files: a file in a folder of several albums (Downloads) that lacks its year or a total joins the one
+/// album of its name and album artist tag. Also when that album has a track with its number: the file is a copy of it.</item>
 /// </list>
 /// 2 and 3 only when every track has a number, none comes twice, and no two tracks have different years, disc totals
 /// or track totals (a missing one is no contradiction). Every track not in a join is on the album its own tags make,
@@ -55,6 +57,8 @@ public static class AlbumJoins
     private record Piece(string Name, int? Year, int? DiscTotal, int? TrackTotal, string? GroupKey);
 
     private static Piece PieceOf(JoinTrack t) => new(t.AlbumName, t.Year, t.DiscTotal, t.TrackTotal, t.GroupKey);
+
+    private record Release(string Name, string? GroupKey);
 
     private record Number(int Disc, int Track);
 
@@ -126,6 +130,35 @@ public static class AlbumJoins
             Add($"join:dir:{AlbumIdentity.Normalize(folder.Key)}", members);
         }
 
+        // 4. Loose files
+        var loose = sorted
+            .GroupBy(t => AlbumIdentity.AlbumDirectory(t.Path))
+            .Where(f => f.Select(t => t.AlbumName).Distinct().Count() > 1)
+            .SelectMany(f => f.Where(t => HasAlbumArtist(t) && !NamedAfter(f.Key, t.AlbumName)))
+            .ToLookup(t => new Release(t.AlbumName, t.GroupKey));
+        var looseIds = loose.SelectMany(g => g).Select(t => t.TrackId).ToHashSet();
+        var releases = sorted
+            .Where(t => !looseIds.Contains(t.TrackId))
+            .ToLookup(t => new Release(t.AlbumName, t.GroupKey));
+        foreach (var files in loose)
+        {
+            var albums = releases[files.Key].GroupBy(PieceOf).ToList();
+            if (albums.Any(a => a.Any(t => joined.Contains(t.TrackId))))
+                continue;
+            foreach (var album in albums)
+            {
+                // A file that fits two albums of the name (two editions) stays as it is
+                var members = files
+                    .Where(t => PieceOf(t) == album.Key
+                                || (Fits(PieceOf(t), album.Key) && albums.Count(a => Fits(PieceOf(t), a.Key)) == 1))
+                    .Concat(album)
+                    .ToList();
+                if (members.Select(PieceOf).Distinct().Count() < 2)
+                    continue;
+                Add($"join:loose:{files.Key.GroupKey}|{album.Key.Year}|{album.Key.DiscTotal}|{album.Key.TrackTotal}", members);
+            }
+        }
+
         return joins;
 
         void Add(string key, List<JoinTrack> members)
@@ -181,6 +214,17 @@ public static class AlbumJoins
         static string Letters(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         var name = Letters(albumName);
         return name.Length > 0 && Letters(Path.GetFileName(folder)).Contains(name, StringComparison.Ordinal);
+    }
+
+    private static bool HasAlbumArtist(JoinTrack t) =>
+        !string.IsNullOrWhiteSpace(t.AlbumArtistTag) && !AlbumIdentity.IsVariousArtists(t.AlbumArtistTag);
+
+    /// <summary>Whether year and totals don't contradict: a missing one fits any.</summary>
+    private static bool Fits(Piece a, Piece b)
+    {
+        return Same(a.Year, b.Year) && Same(a.DiscTotal, b.DiscTotal) && Same(a.TrackTotal, b.TrackTotal);
+
+        static bool Same(int? x, int? y) => Missing(x) || Missing(y) || x == y;
     }
 
     /// <summary>The album artist as <see cref="AlbumIdentity.GroupKey"/> compares it; null without one.</summary>

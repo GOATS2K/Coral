@@ -14,7 +14,7 @@ namespace Coral.Services.Indexer;
 /// album). Disc folders like "CD1" count as their parent.</item>
 /// </list>
 /// After a scan, <see cref="AlbumJoins"/> can join albums that are one release split by these keys. A joined album's
-/// key starts with "join:" ("join:dir:", "join:itunes:", "join:ipod:").
+/// key starts with "join:" ("join:dir:", "join:itunes:", "join:ipod:", "join:loose:").
 /// </summary>
 public static partial class AlbumIdentity
 {

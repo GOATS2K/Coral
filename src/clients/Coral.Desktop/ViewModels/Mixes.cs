@@ -102,8 +102,8 @@ public sealed partial class ShellViewModel
 
     /// <summary>A mix opens its tracklist. Another track too long to be one tune can get one.</summary>
     private MenuEntry? TracklistEntry(SimpleTrackDto t) =>
-        _mixes.ContainsKey(t.Id) ? CurrentPage is MixPageViewModel page && page.Id == t.Id ? null : new("Go to tracklist", Icons.Playlists, () => OpenMix(t.Id))
-        : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Playlists, () => MakeTracklists([t.Id]).Forget()) { Greyed = Offline }
+        _mixes.ContainsKey(t.Id) ? CurrentPage is MixPageViewModel page && page.Id == t.Id ? null : new("Go to tracklist", Icons.Waveform, () => OpenMix(t.Id))
+        : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Sparkle, () => MakeTracklists([t.Id]).Forget()) { Greyed = Offline }
         : null;
 
     /// <summary>The mix's own page: the track's menu, then what to do with its tracklist.</summary>

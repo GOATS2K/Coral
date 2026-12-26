@@ -186,8 +186,8 @@ export function goneMenu(t: GoneTrack, playlistId?: string): MenuSpec {
 
 /** A mix opens its tracklist. Another track too long to be one tune can get one. */
 function tracklistItem(t: Track): MenuItem | false {
-  if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Playlists />, onSelect: () => go(`/mixes/${t.id}`) }
-  return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Playlists />, onSelect: () => void makeTracklists([t]) }
+  if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Waveform />, onSelect: () => go(`/mixes/${t.id}`) }
+  return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Sparkle />, onSelect: () => void makeTracklists([t]) }
 }
 
 /** Hide the track from recommendations, or recommend it again when it is hidden. */

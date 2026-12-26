@@ -21,7 +21,7 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
     private record Analysis(string? Key, MusicalKeySource? KeySource, double? Bpm, BpmSource? BpmSource,
         float? Aggressive, float? Relaxed, float? Happy, float? Valence, float? Energy);
     private record Play(Guid Id, Guid UserId, DateTime PlayedAt, Guid? DeviceId, Guid? PlaylistId, int? ListenedSeconds,
-        Guid? SeedTrackId, Guid? SeedPlaylistId, DateTime CreatedAt);
+        Guid? SeedTrackId, Guid? SeedPlaylistId, DateTime CreatedAt, ScrobbleState? Scrobble);
     private record PlayOf(Guid TrackId, Play Play);
     /// <summary>One user's favourite, or their choice to hide the track, and since when.</summary>
     private record ByUser(Guid UserId, DateTime At);
@@ -72,7 +72,7 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
                     Analysis = JsonSerializer.Serialize(new Analysis(t.Track.MusicalKey, t.Track.MusicalKeySource, t.Track.Bpm, t.Track.BpmSource,
                         t.Track.MoodAggressive, t.Track.MoodRelaxed, t.Track.MoodHappy, t.Track.Valence, t.Track.Energy)),
                     Plays = JsonSerializer.Serialize(plays[t.Track.Id].Select(p => new Play(p.Id, p.UserId, p.PlayedAt, p.DeviceId, p.PlaylistId,
-                        p.ListenedSeconds, p.SeedTrackId, p.SeedPlaylistId, p.CreatedAt))),
+                        p.ListenedSeconds, p.SeedTrackId, p.SeedPlaylistId, p.CreatedAt, p.Scrobble))),
                     HiddenBy = JsonSerializer.Serialize(hidden[t.Track.Id].Select(e => new ByUser(e.UserId, e.CreatedAt))),
                 });
             }
@@ -232,6 +232,7 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
                 Id = p.Play.Id, TrackId = p.TrackId, UserId = p.Play.UserId, PlayedAt = p.Play.PlayedAt, ListenedSeconds = p.Play.ListenedSeconds,
                 DeviceId = Still(p.Play.DeviceId, devices), PlaylistId = Still(p.Play.PlaylistId, playlists),
                 SeedTrackId = Still(p.Play.SeedTrackId, seeds), SeedPlaylistId = Still(p.Play.SeedPlaylistId, playlists), CreatedAt = p.Play.CreatedAt,
+                Scrobble = p.Play.Scrobble,
             }));
             context.ExcludedTracks.AddRange(tracks.SelectMany(t => Read<List<ByUser>>(t.HiddenBy).Where(h => users.Contains(h.UserId))
                 .Select(h => new ExcludedTrack { Id = Guid.NewGuid(), TrackId = t.Id, UserId = h.UserId, CreatedAt = h.At })));

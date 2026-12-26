@@ -685,13 +685,16 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .set-card.progress b { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; }
 .set-card.progress .line span, .set-card.progress .sub { font-size: 15px; color: var(--secondary); }
 .set-card.progress .sub { display: block; margin-top: 8px; }
-.set-card.progress .check { color: var(--brand-text); display: flex; }
+.set-card.progress .line .check { color: var(--brand-text); display: flex; }
 .set-card.progress .bar { height: 8px; border-radius: 4px; background: var(--track); margin-top: 12px; overflow: hidden; }
 .set-card.progress .bar span { display: block; height: 100%; background: var(--coral); border-radius: 4px; }
 .set-card.progress.gpu .line { align-items: center; min-height: 32px; }
 .set-card.progress.gpu .bar { margin-top: 8px; }
 .set-card.progress .sub.error { color: var(--error); }
 .set-card.progress .sub.item { color: var(--text); }
+/* Last.fm: the offer to send the last 14 days, under a hairline as wide as the card. */
+.set-card.progress .offer { margin: 16px -16px 0; padding: 16px 16px 0; border-top: 1px solid var(--hairline); }
+.set-card.progress .offer b { flex: 1; }
 .stepper { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--pill); }
 .stepper button { width: 40px; height: 30px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
 .stepper button:hover:not(:disabled) { background: var(--row-hover); }

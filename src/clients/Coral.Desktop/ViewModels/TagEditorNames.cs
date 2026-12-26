@@ -46,7 +46,7 @@ public sealed partial class TagEditorDialog
     private bool _fresh;
     /// <summary>The names Rename sends: the ones on screen, once the server has checked them. Until then null.</summary>
     private IReadOnlyList<TrackNameDto>? _checked;
-    /// <summary>The server's last answer: while the user types, its line about the cover and its spelling of the folders stay.</summary>
+    /// <summary>The server's last answer: while the user types, its line about the move and its spelling of the folders stay.</summary>
     private NamesCheckDto? _answer;
     private CancellationTokenSource? _checking;
     private bool _renameRuns;
@@ -198,7 +198,7 @@ public sealed partial class TagEditorDialog
         List<NameNote> notes = [];
         if (problem is not null) notes.Add(new(problem, true, true));
         if (HasChanges) notes.Add(new("Your changes are not saved. New names use the saved tags.", true));
-        if (moving.Count > 0) notes.Add(new(MoveLine(moving.Count, moving.Select(x => x.Folder).Distinct().Count(), _answer?.CoverImages ?? 0)));
+        if (moving.Count > 0) notes.Add(new(MoveLine(moving.Count, moving.Select(x => x.Folder).Distinct().Count(), _answer?.OldFolders ?? 0)));
         NameNotes = notes;
         var lines = error is not null ? [] : list.GroupBy(x => moving.Count > 0 ? x.Folder : null).SelectMany(folder => folder.Select((x, i) =>
             new NewNameLine(x.Keeps is null ? x.New.Name : x.File.FileName,
@@ -210,11 +210,12 @@ public sealed partial class TagEditorDialog
         return names;
     }
 
-    /// <summary>"The files move to this folder, with the cover image." Disc folders (CD1, CD2) share the one image of their album folder.</summary>
-    private static string MoveLine(int files, int folders, int images)
+    /// <summary>"The files move to this folder, with everything else in the old one."</summary>
+    /// <param name="oldFolders">How many folders go whole.</param>
+    private static string MoveLine(int files, int folders, int oldFolders)
     {
-        var covers = images switch { 0 => "", 1 => ", with the cover image", _ => ", with the cover images" };
-        return $"{(files == 1 ? "The file moves" : "The files move")} to {(folders == 1 ? "this folder" : "these folders")}{covers}.";
+        var rest = oldFolders switch { 0 => "", 1 => ", with everything else in the old one", _ => ", with everything else in the old ones" };
+        return $"{(files == 1 ? "The file moves" : "The files move")} to {(folders == 1 ? "this folder" : "these folders")}{rest}.";
     }
 
     private static string? WhyKept(Named x, IReadOnlyDictionary<string, NameProblem>? problems)

@@ -137,6 +137,7 @@ public partial class App : Application
                 Dispatcher.UIThread.Post(() => CloseToRestart(null));
                 return true;
             };
+            shell.OpenLink = url => main.Launcher.LaunchUriAsync(new Uri(url)).Forget();
             // Settings › Updates (Services/UpdateController.cs), and the music as it was when Coral closed.
             var resume = new ResumeStore().Take();
             shell.ResumeState = resume?.Player;
@@ -148,7 +149,7 @@ public partial class App : Application
                 SaveChecked = at => Dispatcher.UIThread.Post(() => shell.SavePrefs(shell.Prefs with { UpdateChecked = at })),
                 ServerVersion = shell.UpdateServerVersion,
                 Expected = resume?.Expected,
-                OpenRelease = url => Dispatcher.UIThread.Post(() => main.Launcher.LaunchUriAsync(new Uri(url)).Forget()),
+                OpenRelease = url => Dispatcher.UIThread.Post(() => shell.OpenLink(url)),
                 // Only from the Restart button.
                 Restart = release => Dispatcher.UIThread.Post(() => CloseToRestart(release.Version)),
             });

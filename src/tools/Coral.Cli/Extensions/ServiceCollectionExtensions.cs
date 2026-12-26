@@ -37,10 +37,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISearchService, SearchService>();
         services.AddScoped<IArtworkService, ArtworkService>();
         services.AddScoped<IPaginationService, PaginationService>();
-        services.AddScoped<IPlaybackService, PlaybackService>();
         services.AddScoped<IFileSystemService, FileSystemService>();
         services.AddScoped<IFavoritesService, FavoritesService>();
-        services.AddSingleton<TrackPlaybackEventEmitter>();
         services.AddSingleton<MusicLibraryRegisteredEventEmitter>();
         services.AddSingleton<IEncoderFactory, EncoderFactory>();
         services.AddSingleton<ITranscoderService, TranscoderService>();

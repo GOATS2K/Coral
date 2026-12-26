@@ -22,11 +22,12 @@ while read -r package; do
 done <<<"$packages"
 cd /app/licenses
 for file in LICENSE SOURCES.txt web.md inter.txt ffmpeg/ffmpeg-LGPL.txt ffmpeg/zlib.txt ffmpeg/BUILDINFO.txt \
-    dotnet/PACKAGES.txt dotnet/Microsoft.NETCore.App.Runtime.*/LICENSE.TXT dotnet/Microsoft.ML.OnnxRuntime\ */ThirdPartyNotices.txt; do
+    dotnet/PACKAGES.txt dotnet/Microsoft.NETCore.App.Runtime.*/LICENSE.TXT dotnet/Microsoft.ML.OnnxRuntime\ */ThirdPartyNotices.txt \
+    dotnet/DuckDB.NET.Bindings.Full\ */LICENSE-DuckDB.txt; do
     [ -s "$file" ] || fail "licenses/$file is missing"
 done
 grep -q '^  zlib ' SOURCES.txt || fail "SOURCES.txt has no zlib"
-echo "$(wc -l <<<"$packages") Ubuntu packages and $(wc -l <dotnet/PACKAGES.txt) .NET packages have their licenses"
+echo "$(wc -l <<<"$packages") Ubuntu packages and $(grep -c '^[^ ]' dotnet/PACKAGES.txt) .NET packages have their licenses"
 EOF
 
 # The server, with Python added for the script. That brings no ffmpeg: the script fails when one is on PATH.

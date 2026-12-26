@@ -32,6 +32,8 @@ I then opened the pages and sheets one by one. "Fix" is in this task. "Later" is
 | Add to playlist, New playlist, Add folder, Add music, Track details | The sheet has no title: the room for it is 0 | Fix |
 | Track details, Mood | Words break ("Re-laxe-d"), "%" is on its own line | Fix |
 | Offline card | Both buttons are cut ("Dow…", "Try a…") | Fix |
+| "… went offline" card and Play on's other banners | About two letters a line, the device's name is cut, Play here is higher than its capsule (from QA) | Fix |
+| New playlist from a track, Add folder, with the keyboard open | The new title pushes Cancel and Create out of the sheet on an SE (from QA) | Fix |
 | Mini player | Title and artist are cut at the top and bottom | Fix |
 | Up next | Track numbers are cut, and from 10 they break into two lines | Fix |
 | Artists, A to Z | The letters lie on top of each other | Fix |
@@ -95,6 +97,9 @@ All follow what the app does already: at the accessibility sizes, things beside 
 - **Search**: the scopes keep their full words in a row that scrolls sideways.
 - **Sheet titles**: `SheetTitle` moves to its own line under the buttons. The five sheets share one `SheetBar`, which replaces
   their five copies of it.
+- **Went offline card** (`RemoteBannerView`): glyph, text and Play here go under each other, the button gets a minimum height, and the card
+  scrolls when it is higher than its room.
+- **New playlist and Add folder**: the buttons and the title stay in place, and what is under them scrolls.
 - **Settings rows** (`SettingsLink`): at the accessibility sizes the icon and the arrow stand on a line of their own. The title goes
   under them, across the whole row, then the value. The icon tile stops growing at 44pt, and the hairline starts at 16pt.
   - Measured at the largest body size (53pt): "Appearance" is 273pt wide and "Downloads" 253pt. On an SE the row has 313pt inside its margins.

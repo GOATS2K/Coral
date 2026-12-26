@@ -248,6 +248,37 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
+    /// <summary>One disc's folder is away, or its file was deleted since the last scan: only that file stays, with its reason.</summary>
+    [SkippableTheory]
+    [InlineData(true, TagEditService.DriveGoneReason)]
+    [InlineData(false, TagEditService.ChangedReason)]
+    public async Task AFileThatIsNotThere_KeepsNoOtherFileFromMoving(bool folderToo, string reason)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            foreach (var (file, i) in Directory.GetFiles(folder, "*.flac").Order(StringComparer.Ordinal).Select((f, i) => (f, i + 1)))
+                File.Move(file, Path.Combine(Directory.CreateDirectory(Path.Combine(folder, $"CD{i}")).FullName, Path.GetFileName(file)));
+            await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), await TagFixtures.Picture(_root, "yellow"));
+        });
+        var move = await AllTo("New");
+        var gone = (await Tracks()).Single(t => t.AudioFile.FilePath.Contains("CD2"));
+        File.Delete(gone.AudioFile.FilePath);
+        if (folderToo)
+            Directory.Delete(InFolder("CD2"));
+
+        var check = await CheckMove(service, move);
+        var result = await Move(service, move);
+
+        Assert.Equal((0, 0), (check.Problems.Count, check.CoverImages));
+        Assert.Equal(1, result.Saved);
+        Assert.Equal(reason, Assert.Single(result.Results, r => r.TrackId == gone.Id).Reason);
+        Assert.Single(Directory.GetFiles(At("New"), "*.flac"));
+        Assert.True(File.Exists(InFolder("cover.jpg")));
+        Assert.All((await service.Undo(_user, CancellationToken.None))!.Results, r => Assert.Equal(FileOutcome.Saved, r.Outcome));
+        Assert.Single(Directory.GetFiles(InFolder("CD1"), "*.flac"));
+    }
+
     [SkippableFact]
     public async Task AMoveIntoAFolderBelow_BringsTheCover()
     {

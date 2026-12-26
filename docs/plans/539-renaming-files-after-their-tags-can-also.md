@@ -237,3 +237,6 @@ Known limits:
 
 About 360 lines of app code: 240 on the server, 75 in the web app (25 written, on this branch), 45 in the desktop app.
 Generated files are not counted.
+
+As built: about 670 lines with their comments, 465 of them on the server. 132 lines went. The server grew most in finding a
+folder (a drive that is away, the disk's spelling) and in the album keys.

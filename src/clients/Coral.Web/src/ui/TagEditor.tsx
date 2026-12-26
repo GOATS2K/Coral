@@ -451,9 +451,9 @@ function RenamePane({ files, template, setTemplate, menu, setMenu, check, unsave
               {moving.length > 0 && <FolderHeading folder={folder} />}
               {list.filter((x) => !moving.length || x.folder === folder).map((x) => (
                 <li key={fileKey(x.f)} className={x.changes ? '' : 'same'}>
-              <span className="new">{x.keeps ? x.now : x.name}</span>
-              <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.differs ? `Now ${x.now}` : 'Same name')}</span>
-            </li>
+                  <span className="new">{x.keeps ? x.now : x.name}</span>
+                  <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.differs ? `Now ${x.now}` : 'Same name')}</span>
+                </li>
               ))}
             </Fragment>
           ))}

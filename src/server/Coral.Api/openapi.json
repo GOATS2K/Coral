@@ -5493,6 +5493,40 @@
         }
       }
     },
+    "/api/tracks/read": {
+      "post": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The tracks with these ids, as they are now, in no order: a player shows its queue's new tags. An id the library doesn't have is left out. Every signed-in user.",
+        "operationId": "ReadTracks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackIdsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/ids": {
       "get": {
         "tags": [

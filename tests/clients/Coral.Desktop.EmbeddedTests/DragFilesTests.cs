@@ -35,7 +35,7 @@ public class DragFilesTests(FirstStart first)
         await store.Download(item);
         await AppShell.Until(() => store.Local(track.Id) is not null, "the download");
         Assert.Equal(File.GetLastWriteTimeUtc(library), File.GetLastWriteTimeUtc(store.Local(track.Id)!), TimeSpan.FromSeconds(2));
-        Assert.Equal(Path.GetFileName(library), store.Original(track.Id)?.Name);
+        Assert.Equal(Path.GetFileName(library), Assert.Single(store.Original(track.Id)!.Planned).FileName);
         var transcode = await api.Sync(DownloadScope.Track, track.Id, "aac:320");
         Assert.True(transcode.Tracks[0].Transcoded);
         Assert.Null(transcode.Tracks[0].FileName);

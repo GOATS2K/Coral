@@ -142,12 +142,16 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>The files for dragging tracks into other apps.</summary>
     internal DragFiles Drags { get; }
 
-    /// <summary>The downloaded file of a track when it is the original: every download that has the track is at original quality.</summary>
+    /// <summary>
+    /// The downloaded file of a track when every download that has the track is at original quality. It can still be the
+    /// converted copy of a download that was removed: its size and time tell.
+    /// </summary>
     internal LocalOriginal? Original(Guid trackId)
     {
         var holders = Items.Where(i => i.Entries.Any(e => e.Track.Id == trackId)).ToList();
         return Local(trackId) is { } path && holders.All(i => i.Quality == "original")
-            ? new LocalOriginal(path, holders.SelectMany(i => i.Entries).FirstOrDefault(e => e.Track.Id == trackId && e.FileName is not null)?.FileName) : null;
+            ? new LocalOriginal(path, holders.SelectMany(i => i.Entries)
+                .Where(e => e.Track.Id == trackId && e is { FileName: not null, FileModifiedAt: not null }).ToList()) : null;
     }
 
     /// <summary>Every track on disk.</summary>

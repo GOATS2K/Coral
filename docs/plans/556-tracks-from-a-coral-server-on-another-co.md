@@ -106,7 +106,8 @@ Coral writes the edit to a new copy that takes the file's place, so the time of 
   final move. A download that moves to another drive keeps the time.
 - A download from before this has the time it was saved, so Coral can't tell its version. Its first drag fetches the original.
 - Offline: the name has to be known. The server's download plan gets `fileName`, and downloads.json keeps it. A download from before
-  this has no name, so it needs the server. Offline Coral can't ask for changes: it gives the original it downloaded.
+  this has no name, so it needs the server. Offline Coral can't ask for changes: it gives the original it downloaded,
+  when the file has the size and time the server's plan gave. A converted copy that a removed download left has another time.
 
 ## Several tracks
 

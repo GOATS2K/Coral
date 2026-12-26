@@ -8,8 +8,8 @@ namespace Coral.Desktop.Services;
 internal sealed class DragFilesException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>A track's original among the downloads.</summary>
-/// <param name="Name">The library's name of the file; null when the download is from before it was saved.</param>
-internal sealed record LocalOriginal(string Path, string? Name);
+/// <param name="Planned">What the server said about the file: its name, size and time. Empty when the download is from before they were saved.</param>
+internal sealed record LocalOriginal(string Path, IReadOnlyList<DownloadEntry> Planned);
 
 /// <summary>
 /// The files another app gets when tracks of a server on another computer are dragged into it: the originals, whole, with
@@ -115,8 +115,8 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
         TrackFileInfoDto? server = null;
         try { server = await api.TrackFileInfo(track.Id, stop); }
         catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; }
-        // Offline a download is given as it is, when its name is known
-        catch (CoralApiException e) when (e.Unreachable && original?.Name is not null) { Guard.Log($"file of track {track.Id}", e); }
+        // Offline a download is given when it is the file the server spoke of then
+        catch (CoralApiException e) when (e.Unreachable && original is { Planned.Count: > 0 }) { Guard.Log($"file of track {track.Id}", e); }
         var writable = await downloads.CheckLocation();
         var place = Path.Combine(downloads.Location, FolderOf(track));
         IProgress<double> progress = new Progress<double>(run.Tell);
@@ -131,7 +131,10 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
     private async Task<string?> OnDisk(ICoralApi api, SimpleTrackDto track, TrackFileInfoDto? server, LocalOriginal? original, string place, bool writable,
         IProgress<double> progress, CancellationToken stop)
     {
-        var name = LocalName(server?.FileName ?? original!.Name!, OperatingSystem.IsWindows());
+        var planned = server is not null ? null : original!.Planned.FirstOrDefault(e =>
+                FileVersion.Of(original.Path) is { } there && new FileVersion(e.Size ?? there.Size, e.FileModifiedAt!.Value.UtcDateTime).IsOf(original.Path))
+            ?? throw Away("The download is not the original.");
+        var name = LocalName(server?.FileName ?? planned!.FileName!, OperatingSystem.IsWindows());
         // Null: the server can't say, so nothing is used again
         var wanted = server is null ? FileVersion.Of(original!.Path)
             : server.ModifiedAt is { } at ? new FileVersion(server.SizeInBytes, at.UtcDateTime) : null;
@@ -199,9 +202,9 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
                 FetchResult.Saved => true,
                 FetchResult.Refused { Code: 404 or 410 } => false,
                 // The server knows the track, and its file is gone from the disk
-                FetchResult.Failed { NoSpace: false } when info.ModifiedAt is null => false,
+                FetchResult.Failed { Code: not null } when info.ModifiedAt is null => false,
                 FetchResult.Stopped => throw new OperationCanceledException(stop),
-                FetchResult.ServerAway => throw CoralApiException.UnreachableServer(new HttpRequestException("The file's link did not answer.")),
+                FetchResult.ServerAway => throw Away("The file's link did not answer."),
                 FetchResult.FolderAway => throw NoFolder(),
                 FetchResult.Failed { NoSpace: true } => throw NoSpace(),
                 _ => throw Stopped(),
@@ -209,6 +212,7 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
         }
     }
 
+    private static CoralApiException Away(string why) => CoralApiException.UnreachableServer(new HttpRequestException(why));
     private static DragFilesException NoSpace(Exception? e = null) => new("This computer is out of space.", e);
     private static DragFilesException NoFolder(Exception? e = null) => new("Coral can’t save to the download folder.", e);
     internal const string StoppedText = "The download stopped. Try again.";

@@ -179,12 +179,14 @@ struct NotDownloaded: View {
     @Environment(Accent.self) private var accent
     /// "album", "artist", "playlist".
     let noun: String
+    /// Said in place of "This <noun> isn’t downloaded.": what opens when the server is back.
+    var opens: String?
     let reload: () -> Void
     @State private var trying = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
+            Text("\(opens ?? "This \(noun) isn’t downloaded. It") opens when Coral can reach \(app.serverHost) again.")
                 .font(.subheadline).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {

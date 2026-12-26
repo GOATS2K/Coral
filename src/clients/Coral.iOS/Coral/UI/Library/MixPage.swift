@@ -11,38 +11,40 @@ struct MixPage: View {
     @State private var choosing: MixTune?
 
     private var mix: Mix? { player.mix.mixes[id] }
-    private var artwork: Artwork? { mix.flatMap { app.catalog.artwork($0.track.album.id) } }
+    /// The mix itself is a track like any other: it shows and plays also without its tracklist.
+    private var track: Track? { mix?.track ?? app.mixes.list?.first { $0.id == id } }
+    private var artwork: Artwork? { track.flatMap { app.catalog.artwork($0.album.id) } }
 
     var body: some View {
         CoverPage(cover: ImageStore.fullSize(artwork, api: app.api, offline: app.reachability.offline),
-                  coverLabel: mix.map { "Cover of \($0.track.album.name)" } ?? "",
-                  back: app.backTitle(.mix(id), in: section), title: mix?.track.title) {
-            if let mix { panel(mix) }
+                  coverLabel: track.map { "Cover of \($0.album.name)" } ?? "",
+                  back: app.backTitle(.mix(id), in: section), title: track?.title) {
+            if let track { panel(track) }
         } menu: {
-            if let mix { TrackMenuItems(track: mix.track) }
+            if let track { TrackMenuItems(track: track) }
         }
         .sheet(item: $choosing) { ChooseTrackSheet(tune: $0) }
         .onAppear { lighting?.lightPage(app.api?.url(artwork?.medium), in: section) }
     }
 
-    private func panel(_ mix: Mix) -> some View {
-        let t = mix.track, here = player.current?.track.id == id
+    private func panel(_ t: Track) -> some View {
+        let here = player.current?.track.id == id
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(t.title).font(.title.weight(.bold)).tracking(-0.52)
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     Text(t.artistLine).font(.callout).foregroundStyle(accent.secondary)
-                    Text(details(mix)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
+                    Text(details(t)).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                        .accessibilityLabel(details(mix, spoken: true))
+                        .accessibilityLabel(details(t, spoken: true))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 FavouriteButton(on: app.favourites.track(t), name: t.title) { app.favourites.set(.track, id, !$0) }
                     .padding(.top, -6).padding(.trailing, -10)
             }
             HStack {
-                PlayPill(name: t.title, pause: here && !player.paused) { here ? player.toggle() : play(mix, from: 0) }
+                PlayPill(name: t.title, pause: here && !player.paused) { here ? player.toggle() : play(t, from: 0) }
                     .disabled(app.greyed(track: id)).opacity(app.greyed(track: id) ? 0.4 : 1)
                 Spacer(minLength: 8)
                 DownloadCircle(name: t.title, item: app.downloads.item(.track, id)) {
@@ -50,10 +52,19 @@ struct MixPage: View {
                 }
             }
             .padding(.top, 16)
-            if let card = MixCard(mix, again: {}) { card.padding(.top, 20) }
-            if !mix.tunes.isEmpty { rows(mix).padding(.top, 16) }
-            if mix.state == .ready, mix.known + mix.maybe == 0 {
-                Text("Coral found no tracks from your library.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 16)
+            if let mix {
+                if let card = MixCard(mix, again: {}) { card.padding(.top, 20) }
+                if !mix.tunes.isEmpty { rows(mix).padding(.top, 16) }
+                if mix.state == .ready, mix.known + mix.maybe == 0 {
+                    Text("Coral found no tracks from your library.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 16)
+                }
+            } else if app.reachability.offline {
+                // The mix can be on the phone without its tracklist.
+                NotDownloaded(noun: "mix", opens: app.greyed(track: id) ? nil : "The tracklist") {}.padding(.top, 20)
+            } else if let error = player.mix.errors[id] {
+                PageError(message: error) {}.padding(.top, 20)
+            } else {
+                Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
@@ -67,7 +78,7 @@ struct MixPage: View {
                 let doubled = i + 1 < lines.count && lines[i + 1].over
                 HStack(spacing: 4) {
                     MixTuneRow(tune: player.mix.checked(tune), playing: playing.contains(tune.id), played: false, line: !doubled, countMatches: true) {
-                        if !app.explainGreyed(mix.track) { play(mix, from: Double(tune.start)) }
+                        if !app.explainGreyed(mix.track) { play(mix.track, from: Double(tune.start)) }
                     }
                     if tune.track != nil || tune.matches.count > 1 { menu(tune) }
                 }
@@ -95,15 +106,16 @@ struct MixPage: View {
         .accessibilityLabel("More options for \(tune.name)")
     }
 
-    private func play(_ mix: Mix, from start: Double) {
-        if player.current?.track.id != id { player.play(tracks: [mix.track], from: mix.track.title) }
+    private func play(_ track: Track, from start: Double) {
+        if player.current?.track.id != id { player.play(tracks: [track], from: track.title) }
         player.seek(to: start)
         player.setPaused(false)
     }
 
     /// "Mix · 1 h 13 min · 19 of 38 tracks known · 2 maybe"
-    private func details(_ mix: Mix, spoken: Bool = false) -> String {
-        var parts = ["Mix", durationText(Int(mix.track.durationInSeconds), spoken: spoken)]
+    private func details(_ track: Track, spoken: Bool = false) -> String {
+        var parts = ["Mix", durationText(Int(track.durationInSeconds), spoken: spoken)]
+        guard let mix else { return parts.joined(separator: " · ") }
         if mix.known + mix.maybe > 0 { parts.append("\(mix.known) of \(plural(mix.tunes.count, "track")) known") }
         if mix.maybe > 0 { parts.append("\(mix.maybe) maybe") }
         return parts.joined(separator: " · ")

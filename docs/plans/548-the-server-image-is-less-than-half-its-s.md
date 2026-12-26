@@ -84,8 +84,10 @@ build names (`adpcm_g722`) and ignores a name it doesn't know when others in the
 - `server-image.yml` first calls `libmpv.yml` for Linux, the same call the release makes. It restores the cached, verified
   build and gives it to Docker as the `programs` stage (`build-contexts`). With no change in `libmpv-build`, nothing
   compiles. GitHub drops a cache after 7 days without use or when the repo is over its limit. Then one run builds again.
-- On a release tag, the Release workflow calls `server-image.yml` (added by #551, after this plan). That run already has
-  the programs, so there the image takes them and doesn't call `libmpv.yml` again.
+- On a release tag, the Release workflow calls `server-image.yml` before it publishes. Its image job waits for
+  `libmpv-linux`, the job that builds the ffmpeg of the server zips, and takes that ffmpeg. So a release builds it once,
+  also with an empty cache.
+- A new commit on a pull request stops the older `server-image.yml` run. Runs of main and of a release are never stopped.
 - `docker build .` and `docker compose` still work without CI: there the `programs` stage builds from source, with
   `build.sh linux-x64 programs`, which skips libmpv. The first build then takes about 5 minutes longer.
 - The test stage keeps Ubuntu's ffmpeg: the tests make MP3 and Opus files. That stage is not in the image.
@@ -117,7 +119,8 @@ all of them. In `/app/licenses`:
 - `src/server/Coral.Api/Packaging/`: `check-server.py`, `check-image.sh` and `image-sources.sh` (new).
 - `src/tools/licenses/licenses.cs` (new, run with `dotnet run`).
 - `src/server/Coral.Api/Coral.Api.csproj`: one comment ("Docker uses Ubuntu's").
-- `Dockerfile`, `.dockerignore` (`libmpv-build`'s `output` and `work`), `.github/workflows/server-image.yml`.
+- `Dockerfile`, `.dockerignore` (`libmpv-build`'s `output` and `work`), `.github/workflows/server-image.yml`,
+  `.github/workflows/create-release.yml`.
 - `src/clients/Coral.Web/vite.config.ts`: `build.license`.
 - `docs/building.md`.
 
@@ -159,7 +162,7 @@ built in the box, with a compiler from conda-forge.
 2. The compressed M4A index is rare, from old QuickTime files. zlib for it adds a source to keep up to date. I plan it,
    because such a file plays today. Only the Linux builds get it: the Windows and macOS downloads never read these files.
 
-Approval waits for 2.1.0-beta.3. The pull request changes a workflow, so the user approves it.
+This goes into 2.1.0-beta.3 (decided 2026-12-26). The pull request changes a workflow, so the user approves it.
 
 ## Size
 

@@ -362,6 +362,23 @@ public class MixTests
             await page.Offer!.MakeCommand.ExecuteAsync(null);
             await _api.Received().MakeTracklists(Arg.Is<IReadOnlyList<Guid>>(ids => ids.Single() == _mix.Track.Id), Arg.Any<CancellationToken>());
             Assert.IsType<MixPageViewModel>(ui.Shell.CurrentPage);
+
+            // Back on the album while Coral looks: the card says so, until the tracklist is there
+            void Serve(MixState state) => _api.Mixes(Arg.Any<CancellationToken>()).Returns(new MixListDto
+            {
+                Mixes = [new MixSummaryDto { TrackId = _mix.Track.Id, State = state }], Suggested = [], InMixes = [_mix.Track.Id],
+            });
+            Serve(MixState.Searching);
+            await ui.Shell.LoadMixes();
+            ui.Shell.OpenAlbum(album);
+            page = (AlbumPageViewModel)ui.Shell.CurrentPage!;
+            await Until(() => page.MixWork is not null);
+            Assert.Null(page.Offer);
+            await Shot(window, "mix-searching");
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Finding the tracks in this mix." && t.IsEffectivelyVisible);
+            Serve(MixState.Ready);
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.Null(page.MixWork);
         }
         finally
         {

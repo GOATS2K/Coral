@@ -16,13 +16,17 @@ public sealed record MixTimes(TimeSpan Read, TimeSpan Load, TimeSpan Rough, Time
     public TimeSpan Total => Read + Load + Rough + Exact;
 }
 
+/// <summary>What is found in the mix up to a part's end.</summary>
+public sealed record MixPart(MixResult SoFar, int Percent);
+
 /// <summary>Finds the library's tracks in a mix: reads the mix, searches every fingerprint and names what is sure.</summary>
 public interface IMixIdentifier
 {
     /// <param name="exclude">Tracks to leave out of the search (tests: tunes "not in the library").</param>
     /// <param name="index">The fingerprints to search; null loads the library's.</param>
+    /// <param name="progress">Gets the result so far after each part of the mix, as if the mix ended there. The search goes on after it.</param>
     Task<MixResult> IdentifyAsync(string mixPath, MixSearchOptions options, IReadOnlySet<Guid>? exclude = null,
-        FingerprintIndex? index = null, CancellationToken cancellationToken = default);
+        FingerprintIndex? index = null, Func<MixPart, Task>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>The library's fingerprints, for a search.</summary>
     Task<FingerprintIndex> LoadIndexAsync(IReadOnlySet<Guid>? exclude = null);
@@ -31,7 +35,8 @@ public interface IMixIdentifier
 public class MixIdentifier(IEmbeddingService store, IChromaReader reader, IServiceScopeFactory scopes) : IMixIdentifier
 {
     public async Task<MixResult> IdentifyAsync(string mixPath, MixSearchOptions options,
-        IReadOnlySet<Guid>? exclude = null, FingerprintIndex? index = null, CancellationToken cancellationToken = default)
+        IReadOnlySet<Guid>? exclude = null, FingerprintIndex? index = null, Func<MixPart, Task>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         var clock = Stopwatch.StartNew();
         var mix = await reader.ReadMixAsync(mixPath, cancellationToken);
@@ -42,11 +47,21 @@ public class MixIdentifier(IEmbeddingService store, IChromaReader reader, IServi
         var load = clock.Elapsed;
 
         // The search blocks its own threads; this keeps the caller's free.
-        var search = await Task.Run(() => MixMatcher.Search(mix, index, options, cancellationToken), cancellationToken);
-        var titles = await TitleKeysAsync(index.Ids, search.Steps);
-        var segments = MixNamer.Name(search.Steps, index.Ids, titles, mix.DurationSeconds);
-        return new MixResult(mix.DurationSeconds, segments, search.Steps, index.Ids,
-            new MixTimes(read, load, search.Times.Rough, search.Times.Exact));
+        return await Task.Run(async () =>
+        {
+            var search = MixSearch.Empty;
+            foreach (var part in MixMatcher.Parts(mix, index, options, cancellationToken))
+            {
+                search = search.With(part);
+                var end = search.Steps[^1].End;
+                if (progress != null) await progress(new MixPart(await NameAsync(end), (int)Math.Min(100, 100 * end / mix.DurationSeconds)));
+            }
+            return await NameAsync(mix.DurationSeconds);
+
+            async Task<MixResult> NameAsync(double duration) => new(duration,
+                MixNamer.Name(search.Steps, index.Ids, await TitleKeysAsync(index.Ids, search.Steps), duration), search.Steps, index.Ids,
+                new MixTimes(read, load, search.Times.Rough, search.Times.Exact));
+        }, cancellationToken);
     }
 
     /// <summary>

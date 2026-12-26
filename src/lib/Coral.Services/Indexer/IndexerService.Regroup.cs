@@ -342,7 +342,7 @@ public partial class IndexerService
             SetOwnRelease(track, target.Album, target.File);
             if (track.AlbumId == target.Album.Id)
                 continue;
-            await InheritDate(track.Id, track.AlbumId, target.Album, target.File);
+            await InheritDate(track.Id, track.AlbumId, target.Album);
             moves.Add(new AlbumMove { Id = Guid.NewGuid(), FromAlbumId = track.AlbumId, ToAlbumId = target.Album.Id, TrackId = track.Id });
             track.AlbumId = target.Album.Id;
             // Until the end marks it: after a kill, its folder is done again with any choice, also the one it had before

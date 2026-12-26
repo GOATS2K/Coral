@@ -4,6 +4,7 @@ using Coral.Dto;
 using Coral.Dto.History;
 using Coral.Services;
 using Coral.Services.Helpers;
+using Coral.Services.LastFm;
 using Coral.TestProviders;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +21,7 @@ public class HistoryControllerTests(DatabaseFixture fixture) : TransactionTestBa
     private HistoryController Controller(Guid userId)
     {
         var context = TestDatabase.Context;
-        var service = new HistoryService(context, Substitute.For<ILibraryService>(), Substitute.For<IPlaybackService>(),
+        var service = new HistoryService(context, Substitute.For<ILibraryService>(), new ScrobbleQueue(new LastFmKey("key", "secret")),
             new MemoryCache(new MemoryCacheOptions()), TimeProvider.System,
             new AlbumMappingHelper(context), new FavoritedMappingHelper(context));
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test"));

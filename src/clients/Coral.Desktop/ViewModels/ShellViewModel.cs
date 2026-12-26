@@ -281,6 +281,9 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
+    /// <summary>Opens a web page in the user's browser. App sets it.</summary>
+    public Action<string> OpenLink { get; set; } = _ => { };
+
     /// <summary>For tests: the HTTP handler of the signed-in API (null: a real connection).</summary>
     internal HttpMessageHandler? ApiHandler { get; set; }
 

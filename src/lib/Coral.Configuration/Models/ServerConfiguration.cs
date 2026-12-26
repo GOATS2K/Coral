@@ -5,7 +5,7 @@ namespace Coral.Configuration.Models;
 
 public class ServerConfiguration
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     public int ConfigVersion { get; set; } = CurrentVersion;
     public PathSettings Paths { get; set; } = new();
@@ -17,6 +17,7 @@ public class ServerConfiguration
     public AuthSettings Auth { get; set; } = new();
     public UpdateCheckSettings UpdateCheck { get; set; } = new();
     public ListenSettings Listen { get; set; } = new();
+    public LastFmSettings LastFm { get; set; } = new();
 }
 
 public class FileWatcherSettings
@@ -173,4 +174,13 @@ public class ListenSettings
 
     /// <summary>The TCP port. Default: 5000.</summary>
     public int Port { get; set; } = 5000;
+}
+
+/// <summary>
+/// An API account of your own at Last.fm (last.fm/api/account/create). Both empty: Coral's own, which only releases have.
+/// </summary>
+public class LastFmSettings
+{
+    public string ApiKey { get; set; } = "";
+    public string SharedSecret { get; set; } = "";
 }

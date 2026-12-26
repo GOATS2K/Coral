@@ -86,6 +86,7 @@ enum ShotCases {
         Case("empty-artists-user") { EmptyLibraryDesign.Board(.artists, role: .user) },
         Case("empty-home-largest") { EmptyLibraryDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("empty-home-user-largest") { EmptyLibraryDesign.Board(role: .user).dynamicTypeSize(.accessibility5) },
+        Case("mix-states") { MixDesign.Board() },
         Case("album-day") { AlbumPageDesign.Board(c: .day) },
         Case("album-month") { AlbumPageDesign.Board(c: .month) },
         Case("album-year") { AlbumPageDesign.Board(c: .year) },

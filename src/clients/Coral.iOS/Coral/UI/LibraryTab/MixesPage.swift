@@ -14,6 +14,8 @@ struct MixesPage: View {
                             .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from Mixes") {
                                 app.mixes.remove([t.id])
                             })
+                            // Outside the swipe: a greyed row inside it let taps on ··· through to the hidden Remove.
+                            .greyed(app.greyed(track: t.id))
                     }
                 }
                 .padding(.top, -8)
@@ -69,6 +71,5 @@ private struct MixRow: View {
         }
         .padding(.vertical, 8).frame(minHeight: 80)
         .overlay(alignment: .bottom) { Hairline() }
-        .greyed(app.greyed(track: track.id))
     }
 }

@@ -187,7 +187,7 @@ struct NotDownloaded: View {
             Text("This \(noun) isn’t downloaded. It opens when Coral can reach \(app.serverHost) again.")
                 .font(.subheadline).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            LargeTextStack {
                 PillButton(title: "Downloads") { app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true }
                 PillButton(title: trying ? "Trying…" : "Try again") {
                     trying = true

@@ -31,7 +31,7 @@ I then opened the pages and sheets one by one. "Fix" is in this task. "Later" is
 | Downloads settings | "New downloads" and a downloaded album's title: the first line is centred | Fix |
 | Add to playlist, New playlist, Add folder, Add music, Track details | The sheet has no title: the room for it is 0 | Fix |
 | Track details, Mood | Words break ("Re-laxe-d"), "%" is on its own line | Fix |
-| Offline card | Both buttons are cut ("Dow…", "Try a…") | Fix |
+| Offline card, and an album, artist or playlist that isn't on the phone, opened offline | Both buttons are cut or broken ("Dow…", "Try a…") | Fix |
 | "… went offline" card and Play on's other banners | About two letters a line, the device's name is cut, Play here is higher than its capsule (from QA) | Fix |
 | New playlist from a track, Add folder, with the keyboard open | The new title pushes Cancel and Create out of the sheet on an SE (from QA) | Fix |
 | Mini player | Title and artist are cut at the top and bottom | Fix |
@@ -85,7 +85,7 @@ size. Touch and hold shows it large (`accessibilityShowsLargeContentViewer`), as
 
 All follow what the app does already: at the accessibility sizes, things beside each other go under each other.
 
-- **Stacked**: a hidden track and its button; the Queue's three pills; the offline card's buttons; "Load ahead" and "Tracks at
+- **Stacked**: a hidden track and its button; the Queue's three pills; the buttons of the offline card and of a page that isn't downloaded; "Load ahead" and "Tracks at
   once" (one shared row); a mood's name over its bar and percent; key and BPM.
 - **Play and Shuffle**: `PlayShuffle` stacks by itself at these sizes. Callers no longer need `stacked`, except the album page, which
   picks by the room it has.

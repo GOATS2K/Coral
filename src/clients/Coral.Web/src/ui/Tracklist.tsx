@@ -1,6 +1,6 @@
 /* A mix's tracklist: its page, the panel beside the player, the offer on an album, and their dialogs. */
 import { getDefaultStore, useAtomValue, useSetAtom } from 'jotai'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { api, art, get, type Schemas, type Track } from '../api/client'
 import * as engine from '../player/engine'
@@ -8,11 +8,11 @@ import { trackArtwork } from '../lib/albums'
 import { andList, totalLength } from '../lib/format'
 import { useCoverStyle } from '../lib/hooks'
 import { trackMenu } from '../lib/menus'
-import { asNew, editTunes, findAgain, hideOffer, loadTracklistText, makeTracklists, newTune, readTracklist, useMix, useMixes } from '../lib/mixes'
+import { asNew, editTunes, findAgain, hideFound, hideOffer, loadTracklistText, makeTracklists, newTune, readTracklist, useMix, useMixes } from '../lib/mixes'
 import { go } from '../lib/nav'
 import { albumsAtom, currentAtom, nowPlayingOpenAtom, pausedAtom, positionAtom } from '../state/atoms'
 import { openMenuAt, type MenuSpec } from '../state/menu'
-import { knownTunes, maybeTunes, shownMixAtom, tuneArtist, tuneAt, tuneNowAtom, tuneStarts, tuneTitle, type Mix, type Tune } from '../state/tracklist'
+import { foundMixesAtom, foundText, knownTunes, maybeTunes, shownMixAtom, tuneArtist, tuneAt, tuneNowAtom, tuneStarts, tuneTitle, type Mix, type Tune } from '../state/tracklist'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
@@ -127,7 +127,7 @@ function Rows({ mix, show, follow }: { mix: Mix; show: (v: View) => void; follow
   return (
     <div className={`tl-rows${follow ? ' follow' : ''}`} role="list" ref={box}>
       {tunes.map((t, i) => (
-        <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)}
+        <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)} noDrag={!t.track}
           className={`${hasName(t) ? '' : 'tl-id'}${t.maybe ? ' tl-unsure' : ''}${follow && i < nowIndex ? ' tl-done' : ''}`} subtitle={subtitle(t, i)}
           lead={<span onDoubleClick={(e) => e.stopPropagation()}><Time mix={mix} tune={t} /></span>} />
       ))}
@@ -157,15 +157,21 @@ function Views({ mix, view, setView }: { mix: Mix; view: View; setView: (v: View
   return null
 }
 
+type Progress = Schemas['MixProgressDto']
+const foundSoFar = (p: Progress) => `${tracks(p.found ?? 0)} found so far.`
+/** Not read aloud at each step. */
+const Searched = ({ progress }: { progress: Progress }) => <span aria-live="off">{progress.percent}% of the mix searched.</span>
+
 /** What Coral does with the mix, above its lines. */
 function MixStateLine({ mix }: { mix: Mix }) {
+  const progress = useMixes()?.mixes.find((m) => m.trackId === mix.track.id)?.progress
   const n = (v: number) => v.toLocaleString('en-GB')
   if (mix.problem) return <div className="state-error" role="alert"><p>{mix.problem}</p></div>
   if (mix.state === 'Failed' || mix.state === 'SearchFailed') return <div className="state-error" role="alert"><p>{mix.state === 'Failed' ? 'Coral can’t read this file.' : 'Couldn’t look for the tracks. Try again.'}</p><button type="button" className="pill text" onClick={() => void findAgain(mix.track)}>Try again</button></div>
   if (mix.state === 'Ready') return null
   return (
     <div className="state-loading" role="status"><Spinner />
-      {mix.state === 'Searching' ? 'Finding the tracks in this mix. This can take a few minutes.'
+      {mix.state === 'Searching' ? progress ? <span className="num">{foundSoFar(progress)} <Searched progress={progress} /></span> : 'Finding the tracks in this mix. This can take a few minutes.'
         : mix.state === 'Waiting' ? 'Waiting for another mix to finish.'
           : <span className="num">Coral is still learning your library: {n(mix.learning?.done ?? 0)} of {n(mix.learning?.total ?? 0)} tracks.{mix.learning?.secondsLeft != null && ` About ${totalLength(mix.learning.secondsLeft)} left.`}</span>}
     </div>
@@ -176,6 +182,8 @@ function MixStateLine({ mix }: { mix: Mix }) {
 export function MixPage() {
   const { id = '' } = useParams()
   const load = useMix(id)
+  const found = useAtomValue(foundMixesAtom)
+  useEffect(() => { if (id in found) hideFound([id]) }, [id, found])
   return load.data ? <MixView key={id} mix={load.data} /> : <Page title="Tracklist" wash="plain"><PageState load={load} title="Tracklist" label="Loading tracklist" /></Page>
 }
 
@@ -230,20 +238,31 @@ export function MixOffer({ tracks }: { tracks: Track[] }) {
   )
 }
 
-/** In the offer's place while Coral makes the tracklists. Several mixes: each track's menu goes to its tracklist. */
+/** In the offer's place while Coral makes the tracklists, and after that what it found. Several mixes: each track's menu goes to its tracklist. */
 export function MixWork({ tracks }: { tracks: Track[] }) {
+  const found = useAtomValue(foundMixesAtom)
   const mixes = (useMixes()?.mixes ?? []).filter((m) => tracks.some((t) => t.id === m.trackId))
   const working = mixes.filter((m) => m.state === 'Searching' || m.state === 'Waiting' || m.state === 'Learning')
   const n = working.length
-  if (!n) return null
+  if (!n) {
+    const done = mixes.filter((m) => m.trackId in found).map((m) => m.trackId)
+    return done.length > 0 && <WorkCard icon={<I.Waveform size={22} />} title="Scan complete." text={`${foundText(done.map((id) => found[id]))}.`} open={done.length === 1 ? done[0] : undefined} hide={() => hideFound(done)} />
+  }
+  const progress = n === 1 ? working[0].progress : null
   const searching = working.some((m) => m.state === 'Searching')
   const title = searching ? `Finding the tracks in ${n === 1 ? 'this mix' : `${n} mixes`}.`
     : working.some((m) => m.state === 'Waiting') ? 'Waiting for another mix to finish.' : 'Coral is still learning your library.'
+  return <WorkCard icon={<Spinner />} title={progress ? foundSoFar(progress) : title}
+    text={progress ? <Searched progress={progress} /> : `${searching ? 'This can take a few minutes. ' : ''}Coral can only find tracks that are in your library.`} open={n === 1 ? working[0].trackId : undefined} />
+}
+
+function WorkCard({ icon, title, text, open, hide }: { icon: ReactNode; title: string; text: ReactNode; open?: string; hide?: () => void }) {
   return (
     <div className="offline-card mix-offer" role="status">
-      <Spinner />
-      <span className="msg"><b>{title}</b> <span>{searching && 'This can take a few minutes. '}Coral can only find tracks that are in your library.</span></span>
-      {n === 1 && <button type="button" className="pill text" onClick={() => go(`/mixes/${working[0].trackId}`)}>Go to tracklist</button>}
+      {icon}
+      <span className="msg num"><b>{title}</b> <span>{text}</span></span>
+      {open && <button type="button" className="pill text" onClick={() => go(`/mixes/${open}`)}>Go to tracklist</button>}
+      {hide && <button type="button" className="ib" aria-label="Hide this" onClick={hide}><I.Close size={18} /></button>}
     </div>
   )
 }
@@ -303,7 +322,7 @@ function Pick({ mix, tune, done }: { mix: Mix; tune: Tune; done: () => void }) {
       <input className="field" placeholder="Artist - Title" aria-label="Track" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="tl-rows" role="list">
         {shown && <h3 className="tl-group">{matchCount(tune)}</h3>}
-        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay onPlay={() => pick(t)}
+        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay noDrag onPlay={() => pick(t)}
           trail={shown && !tune.maybe && <span className="tl-check">{t.id === tune.track?.id && <span role="img" aria-label="Chosen"><I.Check size={18} /></span>}</span>}
           subtitle={`${t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ')} · ${t.album.name}`} />)}
       </div>

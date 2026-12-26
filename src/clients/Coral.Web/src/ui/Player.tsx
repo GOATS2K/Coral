@@ -1,6 +1,6 @@
 import { usePlaylists } from '../api/queries'
 import { useAtom, useAtomValue } from 'jotai'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import { trackArtwork } from '../lib/albums'
 import { duration, timeWidth } from '../lib/format'
@@ -19,6 +19,7 @@ import { Slider } from './Slider'
 import { TrackSubtitle } from './TrackRow'
 import { PlayOnButton } from './PlayOn'
 import { playingOnAtom } from '../state/remote'
+import { startTrackDrag } from '../state/trackDrag'
 import { tuneArtist, tuneNowAtom, tuneTitle } from '../state/tracklist'
 import { useTuneMarks } from './Tracklist'
 
@@ -55,17 +56,19 @@ export function PlayerBar() {
   const tune = useAtomValue(tuneNowAtom)
   // Nothing queued yet: no bar at all (the shell drops its inset too).
   if (!track) return null
+  // The title and the cover drag the playing track to a playlist (the mix itself while a mix plays).
+  const onDragStart = (e: DragEvent) => startTrackDrag(e, [track])
 
   return (
     <div className="player" role="region" aria-label="Player">
       <div className="now" onContextMenu={(e) => openMenuAtPointer(playerMenu(track), e)}>
         {/* Artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
-        <Link to={`/albums/${(tune?.track ?? track).album.id}`} className="art">
+        <Link to={`/albums/${(tune?.track ?? track).album.id}`} className="art" onDragStart={onDragStart}>
           <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(track, albums)} alt={`Cover of ${(tune?.track ?? track).album.name}`} size="small" className="" />
         </Link>
         <div style={{ minWidth: 0, position: 'relative' }}>
-          {tune ? <Link to={`/mixes/${track.id}`} className="tl-now ell">{tuneTitle(tune)}</Link>
-            : <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />}
+          {tune ? <Link to={`/mixes/${track.id}`} className="tl-now ell" onDragStart={onDragStart}>{tuneTitle(tune)}</Link>
+            : <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} onDragStart={onDragStart} />}
           <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
             : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</> : <TrackSubtitle track={track} />}</div>
         </div>
@@ -105,7 +108,7 @@ export function PlayerBar() {
 }
 
 /** The title links to where playback started; hovering or focusing it shows "Playing from …" (none for the album fallback). */
-function PlayingFromTitle({ track, from }: { track: { title: string }; from: { to: string; name: string | null } }) {
+function PlayingFromTitle({ track, from, onDragStart }: { track: { title: string }; from: { to: string; name: string | null }; onDragStart: (e: DragEvent) => void }) {
   const [shown, setShown] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const hide = () => { clearTimeout(timer.current); setShown(false) }
@@ -113,7 +116,7 @@ function PlayingFromTitle({ track, from }: { track: { title: string }; from: { t
   const label = from.name ? `Playing from ${from.name}` : null
   return (
     <>
-      <Link to={from.to} className="title ell" {...(label ? { 'aria-description': label } : {})}
+      <Link to={from.to} className="title ell" onDragStart={(e) => { hide(); onDragStart(e) }} {...(label ? { 'aria-description': label } : {})}
         onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(() => setShown(true), 500) }} onMouseLeave={hide}
         onFocus={(e) => e.currentTarget.matches(':focus-visible') && setShown(true)} onBlur={hide} onClick={hide}>{track.title}</Link>
       {label && shown && <div className="tip" aria-hidden="true">{label}</div>}

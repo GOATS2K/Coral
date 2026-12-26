@@ -50,6 +50,12 @@ const removeEntries = async (playlistId: string, entryIds: string[]) => {
   for (const playlistTrackId of entryIds) await get(api.DELETE('/api/playlists/{playlistId}/tracks/{playlistTrackId}', { params: { path: { playlistId, playlistTrackId } } }))
 }
 
+/** The server's own message, or that it can't be reached. */
+function addFailed(e: unknown) {
+  console.warn('[menu] add to playlist', e)
+  showToast({ text: e instanceof Error ? e.message : 'Something went wrong.' })
+}
+
 /**
  * Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
  * `onUndo`. True once the server has them.
@@ -70,7 +76,7 @@ export async function addTracksToPlaylist(playlistId: string, name: string, trac
     })
     return true
   } catch (e) {
-    console.warn('[menu] add to playlist', e)
+    addFailed(e)
     return false
   }
 }
@@ -79,7 +85,7 @@ async function addToPlaylist(playlistId: string, name: string, load: Load) {
   try {
     await addTracksToPlaylist(playlistId, name, await tracksOf(load))
   } catch (e) {
-    console.warn('[menu] add to playlist', e)
+    addFailed(e)
   }
 }
 

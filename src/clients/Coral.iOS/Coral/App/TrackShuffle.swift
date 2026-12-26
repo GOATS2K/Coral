@@ -13,11 +13,11 @@ final class TrackShuffle {
     }
 
     /// The most tracks one start plays from its row on.
-    static let most = 500
+    nonisolated static let most = 500
     /// The tracks before a tapped row, for Previous.
     static let before = 100
     /// Shuffle leaves out longer tracks (mixes, audiobooks).
-    static let longest = 1200
+    nonisolated static let longest = 1200
 
     weak var app: AppModel?
     /// Each start's number: an answer plays only while it is the latest.

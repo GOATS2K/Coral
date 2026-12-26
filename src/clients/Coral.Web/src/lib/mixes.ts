@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { useSetAtom, useAtomValue } from 'jotai'
-import { useEffect } from 'react'
+import { getDefaultStore, useSetAtom, useAtomValue } from 'jotai'
+import { createElement, useEffect, useRef } from 'react'
 import { api, APIError, get, type Schemas, type Track } from '../api/client'
 import { keys, mixesChanged, queryClient } from '../api/queries'
 import { currentAtom } from '../state/atoms'
 import { showToast } from '../state/toast'
-import { playingMixAtom, type Mix, type Tune } from '../state/tracklist'
+import { foundMixesAtom, foundText, knownTunes, maybeTunes, playingMixAtom, type Mix, type Tune } from '../state/tracklist'
+import { Waveform } from '../ui/icons'
 import { useServer } from './hooks'
 import { go } from './nav'
 
@@ -34,6 +35,39 @@ export function usePlayingMix() {
   const set = useSetAtom(playingMixAtom)
   useEffect(() => set(isMix && data ? data : null), [set, isMix, data])
 }
+
+/** The hub: the search of a mix moved on. */
+export const mixMoved = (trackId: string, progress: Schemas['MixProgressDto']) => queryClient.setQueryData<Schemas['MixListDto']>(keys.mixes, (list) =>
+  list && { ...list, mixes: list.mixes.map((m) => m.trackId === trackId && m.state === 'Searching' ? { ...m, progress } : m) })
+
+/** The shell keeps what the searches found that end while the app is open. */
+export function useFoundMixes() {
+  const mixes = useMixes()?.mixes
+  const searching = useRef<string[]>([])
+  useEffect(() => {
+    if (!mixes) return
+    const ended = mixes.filter((m) => m.state === 'Ready' && searching.current.includes(m.trackId))
+    searching.current = mixes.filter((m) => m.state === 'Searching').map((m) => m.trackId)
+    hideFound(searching.current)
+    ended.forEach((m) => void searchEnded(m.trackId))
+  }, [mixes])
+}
+
+/** The album's card tells what was found. Where that isn't open, a toast does; the mix's own page shows the tracks. */
+async function searchEnded(id: string) {
+  try {
+    const mix = await loadMix(id)
+    if (location.pathname === `/mixes/${id}`) return
+    const found = { known: knownTunes(mix.tunes), maybe: maybeTunes(mix.tunes), total: mix.tunes.length }
+    getDefaultStore().set(foundMixesAtom, (all) => ({ ...all, [id]: found }))
+    if (location.pathname === `/albums/${mix.track.album.id}`) return
+    showToast({ text: `Scan complete. ${foundText([found])}`, detail: mix.track.title, icon: createElement(Waveform, { size: 20 }), action: { label: 'Go to tracklist', onClick: () => go(`/mixes/${id}`) } })
+  } catch (e) { console.warn('[mixes] what was found', e) }
+}
+
+/** The user saw it, or Coral looks again. */
+export const hideFound = (ids: string[]) => getDefaultStore().set(foundMixesAtom, (all) =>
+  ids.some((id) => id in all) ? Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id))) : all)
 
 export const hasTracklist = (t: Track) =>
   !!queryClient.getQueryData<Schemas['MixListDto']>(keys.mixes)?.mixes.some((m) => m.trackId === t.id)

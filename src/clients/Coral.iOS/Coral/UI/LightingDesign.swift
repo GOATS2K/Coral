@@ -20,7 +20,7 @@ enum LightingDesign {
         var body: some View {
             HStack(alignment: .top, spacing: 12) {
                 column(.home, "On screen")
-                column(.artists, "Hidden")
+                column(.library, "Hidden")
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -29,7 +29,7 @@ enum LightingDesign {
             .environment(lighting.chrome)
             .task {
                 // Both tabs lit by what's playing, then a page on Home lights Home and the chrome.
-                lighting.update(tab: .artists, atRoot: true, nowPlayingOpen: false, playing: LightingDesign.playing)
+                lighting.update(tab: .library, atRoot: true, nowPlayingOpen: false, playing: LightingDesign.playing)
                 // Let the fake colour extraction finish before the next change.
                 try? await Task.sleep(for: .milliseconds(100))
                 lighting.update(tab: .home, atRoot: true, nowPlayingOpen: false, playing: LightingDesign.playing)

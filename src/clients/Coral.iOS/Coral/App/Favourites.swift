@@ -15,6 +15,8 @@ final class Favourites {
     func isOn(_ kind: Kind, _ id: String, server: Bool) -> Bool { changed[key(kind, id)] ?? server }
     func track(_ t: Track) -> Bool { isOn(.track, t.id, server: t.favorited) }
 
+    func isOn(_ f: NowShowing.Favourite) -> Bool { isOn(.track, f.id, server: f.server) }
+
     /// Changes it at once, then on the server; puts it back if the server refuses.
     func set(_ kind: Kind, _ id: String, _ on: Bool) {
         let k = key(kind, id), was = changed[k]

@@ -24,7 +24,8 @@ struct MiniPlayer: View {
                         // The artist line stays even while another device
                         // plays; the device shows only in Now Playing's Play on button and sheet (and VoiceOver).
                         HStack(spacing: 6) {
-                            if item?.maybe == true, !failed { MaybePill() }
+                            // The pill never makes the line taller.
+                            if item?.maybe == true, !failed { MaybePill().padding(.vertical, -2) }
                             Text(failed ? "Can’t play this track · skipping" : item?.line ?? "").font(.caption)
                                 .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
                         }

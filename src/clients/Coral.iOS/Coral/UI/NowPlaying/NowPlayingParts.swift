@@ -38,20 +38,40 @@ enum Fade {
 struct Swap: Equatable {
     let id: UUID?
     let title: String
-    let artist: String
-    var maybe = false
-    var unknown = false
+    /// The artist, and in a mix the mix.
+    let line: String
+    /// The full player's title and the line under it.
+    let heading: String
+    let detail: String
+    let headingUnknown: Bool
+    let maybe: Bool
+    let unknown: Bool
+    let confirms: UUID?
 
     init(_ s: NowShowing?) {
-        id = s?.id; title = s?.title ?? ""; artist = s?.line ?? ""
-        maybe = s?.maybe ?? false; unknown = s?.unknown ?? false
+        id = s?.id; title = s?.title ?? ""; line = s?.line ?? ""; heading = s?.heading ?? ""
+        detail = s?.detail ?? ""; headingUnknown = s?.headingUnknown ?? false
+        maybe = s?.maybe ?? false; unknown = s?.unknown ?? false; confirms = s?.confirms
     }
 }
 
 /// Before the artist when Coral isn't sure of a mix's tune.
 struct MaybePill: View {
+    /// A tap confirms the tune: "Maybe?".
+    var confirm: (() -> Void)?
+
     var body: some View {
-        Text("Maybe").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
+        if let confirm {
+            Button(action: confirm) { pill.padding(.vertical, 14).contentShape(Rectangle()) }
+                .buttonStyle(.plain).padding(.vertical, -14)
+                .accessibilityLabel("Maybe. Confirm this track")
+        } else {
+            pill
+        }
+    }
+
+    private var pill: some View {
+        Text(confirm == nil ? "Maybe" : "Maybe?").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.track))
             .fixedSize()

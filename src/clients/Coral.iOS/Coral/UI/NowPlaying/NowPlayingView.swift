@@ -156,14 +156,14 @@ struct NowPlayingView: View {
         .overlay {
             let route = sourceRoute
             Button { if let route { openSource(route) } } label: {
-                Text(player.source).font(.headline).lineLimit(1)
+                Text(player.playingFrom).font(.headline).lineLimit(1)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 48)
             .frame(maxWidth: .infinity)
-            .accessibilityLabel("Playing from \(player.source)")
+            .accessibilityLabel("Playing from \(player.playingFrom)")
             .accessibilityHint(route == nil ? "" : "Opens it")
-            .accessibilityHidden(player.source.isEmpty)
+            .accessibilityHidden(player.playingFrom.isEmpty)
         }
         // Over the cover the bar reads as on album pages: the art scrim and light glyphs.
         .foregroundStyle(artUnderBar ? Theme.onArt : Theme.fg)
@@ -282,7 +282,7 @@ struct NowPlayingView: View {
                                     .foregroundStyle(v.unknown ? accent.secondary : Theme.fg)
                                 HStack(spacing: 6) {
                                     if v.maybe { MaybePill() }
-                                    Text(v.artist).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                                    Text(v.line).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                                 }
                             }
                         }
@@ -326,30 +326,37 @@ struct NowPlayingView: View {
                         // A title too long for the line scrolls (`Marquee`) or wraps: Settings › Appearance.
                         Group {
                             if app.settings.nowPlayingTitle == .wrap {
-                                Text(v.title).font(.title2.weight(.bold)).tracking(-0.4).lineLimit(2)
+                                Text(v.heading).font(.title2.weight(.bold)).tracking(-0.4).lineLimit(2)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
-                                Marquee(text: v.title) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
+                                Marquee(text: v.heading) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
                             }
                         }
-                        .foregroundStyle(v.unknown ? accent.secondary : Theme.fg)
+                        .foregroundStyle(v.headingUnknown ? accent.secondary : Theme.fg)
                         .accessibilityIdentifier("np-title")
-                        artistLink(HStack(spacing: 6) {
-                            if v.maybe { MaybePill() }
-                            Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1)
-                        }, showing?.artists ?? [])
+                        HStack(spacing: 6) {
+                            if v.maybe {
+                                MaybePill(confirm: v.confirms.map { id in { withAnimation(Theme.ease) { player.mix.confirm(id) } } })
+                            }
+                            // The mix's name is at the top. "ID - ID" has no artist: the empty line keeps the controls still.
+                            artistLink(Text(v.detail.isEmpty ? " " : v.detail).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), showing?.artists ?? [])
+                                .accessibilityHidden(v.detail.isEmpty)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
-                if let t = item?.track {
+                if item != nil {
                     HStack(spacing: 0) {
-                        let fav = app.favourites.track(t)
-                        Button { toggleFavourite(t, fav) } label: {
+                        // In a mix the heart is the tune's. A tune that isn't in the library: no heart, but its space stays.
+                        let target = showing?.favourite
+                        let fav = target.map { app.favourites.isOn($0) } ?? false
+                        Button { if let target { app.favourites.set(.track, target.id, !fav) } } label: {
                             Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
                                 .foregroundStyle(fav ? accent.coral : Theme.fg).frame(width: 44, height: 44)
                         }
                         .buttonStyle(IconButtonStyle())
                         .accessibilityLabel(fav ? "Remove from favourites" : "Add to favourites")
+                        .opacity(target == nil ? 0 : 1).disabled(target == nil).accessibilityHidden(target == nil)
                     }
                     .padding(.top, -6).padding(.trailing, -10)
                 }
@@ -468,7 +475,8 @@ struct NowPlayingView: View {
         // Nothing of the user's after the playing track, and More like this plays next (a More like this track
         // plays, or autoplay is on): no Up next at all.
         let fromSimilar = autoplaying || (player.autoplay && player.repeatMode == .off && !app.reachability.offline)
-        let showUpNext = !(fromSimilar && start >= mine.count)
+        // In a mix with nothing after it the tracklist comes first too.
+        let showUpNext = !((fromSimilar || player.playingMix != nil) && start >= mine.count)
         return LazyVStack(alignment: .leading, spacing: 0) {
             if showUpNext { listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } }) }
             if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
@@ -485,8 +493,11 @@ struct NowPlayingView: View {
                     .accessibilityIdentifier("upnext-row")
                     .modifier(SwipeToRemove(enabled: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
-            // Offline, More like this is hidden (it's the server's).
-            if !app.reachability.offline {
+            // In a mix its tracklist takes the place of More like this.
+            if let mix = player.playingMix {
+                MixTracklistSection(list: mix).padding(.top, showUpNext ? 16 : 0)
+            } else if !app.reachability.offline {
+                // Offline, More like this is hidden (it's the server's).
                 HStack(alignment: .center) {
                     Text("More like this").font(.headline)
                     Spacer()
@@ -546,7 +557,5 @@ struct NowPlayingView: View {
         .accessibilityLabel(text)
         .accessibilityHint("Opens the album")
     }
-
-    private func toggleFavourite(_ t: Track, _ fav: Bool) { app.favourites.set(.track, t.id, !fav) }
 
 }

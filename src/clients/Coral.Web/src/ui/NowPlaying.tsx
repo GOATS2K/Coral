@@ -9,6 +9,7 @@ import { autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, moreLikeThisFor
 import * as I from './icons'
 import { TrackRow } from './TrackRow'
 import { EmptyLine } from './States'
+import { PanelTitles } from './PanelTitles'
 
 /**
  * The 360px Up next panel: no cover, since the player bar shows it and its ··· has the favourite. A header
@@ -26,6 +27,19 @@ function useDockedDrag() {
 }
 
 type PanelDrag = { from: number | null; rec: Track | null; over: number; after: boolean }
+
+/** The next queued track, below a mix's tracklist. */
+export function AfterMix() {
+  const index = useAtomValue(indexAtom)
+  const next = useAtomValue(queueAtom)[index + 1]
+  if (!next) return null
+  return (
+    <>
+      <div className="h2"><h2>After this mix</h2></div>
+      <div role="list"><TrackRow track={next.track} playing={false} subtitle={trackArtists(next.track)} onPlay={() => engine.playIndex(index + 1)} menu={() => queueMenu(next)} /></div>
+    </>
+  )
+}
 
 export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   const current = useAtomValue(currentAtom)
@@ -74,7 +88,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
       <div className="np-wash" aria-hidden="true" />
       <div className="panel">
         <div className="np-head">
-          <h2>Up next</h2>
+          <PanelTitles />
           <Link to="/queue">See all</Link>
           <button className="ib" aria-label="Close Up next" onClick={() => setOpen(false)}><I.Close size={18} /></button>
         </div>

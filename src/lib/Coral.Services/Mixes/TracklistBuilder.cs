@@ -17,6 +17,7 @@ public sealed record FoundTune(int Start, int End, TuneInfo? Track, bool Maybe, 
 /// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe", when the
 /// steps close together cover <see cref="MinUnknownSeconds"/>. When it
 /// can be more than <see cref="MaxMaybeMatches"/> tracks, it is an "ID - ID" line that keeps those matches.</item>
+/// <item>A tune plays on past a step or two that no track fits, when it is heard again where it would be by then.</item>
 /// <item>The rest is "ID - ID" from <see cref="MinUnknownSeconds"/>. After a shorter gap the tune before runs on.</item>
 /// </list>
 /// Same recording: the same artist and <see cref="RecordingKey"/>, and a close score or the same position moving on. A
@@ -38,6 +39,13 @@ public static class TracklistBuilder
     public const int MaxMaybeMatches = 3;
 
     public const int MinUnknownSeconds = 30;
+
+    /// <summary>
+    /// A tune that is known already plays on at this score, at the position where it would be by now. Real blends give 0.98
+    /// and more, an unreleased tune over the end of another gave 0.96.
+    /// </summary>
+    public const float PlaysOnScore = 0.97f;
+
     public const int MaxMatches = 10;
 
     /// <summary>Steps of a "Maybe" with at most this many others between them are one line.</summary>
@@ -64,7 +72,7 @@ public static class TracklistBuilder
     {
         var mix = new Search(result, tracks);
         var parts = Join(mix, result.Segments.Where(s => s.Known).Select(s => Named(mix, s)).OfType<Part>().ToList());
-        parts = WithMaybes(mix, parts);
+        parts = PlayOn(mix, WithMaybes(mix, parts));
 
         var duration = (int)result.DurationSeconds;
         var lines = new List<FoundTune>();
@@ -118,6 +126,9 @@ public static class TracklistBuilder
 
         public bool MovesOn(Guid track, int before, int after) => _index.TryGetValue(track, out var i) &&
             MixNamer.MovesOn(Steps[before], Steps[after], i, after - before);
+
+        public bool PlaysOn(Guid track, int before, int after) => MovesOn(track, before, after) &&
+            Steps[after].Ranked.First(t => t.Track == _index[track]).Score >= PlaysOnScore;
     }
 
     private static Part? Named(Search mix, MixSegment segment)
@@ -165,6 +176,20 @@ public static class TracklistBuilder
                 Titles = a.Titles.Union(b.Titles).ToHashSet(),
             };
             parts.RemoveAt(i);
+        }
+        return parts;
+    }
+
+    /// <summary>Moves each part's end past the steps where a blend hides its tune.</summary>
+    private static List<Part> PlayOn(Search mix, List<Part> parts)
+    {
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var end = i + 1 < parts.Count ? parts[i + 1].First : mix.Steps.Count;
+            var last = parts[i].Last;
+            for (var k = last + 1; k < end && k - last - 1 <= MaxStepsBetween; k++)
+                if (mix.PlaysOn(parts[i].Track.Id, last, k)) last = k;
+            parts[i] = parts[i] with { Last = last };
         }
         return parts;
     }

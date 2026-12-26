@@ -52,7 +52,7 @@ public class MixesController(IMixService mixes) : ControllerBase
     public async Task<ActionResult> MakeTracklists(List<Guid> trackIds) => Answer(await mixes.Make(trackIds), Accepted());
 
     [HttpPost("{trackId}/find")]
-    [EndpointSummary("Looks for the tunes again. In a tracklist a user edited, only \"ID - ID\" lines get a name.")]
+    [EndpointSummary("Looks for the tunes again. The lines a user set stay as they are.")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> FindTracksAgain(Guid trackId) => Answer(await mixes.FindAgain(trackId), Accepted());

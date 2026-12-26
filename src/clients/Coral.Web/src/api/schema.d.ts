@@ -1138,7 +1138,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Looks for the tunes again. In a tracklist a user edited, only "ID - ID" lines get a name. */
+        /** Looks for the tunes again. The lines a user set stay as they are. */
         post: operations["FindTracksAgain"];
         delete?: never;
         options?: never;

@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             x:Class="Coral.Desktop.Views.PanelTitles"
+             x:DataType="vm:NowPlayingViewModel">
+  <!-- "Up next"; while a mix with a tracklist plays "Tracklist" and "Up next", and a click on the dimmed one shows it. -->
+  <UserControl.Styles>
+    <Style Selector="Button.panelTitle">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="Button.panelTitle:pointerover"><Setter Property="Opacity" Value="0.8" /></Style>
+    <Style Selector="Button.panelTitle.on"><Setter Property="Opacity" Value="1" /></Style>
+    <!-- A panel dragged narrow has no room for both beside See all. -->
+    <Style Selector="StackPanel.narrow Button.panelTitle"><Setter Property="FontSize" Value="17" /></Style>
+  </UserControl.Styles>
+  <Panel VerticalAlignment="Center">
+    <TextBlock Text="Up next" FontSize="22" LineHeight="28" FontWeight="Bold" IsVisible="{Binding !HasTracklist}" />
+    <StackPanel Name="Both" Orientation="Horizontal" Spacing="16" IsVisible="{Binding HasTracklist}">
+      <Button Classes="plain panelTitle" Classes.on="{Binding ShowsTracklist}" Command="{Binding PickTracklistCommand}" Content="Tracklist" />
+      <Button Classes="plain panelTitle" Classes.on="{Binding ShowsUpNext}" Command="{Binding PickUpNextCommand}" Content="Up next" />
+    </StackPanel>
+  </Panel>
+</UserControl>

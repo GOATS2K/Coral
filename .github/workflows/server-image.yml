@@ -100,6 +100,8 @@ jobs:
         with:
           # A pull request's merge commit and its parents, for the changed files.
           fetch-depth: 2
+          # The job's token can push the image, and the scripts the job runs come from the branch: keep it out of .git.
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: libmpv-${{ matrix.rid }}

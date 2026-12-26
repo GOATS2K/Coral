@@ -2,7 +2,10 @@ namespace Coral.Inference;
 
 /// <summary>A tempo in beats per minute, rounded to 0.1.</summary>
 /// <param name="Confidence">How much the best tempo's pulse stands out from the other tempos (0 to 1).</param>
-public sealed record BpmEstimate(double Bpm, float Confidence);
+/// <param name="Faster">The tempo at 3/2 of <paramref name="Bpm"/> (folded into the range), when its pulse is almost as
+/// strong. Drum and bass often has its strongest pulse every 1.5 beats (the kick before the second snare), so 175 BPM
+/// can come out as 116.7. <see cref="LibraryTempo"/> takes this tempo when the library's tags agree with it.</param>
+public sealed record BpmEstimate(double Bpm, float Confidence, double? Faster = null);
 
 /// <summary>
 /// Estimates a track's tempo from the mel frames <see cref="TrackEmbedder"/> computes (96 log-mel bands, 62.5 frames
@@ -19,6 +22,8 @@ public sealed record BpmEstimate(double Bpm, float Confidence);
 /// <item>Refine: around the best coarse tempo, each tempo in steps of 0.02 BPM scores the strongest pulse train
 /// over the whole track (the best phase). A constant tempo lines up with the onsets over minutes, so the result is
 /// precise to well under 1 BPM.</item>
+/// <item>The tempo at 3/2 of the best one is refined too and kept as <see cref="BpmEstimate.Faster"/> when its
+/// autocorrelation score is at least <see cref="FasterMinScore"/> of the best one's.</item>
 /// </list>
 /// Owns its buffer (up to 4 bytes per frame) and reuses it across tracks. Not thread-safe: one track at a time.
 /// </summary>
@@ -40,6 +45,11 @@ internal sealed class BpmEstimator : IMelSink
     private const double RefineSpan = 0.02;
     private const double RefineStep = 0.02;
     private const int Harmonics = 8;
+
+    // The 3/2 tempo is kept when its score is at least this share of the best tempo's. Measured on 797 tagged tracks
+    // with the library's tags (LibraryTempo): any value from 0.6 to 0.8 fixed 17 tracks (drum and bass and jungle at 2/3,
+    // techno at 4/3); 0.8 broke one. The 2/3 tempo was measured too and left out: it broke more tracks than it fixed.
+    private const double FasterMinScore = 0.8;
 
     // Mean onset strength (summed log-mel rise per frame) under which a track counts as having no pulse.
     private const double MinMeanFlux = 0.05;
@@ -111,9 +121,7 @@ internal sealed class BpmEstimator : IMelSink
         var candidates = 0;
         for (var bpm = MinBpm; bpm < 2 * MinBpm; bpm += CoarseStep)
         {
-            double score = 0;
-            for (var h = 1; h <= Harmonics; h++)
-                score += Interpolate(acf, h * Lag(bpm));
+            var score = Score(acf, bpm);
             scoreSum += score;
             candidates++;
             if (score > bestScore)
@@ -123,9 +131,31 @@ internal sealed class BpmEstimator : IMelSink
             }
         }
 
-        // Refine: the strongest pulse train over the whole track near the coarse tempo.
-        double refined = best, refinedScore = double.NegativeInfinity;
-        for (var bpm = best * (1 - RefineSpan); bpm <= best * (1 + RefineSpan); bpm += RefineStep)
+        var spread = bestScore - scoreSum / candidates;
+        var confidence = (float)Math.Clamp(spread / (Harmonics * acf[0]), 0, 1);
+        if (confidence < MinConfidence) return null;
+
+        var faster = Fold(best * 1.5);
+        double? fasterBpm = bestScore > 0 && Score(acf, faster) >= FasterMinScore * bestScore
+            ? Math.Round(Fold(Refine(envelope, faster)), 1)
+            : null;
+        return new BpmEstimate(Math.Round(Fold(Refine(envelope, best)), 1), confidence, fasterBpm);
+    }
+
+    /// <summary>The autocorrelation at the first <see cref="Harmonics"/> periods of this tempo.</summary>
+    private static double Score(double[] acf, double bpm)
+    {
+        double score = 0;
+        for (var h = 1; h <= Harmonics; h++)
+            score += Interpolate(acf, h * Lag(bpm));
+        return score;
+    }
+
+    /// <summary>The tempo near <paramref name="around"/> whose pulse train lines up best with the whole track.</summary>
+    private static double Refine(float[] envelope, double around)
+    {
+        double refined = around, refinedScore = double.NegativeInfinity;
+        for (var bpm = around * (1 - RefineSpan); bpm <= around * (1 + RefineSpan); bpm += RefineStep)
         {
             var score = PulseScore(envelope, Lag(bpm));
             if (score > refinedScore)
@@ -135,12 +165,15 @@ internal sealed class BpmEstimator : IMelSink
             }
         }
 
-        if (refined >= 2 * MinBpm) refined /= 2;
-        else if (refined < MinBpm) refined *= 2;
+        return refined;
+    }
 
-        var spread = bestScore - scoreSum / candidates;
-        var confidence = (float)Math.Clamp(spread / (Harmonics * acf[0]), 0, 1);
-        return confidence < MinConfidence ? null : new BpmEstimate(Math.Round(refined, 1), confidence);
+    /// <summary>The tempo halved or doubled into [<see cref="MinBpm"/>, 2 × MinBpm).</summary>
+    private static double Fold(double bpm)
+    {
+        if (bpm >= 2 * MinBpm) return bpm / 2;
+        if (bpm < MinBpm) return bpm * 2;
+        return bpm;
     }
 
     /// <summary>Frames per beat at this tempo.</summary>

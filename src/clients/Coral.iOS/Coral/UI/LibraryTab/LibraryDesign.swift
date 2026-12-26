@@ -30,6 +30,13 @@ enum LibraryDesign {
         }
     }
 
+    static let mixes: [Track] = [("Essential Mix", "Burial", 0, 7_140), ("NQ State of Mind, Vol. 3 (Continuous DJ Mix)", variousArtists, 5, 4_517),
+                                 ("Live at Plastic People", "DJ Rashad", 1, 3_600), ("Guest mix", "Lenzman", 4, 1_990)].map { title, artist, album, seconds in
+        Track(id: title, title: title, durationInSeconds: seconds, trackNumber: 1, discNumber: 1, sortIndex: 0,
+              album: .init(id: "design-library-\(album)", name: rows[album].0), artists: [.init(id: artist, name: artist, favorited: false, role: .main)],
+              genres: [], favorited: false, format: .init(sampleRate: 44_100, bitrate: 320))
+    }
+
     struct Board: View {
         let route: Route?
         @State private var app: AppModel
@@ -37,10 +44,11 @@ enum LibraryDesign {
         @State private var accent = Accent()
 
         /// Nil: the overview.
-        init(_ route: Route? = nil, olderServer: Bool = false) {
+        init(_ route: Route? = nil, olderServer: Bool = false, mixes: [Track] = LibraryDesign.mixes) {
             self.route = route
             let app = AppModel(store: nil)
             app.catalog.design(albums: LibraryDesign.albums(olderServer: olderServer))
+            if !olderServer { app.mixes.design(mixes) }
             _app = State(initialValue: app)
         }
 
@@ -48,6 +56,7 @@ enum LibraryDesign {
             Group {
                 switch route {
                 case .labels: LabelsPage()
+                case .mixes: MixesPage()
                 case .genres: GenresPage()
                 case .years: YearsPage()
                 case .downloaded: DownloadedPage()
@@ -65,6 +74,7 @@ enum LibraryDesign {
 #Preview("Library") { LibraryDesign.Board() }
 #Preview("Library, light") { LibraryDesign.Board().preferredColorScheme(.light) }
 #Preview("Library, largest text") { LibraryDesign.Board().dynamicTypeSize(.accessibility5) }
+#Preview("Mixes") { LibraryDesign.Board(.mixes) }
 #Preview("Labels") { LibraryDesign.Board(.labels) }
 #Preview("A label") { LibraryDesign.Board(LibraryDesign.label) }
 #Preview("Genres") { LibraryDesign.Board(.genres) }

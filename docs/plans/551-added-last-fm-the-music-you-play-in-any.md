@@ -100,7 +100,7 @@ no locks. `HistoryService` only writes to the channel: a slow Last.fm never slow
 - **Now playing:** a play logged in the last 5 minutes (the existing `LivePlayWindow`) and not over yet. One try. When
   several wait for one user, only the newest is sent.
 - **Plays:** when a play counts, at start, after connecting, and every 5 minutes while something failed. Oldest first, 50
-  at a time, one user after another. One user's error doesn't stop the others.
+  at a time, one user after another. One user's error doesn't stop the others. A disconnect stops the next batch.
 - **Artist:** the artist tag exactly as it is in the file (`Track.ArtistTag`), also for now playing. The main artists joined
   with ", " only when there is no tag. Last.fm has a page for each spelling: "Malaky & Satl" is not "Malaky, Satl".
 - Sent: artist, track, album, album artist, number, length, and the
@@ -183,7 +183,7 @@ colour, as the rules say. This changes the GPU card and Sound analysis too.
   `Coral.Api/Workers/ScrobbleWorker.cs`, `Controllers/LastFmController.cs`, `Coral.Dto/Integrations/LastFmDto.cs`,
   `HistoryService.cs`, `Indexer/TrackMemory.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs` (server and CLI).
 - Data and config: `TrackPlay.cs`, a migration, `ServerConfiguration.cs`, `ConfigMigrator6.cs` (config version 7),
-  `ConfigurationController.cs` (empties the Last.fm secret in the answer and keeps the stored one, as the JWT secret).
+  `ConfigurationController.cs` (its answer has no Last.fm key, and a save keeps the stored one).
 - Apps: `LastFm.tsx`, `Settings.tsx`, `queries.ts`, `index.css`; `LastFm.cs`, `Settings.cs`, `SettingsView.axaml`,
   `CoralApi.cs`.
 - Build: `Directory.Build.targets`, `Dockerfile`, `create-release.yml`, `server.yml`, `desktop.yml`, `server-image.yml`,

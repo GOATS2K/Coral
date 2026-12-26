@@ -559,7 +559,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Downloads and the Live Activity
 - Download rows: a 44pt glass circle with a 3pt progress ring 1.5pt in and a 5.5pt stop square, "5 / 8 downloaded •
   4.2 MB/s", time left, and a bar. An artist or playlist row shows its kind ("Artist") as the subtitle.
-- While something downloads, the library pages show a glass pill beside the Offline pill with the ring and speed. It
+- While something downloads, Home, Library and Playlists show a glass pill beside the Offline pill with the ring and speed. It
   opens Settings › Downloads. Dark: track white .22, text #C9D0D8. Light: ink .126 and the cover-tinted secondary.
 - Live Activity: lock screen card with the cover, title, "Lenzman · 2 more after this", "5 / 8 downloaded
   • 4.2 MB/s", "40 s left", and a bar in the accent. The card tint is rgba(18,20,24,.75).
@@ -575,7 +575,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   radius 10).
 
 ### Offline
-- When the server can't be reached, an Offline pill (`icloud.slash`) sits at the top left of every library page. A tap
+- When the server can't be reached, an Offline pill (`icloud.slash`) sits at the top left of Home, Library and Playlists. A tap
   opens a glass card under it that says what offline means, with Downloads and Try again, over the dimmed page.
   "Coral can’t reach your server. Music you download plays here when you’re offline."
 - Everything stays listed. What has no files on the phone is greyed (.4), says "Not downloaded" to VoiceOver,

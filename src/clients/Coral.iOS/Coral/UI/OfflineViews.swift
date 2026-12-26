@@ -350,34 +350,43 @@ struct RemoteBannerView: View {
     @Environment(RemoteControl.self) private var remote
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack { card }.animation(Theme.ease, value: remote.banner)
     }
 
+    /// The glyph, the text and Play here; under each other at the accessibility sizes.
+    private func message(_ b: RemoteBanner, _ light: Bool) -> some View {
+        LargeTextStack(spacing: 12) {
+            Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                if let d = b.detail {
+                    Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            if let action = b.action {
+                Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
+                    Text(action).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.onCoral)
+                        .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 34)
+                        .background(Capsule().fill(accent.coral))
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+        }
+    }
+
     @ViewBuilder private var card: some View {
         let light = scheme == .light
         if let b = remote.banner {
-            HStack(spacing: 12) {
-                Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if let d = b.detail {
-                        Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-                if let action = b.action {
-                    Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
-                        Text(action).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.onCoral)
-                            .padding(.horizontal, 14).frame(height: 34)
-                            .background(Capsule().fill(accent.coral))
-                    }
-                    .buttonStyle(.plain)
-                    .fixedSize()
-                }
+            ViewThatFits(in: .vertical) {
+                message(b, light)
+                ScrollView { message(b, light) }
             }
             .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
             .padding(.horizontal, 14).padding(.vertical, 12)

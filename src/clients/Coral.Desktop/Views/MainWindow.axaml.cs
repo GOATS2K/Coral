@@ -466,6 +466,9 @@ public partial class MainWindow : Window
     /// <summary>A plain press on one of several picked rows: the pick stays until the button is up, as it may be dragged (<see cref="FileDrag"/>).</summary>
     private bool _clearsPick;
 
+    /// <summary>The press became a drag: the picked rows go along, and stay picked.</summary>
+    internal void KeepPick() => _clearsPick = false;
+
     /// <summary>A left press on a track row: with Ctrl/⌘ or Shift it picks and the row doesn't press (no play); a plain one clears the pick.</summary>
     private void OnRowPressed(object? sender, PointerPressedEventArgs e)
     {

@@ -395,6 +395,29 @@ public class FileDragTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task APlaylistTakesAllPickedTracksWhileTheirFilesAreLookedUp()
+    {
+        _api.TrackFile(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(new TaskCompletionSource<TrackFileDto>().Task);
+        var ui = await Open();
+        try
+        {
+            ui.Click(ui.At("Track 1"), RawInputModifiers.Shift);
+            ui.Click(ui.At("Track 2"), RawInputModifiers.Shift);
+            ui.Down(ui.At("Track 2"));
+            ui.Move(Playlist(ui));
+            Assert.Equal("2 tracks", ui.Shell.Dragged?.Text);
+            ui.Up(Playlist(ui));
+            await Pump(() => _added.Count > 0);
+            Assert.Equal(["Track 1, Track 2"], _added);
+            Assert.Equal(2, ui.Shell.PickedRows.Count);
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task FilesFromAnotherAppDoNothingOverAPlaylist()
     {
         var ui = await Open();

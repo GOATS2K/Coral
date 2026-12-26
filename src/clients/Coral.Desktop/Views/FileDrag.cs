@@ -117,6 +117,7 @@ public sealed class FileDrag
         _pressed = null;
         e.Handled = true;
         e.Pointer.Capture(_window); // the row lets go: it doesn't play, and a list stops changing its order
+        _window.KeepPick();
         shell.Dragged = dragged;
         _looking = true;
         Follow(e.GetPosition(_layer));

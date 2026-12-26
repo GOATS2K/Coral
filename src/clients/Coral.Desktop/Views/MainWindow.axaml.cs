@@ -469,6 +469,7 @@ public partial class MainWindow : Window
     /// <summary>A left press on a track row: with Ctrl/⌘ or Shift it picks and the row doesn't press (no play); a plain one clears the pick.</summary>
     private void OnRowPressed(object? sender, PointerPressedEventArgs e)
     {
+        _clearsPick = false; // any press: a drag took the release that would have done it
         if (Shell is not { } shell || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not { DataContext: TrackRowViewModel row } button
             || !button.Classes.Contains("tr")) return;

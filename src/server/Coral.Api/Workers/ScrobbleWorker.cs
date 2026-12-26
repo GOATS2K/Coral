@@ -154,7 +154,8 @@ public class ScrobbleWorker(ScrobbleQueue queue, LastFmClient client, LastFmKey 
         {
             if (await FindUnanswered(context, user, ct) is { } early) return early;
             var sent = 0;
-            while (true)
+            // Until all are sent, or the user disconnects in between.
+            while ((await accounts.Get(user.UserId))?.SessionKey == user.Account.SessionKey)
             {
                 var next = await accounts.Waiting(user.UserId, user.Account.SendFrom).OrderBy(p => p.PlayedAt).Take(LastFmClient.BatchSize)
                     .Select(p => new { p.Id, p.TrackId, p.PlayedAt }).ToListAsync(ct);

@@ -46,25 +46,26 @@ public class LastFmClient(Func<HttpClient> http, LastFmKey key)
 
     /// <summary>The request may have reached Last.fm, or not: no connection, a timeout, or an answer that isn't Last.fm's.</summary>
     public static bool NoAnswer(Exception e) =>
-        e is HttpRequestException or OperationCanceledException or KeyNotFoundException or InvalidOperationException or FormatException;
+        e is HttpRequestException or OperationCanceledException;
 
-    public async Task<string> GetToken(CancellationToken ct) =>
-        (await Call("auth.getToken", null, [], ct)).GetProperty("token").GetString()!;
+    public Task<string> GetToken(CancellationToken ct) =>
+        Call("auth.getToken", null, [], answer => answer.GetProperty("token").GetString()!, ct);
 
     /// <summary>The page where the user allows Coral.</summary>
     public string PageFor(string token) => $"https://www.last.fm/api/auth/?api_key={key.ApiKey}&token={Uri.EscapeDataString(token)}";
 
-    public async Task<LastFmSession> GetSession(string token, CancellationToken ct)
-    {
-        var session = (await Call("auth.getSession", null, new() { ["token"] = token }, ct)).GetProperty("session");
-        return new LastFmSession(session.GetProperty("name").GetString()!, session.GetProperty("key").GetString()!);
-    }
+    public Task<LastFmSession> GetSession(string token, CancellationToken ct) =>
+        Call("auth.getSession", null, new() { ["token"] = token }, answer =>
+        {
+            var session = answer.GetProperty("session");
+            return new LastFmSession(session.GetProperty("name").GetString()!, session.GetProperty("key").GetString()!);
+        }, ct);
 
     public Task NowPlaying(string session, LastFmPlay play, CancellationToken ct) =>
-        Call("track.updateNowPlaying", session, Fields(play, ""), ct);
+        Call("track.updateNowPlaying", session, Fields(play, ""), _ => true, ct);
 
     /// <summary>Sends up to <see cref="BatchSize"/> plays. The answer has a code for each: 0 accepted, else why Last.fm ignored it.</summary>
-    public async Task<IReadOnlyList<int>> Scrobble(string session, IReadOnlyList<LastFmPlay> plays, CancellationToken ct)
+    public Task<List<int>> Scrobble(string session, IReadOnlyList<LastFmPlay> plays, CancellationToken ct)
     {
         var fields = new Dictionary<string, string>();
         for (var i = 0; i < plays.Count; i++)
@@ -72,8 +73,8 @@ public class LastFmClient(Func<HttpClient> http, LastFmKey key)
             foreach (var (name, value) in Fields(plays[i], $"[{i}]")) fields[name] = value;
             fields[$"timestamp[{i}]"] = plays[i].Timestamp.ToString(CultureInfo.InvariantCulture);
         }
-        var answer = (await Call("track.scrobble", session, fields, ct)).GetProperty("scrobbles").GetProperty("scrobble");
-        return Items(answer).Select(s => Number(s.GetProperty("ignoredMessage").GetProperty("code"))).ToList();
+        return Call("track.scrobble", session, fields, answer => Items(answer.GetProperty("scrobbles").GetProperty("scrobble"))
+            .Select(s => Number(s.GetProperty("ignoredMessage").GetProperty("code"))).ToList(), ct);
     }
 
     /// <summary>When the plays Last.fm has from that time started, as <see cref="LastFmPlay.Timestamp"/>s.</summary>
@@ -82,14 +83,17 @@ public class LastFmClient(Func<HttpClient> http, LastFmKey key)
         var starts = new HashSet<long>();
         for (int page = 1, pages = 1; page <= pages; page++)
         {
-            var recent = (await Call("user.getRecentTracks", session.Key, new()
+            pages = await Call("user.getRecentTracks", session.Key, new()
             {
                 ["user"] = session.Username, ["limit"] = "200", ["page"] = $"{page}", ["from"] = $"{first - 1}", ["to"] = $"{last + 1}",
-            }, ct)).GetProperty("recenttracks");
-            // The track that plays now has no date.
-            foreach (var track in Items(recent.GetProperty("track")))
-                if (track.TryGetProperty("date", out var date)) starts.Add(long.Parse(date.GetProperty("uts").GetString()!, CultureInfo.InvariantCulture));
-            pages = Number(recent.GetProperty("@attr").GetProperty("totalPages"));
+            }, answer =>
+            {
+                var recent = answer.GetProperty("recenttracks");
+                // The track that plays now has no date.
+                foreach (var track in Items(recent.GetProperty("track")))
+                    if (track.TryGetProperty("date", out var date)) starts.Add(long.Parse(date.GetProperty("uts").GetString()!, CultureInfo.InvariantCulture));
+                return Number(recent.GetProperty("@attr").GetProperty("totalPages"));
+            }, ct);
         }
         return starts;
     }
@@ -111,7 +115,8 @@ public class LastFmClient(Func<HttpClient> http, LastFmKey key)
     private static int Number(JsonElement value) =>
         value.ValueKind == JsonValueKind.Number ? value.GetInt32() : int.Parse(value.GetString()!, CultureInfo.InvariantCulture);
 
-    private async Task<JsonElement> Call(string method, string? session, Dictionary<string, string> fields, CancellationToken ct)
+    /// <summary>Throws what Last.fm answered as an error. An answer <paramref name="read"/> can't read counts as no answer.</summary>
+    private async Task<T> Call<T>(string method, string? session, Dictionary<string, string> fields, Func<JsonElement, T> read, CancellationToken ct)
     {
         fields["method"] = method;
         fields["api_key"] = key.ApiKey;
@@ -120,19 +125,17 @@ public class LastFmClient(Func<HttpClient> http, LastFmKey key)
         fields["format"] = "json";
         using var response = await http().PostAsync(Address, new FormUrlEncodedContent(fields), ct);
         var body = await response.Content.ReadAsStringAsync(ct);
-        JsonElement answer;
         try
         {
-            answer = JsonSerializer.Deserialize<JsonElement>(body);
+            var answer = JsonSerializer.Deserialize<JsonElement>(body);
+            if (answer.TryGetProperty("error", out var error))
+                throw new LastFmException(Number(error), answer.TryGetProperty("message", out var message) ? message.ToString() : "");
+            return read(answer);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
-            throw new HttpRequestException($"Last.fm answered {(int)response.StatusCode} without JSON.");
+            throw new HttpRequestException($"Last.fm answered {(int)response.StatusCode} with something else.");
         }
-        if (answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("error", out var error))
-            throw new LastFmException(Number(error), answer.TryGetProperty("message", out var message) ? message.ToString() : "");
-        response.EnsureSuccessStatusCode();
-        return answer;
     }
 
     /// <summary>The MD5 of every field, by name in ASCII order ("artist[10]" before "artist[1]"), and the secret.</summary>

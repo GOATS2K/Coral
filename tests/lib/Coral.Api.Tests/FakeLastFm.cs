@@ -39,6 +39,8 @@ public class FakeLastFm : HttpMessageHandler
     public List<Received> Plays { get; } = [];
     public List<Received> NowPlaying { get; } = [];
     public List<string> Methods { get; } = [];
+    /// <summary>Runs before the answer to a scrobble.</summary>
+    public Func<Task>? OnScrobble { get; set; }
     /// <summary>Set: every request waits for it.</summary>
     public Task? Hold { get; set; }
 
@@ -75,6 +77,7 @@ public class FakeLastFm : HttpMessageHandler
             _ => throw new InvalidOperationException(form["method"]),
         };
         if (Now == Trouble.AnswerLost) throw new TaskCanceledException("Timeout");
+        if (form["method"] == "track.scrobble" && OnScrobble != null) await OnScrobble();
         if (answer == null) return Fail(form["method"] == "auth.getSession" ? 14 : 17);
         return new(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString()) };
     }

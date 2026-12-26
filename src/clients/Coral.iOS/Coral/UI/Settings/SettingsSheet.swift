@@ -13,6 +13,7 @@ struct SettingsSheet: View {
     @State private var serverVersion: String?
     @Environment(\.colorScheme) private var scheme
     @State private var showDownloads = false
+    @State private var showFolders = false
 
     var body: some View {
         stack
@@ -70,6 +71,7 @@ struct SettingsSheet: View {
                 SignOutCard()
             }
             .navigationDestination(isPresented: $showDownloads) { DownloadsPage() }
+            .navigationDestination(isPresented: $showFolders) { MusicFoldersPage() }
             // About's Server row, beside the other loads so a slow answer holds up nothing. A failure never fails
             // the page: the row says why.
             .task {
@@ -78,6 +80,7 @@ struct SettingsSheet: View {
                 catch { serverVersion = serverVersionText(.failure(error as? APIError ?? .server(""))) }
             }
             .onAppear { if app.nav.settingsOpensDownloads { app.nav.settingsOpensDownloads = false; showDownloads = true } }
+            .onAppear { if app.nav.settingsOpensFolders { app.nav.settingsOpensFolders = false; showFolders = true } }
             .navigationTitle("Settings")
             .toolbar {
                 // Done is a glass pill, 44pt high.

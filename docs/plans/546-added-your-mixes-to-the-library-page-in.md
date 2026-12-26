@@ -56,7 +56,8 @@ The user finds, plays and tidies up their mixes in Library, also offline.
 
 - With a list: Tracks and Mixes side by side, as on the branch. Without one: Tracks stays wide. On the first start after
   the update, the tile appears when the list has loaded.
-- The page as on the branch: rows with a 64pt cover, artist and length, the menu, and swipe to Remove.
+- The page as on the branch: rows with a 64pt cover, artist and length, the menu, and swipe to Remove. The length is in the
+  app's one format (`durationText`), so an hour is "1 h", where the branch had "1 h 0 min".
 - A tap plays the mix and the others after it, at most the 100 before and 500 after, as on Tracks.
 - Now playing's title opens Mixes, as for the other Library pages. The playback hub gets "Other" with the name.
 - Library opens on Mixes after a new start when the user left it there. If nothing is saved and the load fails, the page
@@ -71,7 +72,8 @@ The user finds, plays and tidies up their mixes in Library, also offline.
 - **15 minutes, where the branch has 30:** 15 is the server's limit. A 20 minute track with a tracklist is in Mixes. With
   30, the user could take it off and not add it back.
 - An older server: no menu item.
-- **One notice at a time:** a Mixes notice closes the other kind, so "Added to Mixes" shows, also from Search.
+- **One notice at a time**, both ways. A Mixes notice closes the short glass notices, and a new one of those ("Added to
+  Mixes", "Added to queue", "Playing next") closes the Mixes notice.
 - When the server refuses or does not answer, a notice says so.
 
 ### 4. Offline
@@ -129,9 +131,10 @@ No change to the server.
 - `LibraryStoreTests`, `LibraryFacetsTests`, `NavigationLightingTests`, `HubMessageTests`, and `LibraryUITests` for the track
   menus. Shot cases for the page, the empty page and the tiles. `scripts/lint.sh`. PR checks run the rest.
 
-## Open questions
+## Decided
 
-1. "Add to Mixes" from 15 minutes, where the branch has 30? **My choice: yes**, for the reason in part 3.
+1. "Add to Mixes" shows from 15 minutes, for the reason in part 3.
+2. The two new lines in the copy table are approved.
 
 ## Left out
 

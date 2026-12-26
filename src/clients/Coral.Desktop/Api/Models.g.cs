@@ -452,6 +452,10 @@ public sealed record DownloadTrackDto
     public int? QueuePosition { get; init; }
     [JsonPropertyName("fileSizeInBytes")]
     public long? FileSizeInBytes { get; init; }
+    [JsonPropertyName("fileName")]
+    public string? FileName { get; init; }
+    [JsonPropertyName("fileModifiedAt")]
+    public DateTimeOffset? FileModifiedAt { get; init; }
     [JsonPropertyName("link")]
     public string? Link { get; init; }
     [JsonPropertyName("error")]
@@ -1780,6 +1784,8 @@ public sealed record TrackFileInfoDto
     public required string FileName { get; init; }
     [JsonPropertyName("sizeInBytes")]
     public required long SizeInBytes { get; init; }
+    [JsonPropertyName("modifiedAt")]
+    public DateTimeOffset? ModifiedAt { get; init; }
     [JsonPropertyName("audioMd5")]
     public string? AudioMd5 { get; init; }
     [JsonPropertyName("folder")]

@@ -150,7 +150,7 @@ public class TracksController : ControllerBase
 
     [HttpGet]
     [Route("{trackId}/file-info")]
-    [EndpointSummary("The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.")]
+    [EndpointSummary("The name, size, last change and audio MD5 (FLAC) of the track's audio file, and its folder for admins.")]
     [ProducesResponseType<TrackFileInfoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TrackFileInfoDto>> TrackFileInfo(Guid trackId)
@@ -159,10 +159,13 @@ public class TracksController : ControllerBase
             return NotFound(new ApiError("This track isn’t in the library."));
         // From the database, as AdminOnly reads it: a role change counts at once.
         var isAdmin = _currentUser.Id is { } userId && (await _users.GetUserByIdAsync(userId))?.Role == UserRole.Admin;
+        // The size and the time of the file as it is now: the database learns of a change at the next scan
+        var onDisk = new FileInfo(file.Path);
         return Ok(new TrackFileInfoDto
         {
             FileName = Path.GetFileName(file.Path),
-            SizeInBytes = file.SizeInBytes,
+            SizeInBytes = onDisk.Exists ? onDisk.Length : file.SizeInBytes,
+            ModifiedAt = onDisk.Exists ? onDisk.LastWriteTimeUtc : null,
             AudioMd5 = file.Codec == "flac" ? await _audioMd5.Read(file.Path, HttpContext.RequestAborted) : null,
             Folder = isAdmin ? Path.GetDirectoryName(file.Path) : null,
         });

@@ -9,7 +9,7 @@ namespace Coral.Services.Delivery;
 /// <param name="Plan">What the client gets; null when the track is unavailable.</param>
 /// <param name="Container">The downloaded file's type.</param>
 /// <param name="TranscodeId">The transcode making the file, when it needs one.</param>
-/// <param name="StoredFileSize">The stored file's size, when it's delivered as is.</param>
+/// <param name="StoredFile">The stored file as it was then, when it's delivered as is.</param>
 /// <param name="Error">Why the track is unavailable.</param>
 public record SyncJobTrack(
     TrackDto Track,
@@ -17,7 +17,7 @@ public record SyncJobTrack(
     DeliveryPlan? Plan,
     string? Container,
     Guid? TranscodeId,
-    long? StoredFileSize,
+    FileInfo? StoredFile,
     string? Error);
 
 public record SyncJob(

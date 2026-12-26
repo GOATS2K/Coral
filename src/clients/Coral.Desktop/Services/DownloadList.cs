@@ -45,7 +45,7 @@ internal abstract record FetchResult
     /// <summary>The link no longer works (403, 404, 410).</summary>
     public sealed record Refused(int Code) : FetchResult;
     /// <summary>The track gets this error.</summary>
-    public sealed record Failed(string Error) : FetchResult;
+    public sealed record Failed(string Error, bool NoSpace = false) : FetchResult;
     public sealed record ServerAway : FetchResult;
     public sealed record FolderAway(string Problem) : FetchResult;
     /// <summary>The worker stopped it.</summary>
@@ -497,7 +497,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
         return !IsGoing(file) && !IsGoing(PartOf(file)) && !(_held.GetValueOrDefault(file) > now);
     }
 
-    private static Uri? UrlOf(Uri server, string link)
+    public static Uri? UrlOf(Uri server, string link)
     {
         try { return Playback.Player.Rebase(server, link); }
         catch (UriFormatException e)
@@ -604,7 +604,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
             {
                 JobId = job.Id,
                 Entries = job.Tracks.Select(t => Kept(before.GetValueOrDefault(t.Track.Id),
-                    Checked(new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText)))).ToList(),
+                    Checked(new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText, t.FileName, t.FileModifiedAt)))).ToList(),
             };
         });
         return true;

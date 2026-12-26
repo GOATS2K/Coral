@@ -5876,7 +5876,7 @@
         "tags": [
           "Tracks"
         ],
-        "summary": "The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.",
+        "summary": "The name, size, last change and audio MD5 (FLAC) of the track's audio file, and its folder for admins.",
         "operationId": "TrackFileInfo",
         "parameters": [
           {
@@ -7681,6 +7681,15 @@
           "fileSizeInBytes": {
             "type": "integer",
             "format": "int64",
+            "nullable": true
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fileModifiedAt": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true
           },
           "link": {
@@ -10946,6 +10955,11 @@
           "sizeInBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "modifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           },
           "audioMd5": {
             "type": "string",

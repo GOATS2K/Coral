@@ -8,6 +8,9 @@ public record TrackFileInfoDto
 
     public required long SizeInBytes { get; init; }
 
+    /// <summary>When the file on the disk was last written. Null when the file isn't there now.</summary>
+    public DateTime? ModifiedAt { get; init; }
+
     /// <summary>
     /// The MD5 checksum of the uncompressed audio: 32 capital hex digits, from the FLAC file's header. Null for other
     /// formats, when the file has none, and when it can't be read in time.

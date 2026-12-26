@@ -59,6 +59,7 @@ public sealed partial class DownloadStore : ObservableObject
         _shown = _newest = new DownloadSnapshot(_list, null);
         var http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = Timeout.InfiniteTimeSpan };
         // The library on this computer has no downloads: the list is another server's, and waits for it.
+        Drags = new DragFiles(this, files, http);
         _worker = new DownloadWorker(_list, files, http, () => api() is { } a && !ThisComputer.IsBase(a.Base) ? a : null, Show, time);
     }
 
@@ -137,6 +138,17 @@ public sealed partial class DownloadStore : ObservableObject
 
     /// <summary>The downloaded file of a track, from any download that has it.</summary>
     public string? Local(Guid trackId) => _shown.Local(trackId);
+
+    /// <summary>The files for dragging tracks into other apps.</summary>
+    internal DragFiles Drags { get; }
+
+    /// <summary>The downloaded file of a track when it is the original: every download that has the track is at original quality.</summary>
+    internal LocalOriginal? Original(Guid trackId)
+    {
+        var holders = Items.Where(i => i.Entries.Any(e => e.Track.Id == trackId)).ToList();
+        return Local(trackId) is { } path && holders.All(i => i.Quality == "original")
+            ? new LocalOriginal(path, holders.SelectMany(i => i.Entries).FirstOrDefault(e => e.Track.Id == trackId && e.FileName is not null)?.FileName) : null;
+    }
 
     /// <summary>Every track on disk.</summary>
     public IReadOnlyList<SimpleTrackDto> LocalTracks() => _shown.LocalTracks;
@@ -240,7 +252,11 @@ public sealed partial class DownloadStore : ObservableObject
     internal Task Look() => Taken(_worker.Look());
 
     /// <summary>Coral closes: a command sent a moment ago (Remove) is still saved.</summary>
-    public void Close() => _worker.Close(TimeSpan.FromSeconds(1));
+    public void Close()
+    {
+        Drags.Close(TimeSpan.FromSeconds(1));
+        _worker.Close(TimeSpan.FromSeconds(1));
+    }
 
     partial void OnOfflineChanged(bool value)
     {

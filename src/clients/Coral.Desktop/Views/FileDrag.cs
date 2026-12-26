@@ -12,7 +12,7 @@ namespace Coral.Desktop.Views;
 
 /// <summary>
 /// Dragging tracks, one drag for two places: a playlist in the sidebar takes the tracks, another app (Ableton Live, Explorer)
-/// takes the music files on this computer, as from Explorer. From track rows (all picked ones, when the row is picked), a
+/// takes the music files, as from Explorer. With a server on another computer they are fetched once the tracks leave the window. From track rows (all picked ones, when the row is picked), a
 /// mix's known tunes and the player bar's track. Rows that change places by dragging still do in their list; they go along
 /// once the pointer is over the sidebar or out of the window.
 /// </summary>
@@ -42,6 +42,20 @@ public sealed class FileDrag
     private bool _looking;
     /// <summary>What to say once the tracks leave the window: none of their files is there.</summary>
     private string? _missing;
+    /// <summary>
+    /// Whether tracks of a server on another computer are fetched for other apps. On Linux Avalonia's drag stays inside Coral,
+    /// so no app could take them. Tests set it.
+    /// </summary>
+    internal static bool Fetches { get; set; } = !OperatingSystem.IsLinux();
+
+    /// <summary>The files of the tracks in the hand, since they left the window (a server on another computer). Failed ones are not asked for twice.</summary>
+    private DragFetch? _fetch;
+    /// <summary>Its files, once all are there. The system's drag starts at the next move: macOS needs a mouse event for it.</summary>
+    private IReadOnlyList<string>? _fetched;
+    private DataTransfer? _data;
+    private DragFetchWindow? _fetchWindow;
+    /// <summary>Files that are here already come at once: no chip flashes for them.</summary>
+    private readonly DispatcherTimer _showFetch = new() { Interval = TimeSpan.FromMilliseconds(200) };
     /// <summary>The sidebar row under the pointer: a playlist, Favourites or Recently played.</summary>
     private Button? _over;
     /// <summary>The pointer left a control and is over no other one yet.</summary>
@@ -55,9 +69,11 @@ public sealed class FileDrag
         _chip = window.FindControl<Border>("DragChip")!;
         _railItem = window.FindControl<Button>("RailPlaylistsItem")!;
         _edgeScroll.Tick += (_, _) => ScrollNearEdge();
+        _showFetch.Tick += (_, _) => ShowFetch();
         window.AddHandler(InputElement.PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.PointerMovedEvent, OnMove, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.PointerReleasedEvent, OnRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+        window.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => LetGo(), RoutingStrategies.Direct);
         window.AddHandler(InputElement.KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         window.AddHandler(DragDrop.DragEnterEvent, OnDragOver);
         window.AddHandler(DragDrop.DragOverEvent, OnDragOver);
@@ -104,8 +120,10 @@ public sealed class FileDrag
     {
         if (_looking)
         {
-            Follow(e.GetPosition(_layer));
             e.Handled = true;
+            Follow(e.GetPosition(_layer));
+            if (!e.GetCurrentPoint(_window).Properties.IsLeftButtonPressed) LetGo();
+            else FetchOutside(e);
             return;
         }
         if (_pressed is not { } dragged || Shell is not { } shell) return;
@@ -122,7 +140,84 @@ public sealed class FileDrag
         _looking = true;
         Follow(e.GetPosition(_layer));
         _edgeScroll.Start();
-        shell.Guarded(() => Drag(shell, dragged, e)).Forget();
+        // Coral keeps the pointer until the files are there: playlists take the tracks all the same
+        if (Fetches && shell.HasDownloads) FetchOutside(e);
+        else shell.Guarded(() => Drag(shell, dragged, e)).Forget();
+    }
+
+    // MARK: Files from a server on another computer
+
+    /// <summary>Outside the window the files are fetched, and once they are there the system's drag takes them.</summary>
+    private void FetchOutside(PointerEventArgs e)
+    {
+        if (!Fetches || Shell is not { HasDownloads: true, Dragged: { } dragged } shell || Inside(_at)) return;
+        if (_fetch is null) shell.Guarded(() => Fetch(shell, dragged)).Forget();
+        else if (_data is { } data) shell.Guarded(() => DragFetched(shell, dragged, data, e)).Forget();
+    }
+
+    private async Task Fetch(ShellViewModel shell, DraggedTracks dragged)
+    {
+        var fetch = _fetch = new DragFetch(dragged);
+        _showFetch.Start();
+        var files = await shell.FetchFiles(fetch, dragged);
+        if (_fetch != fetch) return; // let go
+        if (files is null)
+        {
+            HideFetch();
+            return;
+        }
+        var data = await DataOf(files);
+        if (_fetch == fetch) (_data, _fetched) = (data, files);
+    }
+
+    private async Task DragFetched(ShellViewModel shell, DraggedTracks dragged, DataTransfer data, PointerEventArgs e)
+    {
+        try
+        {
+            HideFetch();
+            if (Override is { } fake) fake(_fetched!);
+            else await SystemDrag(data, e);
+        }
+        finally
+        {
+            if (ReferenceEquals(shell.Dragged, dragged)) End(shell);
+            e.Pointer.Capture(null);
+        }
+    }
+
+    private void ShowFetch()
+    {
+        _showFetch.Stop();
+        if (_fetch is null) return;
+        _fetchWindow = new DragFetchWindow { DataContext = _fetch };
+        MoveFetch();
+        if (!Inside(_at)) _fetchWindow.Show(_window);
+    }
+
+    private void MoveFetch()
+    {
+        if (_fetchWindow is not { } chip) return;
+        chip.Position = _layer.PointToScreen(_at + DragFetchWindow.FromPointer);
+        if (Inside(_at)) chip.Hide();
+        else if (!chip.IsVisible) chip.Show(_window);
+    }
+
+    private void HideFetch()
+    {
+        _showFetch.Stop();
+        _fetchWindow?.Close();
+        _fetchWindow = null;
+    }
+
+    /// <summary>The button is up, or the system took the pointer. No playlist is under it, or OnRelease would have come first.</summary>
+    private void LetGo()
+    {
+        if (!_looking || Shell is not { } shell) return;
+        var fetch = _fetch;
+        End(shell);
+        if (fetch is null) return;
+        if (Inside(_at)) fetch.Stop.Cancel();
+        else if (!fetch.Failed) shell.KeepFetching(fetch);
     }
 
     /// <summary>Let go while the files are looked up: a playlist takes the tracks all the same. Later the drop does this.</summary>
@@ -131,7 +226,7 @@ public sealed class FileDrag
         _pressed = null;
         if (!_looking || Shell is not { Dragged: { } dragged } shell) return;
         var row = _over;
-        End(shell);
+        LetGo();
         e.Pointer.Capture(null);
         e.Handled = true;
         if (row is not null) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
@@ -141,6 +236,7 @@ public sealed class FileDrag
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (!_looking || e.Key != Key.Escape || Shell is not { } shell) return;
+        _fetch?.Stop.Cancel();
         End(shell);
         e.Handled = true;
     }
@@ -163,19 +259,11 @@ public sealed class FileDrag
                     fake(files);
                     return;
                 }
-                foreach (var path in files)
-                {
-                    if (await _window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) data.Add(DataTransferItem.CreateFile(file));
-                }
+                else data = await DataOf(files);
                 if (!Held()) return;
                 if (!Inside(_at)) SayMissing(shell);
             }
-            data.Add(DataTransferItem.Create(Marker, "tracks"));
-            _looking = false;
-            // Only while Coral's tracks are dragged: files from other apps still find no place to drop on the window
-            DragDrop.SetAllowDrop(_window, true);
-            // Only ever a copy, so no app moves the music out of its folder
-            await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Copy);
+            await SystemDrag(data, e);
         }
         finally
         {
@@ -190,9 +278,31 @@ public sealed class FileDrag
         bool Held() => ReferenceEquals(shell.Dragged, dragged);
     }
 
+    private async Task<DataTransfer> DataOf(IReadOnlyList<string> files)
+    {
+        var data = new DataTransfer();
+        foreach (var path in files)
+        {
+            if (await _window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) data.Add(DataTransferItem.CreateFile(file));
+        }
+        return data;
+    }
+
+    private Task SystemDrag(DataTransfer data, PointerEventArgs e)
+    {
+        data.Add(DataTransferItem.Create(Marker, "tracks"));
+        _looking = false;
+        // Only while Coral's tracks are dragged: files from other apps still find no place to drop on the window
+        DragDrop.SetAllowDrop(_window, true);
+        // Only ever a copy, so no app moves the music out of its folder
+        return DragDrop.DoDragDropAsync(e, data, DragDropEffects.Copy);
+    }
+
     private void End(ShellViewModel shell)
     {
         _looking = false;
+        HideFetch();
+        (_fetch, _fetched, _data) = (null, null, null);
         _missing = null;
         _window.ClearValue(DragDrop.AllowDropProperty);
         _edgeScroll.Stop();
@@ -250,6 +360,7 @@ public sealed class FileDrag
         _chip.Opacity = Inside(at) ? 1 : 0;
         Canvas.SetLeft(_chip, at.X + 12);
         Canvas.SetTop(_chip, at.Y + 12);
+        MoveFetch();
         var button = Under()?.FindAncestorOfType<Button>(includeSelf: true);
         if (button == _railItem) Shell!.RailPlaylistsOpen = true;
         Light(button?.Classes.Contains("pl") == true ? button : null);

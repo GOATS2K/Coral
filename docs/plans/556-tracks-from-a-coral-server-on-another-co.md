@@ -75,19 +75,35 @@ The user's answer: "The same downloads folder as the user would normally use." R
   gives (`<track id>.<type>`), as today. A changed Location leaves dragged files where they are, so a set that points at one
   still finds it. The user deletes them in Explorer or Finder.
 - They are no downloads: not in the Downloads list, not played offline.
-- A file with that name and the server's size is there already: it is given again, with no fetch. Another size (the file changed
-  on the server, or two discs use one name): the next folder, "<Artist> - <Album> (2)". An existing file is never written over.
-  A changed file with the same size gives the older copy.
+- A file there is given again, with no fetch, only when it is the server's file of now (next part). Else, for example after a tag
+  or cover edit, or when two discs use one name, the new file goes to the next folder, "<Artist> - <Album> (2)". An existing file is
+  never written over, so a set that uses the older one still works.
 - Characters and names that this computer can't store become "_". The name comes from the server, so any path in it is cut off.
+
+## Is it still the server's file
+
+The size alone does not tell. Coral's tag editor lets the padding take up a change, so an edited FLAC or MP3 often keeps its size.
+Coral writes the edit to a new copy that takes the file's place, so the time of the last write does change. Undo does the same.
+
+- `file-info` gets `modifiedAt`. It reads the size and the time from the file on the disk, since the database can be behind.
+- Coral gives each original it saves the server's time as the file's own last-write time. The file carries its version, so no list is
+  needed. An app that writes into the file changes the time too, and the next drag gives a fresh original.
+- **While the server answers, every drag asks `file-info` first.** A dragged file or a download is given again only when the size and the
+  time are the server's (2 seconds of difference are allowed, for drives that store times in 2-second steps). Else it is fetched.
+- The time is read before the bytes. An edit during a fetch then leads to one more fetch at the next drag, never to an old file.
+- No `modifiedAt` (an older server, or the file's drive is away): nothing is reused.
 
 ## Downloaded tracks
 
 - An original on this computer is copied to its real name and given at once, with no fetch. It takes its size on the disk a second
   time. The copy goes through a temporary name, like a fetch.
-- It counts as the original when every download with the track has "Original quality", and when the server answers, its size is the server's.
+- It counts as the original when every download with the track has "Original quality", and while the server answers, its size and time are the server's.
   An AAC copy is never given: the original is fetched.
+- The server's download plan sends `fileModifiedAt` for a file it does not convert, and `DownloadTransfer` sets it on the file before its
+  final move. A download that moves to another drive keeps the time.
+- A download from before this has the time it was saved, so Coral can't tell its version. Its first drag fetches the original.
 - Offline: the name has to be known. The server's download plan gets `fileName`, and downloads.json keeps it. A download from before
-  this has no name, so it needs the server once per drag.
+  this has no name, so it needs the server. Offline Coral can't ask for changes: it gives the original it downloaded.
 
 ## Several tracks
 
@@ -120,25 +136,28 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 ## Files
 
 - `Services/DragFiles.cs` (new): gives the paths for tracks. It looks for the file, copies the download, or fetches it with
-  `DownloadTransfer` as `<track id>.<type>.part` in the album's folder, checks the size and moves it to its real name. Used only on the
+  `DownloadTransfer` as `<track id>.<type>.part` in the album's folder, sets the server's time and moves it to its real name. A connection that ends early is an error today already. Used only on the
   UI thread, with one running task per track, so it needs no lock.
 - `Views/FileDrag.cs`: the start of the fetch, the chip window, the late start of the system's drag, letting go.
-- `Services/DownloadTransfer.cs`, `DownloadList.cs`: `FetchResult.Failed` says when the disk is full. Downloads behave as before.
+- `Services/DownloadTransfer.cs`, `DownloadList.cs`: `FetchResult.Failed` says when the disk is full. A saved original gets the server's time.
+- `Services/DownloadFiles.cs`: a copy to another drive keeps the time.
 - `Services/DownloadModels.cs`, `DownloadStore`: `FileName` in an entry, and the original of a track.
 - `Api/CoralApi.cs`: `TrackFileInfo`, which the server has already.
-- Server: `FileName` in `DownloadTrackDto` and `TrackDeliveryService`. Then `openapi.json`, `schema.d.ts` and `Models.g.cs` as the tools write them.
-  An added field needs no new `VERSION`: 2.1.0 is not released yet.
+- Server: `ModifiedAt` in `TrackFileInfoDto` and `TracksController`, `FileName` and `FileModifiedAt` in `DownloadTrackDto` and `TrackDeliveryService`. Then `openapi.json`, `schema.d.ts` and `Models.g.cs` as the tools write them.
+  Added fields need no new `VERSION`: 2.1.0 is not released yet.
 - `docs/design/web/README.md`: "Into other apps" and Downloads.
 
 ## Tests
 
 - New `DragFilesTests`: real name and same bytes, a copy of a download, an AAC download is fetched instead, offline with and without a saved
-  name, reuse, another size goes to "(2)", names Windows can't store, a path in the name, a cut connection, full disk, Location gone,
+  name, reuse, a file edited on the server with the same size (a dragged one and a downloaded one) is fetched and goes to "(2)", the
+  older file stays, an edit during the fetch, no `modifiedAt`, a download from before this, a file another app changed, names Windows can't store, a path in the name, a cut connection, full disk, Location gone,
   no half file under a real name in any of these, one fetch for the same track twice, sign out.
 - `FileDragTests` get a server on another computer: no request after a press, click, reorder, hover or drop on a playlist. A fetch only after leaving
   the window. List order. Letting go early, then the second drag at once. Escape. Back into the window. Each toast. Nothing on Linux.
 - Run with them: `TrackDragTests` (553), `DownloadTests`, `DownloadListTests`, `DownloadWorkerTests`, `OfflineViewTests`, `ShowInExplorerTests`,
-  and the server's delivery tests for `fileName`. The pull request's checks run the whole suites.
+  and the server's tests for the new fields: a real `TagWriter` edit that keeps the size, and its Undo, change `modifiedAt`. `DownloadWorkerTests`
+  checks that a move to another drive keeps the time. The pull request's checks run the whole suites.
 - **By hand, before merge, on Windows and macOS** with a server on another computer: a small and a very large file into Explorer or
   Finder, and into Ableton Live's arrangement and browser. Hold still when the file gets ready, then move. Let go early, then drag again.
   Two screens with different scale. Four picked tracks. A downloaded track offline. A local library still works as before.
@@ -146,6 +165,9 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 ## Limits
 
 - After a crash during a fetch, a `.part` file can stay in the album's folder. The next drag of that track replaces it.
+
+- A program on the server that changes a file and keeps both its size and its time is not seen.
+- A drive that does not store the time gets a new copy at each drag.
 
 ## Open questions
 
@@ -157,4 +179,4 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 
 ## Size
 
-About 290 lines of app code, without tests and generated files: desktop 285 (51 are on this branch), server 5.
+About 315 lines of app code, without tests and generated files: desktop 300 (51 are on this branch), server 15.

@@ -125,7 +125,7 @@ No line changes.
 - `Coral/UI/Library`: `PageParts`, `AlbumView`; `Coral/UI/LibraryTab/GroupPages`
 - `Coral/UI/Playlists`: `PlaylistSheetParts`, `NewPlaylistSheet`, `AddToPlaylistSheet`, `AddMusicSheet`
 - `Coral/UI/Settings`: `SettingsSheet`, `SettingsParts`, `HiddenTracksPage`, `PlaybackPage`, `SoundAnalysisPage`, `AddFolderSheet`
-- `CoralTests/Shots`, `CoralUITests/LargeTextUITests.swift` (new)
+- `CoralTests/Shots`, `CoralUITests/LargeTextUITests.swift` and `CoralUITests/MoreOptionsUITests.swift` (new)
 - `docs/design/ios/README.md`: a "Larger Text" part with these rules (stack, wrap, scroll; what keeps a fixed size)
 
 ## Tests

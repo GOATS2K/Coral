@@ -308,6 +308,30 @@ public class ArtworkImageTests
         Assert.False(ArtworkImage.LooksCut(SavedWhole(picture), picture));
     }
 
+    [SkippableTheory]
+    [InlineData(SKEncodedImageFormat.Jpeg)]
+    [InlineData(SKEncodedImageFormat.Png)]
+    public void AllBlack_OnlyWhenNoPixelShows(SKEncodedImageFormat format)
+    {
+        SkipUnlessSkiaLoads();
+        Assert.True(ArtworkImage.AllBlack(WriteImage(200, 200, c => c.Clear(SKColors.Black), format)));
+        // Dark artwork: a small dark grey mark on black
+        Assert.False(ArtworkImage.AllBlack(WriteImage(200, 200, c =>
+        {
+            c.Clear(SKColors.Black);
+            c.DrawRect(150, 150, 8, 8, new SKPaint { Color = new SKColor(40, 40, 40) });
+        }, format)));
+    }
+
+    [SkippableFact]
+    public void AllBlack_NotAnImage_False()
+    {
+        SkipUnlessSkiaLoads();
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
+        File.WriteAllText(path, "not an image");
+        Assert.False(ArtworkImage.AllBlack(path));
+    }
+
     [SkippableFact]
     public void BlackAtBottom_CutOrBorder_True_WholeVisible_False()
     {

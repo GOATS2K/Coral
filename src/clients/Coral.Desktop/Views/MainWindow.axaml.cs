@@ -55,6 +55,12 @@ public partial class MainWindow : Window
         AddHandler(PointerPressedEvent, OnSideButton, RoutingStrategies.Tunnel, handledEventsToo: true);
         // Ctrl/⌘-click and Shift-click pick track rows, ahead of the row's own press, so they never play.
         AddHandler(PointerPressedEvent, OnRowPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, (_, _) =>
+        {
+            if (_clearsPick) Shell?.ClearPick();
+            _clearsPick = false;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _ = new TrackDrag(this);
         AddHandler(Gestures.HoldingEvent, (_, e) =>
         {
             if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
@@ -457,12 +463,17 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>A plain press on one of several picked rows: the pick stays until the button is up, as it may be dragged (<see cref="TrackDrag"/>).</summary>
+    private bool _clearsPick;
+
     /// <summary>A left press on a track row: with Ctrl/⌘ or Shift it picks and the row doesn't press (no play); a plain one clears the pick.</summary>
     private void OnRowPressed(object? sender, PointerPressedEventArgs e)
     {
         if (Shell is not { } shell || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not { DataContext: TrackRowViewModel row } button
             || !button.Classes.Contains("tr")) return;
+        _clearsPick = e.KeyModifiers == KeyModifiers.None && row.Picked && shell.PickedRows.Count > 1;
+        if (_clearsPick) return;
         if (!shell.PickClick(row, button.FindAncestorOfType<ItemsControl>()?.ItemsSource, e.KeyModifiers)) return;
         button.Focus(NavigationMethod.Pointer);
         e.Handled = true;

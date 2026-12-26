@@ -80,6 +80,17 @@ public sealed partial class ShellViewModel
         return had;
     }
 
+    /// <summary>What a drag of the row takes along: every picked track when the row is one of them, else its own.</summary>
+    public async Task<IReadOnlyList<SimpleTrackDto>> TracksToDrag(TrackRowViewModel row)
+    {
+        if (!row.Picked) return [row.Track];
+        var picked = PickedRows;
+        // As RowMenu: rows of the Tracks page that aren't loaded count too
+        return picked.Any(r => r.Track.Id == Guid.Empty) && CurrentPage is TracksPageViewModel tracks
+            ? await tracks.PickedTracks(picked.Select(r => r.Index).ToList(), null)
+            : picked.Select(r => r.Track).ToList();
+    }
+
     /// <summary>A row's menu: the pick's when the row is one of two or more picked rows; otherwise the pick clears.</summary>
     private IReadOnlyList<MenuEntry> RowMenu(TrackRowViewModel row)
     {

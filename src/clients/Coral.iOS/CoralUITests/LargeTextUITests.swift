@@ -11,14 +11,17 @@ final class LargeTextUITests: CoralUITestCase {
         let name = try albumToPlay()
         tap(searchAlbum(name), opens: app.buttons["Play \(name)"].firstMatch, "\(name) in search")
         settle()
+        // The card of an earlier run's playback ("… went offline") covers the page until it is swiped away.
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'went offline'")).firstMatch
+        if card.exists { card.swipeRight(); XCTAssertTrue(card.disappears(within: 5), "the went offline card stayed") }
         return name
     }
 
-    /// Half a screen at a time: scrollTo's swipe goes past a button between two tall rows.
+    /// Short drags that don't fling: scrollTo's swipe goes past a button between two tall rows.
     private func dragTo(_ element: XCUIElement) -> Bool {
         for _ in 0..<10 where !(element.exists && element.isHittable) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), withVelocity: 300, thenHoldForDuration: 0.3)
         }
         return element.exists && element.isHittable
     }
@@ -28,16 +31,17 @@ final class LargeTextUITests: CoralUITestCase {
         let name = try openTheAlbum()
         let circle = app.buttons["Download \(name)"].firstMatch
         XCTAssertTrue(dragTo(circle), "no download circle")
-        // The title is in the bar now, and back is only its chevron.
-        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch
-        XCTAssertGreaterThanOrEqual(back.frame.width, 44, "back is too narrow to tap")
-        XCTAssertLessThan(back.frame.width, 60, "back still has its label")
         let confirm = app.buttons["download-confirm"]
         tap(circle, opens: confirm, "the download circle")
         settledShot("large-download-sheet")
         tapWhenReady(confirm, "Download in the quality sheet")
         XCTAssertTrue(confirm.disappears(within: 10), "the quality sheet stayed open")
         XCTAssertTrue(circle.disappears(within: 20), "the download didn't start")
+        // With the title in the bar, back is only its chevron.
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch
+        app.swipeUp()
+        XCTAssertTrue(waitUntil(timeout: 5) { back.frame.width < 60 }, "back still has its label")
+        XCTAssertGreaterThanOrEqual(back.frame.width, 44, "back is too narrow to tap")
     }
 
     func testMoreOptionsScrollsAndClosesBelow() throws {

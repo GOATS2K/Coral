@@ -306,6 +306,7 @@ public class ChunkFileTests : IDisposable
     [InlineData("info entry too long")]
     [InlineData("info entry with a broken name")]
     [InlineData("no audio")]
+    [InlineData("size that ends before the audio")]
     [InlineData("two audio chunks")]
     [InlineData("RF64")]
     [InlineData("RIFX")]
@@ -336,6 +337,7 @@ public class ChunkFileTests : IDisposable
             "two tags in one chunk" => ChunkFile(false, [.. audio, new("id3 ", [.. tag.Data, .. tag.Data])]),
             "info entry too long" => ChunkFile(false, [.. audio, new("LIST", [.. "INFOINAM"u8, 90, 0, 0, 0, .. "Old"u8, 0])]),
             "info entry with a broken name" => ChunkFile(false, [.. audio, new("LIST", [.. Info(("INAM", "Old")).Data, 1, 2, 3, 4, 0, 0, 0, 0])]),
+            "size that ends before the audio" => ChunkFile(false, [.. audio, tag], wrongBy: 16 - whole.Length),
             "no audio" => ChunkFile(false, [audio[0], tag]),
             "two audio chunks" => ChunkFile(false, [.. audio, audio[1], tag]),
             "RF64" => [.. "RF64"u8, .. whole[4..]],

@@ -23,13 +23,12 @@ internal sealed class ChunkFile(bool aiff) : ITagFormat
     private sealed record Parsed(byte[] Head, List<Chunk> Chunks, long End);
 
     /// <summary>One of the older text tags: an entry of INFO, or a whole chunk of an AIFF.</summary>
-    private sealed class Text(string id, byte[] data)
+    /// <param name="Stored">Its bytes in the file.</param>
+    private sealed record Text(string Id, byte[] Stored)
     {
-        public string Id { get; } = id;
         /// <summary>Its bytes, new ones after a change; null when it goes.</summary>
-        public byte[]? Data { get; set; } = data;
-        public bool Changed => !ReferenceEquals(Data, data);
-        public string Value { get; } = Decode(data);
+        public byte[]? Data { get; set; } = Stored;
+        public string Value { get; } = Decode(Stored);
     }
 
     /// <summary>A chunk to write: new bytes, or one of the source's.</summary>
@@ -116,6 +115,9 @@ internal sealed class ChunkFile(bool aiff) : ITagFormat
             if (chunks.Count(c => c.Id == id) != 1)
                 throw Refused($"The file doesn't have one chunk {id}.");
         }
+        // ATL then finds no audio, so nothing could check the copy
+        if (Number(head.AsSpan(4)) + 8L <= chunks.First(c => c.Id is "SSND" or "data").Start)
+            throw Refused("The size in the header ends before the audio.");
         return new Parsed(head, chunks, position);
     }
 
@@ -355,7 +357,7 @@ internal sealed class ChunkFile(bool aiff) : ITagFormat
             }
             else
             {
-                var changed = own.Any(t => t.Changed) || missing.Count > 0;
+                var changed = own.Any(t => t.Data != t.Stored) || missing.Count > 0;
                 parts.Add(new Part(chunk.Id, changed ? InfoBytes(own.Concat(missing)) : chunk.Body, null));
                 missing = [];
             }

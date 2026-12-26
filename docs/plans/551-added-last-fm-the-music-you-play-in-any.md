@@ -53,7 +53,8 @@ Or as environment variables: `CORAL_LastFm__ApiKey` and `CORAL_LastFm__SharedSec
     arguments don't have them.
   - Docker's cache ignores secrets. A release could take main's cached layer, without the key. So the release passes the
     build argument `CORAL_RELEASE=<version>` before that step, and writes no cache (main's cache is public).
-  - `README.md` and `docs/hosting.md` change from `:latest` to `:release`, so new users get the card.
+  - `:release` first exists when the next `v*` tag is built. So `README.md` and `docs/hosting.md` keep `:latest` in this pull
+    request, and their command works all the time. They change to `:release` after beta 3 has made the image (see "Next tasks").
 - **Check:** the release's check starts each server zip. On a tag with the secrets it also asks for the Last.fm state and
   fails when it is `Unavailable`. The run's summary says "Last.fm key: yes" or "no".
 - The key can be read out of a released app, as any shipped key.
@@ -112,7 +113,16 @@ no locks. `HistoryService` only writes to the channel: a slow Last.fm never slow
    recent tracks from Last.fm (`user.getRecentTracks`) and compares the start times. Found becomes `Done`, the others null.
    When Last.fm refuses to show them (a private profile), they become `Done`: never twice comes first.
 
-A play waits at most 14 days. A play also goes when its track leaves the library, as today.
+A play waits at most 14 days.
+
+**A track that leaves the library and returns** (an unplugged drive): `TrackMemory` saves its plays as JSON and makes
+them again when the file is back. Its `Play` record, `Remember` and `Recall` carry `Scrobble`:
+
+- `Done` comes back as `Done`: not sent again.
+- `Sending` comes back as `Sending`: the worker looks at Last.fm first, as in step 4. This also covers a track that
+  leaves while its play is on the way.
+- Null comes back as null: sent if it is still inside the 14 days. While the track is away, its plays wait.
+- Plays saved before this change have no `Scrobble` and read as null. That is right: none was ever sent.
 
 ### 4. The apps
 
@@ -165,14 +175,14 @@ colour, as the rules say. This changes the GPU card and Sound analysis too.
 
 - Server: `Coral.Services/LastFm/LastFmClient.cs` (sign, POST in the body, read errors), `LastFmAccounts.cs`,
   `Coral.Api/Workers/ScrobbleWorker.cs`, `Controllers/LastFmController.cs`, `Coral.Dto/Integrations/LastFmDto.cs`,
-  `HistoryService.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs` (server and CLI).
+  `HistoryService.cs`, `Indexer/TrackMemory.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs` (server and CLI).
 - Data and config: `TrackPlay.cs`, a migration, `ServerConfiguration.cs`, `ConfigMigrator6.cs` (config version 7),
   `ConfigurationController.cs` (empties the Last.fm secret in the answer and keeps the stored one, as the JWT secret).
 - Apps: `LastFm.tsx`, `Settings.tsx`, `queries.ts`, `index.css`; `LastFm.cs`, `Settings.cs`, `SettingsView.axaml`,
   `CoralApi.cs`.
 - Build: `Directory.Build.targets`, `Dockerfile`, `create-release.yml`, `server.yml`, `desktop.yml`, `server-image.yml`,
   `check-server.py`.
-- Docs: `README.md`, `docs/hosting.md`, `docs/design/web/README.md`, `CLAUDE.md` (the plugin's lines).
+- Docs: `docs/hosting.md` (where the key goes), `docs/design/web/README.md`, `CLAUDE.md` (the plugin's lines).
 
 ## Tests
 
@@ -180,6 +190,8 @@ No test reaches Last.fm: a fake `HttpMessageHandler` answers, and no test build 
 
 - **`Coral.Services.Tests`:** the signature against a known value (`artist[10]` before `artist[1]`), errors, which plays
   wait (30 seconds, 14 days, no listened time, `SendFrom`), the config migration.
+  In `IndexerServiceTests.Memory.cs`: a track leaves and returns after its play was sent, and the play is still `Done` and
+  doesn't wait for Last.fm. The same with `Sending` and with null.
 - **`Coral.Api.Tests`:**
   - The worker: one play is sent once with its start time. Two reports at once send one play.
   - No answer, then found at Last.fm: not sent again. Then not found: sent. A stop between the mark and the answer.
@@ -199,7 +211,7 @@ No test reaches Last.fm: a fake `HttpMessageHandler` answers, and no test build 
 
 ## Open questions
 
-- **The Docker tag.** I plan `:release` for the newest release, and the README's command uses it. People on `:latest` keep
+- **The Docker tag.** I plan `:release` for the newest release. The docs name it after beta 3. People on `:latest` keep
   main and see no Last.fm card until they change the tag. The other way, `:latest` for releases, would change what your
   server and kiruna's test server pull.
 - **Where the two secrets live.** I plan repository secrets, given out only on `v*` tags. The `release` environment would
@@ -208,8 +220,10 @@ No test reaches Last.fm: a fake `HttpMessageHandler` answers, and no test build 
 ## Next tasks
 
 - iOS: the Last.fm row in Settings.
+- After beta 3 is released: check that `docker pull ghcr.io/goats2k/coral:release` works, then change the command in
+  `README.md` and `docs/hosting.md` from `:latest` to `:release`. Until then, people who follow it get main's image, without the card.
 
 ## Size
 
-About 850 lines of new app code, without tests and generated files: server 520, web 110, desktop 220. About 1,150 lines of
+About 855 lines of new app code, without tests and generated files: server 525, web 110, desktop 220. About 1,150 lines of
 app code go. Workflows and build: about 80 lines.

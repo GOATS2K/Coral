@@ -44,6 +44,7 @@ struct CoralApp: App {
             .onAppear {
                 player.app = app; remote.app = app; app.reachability.remote = remote; app.remote = remote; app.player = player
                 #if DEBUG
+                player.mix.loadDesign()
                 UITestProbe.install(player)
                 let args = CommandLine.arguments
                 if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") || args.contains("-uitest-live-stale") {
@@ -250,7 +251,7 @@ private struct LightingDriver: View {
 
     var body: some View {
         let source = Source(tab: app.nav.tab, atRoot: app.nav.showsPlayingCover, nowPlayingOpen: app.nav.nowPlayingOpen,
-                            playing: app.api?.url(player.current?.artwork?.medium))
+                            playing: app.api?.url(player.showing?.artwork?.medium))
         Color.clear
             .onChange(of: source, initial: true) { _, s in
                 lighting.update(tab: s.tab, atRoot: s.atRoot, nowPlayingOpen: s.nowPlayingOpen, playing: s.playing)

@@ -218,6 +218,9 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .bpm { display: none; width: 80px; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; white-space: nowrap; text-align: right; }
 @media (min-width: 768px) {
   .tr .k, .tr .bpm { display: block; }
+  /* As wide as "1:04:28", so a long track keeps its key and BPM in line with the others'. */
+  .tr .d { min-width: 50px; text-align: right; }
+  .np .tr .d { min-width: 0; }
   .tr .k .tip { left: auto; right: 0; }
   .np .tr .k, .np .tr .bpm { display: none; }
 }

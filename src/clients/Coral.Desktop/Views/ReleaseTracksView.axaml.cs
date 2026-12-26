@@ -46,13 +46,27 @@ public partial class ReleaseTracksView : UserControl
                 {
                     if (link.HasBefore) inlines.Add(new Run(link.Before));
                     var name = new TextBlock { Text = link.Name, Classes = { "t13" } };
-                    var button = new Button { Content = name, Command = link.OpenCommand, Classes = { "plain", "lineLink" }, Padding = new Avalonia.Thickness(0) };
+                    var button = new LineLink { Content = name, Command = link.OpenCommand, Classes = { "plain", "lineLink" }, Padding = new Avalonia.Thickness(0) };
                     Avalonia.Automation.AutomationProperties.SetName(button, link.Name);
-                    inlines.Add(new InlineUIContainer(button) { BaselineAlignment = Avalonia.Media.BaselineAlignment.TextBottom });
+                    inlines.Add(new InlineUIContainer(button) { BaselineAlignment = Avalonia.Media.BaselineAlignment.Baseline });
                 }
                 inlines.Add(new Run(r.LineRest));
             }
             text.Inlines = inlines;
+        }
+    }
+
+    /// <summary>An artist's name in the line. It tells the line where its text's baseline is, so both sit at one height.</summary>
+    private sealed class LineLink : Button
+    {
+        // Drawn and styled as a Button
+        protected override Type StyleKeyOverride => typeof(Button);
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            var size = base.MeasureOverride(availableSize);
+            if (Content is TextBlock name) TextBlock.SetBaselineOffset(this, name.TextLayout.Baseline);
+            return size;
         }
     }
 }

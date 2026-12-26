@@ -312,7 +312,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - Row: 52 tall, padding 0 12, gap 16, r8.
 - Number column 40 wide (four digits fit), centred, 15px in the secondary colour. A track number above 9999 counts as none.
 - Title 15/20 400 in the text colour, one line with "…". A second line, when the row has one, is 13/18 secondary.
-- Duration 13, tabular, secondary, at the right end.
+- Duration 13, tabular, secondary, at the right end. At 768 and up its column is at least 50 wide, right aligned (not in the Up next panel): "1:04:28" fits, so the key and BPM stay in line on every row.
 - Rows with art (playlist, search, Queue, artist, Up next): a 40px cover, r4, with the art inner edge, in place of the number.
 - **Hover:** the Row hover fill. The number becomes a ▶ glyph in the text colour.
 - **Playing:** the title and the bars use the accent text colour (light: see "Playing row text, light"). The bars are three 3px bars, r1, gap 2, in a 14px box, at 55%, 100% and 70% height. On desktop the bars move, as on iOS. On a row with art, the bars sit on the cover over a `rgba(0,0,0,.45)` layer, in white.

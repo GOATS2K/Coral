@@ -31,9 +31,8 @@ A user sees what plays in a mix, goes from tune to tune, and finds the tracklist
 ## What comes from #546 (PR #449)
 
 The plan and all of the code could be read. I use its `Mixes` list, its conversion of the server's tracks, its table style in
-`LibraryStore`, and its two operations in the generator's config. #546 is not merged yet, so the build starts after it. Both
-change the generated client, `AppModel`, `Navigation`, `CoralApp`, `TrackMenuItems` and `NowPlayingView`: this branch takes
-main in first, and the client is generated again.
+`LibraryStore`, and its two operations in the generator's config. #546 is merged, and this
+branch has it. The pictures were taken on the merged code. The client is generated again for the new operations.
 
 ## What changes
 

@@ -214,6 +214,33 @@ public static class ArtworkImage
         return Brightest(Rows(saved, savedPath)[^1]) <= RowIsBlack;
     }
 
+    // The brightest a channel of any pixel may be in an all-black image (JPEG noise)
+    private const int PixelIsBlack = 8;
+
+    /// <summary>
+    /// Whether every pixel of the image is black, so it shows nothing: some programs leave such an image in a music
+    /// folder. Dark artwork has brighter pixels. False for an image that can't be read.
+    /// </summary>
+    public static bool AllBlack(string path)
+    {
+        try
+        {
+            using var image = Load(path);
+            for (var y = 0; y < image.Height; y++)
+            for (var x = 0; x < image.Width; x++)
+            {
+                var c = image.GetPixel(x, y);
+                if (c.Red > PixelIsBlack || c.Green > PixelIsBlack || c.Blue > PixelIsBlack)
+                    return false;
+            }
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     private static Rgb[][] Rows(SKBitmap bitmap, string what)
     {
         using var small = bitmap.Resize(new SKImageInfo(CompareSize, CompareSize), SKFilterQuality.Medium)

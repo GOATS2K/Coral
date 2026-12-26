@@ -325,7 +325,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
-        ResumeAfterUpdate();
+        ResumeMusic();
         LoadSidebarThenHeldScans().Forget();
         LoadExcludedTracks().Forget();
         LoadMixes().Forget();
@@ -338,15 +338,15 @@ public sealed partial class ShellViewModel : ObservableObject
         await CheckHeldScans();
     }
 
-    /// <summary>The music here before Coral restarted for an update (resume.json); used once, at the first sign-in.</summary>
+    /// <summary>The music here when Coral closed (resume.json); used once, at the first sign-in.</summary>
     public PlayerState? ResumeState { get; set; }
 
-    /// <summary>After a restart for an update: the queue, the track and the position as they were, paused.</summary>
-    private void ResumeAfterUpdate()
+    /// <summary>The queue, the track and the position as they were, paused.</summary>
+    private void ResumeMusic()
     {
         if (ResumeState is not { } state) return;
         ResumeState = null;
-        Console.Error.WriteLine($"[Coral] updates: carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
+        Console.Error.WriteLine($"[Coral] carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
         Player.Resume(state with { Playing = false });
     }
 

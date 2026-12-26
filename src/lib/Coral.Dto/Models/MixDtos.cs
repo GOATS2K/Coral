@@ -37,6 +37,17 @@ public record MixSummaryDto
 {
     public Guid TrackId { get; init; }
     public MixState State { get; init; }
+    /// <summary>While Searching. Null until the first part of the mix is searched. The library hub's MixMoved tells each new one.</summary>
+    public MixProgressDto? Progress { get; init; }
+}
+
+/// <summary>How far the search of a mix is.</summary>
+public record MixProgressDto
+{
+    /// <summary>How much of the mix is searched.</summary>
+    public int Percent { get; init; }
+    /// <summary>The tracks found so far, without the ones Coral isn't sure of.</summary>
+    public int Found { get; init; }
 }
 
 /// <summary>A mix and its tracklist.</summary>

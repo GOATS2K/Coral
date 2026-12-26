@@ -822,7 +822,10 @@ A long track can have a tracklist. Its page is like the album page: `/mixes/<tra
 - **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
 - **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
 - **Offer** on the album page: a card in the look of "Can’t reach the server" with the sparkle glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more. "This looks like a mix. Coral can detect the tracks if they are in your library."
-  - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button. It goes when the search ends.
+  - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button.
+    - After the first 5 minutes of the mix the card counts, with the spinner: "12 tracks found so far. 45% of the mix searched." (one mix only). The tracklist's page says the same.
+    - **When the search ends**, the card has the waveform glyph, "Scan complete. 20 of 27 tracks found, 3 maybe." ("No tracks found."), "Go to tracklist" and ×. It goes with ×, or once the tracklist is opened, and only shows for a search that ended while the app was open.
+    - On any page but the mix's and its album's, a banner says it too: "Scan complete. 20 of 27 tracks found", the mix's title below it, and "Go to tracklist".
 
 ### Settings
 

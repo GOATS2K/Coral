@@ -29,7 +29,14 @@ public sealed record StepScores(int Index, double Start, double End, IReadOnlyLi
 public sealed record MixSearchTimes(TimeSpan Rough, TimeSpan Exact);
 
 /// <summary>What a search gives before the naming.</summary>
-public sealed record MixSearch(IReadOnlyList<StepScores> Steps, MixSearchTimes Times);
+public sealed record MixSearch(IReadOnlyList<StepScores> Steps, MixSearchTimes Times)
+{
+    public static readonly MixSearch Empty = new([], new MixSearchTimes(TimeSpan.Zero, TimeSpan.Zero));
+
+    /// <summary>This search and its next part.</summary>
+    public MixSearch With(MixSearch part) =>
+        new([..Steps, ..part.Steps], new MixSearchTimes(Times.Rough + part.Times.Rough, Times.Exact + part.Times.Exact));
+}
 
 /// <summary>
 /// Scores every window of a mix against every fingerprint, following the audio matching of M. Müller, F. Kurth and
@@ -40,6 +47,7 @@ public sealed record MixSearch(IReadOnlyList<StepScores> Steps, MixSearchTimes T
 /// <item>Tempo: the mix plays a track s times as fast, so its window is read at s frames per track frame.</item>
 /// <item>Pitch: without key lock the pitch rises with the tempo by 12 · log2(s) semitones; the window is read from
 /// the mix's chroma shifted by the nearest third of a semitone. Both are tried.</item>
+/// <item>The mix is searched in parts of <see cref="PartSteps"/> steps (5 min), so what is found can show on the way.</item>
 /// <item>A rough pass against every track (5 frames averaged, 4 tempos, 5 phases of the averaging), then an exact
 /// pass against the best <see cref="MixSearchOptions.Shortlist"/> of the step at every 1 % of tempo.</item>
 /// </list>
@@ -51,22 +59,36 @@ public static class MixMatcher
     private const int Coarse = FingerprintIndex.CoarseFrames;
     private const int Phases = Coarse;
 
+    /// <summary>Steps in one part of a search.</summary>
+    public const int PartSteps = 20;
+
     /// <summary>Fingerprint frames in one window (20 s).</summary>
     public static readonly int WindowFrames = (int)Math.Round(MixSearchOptions.WindowSeconds * Chroma.FingerprintRate);
 
     /// <summary>Rough frames in one window.</summary>
     private static readonly int CoarseWindow = (WindowFrames - Phases + 1) / Coarse;
 
+    /// <summary>Searches the whole mix.</summary>
     public static MixSearch Search(MixChroma mix, FingerprintIndex index, MixSearchOptions options,
+        CancellationToken cancellationToken = default) =>
+        Parts(mix, index, options, cancellationToken).Aggregate(MixSearch.Empty, (all, part) => all.With(part));
+
+    /// <summary>Searches the mix part by part, from its start. Each part is searched when it is asked for.</summary>
+    public static IEnumerable<MixSearch> Parts(MixChroma mix, FingerprintIndex index, MixSearchOptions options,
         CancellationToken cancellationToken = default)
     {
-        var threads = options.Threads ?? Math.Max(1, Environment.ProcessorCount - 1);
-        var steps = StepCount(mix.DurationSeconds);
-        if (steps == 0 || index.Count == 0) return new MixSearch([], new MixSearchTimes(TimeSpan.Zero, TimeSpan.Zero));
+        var all = index.Count == 0 ? 0 : StepCount(mix.DurationSeconds);
+        for (var first = 0; first < all; first += PartSteps)
+            yield return SearchPart(mix, index, options, first, Math.Min(PartSteps, all - first), cancellationToken);
+    }
 
+    private static MixSearch SearchPart(MixChroma mix, FingerprintIndex index, MixSearchOptions options, int first, int steps,
+        CancellationToken cancellationToken)
+    {
+        var threads = options.Threads ?? Math.Max(1, Environment.ProcessorCount - 1);
         var clock = Stopwatch.StartNew();
         var roughTempos = RoughTempos(options.MaxTempo);
-        var roughQueries = RoughQueries(mix, steps, roughTempos);
+        var roughQueries = RoughQueries(mix, first, steps, roughTempos);
         var rough = new float[steps * index.Count];
         BackgroundWork.For(index.Count, threads, t => RoughTrack(index, t, steps, roughQueries, rough), cancellationToken);
         var roughTime = clock.Elapsed;
@@ -77,9 +99,9 @@ public static class MixMatcher
         BackgroundWork.For(steps, threads, k =>
         {
             var shortlist = Shortlist(rough.AsSpan(k * index.Count, index.Count), options.Shortlist);
-            var ranked = ExactStep(mix, index, k, shortlist, exactTempos);
-            var start = k * MixSearchOptions.StepSeconds;
-            results[k] = new StepScores(k, start, start + MixSearchOptions.WindowSeconds, ranked);
+            var ranked = ExactStep(mix, index, first + k, shortlist, exactTempos);
+            var start = (first + k) * MixSearchOptions.StepSeconds;
+            results[k] = new StepScores(first + k, start, start + MixSearchOptions.WindowSeconds, ranked);
         }, cancellationToken);
         return new MixSearch(results, new MixSearchTimes(roughTime, clock.Elapsed));
     }
@@ -102,7 +124,7 @@ public static class MixMatcher
     private sealed record Query(byte[] Bytes, double Tempo, bool Pitch);
 
     /// <summary>Per step, the rough queries: each tempo with and without pitch, at each phase of the averaging.</summary>
-    private static byte[][][] RoughQueries(MixChroma mix, int steps, double[] tempos)
+    private static byte[][][] RoughQueries(MixChroma mix, int first, int steps, double[] tempos)
     {
         var length = ByteDot.Padded(CoarseWindow * Bins);
         var frames = new float[WindowFrames * Bins];
@@ -114,7 +136,7 @@ public static class MixMatcher
             foreach (var tempo in tempos)
                 foreach (var pitch in new[] { false, true })
                 {
-                    Window(mix, k, tempo, pitch, frames);
+                    Window(mix, first + k, tempo, pitch, frames);
                     for (var phase = 0; phase < Phases; phase++)
                     {
                         var bytes = new byte[length];

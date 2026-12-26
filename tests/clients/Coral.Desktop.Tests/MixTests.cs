@@ -408,9 +408,29 @@ public class MixTests
             Assert.Null(page.Offer);
             await Shot(window, "mix-searching");
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Finding the tracks in this mix." && t.IsEffectivelyVisible);
+            ui.Shell.MixMoved(_mix.Track.Id, new MixProgressDto { Percent = 45, Found = 12 });
+            Assert.Equal(("12 tracks found so far.", "45% of the mix searched."), (page.MixWork?.Title, page.MixWork?.Detail));
+            await Shot(window, "mix-progress");
             Serve(MixState.Ready);
             await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.Equal(("Scan complete.", "3 of 6 tracks found, 2 maybe."), (page.MixWork?.Title, page.MixWork?.Detail));
+            Assert.Null(ui.Shell.Toast);
+            await Shot(window, "mix-done");
+            page.MixWork!.HideCommand.Execute(null);
             Assert.Null(page.MixWork);
+
+            // On another page a toast tells it, and the album's card stays until the tracklist was opened
+            Serve(MixState.Searching);
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            ui.Shell.GoHomeCommand.Execute(null);
+            Serve(MixState.Ready);
+            await ui.Shell.MixChanged(_mix.Track.Id);
+            Assert.Equal(("Scan complete. 3 of 6 tracks found, 2 maybe", "Night Ferry Mix"), (ui.Shell.Toast?.Line, ui.Shell.Toast?.Detail));
+            await Shot(window, "mix-done-toast");
+            Assert.NotNull(MixWorkViewModel.For(ui.Shell, [_mix.Track.Id]));
+            ui.Shell.Toast!.PillAction!();
+            Assert.IsType<MixPageViewModel>(ui.Shell.CurrentPage);
+            Assert.Null(MixWorkViewModel.For(ui.Shell, [_mix.Track.Id]));
         }
         finally
         {

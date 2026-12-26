@@ -67,6 +67,7 @@ public sealed partial class ShellViewModel
         });
 
         public void MixChanged(Guid trackId) => OnUi(() => shell.MixChanged(trackId).Forget());
+        public void MixMoved(Guid trackId, Api.MixProgressDto progress) => OnUi(() => shell.MixMoved(trackId, progress));
 
         private void OnUi(Action action)
         {

@@ -127,12 +127,15 @@ public class TracklistBuilderTests
         Assert.Equal((0, 155, "Tin Roof Rain"), (line.Start, line.End, line.Track!.Title));
     }
 
-    [Fact]
-    public void ATuneThatStartsAgain_IsTwoLines()
+    [Theory]
+    [InlineData(0, "0-95 Tin Roof Rain")]
+    [InlineData(2, "0-125 Tin Roof Rain")] // 25 s between them
+    [InlineData(3, "0-50 Tin Roof Rain; 50-90 ID; 90-140 Tin Roof Rain")] // 40 s
+    public void ATuneThatStartsAgain_IsOneLine_WhenItIsBackToBack(int unknownSteps, string text)
     {
-        var steps = Repeat(3, new Hit(1, 0.99f)).Concat(Repeat(3, new Hit(1, 0.99f, -45))).ToArray();
-        Assert.Equal("0-45 Tin Roof Rain; 45-95 Tin Roof Rain",
-            Text(Build(Result([Named(0, 2, new Hit(1, 0.99f)), Named(3, 5, new Hit(1, 0.99f, -45))], steps))));
+        var again = 3 + unknownSteps;
+        var steps = Repeat(3, new Hit(1, 0.99f)).Concat(Repeat(unknownSteps, Nothing)).Concat(Repeat(3, new Hit(1, 0.99f, -45))).ToArray();
+        Assert.Equal(text, Text(Build(Result([Named(0, 2, new Hit(1, 0.99f)), Named(again, again + 2, new Hit(1, 0.99f, -45))], steps))));
     }
 
     [Fact]
@@ -205,6 +208,18 @@ public class TracklistBuilderTests
         var lines = Build(Result([], [.. Repeat(5, Nothing), .. Repeat(4, close), .. Repeat(5, Nothing)]));
         Assert.Equal(text, Text(lines));
         Assert.Equal(Enumerable.Range(7, matches).Select(Id), lines[1].Matches);
+    }
+
+    [Theory]
+    [InlineData(2, "0-80 Dub 7?")]
+    [InlineData(1, "0-80 ID")] // first in every step, but only once clearly
+    public void Maybe_WithManyMatches_NeedsAClearLeadInTwoSteps(int clear, string text)
+    {
+        Hit[] ahead = [new(7, 0.98f), new(8, 0.965f)];
+        Hit[] near = [new(7, 0.970f), ..Enumerable.Range(8, 5).Select(i => new Hit(i, 0.969f))];
+        var lines = Build(Result([], [.. Repeat(clear, ahead), .. Repeat(5 - clear, near)]));
+        Assert.Equal(text, Text(lines));
+        Assert.Equal(6, lines[0].Matches.Count);
     }
 
     [Theory]

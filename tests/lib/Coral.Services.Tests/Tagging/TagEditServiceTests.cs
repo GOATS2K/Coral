@@ -310,22 +310,85 @@ public partial class TagEditServiceTests(DatabaseFixture fixture) : TransactionT
     }
 
     [SkippableFact]
-    public async Task AnM4aFile_SaysItCanOnlyBeSavedInCoral()
+    public async Task AWmaFile_CanOnlyBeSavedInCoral()
     {
         Ffmpeg.SkipUnlessInstalled();
-        var service = await Start(async album => File.Move(await TagFixtures.M4a(album), Path.Combine(album, "Tone.m4a")));
-        var m4a = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).FirstAsync(t => t.AudioFile.FilePath.EndsWith("Tone.m4a"));
+        var service = await Start(async album => await TagFixtures.Wma(album));
+        var wma = await File_("a.wma");
 
-        var tags = (await service.GetTags(m4a.Id, CancellationToken.None))!;
+        var tags = (await service.GetTags(wma.Id, CancellationToken.None))!;
         Assert.False(tags.Writable);
-        Assert.Equal("M4A files can only be saved in Coral.", tags.NotWritable);
+        Assert.Equal(TagEditService.FormatReason, tags.NotWritable);
         // A number the file doesn't have is empty, never 0
         Assert.DoesNotContain(tags.Tags, t => t.Key is "track" or "tracktotal" or "disc" or "disctotal" && t.Value == "0");
 
-        var result = await service.Save(_user, [Change(m4a.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None);
+        var result = await service.Save(_user, [Change(wma.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None);
         var file = Assert.Single(result.Results);
-        Assert.Equal("M4A files can only be saved in Coral.", file.Reason);
+        Assert.Equal(TagEditService.FormatReason, file.Reason);
         Assert.True(file.CanSaveInCoral);
+    }
+
+    /// <summary>An M4A: saved into the file, read by the scan (also the ISRC), undone byte for byte.</summary>
+    [SkippableFact]
+    public async Task M4aFiles_AreSavedAndUndone()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async album =>
+        {
+            await TagFixtures.Mp4(album, new());
+            await TagFixtures.Mp4(album, new("first", Codec: "alac"), name: "b.alac");
+        });
+        var tracks = new[] { await File_("a.m4a"), await File_("b.alac") };
+        var before = tracks.Select(t => File.ReadAllBytes(t.AudioFile.FilePath)).ToList();
+        Assert.True((await service.GetTags(tracks[0].Id, CancellationToken.None))!.Writable);
+
+        var result = await service.Save(_user, tracks.Select(t => Change(t.Id, ("title", "Sun Song"), ("genre", "Dub"), ("track", "01"), ("isrc", "GBAAA2100001"))).ToList(),
+            SaveTarget.Files, CancellationToken.None);
+
+        Assert.Equal(2, result.Saved);
+        foreach (var track in tracks)
+        {
+            var scanned = await TrackById(track.Id);
+            Assert.Equal(("Sun Song", "Dub", 1, "GBAAA2100001"), (scanned.Title, scanned.Genre!.Name, scanned.TrackNumber, scanned.Isrc));
+        }
+
+        await service.Undo(_user, CancellationToken.None);
+        Assert.Equal(before, tracks.Select(t => File.ReadAllBytes(t.AudioFile.FilePath)));
+        Assert.All(tracks, t => Assert.Equal("Moon Song", TrackById(t.Id).Result.Title));
+    }
+
+    [SkippableFact]
+    public async Task AnM4aThatCantHoldAValue_SaysWhich_AndOffersCoral()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(album => TagFixtures.Mp4(album, new()));
+        var track = await File_("a.m4a");
+        var before = await File.ReadAllBytesAsync(track.AudioFile.FilePath);
+
+        var file = Assert.Single((await service.Save(_user, [Change(track.Id, ("bpm", "174.5"))], SaveTarget.Files, CancellationToken.None)).Results);
+
+        Assert.Equal(("M4A files can only hold a whole number as BPM.", true), (file.Reason, file.CanSaveInCoral));
+        Assert.Equal(1, (await service.Save(_user, [Change(track.Id, ("bpm", "174.5"))], SaveTarget.Coral, CancellationToken.None)).Saved);
+        Assert.Equal(174.5, (await TrackById(track.Id)).Bpm);
+        Assert.Equal(before, await File.ReadAllBytesAsync(track.AudioFile.FilePath));
+    }
+
+    [SkippableFact]
+    public async Task AnIsrcRemovedInCoral_DoesNotComeBackFromAnM4a()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(album => TagFixtures.Mp4(album, new(), [TagFixtures.AtomText("©nam", "Tone"), TagFixtures.Freeform("com.apple.iTunes", "ISRC", "GBAAA2100001")]));
+        var track = await File_("a.m4a");
+        Assert.Equal("GBAAA2100001", track.Isrc);
+        Assert.Contains("gbaaa2100001", track.SearchText, StringComparison.OrdinalIgnoreCase);
+
+        await service.Save(_user, [Change(track.Id, ("isrc", null))], SaveTarget.Coral, CancellationToken.None);
+        File.SetLastWriteTimeUtc(track.AudioFile.FilePath, DateTime.UtcNow.AddMinutes(1));
+        await Scan();
+
+        var scanned = await TrackById(track.Id);
+        Assert.True(string.IsNullOrEmpty(scanned.Isrc));
+        Assert.DoesNotContain("gbaaa2100001", scanned.SearchText, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A WAV with INFO only: saved into the file, read by the scan, undone byte for byte.</summary>

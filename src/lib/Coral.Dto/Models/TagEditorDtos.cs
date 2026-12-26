@@ -58,9 +58,9 @@ public record TrackNamesDto(List<TrackNameDto> Tracks);
 public enum NameProblem { Taken, Reserved, TooLong, Unreachable }
 
 /// <param name="Problems">The tracks whose new name can't be used.</param>
-/// <param name="CoverImages">How many cover images move with the files; 0 unless every album folder they move to gets one.</param>
+/// <param name="OldFolders">How many album folders have other files that move along; 0 when something stays in a folder that files leave.</param>
 /// <param name="Folders">Asked folders that the disk spells otherwise ("moon band"), and that spelling.</param>
-public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems, int CoverImages, Dictionary<string, string> Folders);
+public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems, int OldFolders, Dictionary<string, string> Folders);
 
 /// <summary>Where a cover goes: into the files, an image in the album's folder, or only into Coral.</summary>
 public enum CoverTarget { Files, Folder, Coral }

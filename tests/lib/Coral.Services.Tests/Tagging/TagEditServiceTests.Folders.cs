@@ -82,7 +82,7 @@ public partial class TagEditServiceTests
         var result = await Move(service, move);
         await Rescan();
 
-        Assert.Equal((1, 0, 0), (check.CoverImages, check.Problems.Count, check.Folders.Count));
+        Assert.Equal((1, 0, 0), (check.OldFolders, check.Problems.Count, check.Folders.Count));
         Assert.Equal(ids.Count, result.Saved);
         Assert.DoesNotContain(result.Results, r => r.TrackId == Guid.Empty);
         Assert.False(Directory.Exists(Folder));
@@ -262,7 +262,7 @@ public partial class TagEditServiceTests
         var discs = (await Tracks()).ToDictionary(t => t.Id, t => t.DiscNumber);
         var move = (await Tracks()).Select(t => new Go(t.Id, NameOf(t), $"Neptune/Discovery/CD{t.DiscNumber}")).ToArray();
 
-        Assert.Equal(1, (await CheckMove(service, move)).CoverImages);
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
         await Move(service, move);
         await Rescan();
 
@@ -323,7 +323,7 @@ public partial class TagEditServiceTests
         var check = await CheckMove(service, move);
         var result = await Move(service, move);
 
-        Assert.Equal((0, 0), (check.Problems.Count, check.CoverImages));
+        Assert.Equal((0, 0), (check.Problems.Count, check.OldFolders));
         Assert.Equal(1, result.Saved);
         Assert.Equal(reason, Assert.Single(result.Results, r => r.TrackId == gone.Id).Reason);
         Assert.Single(Directory.GetFiles(At("New"), "*.flac"));
@@ -340,7 +340,7 @@ public partial class TagEditServiceTests
         var before = await Capture();
         var move = await AllTo("Neptune - Discovery/2022 - Discovery");
 
-        Assert.Equal(1, (await CheckMove(service, move)).CoverImages);
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
         await Move(service, move);
 
         Assert.True(File.Exists(InFolder(Path.Combine("2022 - Discovery", "cover.jpg"))));
@@ -366,7 +366,7 @@ public partial class TagEditServiceTests
         var before = await Capture();
         var move = await AllTo(to);
 
-        Assert.Equal(1, (await CheckMove(service, move)).CoverImages);
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
         await Move(service, move);
 
         Assert.True(File.Exists(Path.Combine(At(to.Split('/')), "cover.jpg")));
@@ -377,49 +377,303 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
+    /// <summary>Two discs with a cover each: the first one goes next to the music, where Coral looks for it.</summary>
     [SkippableTheory]
-    [InlineData("half")]
-    [InlineData("image")]
-    [InlineData("music")]
-    public async Task TheCoverStays(string why)
+    [InlineData("CD1", "CD2")]
+    [InlineData("Part 01", "Part 02")]
+    public async Task TwoDiscsWithACoverEach_TheFirstGoesNextToTheMusic(string one, string two)
     {
         Ffmpeg.SkipUnlessInstalled();
-        var (service, _) = await AlbumWithPlaylist();
-        Directory.CreateDirectory(At("New"));
-        if (why == "image")
-            await File.WriteAllTextAsync(At("New", "folder.jpg"), "another");
-        if (why == "music")
-            await File.WriteAllTextAsync(At("New", "other.flac"), "someone's");
-        var move = (await AllTo("New")).Skip(why == "half" ? 1 : 0).ToArray();
+        var service = await Start(async folder =>
+        {
+            Discs(folder, one, two);
+            await File.WriteAllBytesAsync(Path.Combine(folder, one, "cover.jpg"), await TagFixtures.Picture(_root, "yellow"));
+            await File.WriteAllBytesAsync(Path.Combine(folder, two, "cover.jpg"), await TagFixtures.Picture(_root, "blue"));
+        });
         var before = await Capture();
+        var yellow = await File.ReadAllBytesAsync(InFolder(Path.Combine(one, "cover.jpg")));
+        var move = await AllTo("Flat");
 
-        Assert.Equal(0, (await CheckMove(service, move)).CoverImages);
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
+        var result = await Move(service, move);
+
+        Assert.All(result.Results, r => Assert.Equal(FileOutcome.Saved, r.Outcome));
+        Assert.Equal(yellow, await File.ReadAllBytesAsync(At("Flat", "cover.jpg")));
+        Assert.Equal([$"{two}/cover.jpg", "cover.jpg"], Others("Flat"));
+        Assert.False(Directory.Exists(Folder));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>The album's two files in a folder each.</summary>
+    private static void Discs(string folder, string one, string two)
+    {
+        foreach (var (file, i) in Directory.GetFiles(folder, "*.flac").Order(StringComparer.Ordinal).Select((f, i) => (f, i)))
+            File.Move(file, Path.Combine(Directory.CreateDirectory(Path.Combine(folder, i % 2 == 0 ? one : two)).FullName, Path.GetFileName(file)));
+    }
+
+    /// <summary>Every file in a folder that isn't music, by its path in the folder.</summary>
+    private string[] Others(string folder) => Directory.GetFiles(At(folder), "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+        .Where(f => !f.EndsWith(".flac")).Select(f => Path.GetRelativePath(At(folder), f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+
+    private static void Write(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, $"This is {path}");
+    }
+
+    /// <summary>What an album's folder has next to its music, with an empty folder and a system's file.</summary>
+    private Task<TagEditService> WithOthers() => Start(folder =>
+    {
+        foreach (var name in new[] { "Discovery.cue", "rip.log", ".DS_Store", "Scans/back/01.png", "cover.jpg" })
+            Write(Path.Combine(folder, name));
+        Directory.CreateDirectory(Path.Combine(folder, "Empty"));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Also below the old folder, and in a folder that has an image and music of its own.</summary>
+    [SkippableTheory]
+    [InlineData("Neptune/Discovery", false)]
+    [InlineData("Neptune - Discovery/2022 - Discovery", false)]
+    [InlineData("New", true)]
+    public async Task EverythingElseInTheFolderGoesAlong_WithTheSameBytes(string to, bool taken)
+    {
+        var service = await WithOthers();
+        if (taken)
+        {
+            Write(At("New", "folder.jpg"));
+            Write(At("New", "other.flac"));
+        }
+        var before = await Capture();
+        var move = await AllTo(to);
+
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
+        var result = await Move(service, move);
+
+        Assert.Equal(move.Length, result.Results.Count);
+        Assert.Equal(move.Length, result.Saved);
+        Assert.Equal(new[] { ".DS_Store", "Discovery.cue", "Scans/back/01.png", "cover.jpg", "rip.log" }.Concat(taken ? ["folder.jpg"] : []).Order(StringComparer.Ordinal), Others(to));
+        Assert.Equal($"This is {InFolder("Discovery.cue")}", await File.ReadAllTextAsync(At([.. to.Split('/'), "Discovery.cue"])));
+        if (to.StartsWith("Neptune - Discovery"))
+            Assert.Equal(At(to.Split('/')), Assert.Single(Directory.GetFileSystemEntries(Folder)));
+        else
+            Assert.False(Directory.Exists(Folder));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+        Assert.Equal(taken, Directory.Exists(At("New")));
+    }
+
+    /// <summary>Half of the music moves, or there is music that Coral doesn't know.</summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhileMusicStays_TheRestStays(bool half)
+    {
+        var service = await WithOthers();
+        if (!half)
+            Write(InFolder(Path.Combine("Bonus", "new.flac")));
+        var move = (await AllTo("New")).Skip(half ? 1 : 0).ToArray();
+        var before = await Capture();
+        var others = Others("Neptune - Discovery");
+
+        Assert.Equal(0, (await CheckMove(service, move)).OldFolders);
         Assert.Equal(move.Length, (await Move(service, move)).Saved);
 
-        Assert.True(File.Exists(InFolder("cover.jpg")));
-        Assert.False(File.Exists(At("New", "cover.jpg")));
+        Assert.Equal(others, Others("Neptune - Discovery"));
+        Assert.Empty(Others("New"));
+        Assert.True(Directory.Exists(InFolder("Empty")));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>A taken name stays and is named. A system's own file stays without a word, also after Undo.</summary>
+    [SkippableFact]
+    public async Task ATakenNameOfAnotherFile_StaysAndIsNamed_ASystemsFileIsNot()
+    {
+        var service = await WithOthers();
+        Write(At("New", ".DS_Store"));
+        var before = await Capture();
+        var move = await AllTo("New");
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
+        Write(At("New", "RIP.log"));
+        Assert.Equal(0, (await CheckMove(service, move)).OldFolders);
+
+        var result = await Move(service, move);
+
+        var kept = Assert.Single(result.Results, r => r.Outcome == FileOutcome.NotSaved);
+        Assert.Equal(("rip.log", "Another file is named rip.log."), (kept.FileName, kept.Reason));
+        Assert.Equal([".DS_Store", "rip.log"], Others("Neptune - Discovery"));
+        Assert.Equal($"This is {At("New", ".DS_Store")}", await File.ReadAllTextAsync(At("New", ".DS_Store")));
+        File.Delete(At("New", "RIP.log"));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>The system made its file again in the old folder: Undo leaves both, and is done.</summary>
+    [SkippableFact]
+    public async Task UndoWithASystemsFileInTheWay_SaysNothing()
+    {
+        var service = await WithOthers();
+        await Move(service, await AllTo("New"));
+        Write(InFolder(".DS_Store"));
+
+        Assert.All((await service.Undo(_user, CancellationToken.None))!.Results, r => Assert.Equal(FileOutcome.Saved, r.Outcome));
+
+        Assert.Equal([".DS_Store"], Others("New"));
+        Assert.Null(await service.Undo(_user, CancellationToken.None));
+    }
+
+    /// <summary>A disc's files follow it to a disc folder of its own, else they keep their folder.</summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FilesOfTwoDiscs_NeverMeet(bool flat)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(folder =>
+        {
+            Discs(folder, "CD1", "CD2");
+            foreach (var name in new[] { "CD1/rip.log", "CD2/rip.log", "notes.txt" })
+                Write(Path.Combine(folder, name));
+            return Task.CompletedTask;
+        });
+        var before = await Capture();
+        var move = (await Tracks()).Select(t => new Go(t.Id, NameOf(t), flat ? "New" : t.AudioFile.FilePath.Contains("CD1") ? "New/Disc 1" : "New/Disc 2")).ToArray();
+
+        await Move(service, move);
+
+        Assert.Equal(flat ? ["CD1/rip.log", "CD2/rip.log", "notes.txt"] : ["Disc 1/rip.log", "Disc 2/rip.log", "notes.txt"], Others("New"));
+        Assert.False(Directory.Exists(Folder));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>One track goes to the other disc of its album: the disc's files stay with the music that stays, or that was there.</summary>
+    [SkippableTheory]
+    [InlineData("stays")]
+    [InlineData("was there")]
+    [InlineData("fails")]
+    public async Task ATrackThatGoesToAnotherDisc_LeavesTheDiscsFiles(string music)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(folder =>
+        {
+            Discs(folder, "CD1", music == "was there" ? "CD2" : "CD1");
+            foreach (var name in new[] { "CD1/rip.log", "CD1/Discovery.cue", "CD1/Scans/01.png", "CD1/cover.jpg" })
+                Write(Path.Combine(folder, name));
+            // With all music of CD1 gone its cover would go to the album's folder, which has none
+            if (music == "was there")
+                Write(Path.Combine(folder, "cover.jpg"));
+            return Task.CompletedTask;
+        });
+        var before = await Capture();
+        var others = Others("Neptune - Discovery");
+        var tracks = (await Tracks()).Where(t => t.AudioFile.FilePath.Contains("CD1")).ToList();
+        var move = tracks.Take(music == "fails" ? 2 : 1).Select(t => new Go(t.Id, NameOf(t), "Neptune - Discovery/CD2")).ToArray();
+
+        Assert.Equal(0, (await CheckMove(service, move)).OldFolders);
+        if (music == "fails")
+        {
+            // The second track is deleted between the plan and its own rename
+            var renames = 0;
+            service = Service(new TagSteps(_undo, new OwnChanges(TimeProvider.System))
+            {
+                At = (step, _) => { if (step == "rename" && ++renames == 2) File.Move(tracks[1].AudioFile.FilePath, At("away")); },
+            });
+        }
+        var result = await Move(service, move);
+
+        Assert.Equal(1, result.Saved);
+        Assert.Equal(others, Others("Neptune - Discovery"));
+        if (music == "fails")
+            File.Move(At("away"), tracks[1].AudioFile.FilePath);
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>
+    /// The folder above the album's: an artist's picture and notes stay in it. The album is "Discovery".
+    /// </summary>
+    [SkippableTheory]
+    [InlineData("Moon Band", new[] { "Tide" })]
+    [InlineData("Discovery - Discography", new[] { "Discovery" })]
+    [InlineData("Discovery - Discography", new[] { "Discovery (CD 1)", "Discovery (CD 2)" })]
+    [InlineData("Moon Band", new[] { "Part 01", "Part 02" })]
+    [InlineData("Discovery", new[] { "Part 01" })]
+    public async Task FilesInTheFolderAboveStay(string above, string[] albums)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(folder =>
+        {
+            Discs(folder, albums[0], albums[^1]);
+            Directory.Move(folder, At(above));
+            foreach (var name in new[] { "artist.jpg", "notes.txt", $"{albums[0]}/rip.log" })
+                Write(At(above, name));
+            return Task.CompletedTask;
+        });
+        var before = await Capture();
+        var move = await AllTo("New");
+
+        Assert.Equal(1, (await CheckMove(service, move)).OldFolders);
+        await Move(service, move);
+
+        Assert.Equal(["artist.jpg", "notes.txt"], Directory.GetFileSystemEntries(At(above)).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["rip.log"], Others("New"));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    /// <summary>Loose music directly in the music folder: only a tune's own Ableton file goes with it.</summary>
+    [SkippableFact]
+    public async Task AMusicFolderItself_KeepsItsOtherFiles()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(folder =>
+        {
+            foreach (var file in Directory.GetFiles(folder))
+                File.Move(file, At(Path.GetFileName(file)));
+            Directory.Delete(folder);
+            Write(At("a.log"));
+            Write(At("Other", "b.txt"));
+            return Task.CompletedTask;
+        });
+        var track = (await Tracks())[0];
+        Write(track.AudioFile.FilePath + ".asd");
+        var before = await Capture();
+        var move = await AllTo("New");
+
+        Assert.Equal(0, (await CheckMove(service, move)).OldFolders);
+        await Move(service, move);
+
+        Assert.Equal([NameOf(track) + ".asd"], Others("New"));
+        Assert.True(File.Exists(At("a.log")) && File.Exists(At("Other", "b.txt")));
         await Undo(service);
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
     [SkippableFact]
-    public async Task OtherFilesStayInTheOldFolder_WithTheSameBytes()
+    public async Task ALinkedFolder_StaysWithWhatIsBehindIt()
     {
-        var service = await StartWith();
-        await File.WriteAllTextAsync(InFolder("Discovery.cue"), $"FILE \"{NameOf(await Track("Gallileo"))}\" WAVE");
-        await File.WriteAllTextAsync(InFolder("rip.log"), "log");
-        async Task Same()
+        Skip.If(System.OperatingSystem.IsWindows(), "Links need rights on Windows");
+        var outside = Directory.CreateTempSubdirectory("coral-outside").FullName;
+        try
         {
-            Assert.StartsWith("FILE \"", await File.ReadAllTextAsync(InFolder("Discovery.cue")));
-            Assert.Equal("log", await File.ReadAllTextAsync(InFolder("rip.log")));
-            Assert.Single(Directory.GetFiles(_root, "*.cue", SearchOption.AllDirectories));
-        }
+            Write(Path.Combine(outside, "mine.txt"));
+            var service = await WithOthers();
+            Directory.CreateSymbolicLink(InFolder("Link"), outside);
+            var move = await AllTo("New");
 
-        await Move(service, await AllTo("Neptune"));
-        Assert.Equal(2, OnDisk().Length);
-        await Same();
-        await Undo(service);
-        await Same();
+            Assert.Equal(0, (await CheckMove(service, move)).OldFolders);
+            await Move(service, move);
+
+            Assert.True(File.Exists(Path.Combine(outside, "mine.txt")));
+            Assert.Equal(InFolder("Link"), Assert.Single(Directory.GetFileSystemEntries(Folder)));
+            Assert.True(File.Exists(At("New", "rip.log")));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
     }
 
     // MARK: Names and folders that can't be used
@@ -654,6 +908,33 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
         Assert.False(Directory.Exists(At("Neptune")));
         Assert.Equal(album, await OneAlbum());
+    }
+
+    /// <summary>A stop before and after every rename, of the music, an Ableton file and the rest: the next start puts all back.</summary>
+    [SkippableTheory]
+    [InlineData(false, "rename")]
+    [InlineData(true, "rename")]
+    [InlineData(false, "database")]
+    [InlineData(true, "database")]
+    public async Task AStopAtAnyFileOfTheFolder_PutsTheAlbumBack(bool stopTheUndo, string step)
+    {
+        var service = await WithOthers();
+        Write((await Tracks())[0].AudioFile.FilePath + ".asd");
+        var before = await Capture();
+        var move = await AllTo("Neptune/Discovery");
+        // Two tracks, an Ableton file and five others
+        for (var time = 1; time <= 8; time++)
+        {
+            if (stopTheUndo)
+                await Move(service, move);
+            var stopped = Service(StopAt(step, time));
+            await Assert.ThrowsAsync<StepStopped>(() => stopTheUndo ? stopped.Undo(_user, CancellationToken.None) : Move(stopped, move));
+            TestDatabase.Context.ChangeTracker.Clear();
+            await Service().Recover(CancellationToken.None);
+
+            Assert.True(before.SameAs(await Capture()), $"{time}: {(await Capture()).Describe()}");
+            Assert.False(Directory.Exists(At("Neptune")));
+        }
     }
 
     /// <summary>The old folder is empty then, while the database still has its track there: no drive that is away.</summary>

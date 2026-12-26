@@ -76,7 +76,7 @@ Or as environment variables: `CORAL_LastFm__ApiKey` and `CORAL_LastFm__SharedSec
 Last.fm's desktop sign-in, for both apps. It needs no address of Coral.
 
 1. `POST /api/integrations/lastfm/connect`: the server gets a token from Last.fm (10 s limit) and answers the address of
-   Last.fm's page. 502 when Last.fm can't be reached.
+   Last.fm's page. 424 when Last.fm can't be reached: the web app reads a 502 as Coral itself being away.
 2. The app opens the page. The web opens the tab in the click and then gives it the address, so the browser allows it.
 3. The worker asks Last.fm every 3 s if the user allowed it, for 10 minutes. Then it saves the name and the session key.
    The token belongs to the signed-in Coral user on the server, so the account can only go to that user.
@@ -84,11 +84,12 @@ Last.fm's desktop sign-in, for both apps. It needs no address of Coral.
 
 - A new connection: `SendFrom` is now, `Offer` is on.
 - The same Last.fm name after "No longer connected": `SendFrom` stays, so the plays in between are sent.
-- `GET` answers `{ state, username, recentPlays }`. The state is `Unavailable`, `NotConnected`, `Waiting`, `Connected` or
-  `Disconnected`. `recentPlays` is the offer's count, null when there is no offer.
+- `GET` answers `{ state, username, recentPlays, recentDays }`. The state is `Unavailable`, `NotConnected`, `Waiting`, `Connected` or
+  `Disconnected`. `recentPlays` is the offer's count, null when there is no offer. `recentDays`
+  is 14: the rule is one number in the server (`LastFmAccounts.MaxAgeDays`), and the apps' offer names it from there.
 - `POST …/recent-plays` with `{ send }` answers the offer. Yes moves `SendFrom` 14 days back. Both end the offer.
-- `DELETE …/lastfm` cancels the waiting or disconnects. Plays in `Sending` become `Done`, so they never reach another
-  account.
+- `DELETE …/lastfm` cancels the waiting or disconnects. When the user then connects, plays still in `Sending` become
+  `Done`, so they never reach another account.
 - The session key is in no answer and no log. It is as safe as the database, which it is stored in.
 
 ### 3. Sending
@@ -100,16 +101,19 @@ no locks. `HistoryService` only writes to the channel: a slow Last.fm never slow
   several wait for one user, only the newest is sent.
 - **Plays:** when a play counts, at start, after connecting, and every 5 minutes while something failed. Oldest first, 50
   at a time, one user after another. One user's error doesn't stop the others.
-- Sent: artist (main artists joined with ", ", as Coral shows them), track, album, album artist, number, length, and the
+- **Artist:** the artist tag exactly as it is in the file (`Track.ArtistTag`), also for now playing. The main artists joined
+  with ", " only when there is no tag. Last.fm has a page for each spelling: "Malaky & Satl" is not "Malaky, Satl".
+- Sent: artist, track, album, album artist, number, length, and the
   time the play started.
 
 **Once, and never lost:**
 
 1. The batch is marked `Sending` in the database, then sent.
 2. Last.fm answers: accepted or ignored (1 to 4) becomes `Done`. The day's limit (5) becomes null and waits an hour.
-3. Last.fm answers an error: null again. Error 9 also removes the session key: "No longer connected". Error 6 (a bad
+3. Last.fm answers an error, or can't be reached at all: null again. Errors 8 and 16 can come after Last.fm took the plays,
+   so those stay `Sending` (see 4). Error 9 also removes the session key: "No longer connected". Error 6 (a bad
    request) becomes `Done` with a warning, or it would block the plays behind it.
-4. No answer, or Coral stopped in between: the plays stay `Sending`. Before it sends more, the worker reads the user's
+4. No answer, or Coral stopped in between: the plays stay `Sending`. After a minute, and before it sends more, the worker reads the user's
    recent tracks from Last.fm (`user.getRecentTracks`) and compares the start times. Found becomes `Done`, the others null.
    When Last.fm refuses to show them (a private profile), they become `Done`: never twice comes first.
 
@@ -135,7 +139,9 @@ The card is in this commit, without data. After approval:
 
 ### 5. What goes
 
-- `src/plugins/Coral.Plugin.LastFM`, and it goes from `Coral.sln`.
+- `src/plugins/Coral.Plugin.LastFM`, and it goes from `Coral.sln`. `LastFmClient` makes the plugin's calls with the same
+  fields, signature and answers. It is async, POST only, sends batches and reads errors. One file of about 145 lines does it,
+  where the plugin's service and answer types have about 400. It uses `HttpClient`, so the RestSharp package goes.
 - The older try: `IntegrationsController`, `IntegrationService`, `LastFmIntegrationService` and their DTOs.
 - `PlaybackService` and `TrackPlaybackEventEmitter`: only the plugin listened.
 - The plugin host stays. It is a feature of its own, and removing it is not this task.
@@ -199,6 +205,7 @@ No test reaches Last.fm: a fake `HttpMessageHandler` answers, and no test build 
   - Two users: each play goes with its own session key. Disconnect, then another account.
   - A Last.fm that never answers doesn't slow `POST /api/history/plays`.
   - The offer: nothing old is sent without a yes.
+  - The artist: "Malaky & Satl" from the tag, for plays and now playing. The joined main artists without a tag.
   - The session key and the secret are in no API answer (`/api/Configuration` too) and no log line.
 - **Code that uses it:** `HistoryServiceTests`, `HistoryListenedTests`, `HistoryControllerTests`, `ConfigMigrationTests`.
 - **Web:** `e2e/last-fm.spec.ts` with the mocked API: connect, cancel, the offer, no longer connected, no key.
@@ -209,13 +216,11 @@ No test reaches Last.fm: a fake `HttpMessageHandler` answers, and no test build 
 - The whole suite runs in the pull request's checks.
 - **By hand, with a real account:** you, on your server, after the merge. A box has no key.
 
-## Open questions
+## Decided by the user
 
-- **The Docker tag.** I plan `:release` for the newest release. The docs name it after beta 3. People on `:latest` keep
-  main and see no Last.fm card until they change the tag. The other way, `:latest` for releases, would change what your
-  server and kiruna's test server pull.
-- **Where the two secrets live.** I plan repository secrets, given out only on `v*` tags. The `release` environment would
-  guard them more, because only `v*` tags can read it. It means that the package jobs run in that environment.
+- The Docker tag `:release` is the newest release, and `:latest` stays main.
+- The two secrets are repository secrets, given out only on `v*` tags. Both are set.
+- The user wants to send their plays from 19 December on, so this must be on their server by 1 January.
 
 ## Next tasks
 

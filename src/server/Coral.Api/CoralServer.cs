@@ -123,7 +123,8 @@ public static class CoralServer
         builder.Services.AddHostedService<ScheduledTasksWorker>();
         builder.Services.AddSingleton(Coral.Services.LastFm.LastFmKey.Of(
             coralConfig.GetSection("LastFm").Get<LastFmSettings>(), typeof(CoralServer).Assembly));
-        builder.Services.AddHttpClient(nameof(Coral.Services.LastFm.LastFmClient), http => http.Timeout = TimeSpan.FromSeconds(30));
+        builder.Services.AddHttpClient(nameof(Coral.Services.LastFm.LastFmClient), http => http.Timeout = TimeSpan.FromSeconds(30))
+            .RemoveAllLoggers(); // Several lines for each request, every few seconds while a user connects
         builder.Services.AddHostedService<ScrobbleWorker>();
         builder.Services.AddGpuRuntime();
         builder.Services.AddHttpContextAccessor();

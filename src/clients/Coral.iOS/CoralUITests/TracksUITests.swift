@@ -89,11 +89,13 @@ final class TracksUITests: CoralUITestCase {
             throw XCTSkip("Needs a server with no music: CORAL_TEST_EMPTY_SERVER and CORAL_TEST_EMPTY_TOKEN.")
         }
         app.terminate()
+        // An empty Library has no tiles: the tab opens on Tracks when it was left there.
+        app.launchArguments = ["-libraryPage", "tracks"]
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Account"].firstMatch.appears(within: 20), "not signed in")
-        openTracks()
+        tapButton("Library")
         XCTAssertTrue(app.staticTexts["No tracks"].firstMatch.appears(within: 15), "no \"No tracks\" line")
         XCTAssertFalse(app.staticTexts["0 tracks"].exists)
         XCTAssertFalse(shuffle.exists, "Shuffle shows with nothing to play")

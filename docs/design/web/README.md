@@ -365,6 +365,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Download (desktop only, when the server is on another machine). It downloads the playing track alone, and reads "Remove download" once that track is on this computer.
   - separator
   - Go to album (album name as detail)
+  - Make a tracklist (sparkle glyph), or Go to tracklist (waveform glyph) once it has one (long tracks only, as in the track menu)
   - Add to favourites / Remove from favourites
   - Track details
   - "Don’t recommend this track", or "Recommend this track again" on a hidden track. The track plays on.
@@ -820,7 +821,7 @@ A long track can have a tracklist. Its page is like the album page: `/mixes/<tra
 - **Dialogs** (Choose track, Change track, Import, Export): 720 wide, at most 760 tall and 32 clear of the window's top and bottom.
 - **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
 - **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
-- **Offer** on the album page: a card in the look of "Can’t reach the server" with the waveform glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more. "This looks like a mix. Coral can find the tracks in it that are in your library."
+- **Offer** on the album page: a card in the look of "Can’t reach the server" with the sparkle glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more. "This looks like a mix. Coral can detect the tracks if they are in your library."
   - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button. It goes when the search ends.
 
 ### Settings

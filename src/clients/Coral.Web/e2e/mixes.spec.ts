@@ -50,6 +50,20 @@ test('the offer makes a tracklist, and × hides it with Undo', async ({ page, se
   await expect(page.getByText('2 of 3 tracks known · 1 maybe')).toBeVisible()
 })
 
+test('the player makes a tracklist from its menu, and then opens it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the player bar is for wide screens')
+  await page.goto(`/albums/${mixTrack.album.id}`)
+  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  const more = page.getByRole('region', { name: 'Player' }).getByRole('button', { name: /^More options for / })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Make a tracklist' }).click()
+  await expect(page).toHaveURL(page1)
+  await page.goBack()
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Go to tracklist' }).click()
+  await expect(page).toHaveURL(page1)
+})
+
 test('while Coral learns the library the page counts, and the lines stay in every state', async ({ page, server }) => {
   await page.clock.install()
   server.mix = mixOf([tune(0, { track: low1 })], { state: 'Learning', learning: { done: 12400, total: 28000 } })

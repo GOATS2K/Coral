@@ -79,6 +79,8 @@ final class AppModel {
         load: { [weak self] in await Task { await self?.loadLibrary() ?? false }.value })
     /// Shuffle, Play and a row on the Tracks page.
     let trackShuffle = TrackShuffle()
+    /// Labels, genres, years and mixes (the Library tab).
+    let facets = LibraryFacets()
     /// The downloaded music shown while offline, and the saved album list and details it's built from.
     let offlineLibrary: OfflineLibrary
     /// Where the history, album details, lists and playlists are saved (nil: nothing is loaded or saved).
@@ -112,6 +114,15 @@ final class AppModel {
         case .recentlyPlayed: "Recently played"
         case .recentlyAdded: "Recently added"
         case .userPlaylist(let id): playlists.list?.first { $0.id == id }?.name ?? "Playlist"
+        case .albums: "Albums"
+        case .artists: "Artists"
+        case .mixes: "Mixes"
+        case .labels: "Labels"
+        case .genres: "Genres"
+        case .years: "Years"
+        case .compilations: "Compilations"
+        case .downloaded: "Downloads"
+        case .label(let name), .genre(let name), .year(let name): name
         }
     }
 

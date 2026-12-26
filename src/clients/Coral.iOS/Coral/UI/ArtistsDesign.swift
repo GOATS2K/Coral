@@ -61,10 +61,10 @@ enum ArtistsDesign {
         }
 
         var body: some View {
-            HubView(section: .artists)
+            ArtistsLibraryPage()
                 .environment(app)
                 .environment(accent)
-                .environment(\.tabSection, .artists)
+                .environment(\.tabSection, .library)
                 .defaultAppStorage(ArtistsDesign.store(c))
                 .background(Theme.ground)
         }

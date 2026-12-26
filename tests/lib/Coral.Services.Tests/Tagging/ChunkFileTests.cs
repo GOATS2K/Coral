@@ -279,6 +279,39 @@ public class ChunkFileTests : IDisposable
         Assert.Equal("", await DateAfter("2021", ("date", null)));
     }
 
+    /// <summary>
+    /// ID3 stores some genres as a code, which INFO has no place for: a save of another tag never puts the code there,
+    /// and keeps the name INFO has. The older ID3 chunk keeps its name too.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData("(17)", "Rock", "Rock")]
+    [InlineData("(17)", null, "Rock")]
+    [InlineData("(17)Rock", "Rock", "Rock")]
+    [InlineData("(17)Rock", null, "Rock")]
+    [InlineData("17", null, "Rock")]
+    [InlineData("(17)(26)Late Night", null, "Rock; Ambient; Late Night")]
+    [InlineData("(999)", null, "(999)")]
+    [InlineData("Bass (UK)", null, "Bass (UK)")]
+    [InlineData("(UK) Bass", null, "(UK) Bass")]
+    [InlineData("(17)", "Pop", "Rock")]
+    public async Task Write_AnotherTag_PutsTheNameOfAGenreCodeInInfo(string id3Genre, string? infoGenre, string expected)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = Save(false, ChunkFile(false,
+        [
+            .. await Audio(_directory, false), infoGenre == null ? Info(("INAM", "Old")) : Info(("INAM", "Old"), ("IGNR", infoGenre)),
+            new("ID3 ", SmallId3(("TIT2", "Old"), ("TCON", expected))), new("id3 ", SmallId3(("TIT2", "Old"), ("TCON", id3Genre))),
+        ]));
+
+        var chunks = await Written(path, ("title", "New"));
+
+        Assert.Equal(expected, InfoOf(chunks[2])["IGNR"]);
+        Assert.Equal(expected, Tag(chunks[3])["genre"]);
+        Assert.Equal(id3Genre, Tag(chunks[4])["genre"]); // not edited, so it stays as stored
+        if (id3Genre.StartsWith("(17)") && !id3Genre.Contains("Late"))
+            Assert.Equal("Rock", AtlFile.Read(path).Genre);
+    }
+
     /// <summary>INFO as programs write it that leave out the pad byte after an odd entry.</summary>
     [SkippableFact]
     public async Task Write_AnOddInfoEntryWithoutItsPadByte_IsReadRight()

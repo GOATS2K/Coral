@@ -288,6 +288,30 @@ internal sealed class ChunkFile(bool aiff) : ITagFormat
         }
     }
 
+    /// <summary>
+    /// ID3 may store a genre as a code: "(17)", "(17)Rock" and "17" are Rock. Only codes at the start count, so
+    /// "Bass (UK)" stays as it is. The names are ATL's, as the scan shows them.
+    /// </summary>
+    private static string GenreNames(string text)
+    {
+        var names = new List<string>();
+        foreach (var genre in text.Split("; "))
+        {
+            var rest = genre.Trim();
+            while (rest.StartsWith('(') && rest.IndexOf(')') is var end and > 0 && NameOf(rest[1..end]) is { } name)
+            {
+                names.Add(name);
+                rest = rest[(end + 1)..].Trim();
+            }
+            if (rest.Length > 0)
+                names.Add(NameOf(rest) ?? rest);
+        }
+        return string.Join("; ", names.Distinct(StringComparer.OrdinalIgnoreCase));
+
+        static string? NameOf(string code) =>
+            code.All(char.IsAsciiDigit) && int.TryParse(code, out var number) ? ATL.AudioData.IO.ID3v1.MusicGenre.ElementAtOrDefault(number) : null;
+    }
+
     // INFO's texts end with a zero byte; an AIFF's are as long as their chunk
     private byte[] Encode(string value) => aiff ? Encoding.UTF8.GetBytes(value) : [.. Encoding.UTF8.GetBytes(value), 0];
 
@@ -338,6 +362,8 @@ internal sealed class ChunkFile(bool aiff) : ITagFormat
         var filled = Filled(id3.Values.ToList(), allTexts, changes.Tags);
         var newLast = WriteId3(last == null ? [] : id3[last], filled, changes.Cover);
         var tags = ReadId3(newLast);
+        // The other places get the genre's name: INFO has no codes
+        tags = tags with { Tags = tags.Tags.Select(t => t.Key == TagKeys.Genre ? t with { Value = GenreNames(t.Value) } : t).ToList() };
         Update(allTexts, tags, changes);
         var missing = aiff ? [] : Missing(allTexts, tags).ToList();
 
@@ -394,7 +420,8 @@ internal sealed class ChunkFile(bool aiff) : ITagFormat
     private static byte[] WriteOther(Chunk chunk, byte[] tag, FileTags tags, TagChanges changes)
     {
         var own = ReadId3(tag).Tags
-            .Where(t => TagKeys.Known.Contains(t.Key) && tags[t.Key] is { Length: > 0 } value && value != t.Value
+            .Where(t => TagKeys.Known.Contains(t.Key) && tags[t.Key] is { Length: > 0 } value
+                        && value != (t.Key == TagKeys.Genre ? GenreNames(t.Value) : t.Value)
                         && !IsFullerDate(t.Key, t.Value, value, changes))
             .ToDictionary(t => t.Key, t => tags[t.Key]);
         foreach (var (key, value) in changes.Tags)

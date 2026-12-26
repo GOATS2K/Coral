@@ -95,9 +95,8 @@ not have the call yet.
 
 ### 5. An empty library and older servers
 
-- **Empty**: "No music yet" on Home and Library, in one view. If #500 is in main, I use its view and words. It also has
-  the state for a running scan. If it is not, `LibraryStatus` shows "No music yet" alone. The branch's line "Add a music
-  folder to your server…" is left out, because it would also show while a folder's first scan runs.
+- **Empty**: #500 is in main. Library shows the same page as Home ("Add your music" for admins, "No music yet" for other
+  users), with no tiles and rows. Albums and Artists keep #500's words. The app follows a running scan on Library's pages too.
 - **Server older than #510**: album answers have no `genres`. Then Labels and Genres do not show. Albums, Artists, Years,
   Compilations, Favourites, Recently played and Downloads work. Years and compilations have no Play and Shuffle online,
   because the call is missing. A list saved before the update looks the same until the first load.
@@ -119,7 +118,6 @@ All lines are the branch's, or already in the app.
 | — | No year |
 | — | None yet (Favourites) |
 | — | Nothing on this iPhone (Downloads) |
-| Loading your library… (the server has no music) | No music yet |
 | — | Can’t play. Try again. / Can’t shuffle. Try again. (as on Tracks) |
 
 VoiceOver: "Hyperdub, 2 albums", "catalogue number HDBCD020", "Sort: newest first", "Download settings".
@@ -134,7 +132,9 @@ VoiceOver: "Hyperdub, 2 albums", "catalogue number HDBCD020", "Sort: newest firs
 - `Coral/UI`: `HubView`, `LibraryTabs`, `MiniPlayer`, `Playlists/PlaylistsPage`, the older design boards, and the tab icons
 - `docs/design/ios/README.md`: tabs, Library and its pages, the tiles, the label row, Playlists, the empty library
 
-- `openapi/openapi-generator-config.yaml`, and `Coral/API/Generated` as `scripts/generate-client.sh` writes it
+- `openapi/openapi-generator-config.yaml`, and `Coral/API/Generated` as `scripts/generate-client.sh` writes it. The spec
+  has two newer fields (`PlaylistDto.gone`, `MusicFolderDto.removing`). The script makes them optional, so saved playlists and
+  older servers still read
 
 No change to the server.
 
@@ -158,8 +158,7 @@ No change to the server.
 
 ## Next tasks
 
-1. **Server: Mixes.** Part 4 of #510's plan: `GET /api/mixes/tracks` (list and count) and `PUT /api/mixes/tracks`. #460 is
-   in main now, so it can start.
+1. **Server: Mixes.** In main since this was built: `GET /api/mixes/tracks` (list and count) and `PUT /api/mixes/tracks`.
 2. **iPhone: Mixes.** The fourth tile, the page, "Remove from Mixes" and "Add to Mixes", and the notice with Undo and
    "Remove 2 more from this album", as on the branch. It also gets the check that adding back from Search shows a notice.
 

@@ -42,7 +42,11 @@ public sealed partial class ShellViewModel
             fetch.Done = files.Count > 0;
             if (!fetch.Done) Say(dragged.Count == 1 ? "Can’t find this file." : "Can’t find these files.");
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            // The user gave the drag up, or signed out: no toast
+            Console.Error.WriteLine("[Coral] files for a drag: stopped");
+        }
         catch (DragFilesException e)
         {
             Guard.Log("files for a drag", e);

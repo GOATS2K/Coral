@@ -180,7 +180,7 @@
             <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" /></StackPanel>
             </Button>
-            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Classes.open="{Binding RailPlaylistsOpen}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
+            <Button Name="RailPlaylistsItem" Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Classes.open="{Binding RailPlaylistsOpen}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" /></StackPanel>
             </Button>
             <Button Name="RailSearch" Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search">
@@ -330,7 +330,7 @@
     <v:WelcomeView DataContext="{Binding Welcome}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsWelcome}" />
 
     <!-- What is in the hand while tracks are dragged to a playlist. It follows the pointer (code). -->
-    <Canvas IsHitTestVisible="False">
+    <Canvas Name="DragLayer" IsHitTestVisible="False">
       <Border Name="DragChip" Classes="menuPanel" Background="{DynamicResource MenuBg}" Height="44" MaxWidth="280" Padding="8,0,16,0"
               IsVisible="{Binding Dragged, Converter={x:Static ObjectConverters.IsNotNull}}">
         <DockPanel>

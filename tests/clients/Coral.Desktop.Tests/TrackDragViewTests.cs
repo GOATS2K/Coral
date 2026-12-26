@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
@@ -79,7 +80,7 @@ public class TrackDragViewTests
 
             async Task Shot(string name, string theme, string over, string text, double scroll = 0)
             {
-                shell.Dragged = new DraggedTracks(text, shell.AlbumArt(album.Id));
+                shell.Dragged = new DraggedTracks(text, shell.AlbumArt(album.Id), () => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
                 var target = shell.Playlists.First(p => p.Name == over);
                 target.IsDropTarget = !shell.Offline;
                 await Pump(() => false, TimeSpan.FromMilliseconds(300));

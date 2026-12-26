@@ -33,8 +33,8 @@ of Add to playlist.
   Once the pointer is over the sidebar, wide or narrow, they can go to a playlist: the list drops its line and keeps its order,
   and the cover and title show from there on.
 - **The playlist under the pointer:** an accent ring and the Tile fill.
-- **Can't take tracks:** Favourites and Recently played go to .4 during a drag. With the pointer over one of them, a toast says
-  why. Letting go there changes nothing. Every other playlist in the sidebar takes tracks.
+- **Can't take tracks:** Favourites and Recently played go to .4 during a drag. Letting go on one of them shows a toast that
+  says why, and nothing else. Passing over them shows nothing. Every other playlist in the sidebar takes tracks.
 - **Offline:** the playlists go to .4 too, and none gets the ring. Over a playlist, Favourites or Recently
   played, the toast says why.
 - **Long list:** it scrolls near its top and bottom 40px.
@@ -47,7 +47,7 @@ The look of all this is built and on this branch. Nothing starts a drag yet.
 
 One new line. Coral has no line for this case today:
 
-- Web and Desktop, over Favourites or Recently played: — → "Tracks can only go to playlists."
+- Web and Desktop, letting go on Favourites or Recently played: — → "Tracks can only go to playlists."
 
 These lines get a new place or time:
 
@@ -84,7 +84,7 @@ These lines get a new place or time:
 becomes the one drag for both.
 
 - **421 is in main when the build starts:** build on `FileDrag`, as below.
-- **421 is still open:** do not merge its branch. A small `Views/TrackDrag.cs` does the drag to playlists alone, with
+- **421 is still open** (it was when this was built): do not merge its branch. A small `Views/TrackDrag.cs` does the drag to playlists alone, with
   Avalonia's `DragDrop`, the marker, the same 8px and the same start rules. It has no files. What it needs from 421
   (the pick that stays on a press, `TracksToDrag`) is copied word for word, so the two are easy to join. Whichever merges
   second joins them into one drag.
@@ -110,11 +110,14 @@ What changes in `Views/FileDrag.cs`:
 - **New rows:** the known tunes of a mix (`TuneRowViewModel`). Playlists and other apps both take that tune's track. A press
   in the time field starts nothing.
 - **In the window:** `DragOver` moves the chip, finds the playlist, opens the narrow sidebar's list and scrolls a long list.
-  Over Favourites and Recently played it shows the toast.
+  A drop on Favourites or Recently played shows the toast.
   `Drop` adds.
 
 The rest:
 
+- `Views/PlaylistView.axaml.cs` and `NowPlayingPanel.axaml.cs`, a bug on main found on the way: their clean-up for a lost
+  pointer never ran, because Avalonia sends that event directly and they listened to it bubbling. A list now drops its line
+  when the drag goes to the sidebar, and also when the system cuts a drag off.
 - `ViewModels/TrackDrag.cs`: the dragged tracks and the drop, through `AddToPlaylist`.
 - `Views/Controls/OfflineMarks.cs` (done): it no longer forces full opacity, so a style can grey a playlist.
 

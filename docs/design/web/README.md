@@ -81,6 +81,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - Padding 24 12 16. Background: the Sidebar token, with a 1px hairline on its right edge (`inset -1px 0 0`).
 - Brand row: 40 tall, padding 0 8, gap 12, 16 below. Logo 34px. "Coral" is 22/700.
+- The brand row, the search field and the account row keep their height in a low window. The list of playlists gives way.
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
 - **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
@@ -329,6 +330,15 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
+- **Drag to a playlist** (mouse or pen; touch never starts a drag): a track row, or the player bar's title and cover, dragged onto a playlist in the sidebar joins it at the end, with Add to playlist's toast and Undo. A row that is one of the picked ones takes them all, in list order. While a mix plays the player bar gives the mix; a mix's rows give their own track.
+  - In the hand: a 44px chip, 12 right of and below the pointer: padding 0 16 0 8, r12, at most 280 wide, a 30px cover (r4), 12, then the title 13/600 with "…", or "4 tracks". Web: the Dialog fill with the menu edge, drawn by the browser. Desktop: the menu surface.
+  - The playlist under the pointer: the Tile fill and an inset 2px accent ring. Letting go anywhere else, or Esc, changes nothing.
+  - Favourites and Recently played go to .4 during a drag. Letting go on one shows the toast "Tracks can only go to playlists."
+  - Offline the playlists go to .4 too and take nothing. Over any of these rows the toast says why: "You’re offline" / "You can change playlists when you’re back online." on desktop, "Can’t reach the server." on the web.
+  - A long list scrolls within 40px of its top and bottom.
+  - With the rail, dragging over its Playlists item opens the playlists beside it until the drag ends: 232 wide, padding 8, r12, 8 from the rail, the first row level with the item, the sidebar's pinned rows. The item takes the Row hover fill.
+  - Desktop: rows that change places (playlist rows, Up next and More like this in Now playing) do so in their list, and go to a playlist once the pointer is over the sidebar or the rail. The Queue's handles only change places.
+  - These never go to a playlist: a greyed row whose track is gone, a tune the library doesn't have, rows in dialogs.
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".

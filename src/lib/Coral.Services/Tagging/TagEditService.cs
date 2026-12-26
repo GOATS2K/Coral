@@ -151,18 +151,8 @@ public partial class TagEditService(
             // Held by another program: it waits, and the others go on
             return ([], false, InUseReason);
         }
-        return (SafeAtlView(path), false, TypeReason(path));
+        return (SafeAtlView(path), false, FormatReason);
     }
-
-    /// <summary>"M4A files can only be saved in Coral.": the types a later task writes; others can't be written.</summary>
-    public static string TypeReason(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".m4a" or ".mp4" or ".aac" => OnlyInCoral("M4A"),
-            _ => FormatReason,
-        };
-
-    public static string OnlyInCoral(string type) => $"{type} files can only be saved in Coral.";
 
     private static Dictionary<string, string> SafeAtlView(string path)
     {
@@ -436,6 +426,7 @@ public partial class TagEditService(
     /// <summary>The reason a write gives; a type Coral writes in a form it doesn't says so, not "this type".</summary>
     public static string Reason(TagWriteResult result) =>
         result.Outcome == TagWriteOutcome.FormatLeftOut && result.Detail != null ? FormReason
+        : result.Outcome == TagWriteOutcome.ValueLeftOut ? result.Detail!
         : result.Outcome == TagWriteOutcome.NameTaken ? TakenReason(result.Detail)
         : Reason(result.Outcome);
 

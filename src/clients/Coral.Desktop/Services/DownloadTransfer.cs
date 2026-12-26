@@ -26,7 +26,7 @@ internal sealed class DownloadTransfer(HttpClient http, DownloadFiles files)
             {
                 var code = (int)response.StatusCode;
                 Console.Error.WriteLine($"[Downloads] {job.Entry.Track.Title}: HTTP {code}");
-                return DownloadList.IsRefused(code) ? new FetchResult.Refused(code) : new FetchResult.Failed($"HTTP {code}");
+                return DownloadList.IsRefused(code) ? new FetchResult.Refused(code) : new FetchResult.Failed($"HTTP {code}", Code: code);
             }
             await using (var body = await response.Content.ReadAsStreamAsync(stop))
             await using (var file = files.Create(job.Part))

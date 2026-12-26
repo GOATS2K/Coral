@@ -45,7 +45,7 @@ internal abstract record FetchResult
     /// <summary>The link no longer works (403, 404, 410).</summary>
     public sealed record Refused(int Code) : FetchResult;
     /// <summary>The track gets this error.</summary>
-    public sealed record Failed(string Error, bool NoSpace = false) : FetchResult;
+    public sealed record Failed(string Error, bool NoSpace = false, int? Code = null) : FetchResult;
     public sealed record ServerAway : FetchResult;
     public sealed record FolderAway(string Problem) : FetchResult;
     /// <summary>The worker stopped it.</summary>
@@ -611,13 +611,13 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     }
 
     /// <summary>
-    /// What's on this computer stays recorded as such (its size and status), with the fresh link. A track whose links were
+    /// What's on this computer stays recorded as such (its size, time and status), with the fresh link. A track whose links were
     /// refused to the last try keeps its error until the user downloads it again.
     /// </summary>
     private static DownloadEntry Kept(DownloadEntry? before, DownloadEntry planned) =>
         before is null ? planned
         : before.Status == DownloadEntry.Downloaded && before.Container == planned.Container
-            ? planned with { Size = before.Size, Status = DownloadEntry.Downloaded, Error = null }
+            ? planned with { Size = before.Size, FileModifiedAt = before.FileModifiedAt ?? planned.FileModifiedAt, Status = DownloadEntry.Downloaded, Error = null }
         : before.Error is { } error && RefusedErrors.Contains(error) ? planned with { Status = "Failed", Error = error }
         : planned;
 

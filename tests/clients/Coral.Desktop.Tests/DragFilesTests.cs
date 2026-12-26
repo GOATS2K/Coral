@@ -46,12 +46,12 @@ public sealed class DragFilesTests : IDisposable
     }
 
     /// <summary>Downloads the track, as the Download menu does.</summary>
-    private async Task Download(string quality = "original", bool named = true)
+    private async Task Download(string quality = "original", bool named = true, DownloadScope scope = DownloadScope.Track)
     {
         var info = await _api.TrackFileInfo(_track.Id);
-        _api.Sync(DownloadScope.Track, _track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new SyncJobDto
+        _api.Sync(scope, _track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new SyncJobDto
         {
-            Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.Now, Scope = SyncJobScope.Track, ScopeId = _track.Id, Delivery = "original", Quality = quality, Status = SyncJobStatus.Ready,
+            Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.Now, Scope = Enum.Parse<SyncJobScope>(scope.ToString()), ScopeId = _track.Id, Delivery = "original", Quality = quality, Status = SyncJobStatus.Ready,
             Tracks = [new DownloadTrackDto
             {
                 Track = new TrackDto
@@ -63,8 +63,8 @@ public sealed class DragFilesTests : IDisposable
                 FileName = named ? info.FileName : null, FileModifiedAt = named ? info.ModifiedAt : null,
             }],
         });
-        await _store.Download(new DownloadItem(DownloadScope.Track, _track.Id, "Archangel", "Track", [], quality, null, [new DownloadEntry(_track)], DateTimeOffset.Now));
-        await Until(() => _store.TrackState(_track.Id) == DownloadState.Downloaded);
+        await _store.Download(new DownloadItem(scope, _track.Id, "Archangel", "Track", [], quality, null, [new DownloadEntry(_track)], DateTimeOffset.Now));
+        await Until(() => _store.State(scope, _track.Id) == DownloadState.Downloaded);
         _server.Fetched.Clear();
     }
 
@@ -160,6 +160,24 @@ public sealed class DragFilesTests : IDisposable
         Assert.True((await Assert.ThrowsAsync<CoralApiException>(File1)).Unreachable);
     }
 
+    /// <summary>Both are named after the track, as an ALAC file and its AAC copy are (.m4a): the second download finds the first one's file.</summary>
+    [AvaloniaFact]
+    public async Task AConvertedFileThatARemovedDownloadLeftIsNeverGiven()
+    {
+        _server.Put(_track, "02 - Archangel.flac", "aac copy"); // as long as the original
+        await Download("aac:320", named: false, DownloadScope.Playlist);
+        _server.Put(_track, "02 - Archangel.flac", "original");
+        await Download(scope: DownloadScope.Album);
+        await _store.Remove(DownloadItem.KeyOf(DownloadScope.Playlist, _track.Id));
+        Assert.Equal("aac copy", Text(_store.Local(_track.Id)!));
+        Assert.NotNull(_store.Original(_track.Id));
+
+        _server.Away = true;
+        Assert.True((await Assert.ThrowsAsync<CoralApiException>(File1)).Unreachable);
+        _server.Away = false;
+        Assert.Equal("original", Text(await File1()));
+    }
+
     [AvaloniaFact]
     public async Task ServerAwayAndNoDownload()
     {
@@ -177,6 +195,19 @@ public sealed class DragFilesTests : IDisposable
         Assert.False(Directory.Exists(Album));
         _server.Cut = false;
         Assert.Equal("original", Text(await File1()));
+    }
+
+    /// <summary>An older server sends no time. Only its error answer means that a file is gone.</summary>
+    [AvaloniaFact]
+    public async Task ACutConnectionToAnOlderServerStopsTheDrag()
+    {
+        var second = Make.Track("Second", artist: "Burial");
+        _server.Put(_track, "02 - Archangel.flac", "original", null);
+        _server.Put(second, "03 - Second.flac", "second", null);
+        _server.Cut = true;
+        Assert.Equal("The download stopped. Try again.", (await Assert.ThrowsAsync<DragFilesException>(() => Get(_track, second))).Message);
+        Assert.Equal([_track.Id], _server.Fetched);
+        Assert.Empty(OnDisk());
     }
 
     [AvaloniaTheory]

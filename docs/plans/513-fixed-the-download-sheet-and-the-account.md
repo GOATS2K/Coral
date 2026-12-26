@@ -28,7 +28,7 @@ I then opened the pages and sheets one by one. "Fix" is in this task. "Later" is
 | Settings, your account | The name is cut by the card's top edge and touches the row below | Fix |
 | Settings rows | The icon tile and the arrow leave too little room for the title, so words break ("Ap-pear-ance", "Downl-oads") | Fix |
 | Playback "Load ahead", Sound analysis "Tracks at once" | Words break into pieces ("Loa-d ahe-ad") | Fix |
-| Downloads settings | "New downloads": the first line is centred | Fix |
+| Downloads settings | "New downloads" and a downloaded album's title: the first line is centred | Fix |
 | Add to playlist, New playlist, Add folder, Add music, Track details | The sheet has no title: the room for it is 0 | Fix |
 | Track details, Mood | Words break ("Re-laxe-d"), "%" is on its own line | Fix |
 | Offline card | Both buttons are cut ("Dow…", "Try a…") | Fix |
@@ -42,14 +42,15 @@ I then opened the pages and sheets one by one. "Fix" is in this task. "Later" is
 | Home and Library rails, section headers, Library and Playlists rows | Card titles are cut, words break ("Re-cently", "Favourite-s") | Later |
 | Discography, Labels, Genres, Albums and Artists lists | Long names are cut on one line | Later |
 | Settings pages' large titles | iOS cuts "Change password", "Sound analysis" and "Music folders" | Later |
+| Notices ("Added to queue") | The text is cut beside Undo ("Adde…") | Later |
+| Playlist, editing | Done covers the title in the bar | Later |
 | Equalizer | A swipe on the graph moves a band, and the graph fills most of an SE | Later |
 
 Fine as they are: Sign in, Account, Change password's fields, Sessions, Music folders, Appearance, the system menus and
 the empty states. Now playing's buttons are below the first screen on an SE, and the page scrolls to them.
 
-Not opened: an artist's download sheet and one with AAC (same view), a sheet with several devices, Rename device, the
-streaming quality pages, the Downloads list with albums in it, editing a playlist, the notices, "Sign out" with downloads
-and the first scan. The build opens these too, and adds what it finds to this table in the pull request.
+The build also opened Rename device, the streaming quality, Downloads with an album, editing a playlist, a notice and the "Sign out"
+question, and added what it found to this table. The first scan was not opened at this size.
 
 ## Goal
 
@@ -146,7 +147,8 @@ A real iPhone SE, and Display Zoom (320pt wide), need a person with the phone.
 
 1. **iPhone: track rows at large text.** The title gets the whole width, and the time goes under it. It touches every
    track row, and needs a design first.
-2. **iPhone: rails, headers and list rows at large text.** Wider cards, "See all" under the header, names on two lines.
+2. **iPhone: rails, headers and list rows at large text.** Wider cards, "See all" under the header, names on two lines. The notices
+   and the title while a playlist is edited go with it.
 3. **iPhone: long Settings titles and the Equalizer at large text.** Titles that iOS cuts, and room to scroll beside the graph.
 
 ## Open questions
@@ -155,4 +157,4 @@ None. I assume that the largest text is judged at the SE's normal size, without 
 
 ## Size
 
-About 240 lines of app code, without tests, previews and docs. About 45 are the two named bugs.
+About 240 lines of app code (built: about 300 added and 165 removed), without tests, previews and docs. About 45 are the two named bugs.

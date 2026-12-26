@@ -30,8 +30,8 @@ final class EmptyLibraryUITests: CoralUITestCase {
         settledShot("empty-server-folders")
 
         guard let music = env["CORAL_TEST_EMPTY_MUSIC"] else { return }
-        tapWhenReady(app.navigationBars["Music folders"].buttons.firstMatch, "Settings")
-        tapWhenReady(app.buttons["Done"].firstMatch, "Done")
+        // Added while Settings is open, as a user does it: Coral asks for the scans when Settings closes. (On an empty Home
+        // it asks every 10 s, and a small scan can start and end in between.)
         var request = URLRequest(url: try XCTUnwrap(URL(string: server + "/api/music-folders")))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -39,9 +39,12 @@ final class EmptyLibraryUITests: CoralUITestCase {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["path": music])
         let (_, response) = try await URLSession.shared.data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 201)
+        tapWhenReady(app.navigationBars["Music folders"].buttons.firstMatch, "Settings")
+        tapWhenReady(app.buttons["Done"].firstMatch, "Done")
         // Nothing is touched from here on.
         let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Scanning' OR label == 'Waiting to scan'")).firstMatch
-        XCTAssertTrue(line.appears(within: 15), "no scan line")
+        if !line.appears(within: 15) { shot("no-scan-line"); print(app.debugDescription) }
+        XCTAssertTrue(line.exists, "no scan line")
         shot("first-scan-line")
         XCTAssertTrue(app.staticTexts["Recently added"].firstMatch.appears(within: 90), "the music doesn't appear by itself")
         settledShot("first-scan-music")

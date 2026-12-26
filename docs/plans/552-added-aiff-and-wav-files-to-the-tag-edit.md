@@ -62,6 +62,8 @@ INFO or NAME, AUTH and ANNO. INFO is read as UTF-8, or as Latin-1 when it isn't 
   gets one. An AIFF gets no new NAME, AUTH or ANNO.
 - A full date in INFO, or in the older ID3 chunk, stays when the tag that counts has only the start of it ("2021-05-14" and
   "2021") and the user didn't change the date.
+- ID3 may store a genre as a code ("(17)" or "(17)Rock"). INFO and the older ID3 chunk get its name ("Rock"), as the scan
+  shows it. The code in the ID3 chunk that counts stays as it is.
 - So a save of only the genre also corrects an old title that INFO still had.
 - When `LIST` or an ID3 chunk stands before `data`, the audio moves in the file. Its bytes stay the same. Cue points count
   from the start of the audio, so they stay right.

@@ -122,7 +122,7 @@ all of them. In `/app/licenses`:
 - `docs/building.md`: — → "Run `docker build .` in the repo. The first build also builds FFmpeg. This takes about 5 more minutes."
 - `SOURCES.txt`: — → "Sources of the programs and libraries in the Coral server image"
 - `SOURCES.txt`: — → "Ubuntu packages. Their licenses are in /usr/share/doc. Get their sources at https://launchpad.net/ubuntu."
-- Pull request title: "Made the server's Docker image less than half the size"
+- Pull request title: "The server's Docker image is now less than half the size"
 
 No screen changes.
 

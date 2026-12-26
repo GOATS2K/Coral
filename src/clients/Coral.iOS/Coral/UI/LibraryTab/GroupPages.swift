@@ -71,6 +71,7 @@ struct AlbumGroupPage: View {
 struct GroupPlayButtons: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(\.dynamicTypeSize) private var typeSize
     let group: AlbumGroup
     var oldestFirst = false
     var body: some View {
@@ -78,7 +79,8 @@ struct GroupPlayButtons: View {
             let greyed = app.greyed(group: group.key)
             PlayShuffle(name: group.name, context: .group(group.key),
                         play: { app.groupPlay.start(group, oldestFirst: oldestFirst, shuffled: false, player: player) },
-                        shuffle: { app.groupPlay.start(group, shuffled: true, player: player) }, fill: true)
+                        shuffle: { app.groupPlay.start(group, shuffled: true, player: player) },
+                        fill: true, stacked: typeSize.isAccessibilitySize)
                 .disabled(greyed).opacity(greyed ? 0.4 : 1)
         }
     }

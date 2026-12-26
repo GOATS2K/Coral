@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using CliWrap;
+using Xunit;
 
 namespace Coral.Services.Tests.Tagging;
 
@@ -75,12 +76,183 @@ internal static class TagFixtures
         return path;
     }
 
-    /// <summary>An M4A: a type Coral reads but doesn't write.</summary>
-    public static async Task<string> M4a(string directory)
+    /// <summary>A WMA: a type Coral reads but doesn't write.</summary>
+    public static async Task<string> Wma(string directory)
     {
-        var path = Path.Combine(directory, "a.m4a");
-        await Ffmpeg([.. Tone, "-c:a", "aac", path]);
+        var path = Path.Combine(directory, "a.wma");
+        await Ffmpeg([.. Tone, "-c:a", "wmav2", path]);
         return path;
+    }
+
+    /// <summary>One atom of an MP4.</summary>
+    public static byte[] Atom(string type, params byte[][] parts)
+    {
+        var size = new byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(size, 8 + parts.Sum(p => p.Length));
+        return [.. size, .. Encoding.Latin1.GetBytes(type), .. parts.SelectMany(p => p)];
+    }
+
+    /// <summary>A value of a tag: 1 is text, 21 a number, 0 binary.</summary>
+    public static byte[] AtomData(int type, byte[] value) => Atom("data", [0, 0, 0, (byte)type, 0, 0, 0, 0], value);
+    public static byte[] AtomText(string name, params string[] values) => Atom(name, values.Select(v => AtomData(1, Encoding.UTF8.GetBytes(v))).ToArray());
+
+    public static byte[] Freeform(string app, string name, string value) =>
+        Atom("----", Atom("mean", new byte[4], Encoding.UTF8.GetBytes(app)), Atom("name", new byte[4], Encoding.UTF8.GetBytes(name)), AtomData(1, Encoding.UTF8.GetBytes(value)));
+
+    /// <summary>What iTunes writes for gapless playback.</summary>
+    public const string Smpb = " 00000000 00000840 00000351 0000000000E27C6F 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000";
+
+    /// <summary>The tags of an M4A, in the order iTunes and Serato write them, with data no save may change.</summary>
+    public static async Task<byte[][]> Mp4Tags(string directory) =>
+    [
+        AtomText("©nam", "Moon Song"), AtomText("©ART", "Moon Band feat. Star"), AtomText("©alb", "Orbits"), AtomText("aART", "Moon Band"),
+        AtomText("©day", "2021-05"), AtomText("©gen", "Ambient"),
+        Atom("trkn", AtomData(0, [0, 0, 0, 3, 0, 12, 0, 0])), Atom("disk", AtomData(0, [0, 0, 0, 1, 0, 0])),
+        Freeform("com.apple.iTunes", "iTunSMPB", Smpb), Freeform("com.serato.dj", "markersv2", SeratoValue),
+        Freeform("com.apple.iTunes", "LABEL", "Tide Records"), Freeform("com.example", "Mood", "calm"),
+        Atom("pgap", AtomData(21, [0])), Atom("covr", AtomData(14, await Picture(directory, "red"))),
+        Atom("xyz1", AtomData(0, [1, 0, 2, 0, 3])), AtomText("©too", "Some Encoder 1.0"),
+    ];
+
+    /// <summary>How an M4A of the tests is laid out.</summary>
+    /// <param name="Audio">Where the audio is: "last", "first", or "both" sides of moov (its second half behind it).</param>
+    /// <param name="FreeInMeta">Free space behind ilst: its whole size, 0 for none. FreeBehind: the same right behind moov.</param>
+    public record Mp4Layout(string Audio = "last", int FreeInMeta = 0, int FreeBehind = 0, bool Wide = false, bool Tagged = true, string Codec = "aac",
+        bool Chapters = false);
+
+    /// <summary>An M4A of ffmpeg's audio in the layout, with a "chpl", a "uuid" and an unknown atom next to the tags.</summary>
+    public static async Task<string> Mp4(string directory, Mp4Layout layout, byte[][]? tags = null, string name = "a.m4a")
+    {
+        var path = Path.Combine(directory, name);
+        var chapters = Path.Combine(directory, "chapters.txt");
+        await File.WriteAllTextAsync(chapters, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=1\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1\nSTART=1\nEND=2\ntitle=Two\n");
+        await Ffmpeg([.. Tone, .. layout.Chapters ? new[] { "-i", chapters } : [], "-map", "0:a", "-c:a", layout.Codec, "-map_metadata", "-1",
+            .. layout.Chapters ? new[] { "-map_chapters", "1" } : [], "-fflags", "+bitexact", "-f", "ipod", path]);
+        File.Delete(chapters);
+        var file = await File.ReadAllBytesAsync(path);
+        var top = Atoms(file, 0, file.Length);
+        var audio = Assert.Single(top, a => a.Type == "mdat");
+        var tracks = Atoms(file, top.Single(a => a.Type == "moov").Start + 8, top.Single(a => a.Type == "moov").End)
+            .Where(a => a.Type != "udta").Select(a => InChunks(file[a.Start..a.End])).ToArray();
+
+        byte[][] list = [Atom("ilst", tags ?? await Mp4Tags(directory)), .. layout.FreeInMeta > 0 ? new[] { Atom("free", Enumerable.Repeat((byte)1, layout.FreeInMeta - 8).ToArray()) } : []];
+        byte[] handler = Atom("hdlr", [0, 0, 0, 0, 0, 0, 0, 0, .. "mdirappl"u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        byte[] udta = layout.Tagged ? Atom("udta", Atom("chpl", [1, 0, 0, 0, 0, 0, 0, 0, 0]), Atom("meta", [new byte[4], handler, .. list]), Atom("Xtra", [9, 9])) : [];
+        // The tags stand before the tracks, so the offsets themselves move too
+        var moov = Atom("moov", [tracks[0], udta, .. tracks[1..]]);
+        if (layout.Wide)
+            moov = Atom("moov", [tracks[0], udta, .. tracks[1..].Select(Widened)]);
+        byte[] free = layout.FreeBehind > 0 ? Atom("free", new byte[layout.FreeBehind - 8]) : [];
+
+        // Split where a chunk of the audio starts, so each side is whole
+        var starts = ChunkOffsets(Atom("moov", tracks)).Order().ToList();
+        var split = layout.Audio switch { "last" => audio.Start + 8, "first" => audio.End, _ => (int)starts[starts.Count / 2] };
+        byte[] head = file[..top[0].End], before = split > audio.Start + 8 ? Atom("mdat", file[(audio.Start + 8)..split]) : [];
+        byte[] behind = split < audio.End ? Atom("mdat", file[split..audio.End]) : [];
+        byte[] tail = [.. Atom("uuid", Enumerable.Range(0, 30).Select(i => (byte)i).ToArray())];
+        var moovAt = head.Length + before.Length;
+        Offsets(moov, (offset, _) => offset < split
+            ? offset - audio.Start + head.Length
+            : offset - split + moovAt + moov.Length + free.Length + 8);
+        await File.WriteAllBytesAsync(path, [.. head, .. before, .. moov, .. free, .. behind, .. tail]);
+        return path;
+    }
+
+    /// <summary>ffmpeg writes the audio as one chunk: the same samples in chunks of 3, so there are many offsets.</summary>
+    private static byte[] InChunks(byte[] atom)
+    {
+        var type = Encoding.Latin1.GetString(atom, 4, 4);
+        var parts = Atoms(atom, 8, atom.Length).ToList();
+        if (type is "trak" or "mdia" or "minf")
+            return Atom(type, parts.Select(a => InChunks(atom[a.Start..a.End])).ToArray());
+        if (type != "stbl")
+            return atom;
+        uint At(string name, int at) => BinaryPrimitives.ReadUInt32BigEndian(atom.AsSpan(parts.Single(a => a.Type == name).Start + 8 + at));
+        var samples = (int)At("stsz", 8);
+        if (At("stco", 4) != 1 || At("stsz", 4) != 0 || samples < 20)
+            return atom;
+        var chunks = Enumerable.Range(0, samples).Chunk(3).ToList();
+        var offsets = chunks.Select(c => At("stco", 8) + (uint)Enumerable.Range(0, c[0]).Sum(i => At("stsz", 12 + i * 4))).ToList();
+        byte[] Numbers(params IEnumerable<uint> values) => values.SelectMany(v => BitConverter.GetBytes(v).Reverse()).ToArray();
+        return Atom("stbl", parts.Select(a => a.Type switch
+        {
+            // The last chunk may hold fewer
+            "stsc" => Atom("stsc", Numbers(0, 2, 1, 3, 1, (uint)chunks.Count, (uint)chunks[^1].Length, 1)),
+            "stco" => Atom("stco", Numbers([0, (uint)offsets.Count, .. offsets])),
+            _ => atom[a.Start..a.End],
+        }).ToArray());
+    }
+
+    public record AtomPlace(string Type, int Start, int End);
+
+    /// <summary>The atoms of a range; its sizes are trusted.</summary>
+    public static List<AtomPlace> Atoms(byte[] file, int start, int end)
+    {
+        var atoms = new List<AtomPlace>();
+        for (var at = start; at + 8 <= end;)
+        {
+            // 0: to the end of the file; 1: the size is in the next 8 bytes
+            var size = BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(at)) switch
+            {
+                0 => end - at,
+                1 => (int)BinaryPrimitives.ReadInt64BigEndian(file.AsSpan(at + 8)),
+                var s => s,
+            };
+            atoms.Add(new AtomPlace(Encoding.Latin1.GetString(file, at + 4, 4), at, at + size));
+            at += size;
+        }
+        return atoms;
+    }
+
+    /// <summary>The first atom at the end of a path of names ("moov/udta/meta/ilst").</summary>
+    public static AtomPlace AtomAt(byte[] file, string path)
+    {
+        var found = new AtomPlace("", -8, file.Length);
+        foreach (var name in path.Split('/'))
+            found = Atoms(file, found.Start + (found.Type == "meta" ? 12 : 8), found.End).First(a => a.Type == name);
+        return found;
+    }
+
+    /// <summary>Every chunk offset, in the order of the tracks, found without Coral's code.</summary>
+    public static List<long> ChunkOffsets(byte[] file)
+    {
+        var result = new List<long>();
+        Offsets(file, (offset, _) =>
+        {
+            result.Add(offset);
+            return offset;
+        });
+        return result;
+    }
+
+    /// <summary>Changes every chunk offset in place.</summary>
+    /// <param name="change">Gets an offset and its number.</param>
+    public static void Offsets(byte[] file, Func<long, int, long> change)
+    {
+        var count = 0;
+        Walk(0, file.Length);
+
+        void Walk(int start, int end)
+        {
+            foreach (var atom in Atoms(file, start, end))
+            {
+                if (atom.Type is "moov" or "trak" or "mdia" or "minf" or "stbl")
+                    Walk(atom.Start + 8, atom.End);
+                for (var at = atom.Start + 16; atom.Type == "stco" && at < atom.End; at += 4)
+                    BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(at), (uint)change(BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at)), count++));
+                for (var at = atom.Start + 16; atom.Type == "co64" && at < atom.End; at += 8)
+                    BinaryPrimitives.WriteInt64BigEndian(file.AsSpan(at), change(BinaryPrimitives.ReadInt64BigEndian(file.AsSpan(at)), count++));
+            }
+        }
+    }
+
+    /// <summary>The atom with its stco as a co64.</summary>
+    private static byte[] Widened(byte[] atom)
+    {
+        var type = Encoding.Latin1.GetString(atom, 4, 4);
+        if (type == "stco")
+            return Atom("co64", atom[8..16], Enumerable.Range(0, (atom.Length - 16) / 4).SelectMany(i => new byte[4].Concat(atom[(16 + i * 4)..(20 + i * 4)])).ToArray());
+        return type is "trak" or "mdia" or "minf" or "stbl" ? Atom(type, Atoms(atom, 8, atom.Length).Select(a => Widened(atom[a.Start..a.End])).ToArray()) : atom;
     }
 
     /// <summary>One chunk of a WAV or AIFF. Pad: whether an odd one gets its pad byte.</summary>

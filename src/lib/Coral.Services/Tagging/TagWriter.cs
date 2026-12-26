@@ -13,6 +13,8 @@ public enum TagWriteOutcome
     ReadOnly,
     DriveGone,
     FormatLeftOut,
+    /// <summary>The file's type can't hold a value; the detail is the line for the user.</summary>
+    ValueLeftOut,
     ChangedSince,
     CheckFailed,
     /// <summary>Coral may not make files in the file's folder (permissions): its copy can't be made.</summary>
@@ -108,7 +110,14 @@ public class TagWriter(ILogger<TagWriter> logger)
     /// </summary>
     public Task<TagWriteResult> WriteCopyAsync(string path, string copy, TagChanges changes, FileStamp? expected, CancellationToken cancellationToken)
     {
-        changes = Normalize(changes);
+        try
+        {
+            changes = Normalize(changes, TagFormats.For(path));
+        }
+        catch (TagValueException e)
+        {
+            return Task.FromResult(new TagWriteResult(TagWriteOutcome.ValueLeftOut, e.Message));
+        }
         return WriteCopyCoreAsync(path, copy, expected, (format, source, target) => format.Write(source, target, changes),
             (format, original, temp) => VerifyAsync(path, temp, format, original, changes, cancellationToken));
     }
@@ -252,11 +261,12 @@ public class TagWriter(ILogger<TagWriter> logger)
 
     private sealed record AtlSeen(int Format, double DurationMs, string Title);
 
-    /// <summary>Empty values remove the tag, as null does; names are Coral's keys.</summary>
-    private static TagChanges Normalize(TagChanges changes) =>
+    /// <summary>Empty values remove the tag, as null does; names are Coral's keys; values are as the format stores them.</summary>
+    private static TagChanges Normalize(TagChanges changes, ITagFormat? format) =>
         changes with
         {
-            Tags = changes.Tags.ToDictionary(c => TagKeys.Normalize(c.Key), c => string.IsNullOrWhiteSpace(c.Value) ? null : c.Value),
+            Tags = changes.Tags.Select(c => new { Key = TagKeys.Normalize(c.Key), c.Value })
+                .ToDictionary(c => c.Key, c => string.IsNullOrWhiteSpace(c.Value) ? null : format == null ? c.Value : format.StoredAs(c.Key, c.Value)),
         };
 
     /// <summary>Why Coral can't write the file now, or null when it can (read-only, a format left out, a drive gone).</summary>

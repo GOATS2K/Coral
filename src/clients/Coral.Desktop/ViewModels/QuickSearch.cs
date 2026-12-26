@@ -22,6 +22,8 @@ public sealed partial class QuickRow(QuickKind kind, string title, string subtit
     public IReadOnlyList<Uri>? Mosaic { get; } = mosaic;
     /// <summary>The offline grey (<c>c:Offline.Target</c>).</summary>
     public MenuTarget? Target { get; } = target;
+    /// <summary>A track's row for its key and BPM (<c>TrackCells</c>); null on the rest.</summary>
+    public TrackRowViewModel? Track { get; } = target is TrackTarget t ? new TrackRowViewModel(t.Track, 0, null, null, () => { }) : null;
     public bool IsArtist => Kind == QuickKind.Artist;
     public bool IsPlaylist => Kind == QuickKind.Playlist;
     public bool IsCover => Kind is QuickKind.Track or QuickKind.Album;

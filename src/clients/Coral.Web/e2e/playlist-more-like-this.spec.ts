@@ -66,7 +66,7 @@ test('refresh asks again, and ✓ rows go back to +', async ({ page }) => {
   await expect(playlistRows(page)).toHaveCount(2)
   const loads = asked.n
   await section(page).getByRole('button', { name: 'Show more' }).click()
-  await expect(recRows(page)).toHaveCount(20)
+  await expect(recRows(page)).toHaveCount(suggestions.length)
 
   await section(page).getByRole('button', { name: 'New recommendations' }).click()
   await expect.poll(() => asked.n).toBe(loads + 1)
@@ -74,15 +74,15 @@ test('refresh asks again, and ✓ rows go back to +', async ({ page }) => {
   await expect(recRows(page)).toHaveCount(10)
 })
 
-test('Show more adds 10 rows up to 50', async ({ page }) => {
-  await recommend(page)
+test('Show more adds 50 rows until all are there', async ({ page }) => {
+  await recommend(page, Array.from({ length: 125 }, (_, i) => ({ ...suggestions[0], id: `more-${i}`, title: `More ${i}` })))
   await page.goto(`/playlists/${playlistId}`)
   const more = section(page).getByRole('button', { name: 'Show more' })
-  for (const n of [10, 20, 30, 40]) {
+  for (const n of [10, 60, 110]) {
     await expect(recRows(page)).toHaveCount(n)
     await more.click()
   }
-  await expect(recRows(page)).toHaveCount(50)
+  await expect(recRows(page)).toHaveCount(125)
   await expect(more).toHaveCount(0)
 })
 

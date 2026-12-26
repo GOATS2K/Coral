@@ -296,10 +296,9 @@ public class TrackDeliveryService : ITrackDeliveryService
             }
         }
 
-        var storedSize = request == null && File.Exists(track.AudioFile.FilePath)
-            ? new FileInfo(track.AudioFile.FilePath).Length
-            : (long?)null;
-        return new SyncJobTrack(dto, track.SearchText, plan, FileContainer(track, plan), transcodeId, storedSize, null);
+        var stored = request == null ? new FileInfo(track.AudioFile.FilePath) : null;
+        if (stored?.Exists == false) stored = null; // Exists reads the size and the time too
+        return new SyncJobTrack(dto, track.SearchText, plan, FileContainer(track, plan), transcodeId, stored, null);
     }
 
     private SyncJobDto ToDto(SyncJob syncJob, DeliveryLinkContext links)
@@ -339,7 +338,7 @@ public class TrackDeliveryService : ITrackDeliveryService
         }
 
         var status = DownloadStatus.Ready;
-        var size = track.StoredFileSize;
+        var size = track.StoredFile?.Length;
         int? queuePosition = null;
         string? error = null;
         if (track.TranscodeId != null)
@@ -369,6 +368,8 @@ public class TrackDeliveryService : ITrackDeliveryService
             TranscodeId = track.TranscodeId,
             QueuePosition = queuePosition,
             FileSizeInBytes = size,
+            FileName = track.StoredFile?.Name,
+            FileModifiedAt = track.StoredFile?.LastWriteTimeUtc,
             Link = FileLink(track.Track.Id, options, links),
             Error = error,
         };

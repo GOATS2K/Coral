@@ -31,6 +31,7 @@ internal sealed class DownloadTransfer(HttpClient http, DownloadFiles files)
             await using (var body = await response.Content.ReadAsStreamAsync(stop))
             await using (var file = files.Create(job.Part))
                 await Copy(body, file, clock, progress, stop);
+            if (job.Entry.FileModifiedAt is { } at) files.SetTime(job.Part, at.UtcDateTime);
             files.Move(job.Part, job.File);
             Console.Error.WriteLine($"[Downloads] saved {Path.GetFileName(job.File)}");
             return new FetchResult.Saved(files.Length(job.File));
@@ -48,7 +49,7 @@ internal sealed class DownloadTransfer(HttpClient http, DownloadFiles files)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"[Downloads] {job.Entry.Track.Title}: {e.Message}");
-            var result = Cleaned(new FetchResult.Failed(e.Message));
+            var result = Cleaned(new FetchResult.Failed(e.Message, e is IOException io && VelopackUpdater.IsDiskFull(io)));
             // The folder went away mid-download: wait for it, rather than failing the track.
             return files.Unwritable(job.Folder, create: job.MakesFolder) is { } gone
                 ? new FetchResult.FolderAway(gone) { Leftover = result.Leftover } : result;

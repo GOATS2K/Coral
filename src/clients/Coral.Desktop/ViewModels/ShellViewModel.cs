@@ -473,6 +473,7 @@ public sealed partial class ShellViewModel : ObservableObject
         StopListening().Forget();
         SignIn.Password = "";
         ForgetGpuOffer();
+        Downloads.Drags.Stop();
         _addMusicWaits = false;
         Modal = null;
         Toast = null;

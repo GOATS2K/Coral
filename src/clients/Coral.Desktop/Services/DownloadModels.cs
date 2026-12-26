@@ -13,8 +13,11 @@ public enum DownloadQuality { Ask, Original, Aac320 }
 /// <param name="Status">The server's status: Ready, Queued, Transcoding, Failed or Unavailable.</param>
 /// <param name="Link">A signed link; while the track transcodes, the server holds the request until it's ready.</param>
 /// <param name="SearchText">What the server's search finds the track by. Null: no answer from its server yet. Empty: the server has none.</param>
+/// <param name="FileName">The library's name of the file, when it comes as it is. Null: a transcode, or a list from before this was saved.</param>
+/// <param name="FileModifiedAt">When that file was last written, read before its bytes. The saved file gets this time.</param>
 public sealed record DownloadEntry(SimpleTrackDto Track, string? Container = null, long? Size = null, string Status = "Queued",
-    string? Link = null, string? Error = null, string? SearchText = null)
+    string? Link = null, string? Error = null, string? SearchText = null,
+    string? FileName = null, DateTimeOffset? FileModifiedAt = null)
 {
     /// <summary>
     /// The status once the file is saved: downloads.json then says what's on disk, with the file's size, which is the

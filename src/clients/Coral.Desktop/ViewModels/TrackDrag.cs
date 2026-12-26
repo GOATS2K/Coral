@@ -6,7 +6,8 @@ namespace Coral.Desktop.ViewModels;
 
 /// <summary>What is in the hand while tracks are dragged to a playlist: the cover and the title, or "4 tracks".</summary>
 /// <param name="Tracks">The tracks in list order. Asked for when they are needed: the Tracks page may have to load them.</param>
-public sealed record DraggedTracks(string Text, Uri? Cover, Func<Task<IReadOnlyList<SimpleTrackDto>>> Tracks);
+/// <param name="Count">How many tracks.</param>
+public sealed record DraggedTracks(string Text, Uri? Cover, Func<Task<IReadOnlyList<SimpleTrackDto>>> Tracks, int Count = 1);
 
 /// <summary>Dragging tracks onto a playlist in the sidebar (web: state/trackDrag.ts). The pointer's part, and the files for other apps, is Views/FileDrag.cs.</summary>
 public sealed partial class ShellViewModel
@@ -21,9 +22,11 @@ public sealed partial class ShellViewModel
     [ObservableProperty] private bool _railPlaylistsOpen;
 
     /// <summary>A row in the hand, with the whole pick when it is one of the picked rows.</summary>
-    public DraggedTracks DragOf(TrackRowViewModel row) =>
-        new(row.Picked && PickedRows.Count is > 1 and var count ? ModelExtensions.Count(count, "track") : row.Track.Title,
-            AlbumArt(row.Track.Album.Id), () => TracksToDrag(row));
+    public DraggedTracks DragOf(TrackRowViewModel row)
+    {
+        var count = row.Picked ? PickedRows.Count : 1;
+        return new(count > 1 ? ModelExtensions.Count(count, "track") : row.Track.Title, AlbumArt(row.Track.Album.Id), () => TracksToDrag(row), count);
+    }
 
     public DraggedTracks DragOf(SimpleTrackDto track) =>
         new(track.Title, AlbumArt(track.Album.Id), () => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([track]));

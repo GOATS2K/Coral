@@ -73,6 +73,8 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
     /// <summary>The path of the track's file on the server's disk. Admins only (403 otherwise), 404 for an unknown track.</summary>
     Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default);
+    /// <summary>The name, size and time of the track's file on the server now. For everyone, 404 for an unknown track.</summary>
+    Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default);
     /// <summary>The tracks the user hid from recommendations, newest first.</summary>
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
@@ -511,6 +513,9 @@ public sealed class CoralApi : ICoralApi
     public Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default) =>
         Get<TrackFileDto>($"api/tracks/{id}/file", ct);
 
+    public Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default) =>
+        Get<TrackFileInfoDto>($"api/tracks/{id}/file-info", ct);
+
     public Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default) =>
         Get<IReadOnlyList<ExcludedTrackDto>>("api/recommendations/excluded-tracks", ct);
 
@@ -851,6 +856,8 @@ public sealed class CoralApi : ICoralApi
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
             path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") || path.StartsWith("api/integrations") ||
             path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase) ||
+            // The file as it is now: a saved answer would hide that it changed.
+            path.EndsWith("/file-info") ||
             // Random answers, and every Find text is a new address. Offline, the Tracks page uses the downloads.
             path.StartsWith("api/tracks/shuffle") || path.StartsWith("api/tracks/page") ||
             // Offline, a search shows its first page.

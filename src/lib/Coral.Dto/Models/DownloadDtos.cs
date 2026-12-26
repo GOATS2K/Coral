@@ -44,6 +44,12 @@ public record DownloadTrackDto
     /// <summary>The file size, once known: the stored file, or the finished transcode.</summary>
     public long? FileSizeInBytes { get; init; }
 
+    /// <summary>The name of the file in the library, when it is delivered as it is. Null for a transcode.</summary>
+    public string? FileName { get; init; }
+
+    /// <summary>When that file was last written. Null for a transcode, and when the file isn't there.</summary>
+    public DateTime? FileModifiedAt { get; init; }
+
     /// <summary>The download URL. Null when unavailable.</summary>
     public string? Link { get; init; }
 

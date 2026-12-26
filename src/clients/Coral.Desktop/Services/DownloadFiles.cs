@@ -183,14 +183,27 @@ internal partial class DownloadFiles(string directory)
     /// <summary>Moves a file to its place, over an older one.</summary>
     public virtual void Move(string from, string to) => File.Move(from, to, overwrite: true);
 
-    /// <summary>Copies a file of the user's downloads to a .part file. When it ends, the bytes are on the drive.</summary>
+    /// <summary>Copies a file of the user's downloads, with its time, to a .part file. When it ends, the bytes are on the drive.</summary>
     public virtual async Task Copy(string from, string part, CancellationToken stop)
     {
         if (new FileInfo(from).LinkTarget is not null) throw new IOException("It is a link.");
-        await using var source = File.OpenRead(from);
-        await using var target = File.Create(part);
-        await source.CopyToAsync(target, stop);
-        target.Flush(flushToDisk: true);
+        await using (var source = File.OpenRead(from))
+        await using (var target = File.Create(part))
+        {
+            await source.CopyToAsync(target, stop);
+            target.Flush(flushToDisk: true);
+        }
+        SetTime(part, File.GetLastWriteTimeUtc(from));
+    }
+
+    /// <summary>
+    /// Gives a saved original the time of the server's file: with its size it tells whether the server's file changed since.
+    /// A drive that refuses costs only another fetch.
+    /// </summary>
+    public void SetTime(string path, DateTime utc)
+    {
+        try { File.SetLastWriteTimeUtc(path, utc); }
+        catch (Exception e) when (IsDiskError(e) || e is ArgumentException) { Console.Error.WriteLine($"[Downloads] time of {path}: {e.Message}"); }
     }
 
     /// <summary>For tests: how one file is deleted.</summary>

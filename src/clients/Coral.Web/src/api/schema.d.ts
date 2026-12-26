@@ -1975,7 +1975,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins. */
+        /** The name, size, last change and audio MD5 (FLAC) of the track's audio file, and its folder for admins. */
         get: operations["TrackFileInfo"];
         put?: never;
         post?: never;
@@ -2517,6 +2517,9 @@ export interface components {
             queuePosition?: number | null;
             /** Format: int64 */
             fileSizeInBytes?: number | null;
+            fileName?: string | null;
+            /** Format: date-time */
+            fileModifiedAt?: string | null;
             link?: string | null;
             error?: string | null;
         };
@@ -3471,6 +3474,8 @@ export interface components {
             fileName: string;
             /** Format: int64 */
             sizeInBytes: number;
+            /** Format: date-time */
+            modifiedAt?: string | null;
             audioMd5?: string | null;
             folder?: string | null;
         };

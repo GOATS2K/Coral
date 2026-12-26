@@ -10,9 +10,9 @@ export function FolderHeading({ folder }: { folder: string }) {
   return <li className="te-folder"><I.Folder size={16} /><span>{folder || 'Music folder'}</span></li>
 }
 
-/** "The files move to this folder, with the cover image." Disc folders (CD1, CD2) share the one image of their album folder. */
+/** "The files move to this folder, with everything else in the old one." `oldFolders`: how many folders go whole. */
 // eslint-disable-next-line react-refresh/only-export-components
-export function moveLine(files: number, folders: number, images: number) {
-  const covers = images === 0 ? '' : images === 1 ? ', with the cover image' : ', with the cover images'
-  return `${files === 1 ? 'The file moves' : 'The files move'} to ${folders === 1 ? 'this folder' : 'these folders'}${covers}.`
+export function moveLine(files: number, folders: number, oldFolders: number) {
+  const rest = oldFolders === 0 ? '' : `, with everything else in the old ${oldFolders === 1 ? 'one' : 'ones'}`
+  return `${files === 1 ? 'The file moves' : 'The files move'} to ${folders === 1 ? 'this folder' : 'these folders'}${rest}.`
 }

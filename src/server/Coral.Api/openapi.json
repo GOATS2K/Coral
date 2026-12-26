@@ -8938,8 +8938,8 @@
       },
       "NamesCheckDto": {
         "required": [
-          "coverImages",
           "folders",
+          "oldFolders",
           "problems"
         ],
         "type": "object",
@@ -8950,7 +8950,7 @@
               "$ref": "#/components/schemas/NameProblem"
             }
           },
-          "coverImages": {
+          "oldFolders": {
             "type": "integer",
             "format": "int32"
           },

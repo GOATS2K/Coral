@@ -58,6 +58,7 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
         {
             var before = i;
             if (await One(api, tracks[i], f => progress((before + f) / tracks.Count), stop) is { } path && !paths.Contains(path)) paths.Add(path);
+            progress((i + 1d) / tracks.Count);
         }
         return paths;
     }

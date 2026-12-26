@@ -576,6 +576,22 @@ public sealed class DownloadWorkerTests : IDisposable
         AssertOnlyIn(Elsewhere, store, item, Music);
     }
 
+    /// <summary>A drag into another app tells by the time whether the server's file is still the same.</summary>
+    [AvaloniaFact]
+    public async Task ACopyToAnotherDriveKeepsTheFilesTime()
+    {
+        var (store, item) = await Downloaded(1, time: _time);
+        var id = item.Entries[0].Track.Id;
+        var written = new DateTime(2024, 5, 1, 10, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(store.Local(id)!, written);
+        await store.MoveTo(Elsewhere);
+        await MoveEnded();
+        await store.Look();
+        Assert.StartsWith(Elsewhere, store.Local(id));
+        Assert.Contains("copy", _files.Calls);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(store.Local(id)!));
+    }
+
     /// <summary>Windows doesn't delete the playing file: its copy is complete, so only the delete is tried again.</summary>
     [AvaloniaFact]
     public async Task AnOldFileInUseIsCopiedOnce()

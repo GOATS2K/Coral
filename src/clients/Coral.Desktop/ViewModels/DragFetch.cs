@@ -57,8 +57,8 @@ public sealed partial class ShellViewModel
         if (fetch.Toast is not null)
         {
             if (Toast == fetch.Toast) Toast = null;
-            // With tracks in the hand again there is nothing to say: that drag has the files too
-            if (fetch.Done && Dragged is null) ShowReady(fetch);
+            // With the same tracks in the hand again there is nothing to say: that drag has the files too
+            if (fetch.Done && Dragged?.HasTracksOf(dragged) != true) ShowReady(fetch);
         }
         return fetch.Done ? files : null;
 

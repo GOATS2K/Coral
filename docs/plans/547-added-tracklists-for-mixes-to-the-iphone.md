@@ -20,7 +20,7 @@ This branch, with the tracklist read from a file:
 
 - The page, the mini player, the full player and the tracklist show the tune of the moment, as in the pictures.
 - **A fault to fix in the build:** a tap on a tune of a mix that isn't playing starts the mix at 0:00. The seek comes before
-  the audio is loaded and is lost.
+  the audio is loaded and is lost. By the code, every seek while a track loads is lost, also one from another device.
 
 Not done: I could not open the web app. Chrome does not start in this task's sandbox. I read the web's code and its rules.
 
@@ -51,7 +51,7 @@ branch has it. The pictures were taken on the merged code. The client is generat
 - Like an album's page: cover, title, artist, "Mix · 1 h · 29 of 34 tracks known · 5 maybe", Play, download, the tunes.
   `AlbumView`'s cover and sliding panel move to `CoverPage`, and both pages use it.
 - A tap on a tune plays the mix from there. `Player.play` gets a start position, which `load` already takes. On another
-  device it sends PlayTracks, then Seek, as the web does.
+  device it sends PlayTracks, then Seek, as the web does. See "Seek while a track loads" for the device that gets them.
 - A tune's ··· is the track menu, with "This is right" first for a Maybe. A tune with no track in the library has no ···.
 - States: Coral looks, waits, learns the library, can't read the file, or found nothing. Try again calls `/find`.
 - It opens from a track's menu ("Go to tracklist") and from the mix's name at the top of the full player.
@@ -71,14 +71,30 @@ branch has it. The pictures were taken on the merged code. The client is generat
 - In a double it shows the first tune, as the full player's title does.
 - Next and Previous go from tune to tune: they already run the same code as the buttons.
 
-### 5. Play on
+### 5. Seek while a track loads
+
+A tap on a tune, Next, the lock screen and another device can all seek before the audio is there. As `startsAt` on the web:
+
+- `load` keeps where it starts in one value, `startsAt`, until mpv says the file is loaded.
+- A seek in that time moves `startsAt` and the seek bar. Before the link is there, `load` then gives mpv the new start. When
+  mpv has the link but not yet the file, it refuses a seek, so the seek is sent when the file is loaded.
+- The retry after "Can’t reach your Coral server" loads at `startsAt`. Today it starts at 0:00.
+- So PlayTracks and Seek right after each other, from web, desktop or another iPhone, start this iPhone at the tune.
+
+This is in `Player`, for every track, not only mixes.
+
+### 6. Play on
 
 The position and the queue already come from the other device, so the same code finds the tune. Next sends a Seek to it. To
 check: another device plays the mix, and the phone shows and skips its tunes.
 
-### 6. Plays
+### 7. Plays
 
-No change. A tune inside a mix logs no play, as on web and desktop. A test checks that Next inside a mix sends none.
+- A mix started from a tune logs one play of the mix, as on the web, so it is in the history and on Last.fm. Today `load` logs
+  a play only when it starts at 0:00.
+- The one start that logs nothing is a track taken over from another device: that device logged it. `resume` tells `load` so,
+  in place of the check for 0:00. A retry of such a load logs nothing either.
+- A tune inside a mix logs no play of its own, as on web and desktop. Going from tune to tune stays the same play.
 
 ## Copy
 
@@ -106,7 +122,7 @@ VoiceOver: a row is "title, artist, Maybe, 10:15, Playing". The pill is "Maybe. 
 - New: `Coral/App/Tracklists.swift`, `Coral/Player/MixTracklist.swift`, `Coral/UI/Library/MixPage.swift`, `MixCard.swift`,
   `CoverPage.swift`, `MixDesign.swift` (previews), `Coral/UI/NowPlaying/MixTracklistSection.swift`
 - `Coral/App`: `AppModel`, `LibraryStore`, `Navigation`, `CoralApp`, `Favourites`
-- `Coral/Player`: `Player`, `Player+LockScreen`, `NowPlayingInfo`
+- `Coral/Player`: `Player`, `Player+Engine` (the start, the retry, the play), `Player+PlayOn`, `Player+LockScreen`, `NowPlayingInfo`
 - `Coral/UI`: `MiniPlayer`, `Library/AlbumView`, `Library/PageParts`, `Library/TrackMenuItems`, `NowPlaying/NowPlayingView`,
   `NowPlaying/NowPlayingParts`
 - `openapi/openapi-generator-config.yaml`: `Mixes`, `Mix`, `FindTracksAgain`, `SaveTunes`, and `Coral/API/Generated`
@@ -121,14 +137,19 @@ No change to the server.
   - `TracklistsTests` (new, on the fake server of the Tracks tests): load, 404, a failed load keeps the saved one, saved and
     gone after sign out, confirm, 409, a failed save goes back, offline sends nothing, a late answer after sign out.
   - `NowPlayingInfoTests`, `LockScreenCommandTests`, `PlayerNowPlayingTests`: a tune, "ID - ID", the change of tune, Next.
-  - `PlayReportTests`: Next in a mix logs no play. `HubMessageTests`: Next in a mix on another device sends a Seek.
+  - `PlayReportTests`: a mix started from a tune logs one play, of the mix. Next in it logs no other. A track taken over
+    from another device logs none, also after a retry.
+  - `PauseWhileLoadingTests` (real mpv, a link the test holds back): a seek before the link, a seek between the link and the
+    loaded file, two seeks in a row (the last one wins), a seek while the server is gone and it comes back, and PlayTracks
+    then Seek from another device. Each plays from the right time. A plain start still begins at 0:00.
+  - `HubMessageTests`: Next in a mix on another device sends a Seek.
 - **UI** (`MixUITests`, new): from a track's menu open the page, tap a tune, read it in the mini and full player, Next,
   Previous, open the page from the player. It skips with no tracklist on the server.
 - **The code that uses what I change:** `LibraryUITests` and the album shot cases (`CoverPage`), `PlaybackUITests`,
   `PlayOnUITests`, `LibraryStoreTests`, `NavigationLightingTests`. PR checks run the rest.
 - **As a user, about 15 minutes** on the simulator with a real mix: play from a tune, skip, scrub, the lock screen, confirm a
   Maybe and see it on the server, download the mix and play it offline, open one that isn't on the phone, play it on another
-  device. Light, dark and the largest text.
+  device, and from another device tap a tune while the iPhone plays. The mix is once in the history. Light, dark and the largest text.
 - `scripts/lint.sh` in CI: this Mac has no swiftlint.
 
 ## Open questions
@@ -153,6 +174,6 @@ No change to the server.
 
 ## Size
 
-About 900 lines of app code, without tests, previews, docs and the generated client. About 650 are written on this branch:
-300 from the approved player, the rest the page. About 90 of those only moved out of `AlbumView` and `PlayShuffle`. About 250
+About 930 lines of app code, without tests, previews, docs and the generated client. About 650 are written on this branch:
+300 from the approved player, the rest the page. About 90 of those only moved out of `AlbumView` and `PlayShuffle`. About 280
 are still to write.

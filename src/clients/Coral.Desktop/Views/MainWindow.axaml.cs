@@ -60,7 +60,7 @@ public partial class MainWindow : Window
             if (_clearsPick) Shell?.ClearPick();
             _clearsPick = false;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        _ = new TrackDrag(this);
+        _ = new FileDrag(this);
         AddHandler(Gestures.HoldingEvent, (_, e) =>
         {
             if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
@@ -463,7 +463,7 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>A plain press on one of several picked rows: the pick stays until the button is up, as it may be dragged (<see cref="TrackDrag"/>).</summary>
+    /// <summary>A plain press on one of several picked rows: the pick stays until the button is up, as it may be dragged (<see cref="FileDrag"/>).</summary>
     private bool _clearsPick;
 
     /// <summary>A left press on a track row: with Ctrl/⌘ or Shift it picks and the row doesn't press (no play); a plain one clears the pick.</summary>

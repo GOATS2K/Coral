@@ -83,11 +83,8 @@ These lines get a new place or time:
 421 (branch `feat/drag-files-out`) drags tracks into other apps as files, with Avalonia's `DragDrop`. Its `Views/FileDrag.cs`
 becomes the one drag for both.
 
-- **421 is in main when the build starts:** build on `FileDrag`, as below.
-- **421 is still open** (it was when this was built): do not merge its branch. A small `Views/TrackDrag.cs` does the drag to playlists alone, with
-  Avalonia's `DragDrop`, the marker, the same 8px and the same start rules. It has no files. What it needs from 421
-  (the pick that stays on a press, `TracksToDrag`) is copied word for word, so the two are easy to join. Whichever merges
-  second joins them into one drag.
+- **421 is in main:** `FileDrag` does both, as below. 421 merged first, so the two drags were joined when main came in, and
+  the small `Views/TrackDrag.cs` of the build is gone.
 
 With 421 in main these are done, so they are out of this task:
 
@@ -146,7 +143,7 @@ Checked before 421, in Avalonia 11.3.23's source and with a throwaway test on th
   the narrow sidebar, scrolling. A playlist row and an Up next row that
   reach the sidebar, and a reorder that still works. A greyed row that reorders and never reaches another playlist. No files,
   a slow file lookup, files from another app over a playlist, and a drag outside the window that still gives the files. Run
-  with them (without 421 the same cases go in a new `TrackDragTests`, less the ones about files): `PickRows`, `PlaylistReorder`, `Offline`, `ResizableBars`, `Tablet`, the mix and the Up next tests.
+  with them (the cases without files are in `TrackDragTests`): `PickRows`, `PlaylistReorder`, `Offline`, `ResizableBars`, `Tablet`, the mix and the Up next tests.
 - `TrackDragViewTests` (on this branch) draws the desktop states with real music.
 - The pull request's checks run the whole suites.
 - By hand on real machines, before merge: files into another app and tracks to a playlist, on Windows and macOS, and a pen on

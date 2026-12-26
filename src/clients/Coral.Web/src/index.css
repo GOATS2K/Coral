@@ -1048,7 +1048,13 @@ dialog.qs::backdrop { background: var(--scrim); }
 .qs-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .qs-t b { font-size: 15px; line-height: 20px; font-weight: 400; }
 .qs-t i { font-style: normal; font-size: 13px; line-height: 18px; color: var(--secondary); }
-.qs-act { flex: none; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.qs-row .k, .qs-row .bpm { flex: none; font-size: 13px; line-height: 18px; color: var(--secondary); white-space: nowrap; }
+.qs-row .k.camelot { width: 48px; }
+.qs-row .k.traditional, .qs-row .bpm { width: 80px; }
+.qs-row .bpm { text-align: right; }
+/* Keeps its place on every row, so nothing moves with the selection */
+.qs-act { flex: none; width: 34px; text-align: right; font-size: 13px; line-height: 18px; color: var(--secondary); visibility: hidden; }
+.qs-row.sel .qs-act { visibility: visible; }
 .qs-sep { height: 1px; background: var(--hairline); margin: 8px 12px; }
 .qs-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 24px; text-align: center; box-shadow: inset 0 1px 0 var(--hairline); }
 .qs-state b { font-size: 17px; line-height: 22px; font-weight: 600; }

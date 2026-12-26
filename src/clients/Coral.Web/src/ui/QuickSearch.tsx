@@ -7,8 +7,9 @@ import { keys, usePlaylists } from '../api/queries'
 import { rememberAlbums, trackArtists, trackArtwork } from '../lib/albums'
 import { artistLine } from '../lib/format'
 import { useDelayed } from '../lib/hooks'
+import { bpmLabel, bpmText, keyLabel, keyText } from '../lib/musicalKey'
 import * as engine from '../player/engine'
-import { albumsAtom } from '../state/atoms'
+import { albumsAtom, keyNotationAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
 import { menuAtom } from '../state/menu'
 import { isMac, quickSearchOpenAtom, type QuickItem, type QuickView } from '../state/quickSearch'
 import { Cover, Mosaic } from './Cover'
@@ -236,7 +237,7 @@ function QuickSearchPanel({ view, onText, onKeyDown, onClose, onHover, onPick, o
             aria-selected={view.selected === view.items.length} {...rowProps(view.items.length)}>
             <span className="qs-art icon"><I.Search size={20} /></span>
             <span className="qs-t"><b className="ell">Show all results</b></span>
-            {view.selected === view.items.length && <span className="qs-act">Open</span>}
+            <span className="qs-act">Open</span>
           </div>
         </div>
       )}
@@ -261,12 +262,20 @@ function Row({ id, item, selected, ...on }: {
   onMouseMove: () => void; onMouseDown: (e: React.MouseEvent) => void; onClick: () => void
 }) {
   const albums = useAtomValue(albumsAtom)
+  const notation = useAtomValue(keyNotationAtom)
+  const showKey = useAtomValue(showKeyAtom)
+  const showBpm = useAtomValue(showBpmAtom)
   const { art, title, line } = describe(item, albums)
+  const track = item.kind === 'track' ? item.track : undefined
+  const description = track && [showKey && keyLabel(track, notation), showBpm && bpmLabel(track)].filter(Boolean).join('. ')
   return (
-    <div className={`qs-row${selected ? ' sel' : ''}`} id={id} role="option" aria-selected={selected} {...on}>
+    <div className={`qs-row${selected ? ' sel' : ''}`} id={id} role="option" aria-selected={selected}
+      {...(description ? { 'aria-description': description } : {})} {...on}>
       {art}
       <span className="qs-t"><b className="ell">{title}</b><i className="ell">{line}</i></span>
-      {selected && <span className="qs-act">{item.kind === 'track' ? 'Play' : 'Open'}</span>}
+      {track && showKey && <span className={`k num ${notation}`} aria-hidden="true">{keyText(track, notation)}</span>}
+      {track && showBpm && <span className="bpm num" aria-hidden="true">{bpmText(track)}</span>}
+      <span className="qs-act">{track ? 'Play' : 'Open'}</span>
     </div>
   )
 }

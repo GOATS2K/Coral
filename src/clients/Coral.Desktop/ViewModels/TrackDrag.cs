@@ -5,10 +5,10 @@ using Coral.Desktop.Services;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>What is in the hand while tracks are dragged to a playlist: the cover and the title, or "4 tracks".</summary>
-/// <param name="Tracks">The tracks in list order. Asked for at the drop: the Tracks page may have to load them.</param>
+/// <param name="Tracks">The tracks in list order. Asked for when they are needed: the Tracks page may have to load them.</param>
 public sealed record DraggedTracks(string Text, Uri? Cover, Func<Task<IReadOnlyList<SimpleTrackDto>>> Tracks);
 
-/// <summary>Dragging tracks onto a playlist in the sidebar (web: state/trackDrag.ts). The pointer's part is Views/TrackDrag.cs.</summary>
+/// <summary>Dragging tracks onto a playlist in the sidebar (web: state/trackDrag.ts). The pointer's part, and the files for other apps, is Views/FileDrag.cs.</summary>
 public sealed partial class ShellViewModel
 {
     /// <summary>The tracks in the hand; null when nothing is dragged.</summary>

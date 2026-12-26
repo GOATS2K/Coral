@@ -28,7 +28,7 @@ import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { MixPage, MixPanel } from './ui/Tracklist'
 import { shownMixAtom } from './state/tracklist'
-import { usePlayingMix } from './lib/mixes'
+import { mixMoved, useFoundMixes, usePlayingMix } from './lib/mixes'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
@@ -71,9 +71,10 @@ function Shell() {
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
   usePlayingMix()
+  useFoundMixes()
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
   // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
-  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished(), mix: (id) => void mixesChanged(id) }), [])
+  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished(), mix: (id) => void mixesChanged(id), mixMoved }), [])
   useEffect(() => {
     const stop = onLibrary(scanListener)
     return () => { stop(); clearScans() }

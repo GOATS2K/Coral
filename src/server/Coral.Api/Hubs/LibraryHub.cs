@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Coral.Dto.Models;
 using Coral.Services;
 using Microsoft.AspNetCore.SignalR;
 
@@ -11,6 +12,8 @@ public interface ILibraryHubClient
     Task LibraryScanFailed(ScanFailedDto scanFailed);
     /// <summary>A mix's tracklist or state changed.</summary>
     Task MixChanged(Guid trackId);
+    /// <summary>The search of a mix is this far.</summary>
+    Task MixMoved(Guid trackId, MixProgressDto progress);
 }
 
 /// <summary>Only admins get a music folder's path (LibraryName). For everyone else it is empty.</summary>

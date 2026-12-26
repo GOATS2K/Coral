@@ -43,7 +43,7 @@ public interface IUserPlaylistService
     /// <paramref name="seed"/> on the same library gives the same list; without one each call draws a new list.
     /// Null when the playlist isn't found.
     /// </summary>
-    Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId, int? seed = null);
+    Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId, int? seed = null, int limit = PlaylistRecommender.DefaultLimit);
 }
 
 public class UserPlaylistService : IUserPlaylistService
@@ -264,7 +264,8 @@ public class UserPlaylistService : IUserPlaylistService
         return await Result(userId, playlistId);
     }
 
-    public async Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId, int? seed = null)
+    public async Task<List<SimpleTrackDto>?> GetRecommendations(Guid userId, Guid playlistId, int? seed = null,
+        int limit = PlaylistRecommender.DefaultLimit)
     {
         // Only the entries: the page's mosaics, artwork and favourites aren't needed here
         var playlist = await Owned(userId)
@@ -285,7 +286,7 @@ public class UserPlaylistService : IUserPlaylistService
             .Select(t => t.TrackId)
             .Distinct()
             .ToList();
-        var picks = await _recommender.Recommend(newestFirst, new Random(seed ?? Random.Shared.Next()));
+        var picks = await _recommender.Recommend(newestFirst, new Random(seed ?? Random.Shared.Next()), limit);
         if (picks.Count == 0)
         {
             return [];

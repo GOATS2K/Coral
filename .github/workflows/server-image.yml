@@ -10,7 +10,8 @@ name: server-image
 # tags: :latest and :sha-<short>. Only main pushes, so unmerged code never becomes latest. The build cache is in the
 # same package as :cache-amd64 and :cache-arm64 (registry caches: no 10 GB limit, unlike the Actions cache).
 #
-# The Release workflow calls it on a tag, with Coral's Last.fm key: then the tags are :<version> and :release. The key
+# The Release workflow calls it on a tag, with Coral's Last.fm key: then the tag is :<version>, and that workflow points
+# :release at it when it publishes. The key
 # comes in as Docker build secrets, so no layer history and no build argument has it. That run writes no build cache:
 # the cache is public, and main's image must not get the key from it.
 on:
@@ -131,7 +132,7 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: |
           if [ -n "$RELEASE" ]; then
-            tags=(-t "$IMAGE:$RELEASE" -t "$IMAGE:release")
+            tags=(-t "$IMAGE:$RELEASE")
           else
             tags=(-t "$IMAGE:sha-${SHA::7}")
             if [ "$REF" = refs/heads/main ]; then tags+=(-t "$IMAGE:latest"); fi

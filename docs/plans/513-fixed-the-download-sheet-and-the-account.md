@@ -23,6 +23,7 @@ I then opened the pages and sheets one by one. "Fix" is in this task. "Later" is
 | Queue | Play and Shuffle are tall columns with one letter on each line. Clear is "C…" | Fix |
 | Now playing, More options | The menu ends at the screen's edge and does not scroll. Labels are cut ("Add to q…", "Downlo…") | Fix |
 | Play on | Rows have a fixed height and names are cut. The sheet does not scroll, so with more devices AirPlay would end up off the screen (from the code; I had one device) | Fix |
+| Sort menus on Albums, Artists, Playlists, Labels and Tracks | 250pt wide with fixed 44pt rows: "Downloaded only" and "Recently added" are cut (from the review) | Fix |
 | Search | The four scopes are "…", "…", "A…", "…" | Fix |
 | Settings, your account | The name is cut by the card's top edge and touches the row below | Fix |
 | Settings rows | The icon tile and the arrow leave too little room for the title, so words break ("Ap-pear-ance", "Downl-oads") | Fix |
@@ -63,13 +64,13 @@ missing on GitHub. No code is copied. The build starts after its merge, and chec
 
 ## What changes
 
-### 1. Sheets as high as their content (`FittedSheet`, new)
+### 1. Sheets as high as their content (`FittedSheet`, in the new `LargeText.swift`)
 
 - One modifier for the download sheet and Play on. The content is in a `ScrollView`, and its measured height is the sheet's
   `.height` detent. iOS limits that to the screen. It scrolls only when the content is higher.
 - An optional bottom part stays outside the scrolling content. Download goes there, so it is always on the screen.
 - The first height is the one of today (306, 352 and 340), so the sheet does not jump when it opens. At the default size it looks as today.
-- **Download sheet**: at the accessibility sizes the title may take two lines, and the size goes under the format.
+- **Download sheet**: at the accessibility sizes the title wraps, and the size goes under the format.
 - **Play on**: rows get a minimum height of 46pt, and names wrap.
 
 ### 2. The account circle
@@ -82,10 +83,13 @@ size. Touch and hold shows it large (`accessibilityShowsLargeContentViewer`), as
 All follow what the app does already: at the accessibility sizes, things beside each other go under each other.
 
 - **Stacked**: a hidden track and its button; the Queue's three pills; the offline card's buttons; "Load ahead" and "Tracks at
-  once" (one shared row); a mood's name and percent over its bar.
+  once" (one shared row); a mood's name over its bar and percent; key and BPM.
 - **Play and Shuffle**: `PlayShuffle` stacks by itself at these sizes. Callers no longer need `stacked`, except the album page, which
   picks by the room it has.
-- **More options**: the menu scrolls, labels wrap, and the detail goes under the label.
+- **More options**: the menu scrolls, labels wrap, and the detail goes under the label. The scroll view is only as high as the
+  menu (`FittedScroll`), so a tap on the dimmed page below it still closes it.
+- **Sort menus** (`SortMenu`): rows get a minimum height of 44pt, and the text wraps. At the accessibility sizes the menu is as wide as the
+  page, the download glyph beside "Downloaded only" is left out so its words stay whole, and the menu scrolls when it needs more room.
 - **Search**: the scopes keep their full words in a row that scrolls sideways.
 - **Sheet titles**: `SheetTitle` moves to its own line under the buttons. The five sheets share one `SheetBar`, which replaces
   their five copies of it.
@@ -108,7 +112,7 @@ No line changes.
 
 ## Files (in `src/clients/Coral.iOS`)
 
-- New: `Coral/UI/FittedSheet.swift`, `Coral/UI/LargeTextDesign.swift` (fake data for the shot cases)
+- New: `Coral/UI/LargeText.swift` (the sheet, the scroll view and the stacks), `Coral/UI/LargeTextDesign.swift` (fake data for the shot cases)
 - `Coral/UI`: `DownloadsView`, `HubView`, `SearchView`, `QueueView`, `MiniPlayer`, `LibraryTabs`, `OfflineViews`, `TrackDetails`
 - `Coral/UI/NowPlaying`: `PlayOnSheet`, `MoreOptionsMenu`, `UpNextRows`
 - `Coral/UI/Library`: `PageParts`, `AlbumView`; `Coral/UI/LibraryTab/GroupPages`
@@ -126,7 +130,7 @@ No line changes.
 - **The same at the default size**: the existing cases before and after, compared pixel by pixel. New cases for the download sheet, Play on,
   More options, Queue and the header, shot on main too.
 - **UI**, new `LargeTextUITests` with the largest text: the download sheet's button can be tapped and the download starts; More
-  options' last row can be reached; the title of Add to playlist is there. It is a new class, so the shared test code
+  options scrolls to its last rows and closes with a tap beside it, and at the default size with a tap below it; the title of Add to playlist is there. It is a new class, so the shared test code
   does not change.
 - **UI classes of the code that uses it**: `DownloadsUITests`, `BackgroundDownloadsUITests`, `PlayOnUITests`,
   `QueueUITests`, `UpNextUITests`, `PlaylistsUITests`, `SettingsUITests`, `TracksUITests`, `LibraryTabUITests`, `OfflineUITests`,

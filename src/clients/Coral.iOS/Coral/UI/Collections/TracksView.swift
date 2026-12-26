@@ -53,7 +53,7 @@ struct TracksView: View {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                     ForEach(list.groups) { g in
                         Text(g.letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
-                            .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+                            .frame(minHeight: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                         // Keyed by track: keyed by place in the list, a search showed the old list's rows in places.
                         ForEach(list.rows(g)) { r in
                             LibraryTrackRow(track: r.track, marked: local) {

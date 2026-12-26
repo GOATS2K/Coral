@@ -16,13 +16,11 @@ struct NewPlaylistSheet: View {
     var body: some View {
         let ok = !name.trimmingCharacters(in: .whitespaces).isEmpty && !saving
         VStack(spacing: 0) {
-            HStack {
+            SheetBar(title: "New playlist") {
                 Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
-                Spacer()
+            } trailing: {
                 Button("Create") { create() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : NewPlaylistInk.disabled).disabled(!ok)
             }
-            .overlay { SheetTitle(text: "New playlist") }
-            .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             Group {
                 if let seed {
                     Cover(url: app.api?.url(app.catalog.artwork(seed.album.id)?.medium), radius: 16)

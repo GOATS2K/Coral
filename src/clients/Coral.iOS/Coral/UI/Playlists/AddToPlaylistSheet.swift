@@ -11,9 +11,7 @@ struct AddToPlaylistSheet: View {
     var body: some View {
         let store = app.playlists
         VStack(spacing: 0) {
-            HStack { Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg); Spacer() }
-                .overlay { SheetTitle(text: "Add to playlist") }
-                .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
+            SheetBar(title: "Add to playlist") { Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg) } trailing: {}
             ScrollView {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {

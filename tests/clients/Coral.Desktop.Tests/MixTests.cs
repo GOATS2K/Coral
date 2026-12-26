@@ -372,6 +372,29 @@ public class MixTests
     }
 
     [AvaloniaFact]
+    public async Task TheChosenMatchKeepsItsKeyAndBpmInLine()
+    {
+        _mix = _mix with { Tunes = [Tune(0, _harbour) with { Matches = [_rain, _harbour, _tide] }] };
+        var ui = await Playing(0);
+        ui.Shell.TrackInfo.ShowKey = ui.Shell.TrackInfo.ShowBpm = true;
+        var window = ui.Window(1280, 800);
+        try
+        {
+            var page = await Page(ui);
+            page.Tracklist.Rows[0].ChooseCommand.Execute(null);
+            await Shot(window, "mix-chosen");
+            var cells = window.GetVisualDescendants().OfType<TrackCells>().Where(c => c.IsEffectivelyVisible && c.FindAncestorOfType<TracklistDialogs>() is not null)
+                .Select(c => c.TranslatePoint(default, window)!.Value.X).ToList();
+            Assert.Equal(3, cells.Count);
+            Assert.Single(cells.Distinct());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();

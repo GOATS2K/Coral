@@ -91,16 +91,19 @@ public partial class TagEditService
         var rest = RestMoves(order, musicFolders);
         var folders = new FolderNames(files.SelectMany(f => new[] { f.Path, f.Target })
             .Concat(rest.SelectMany(r => r.Files).SelectMany(f => new[] { f.Path, f.Target })));
+        var stayed = new List<string>();
         foreach (var file in order)
         {
             _progress.Set(userId, SaveKind.Tags, results.Count, files.Count);
             var renamed = await RenameOne(userId, record,
                 new TagStep { Path = file.Path, Target = file.Target, TrackId = file.TrackId, Renames = true }, file.Root, folders);
             results.Add(Result(file, renamed));
+            if (!renamed.Ok)
+                stayed.Add(file.Path);
             if (renamed.Ok && File.Exists(AbletonFile(file.Path)))
                 await MoveAlong(userId, record, AbletonFile(file.Path), AbletonFile(file.Target), file.Root, folders, results);
         }
-        var left = await MoveRest(userId, record, rest, folders, results);
+        var left = await MoveRest(userId, record, rest, stayed, folders, results);
         await RemoveEmptied(record.Steps.Select(s => FolderOf(s.Path)), order.Where(f => f.Moves).Select(f => FolderOf(f.Target)).Concat(left), musicFolders);
         Finish(userId, record);
         var saved = results.Count(r => r.Outcome == FileOutcome.Saved);

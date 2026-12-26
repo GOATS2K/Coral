@@ -169,6 +169,7 @@ public partial class TagEditService
     private static List<RestFolder> RestMoves(List<NewName> files, List<string> musicFolders)
     {
         var goesTo = files.ToDictionary(f => f.Path, f => AlbumIdentity.AlbumDirectory(f.Target));
+        var goesIn = files.ToDictionary(f => f.Path, f => FolderOf(f.Target));
         var rest = new List<RestFolder>();
         foreach (var album in files.Where(f => f.Moves).GroupBy(f => goesTo[f.Path]))
         {
@@ -184,11 +185,12 @@ public partial class TagEditService
                 Collect(folder, from, album.Key);
                 folders.Add(folder);
             }
-            // The cover: Coral looks for it next to the music and in the album's folder
+            // The cover: Coral looks for it next to the music and in the album's folder. A disc that keeps music keeps its own
             var others = folders.SelectMany(f => f.Files).ToList();
             if (AlbumArtworkSource.FolderImage(album.Key) == null && !others.Any(f => FolderOf(f.Target) == album.Key && AlbumArtworkSource.IsImage(f.Path))
                 && album.Select(f => FolderOf(f.Path)).Distinct().Order(StringComparer.Ordinal).Select(AlbumArtworkSource.FolderImage)
-                    .Select(image => others.Find(f => f.Path == image)).FirstOrDefault(f => f != null) is { } cover)
+                    .Select(image => others.Find(f => f.Path == image))
+                    .FirstOrDefault(f => f != null && MusicIn(FolderOf(f.Path), below: false).All(m => FolderAfter(m) != FolderOf(f.Path))) is { } cover)
                 cover.Target = Path.Combine(album.Key, Path.GetFileName(cover.Path));
             folders.ForEach(f => f.Files.RemoveAll(file => file.Path == file.Target));
             rest.AddRange(folders);
@@ -212,12 +214,16 @@ public partial class TagEditService
                 }
             }
 
-            // Where a folder's music goes, when that is a disc folder no other music goes to
+            // Where all of a folder's music goes, when that is a disc folder with no other music, also none that is there already
             string? DiscFolderOf(string folder) =>
                 album.FirstOrDefault(f => FolderOf(f.Path) == folder) is { } one && FolderOf(one.Target) is var disc && disc != album.Key
-                && album.All(f => FolderOf(f.Path) == folder == (FolderOf(f.Target) == disc)) ? disc : null;
+                && MusicIn(folder, below: false).All(m => FolderAfter(m) == disc)
+                && album.Select(f => f.Path).Concat(Directory.Exists(disc) ? MusicIn(disc, below: false) : [])
+                    .All(m => FolderOf(m) == folder || FolderAfter(m) != disc) ? disc : null;
         }
         return rest;
+
+        string FolderAfter(string music) => goesIn.GetValueOrDefault(music) ?? FolderOf(music);
     }
 
     /// <summary>
@@ -236,8 +242,8 @@ public partial class TagEditService
         bool HasName(string folder) => AlbumIdentity.Normalize(Path.GetFileName(folder)).Contains(AlbumIdentity.Normalize(album.Name));
     }
 
-    private static IEnumerable<string> MusicIn(string folder) =>
-        Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Where(DirectoryScanner.IsAudioPath);
+    private static IEnumerable<string> MusicIn(string folder, bool below = true) =>
+        Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = below, AttributesToSkip = 0 }).Where(DirectoryScanner.IsAudioPath);
 
     /// <summary>How many old album folders have other files that go along; 0 when something stays in a folder that files leave.</summary>
     private static int OldFolders(List<NewName> files, List<RestFolder> rest)
@@ -259,14 +265,16 @@ public partial class TagEditService
     }
 
     /// <summary>After the music: the rest of the folders it all left.</summary>
+    /// <param name="stayed">The music that could not be renamed.</param>
     /// <returns>The folders that are left, for <see cref="RemoveEmptied"/>.</returns>
-    private async Task<List<string>> MoveRest(Guid userId, TagOperation record, List<RestFolder> rest, FolderNames names, List<FileResultDto> results)
+    private async Task<List<string>> MoveRest(Guid userId, TagOperation record, List<RestFolder> rest, List<string> stayed, FolderNames names, List<FileResultDto> results)
     {
         var left = new List<string>();
         foreach (var folder in rest)
         {
             // A file that stayed keeps the rest with it. The new folder can be below the old one
-            if (MusicIn(folder.From).Any(m => AlbumIdentity.AlbumDirectory(m).Normalize() != folder.To.Normalize()))
+            if (stayed.Any(m => ScanPaths.IsInside(m, folder.From))
+                || MusicIn(folder.From).Any(m => AlbumIdentity.AlbumDirectory(m).Normalize() != folder.To.Normalize()))
                 continue;
             foreach (var file in folder.Files)
                 await MoveAlong(userId, record, file.Path, file.Target, folder.Root, names, results);

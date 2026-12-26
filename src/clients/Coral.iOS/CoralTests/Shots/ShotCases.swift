@@ -17,6 +17,15 @@ enum ShotCases {
         Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
+        Case("track-details-file-admin") { file(TrackDetailsDesign.admin) },
+        Case("track-details-file-user") { file(TrackDetailsDesign.user) },
+        Case("track-details-file-long-name") { file(TrackDetailsDesign.longName) },
+        Case("track-details-file-offline") { file(TrackDetailsDesign.format) },
+        Case("track-details-file-large-text") { file(TrackDetailsDesign.longName, size: .accessibility5) },
+        Case("track-details-file-large-text-no-spaces") {
+            file([FileRow(label: "Audio MD5", value: "C894CA45C00960F537DC31FADA12B486", below: true),
+                  FileRow(label: "Filename", value: "01_lenzman_open_water_extended_international_remix.flac", below: true)], size: .accessibility5)
+        },
         Case("wash") { WashDesign.Board() },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
         Case("up-next-before") { UpNextDesign.Board(c: .before) },
@@ -93,6 +102,11 @@ enum ShotCases {
         Case("album-large") { AlbumPageDesign.Board(c: .large) },
         Case("album-largest") { AlbumPageDesign.Board(c: .largest) },
     ]
+
+    /// Track details scrolled to its end, with these File rows.
+    static func file(_ rows: [FileRow], size: DynamicTypeSize = .large) -> some View {
+        sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil, file: rows).defaultScrollAnchor(.bottom).dynamicTypeSize(size))
+    }
 
     /// Shows `content` as a sheet over the app's ground colour.
     static func sheet(_ content: some View) -> some View {

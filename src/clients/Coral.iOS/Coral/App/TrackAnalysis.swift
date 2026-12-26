@@ -41,3 +41,11 @@ struct MoodScore: Hashable {
     let label: String
     let percent: Int
 }
+
+/// A row of Track details' File section.
+struct FileRow: Hashable {
+    let label: String
+    let value: String
+    /// Under the label: a checksum, a filename or a folder.
+    var below = false
+}

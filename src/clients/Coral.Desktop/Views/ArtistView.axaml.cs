@@ -52,7 +52,8 @@ public partial class ArtistView : UserControl
     {
         if (_scroller is not null) _scroller.ScrollChanged -= OnScrolled;
         LayoutUpdated -= OnScrolled;
-        (TopLevel.GetTopLevel(this) as MainWindow)?.SolidTopBar(false);
+        // Off the tree already: GetTopLevel(this) gives null here
+        (e.Root as MainWindow)?.SolidTopBar(false);
         _scroller = null;
         base.OnDetachedFromVisualTree(e);
     }

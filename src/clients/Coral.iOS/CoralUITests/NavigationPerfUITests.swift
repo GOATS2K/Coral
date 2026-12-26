@@ -25,7 +25,7 @@ final class NavigationPerfUITests: CoralUITestCase {
         }
         signIn()
 
-        tapButton("Artists", timeout: 20)
+        openLibrary("Artists")
         let row = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' release' OR label ENDSWITH ' releases'")).firstMatch
         XCTAssertTrue(row.appears(within: 30), "no artist row")
         let back = app.buttons["Back to Artists"]
@@ -112,7 +112,7 @@ final class NavigationPerfUITests: CoralUITestCase {
         // Every album row on the Albums tab ("<name>, <artist> · <year>"), top to bottom: open it, go back, and swipe on
         // when the visible ones are done.
         let names = try TestLibrary.albumNames(env)
-        tapButton("Albums")
+        openLibrary("Albums")
         let cards = app.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: names.flatMap { name in
             [NSPredicate(format: "label BEGINSWITH %@", name + ", "), NSPredicate(format: "label BEGINSWITH %@", name + " by ")]
         }))

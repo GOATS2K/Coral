@@ -14,6 +14,7 @@ public static class AtlOverrides
         [TagKeys.Key] = ["INITIALKEY", "TKEY", "KEY"],
         [TagKeys.Compilation] = ["COMPILATION", "TCMP", "cpil", "itunescompilation"],
         [TagKeys.Upc] = ["UPC", "BARCODE", "EAN"],
+        [TagKeys.Isrc] = ["ISRC"],
         [TagKeys.Label] = ["LABEL", "ORGANIZATION"],
         [TagKeys.CatalogNumber] = ["CATALOGNUMBER", "CATALOG", "LABELNO"],
     };
@@ -45,6 +46,7 @@ public static class AtlOverrides
                     break;
                 case TagKeys.Isrc:
                     track.ISRC = value ?? "";
+                    SetField(track, key, value);
                     break;
                 case TagKeys.CatalogNumber:
                     track.CatalogNumber = value ?? "";

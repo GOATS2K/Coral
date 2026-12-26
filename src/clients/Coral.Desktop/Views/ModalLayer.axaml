@@ -19,6 +19,15 @@
         </DockPanel>
       </Border>
     </DataTemplate>
+    <!-- Track details: a label and its value. -->
+    <DataTemplate x:Key="DetailRowTemplate" DataType="vm:DetailRow">
+      <Border Classes="tdRow">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="num tdValue" Text="{Binding Value}" />
+          <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+    </DataTemplate>
     <!-- Files to download: a row of the list; the title 15/600 and the size at the right, what it does, "Owner · source". -->
     <DataTemplate x:Key="GpuFileTemplate" DataType="vm:GpuFileRow">
       <Border Classes="gpuFile">
@@ -226,62 +235,74 @@
             </StackPanel>
           </Border>
         </DataTemplate>
-        <!-- Track details: 420px at top 120 (fits an 800 tall window), the title and a 32px close circle, no buttons.
+        <!-- Track details: 720px at top 120, the title and a 32px close circle, no buttons. The lists scroll under the head.
              Head: 48px cover r6, title 15/600, artists 13 secondary. Lists: the Pill fill, r12, 44px rows with hairlines,
-             values 15 secondary tabular. Mood rows: a 120x6 meter (the Slider track, the accent fill) and the percent, 40 wide. -->
+             values 15 secondary tabular. Mood rows: a 120x6 meter (the Slider track, the accent fill) and the percent, 40 wide.
+             The file's long values stand under their label, 13/18, and can be selected. -->
         <DataTemplate DataType="vm:TrackDetailsDialog">
-          <Border Classes="dialog trackDetails" Width="420" Margin="0,120,0,0" Padding="24">
-            <StackPanel>
-              <DockPanel Margin="0,0,0,16">
+          <Border Classes="dialog trackDetails" Width="720" Margin="0,120,0,24" Padding="0,24,0,0">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="24,0,24,16">
                 <Button DockPanel.Dock="Right" Classes="plain closeCircle cancel" ToolTip.Tip="Close" AutomationProperties.Name="Close"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}">
                   <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
                 </Button>
                 <TextBlock Classes="h2" Text="Track details" VerticalAlignment="Center" />
               </DockPanel>
-              <DockPanel Margin="0,0,0,16">
+              <DockPanel DockPanel.Dock="Top" Margin="24,0,24,16">
                 <c:Cover DockPanel.Dock="Left" Width="48" Height="48" Radius="6" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,12,0" />
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <TextBlock Classes="t13 dim" Text="{Binding Artists}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
               </DockPanel>
-              <Border Classes="tdList">
-                <ItemsControl ItemsSource="{Binding Rows}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="vm:DetailRow">
-                      <Border Classes="tdRow">
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Classes="num tdValue" Text="{Binding Value}" />
-                          <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
-                        </DockPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Border>
-              <TextBlock Classes="t13 dim" Text="≈ Estimated by Coral." Margin="0,8,0,0" IsVisible="{Binding HasEstimate}" />
-              <TextBlock Classes="t13 b dim" Text="Mood" Margin="0,16,0,8" />
-              <Border Classes="tdList" IsVisible="{Binding HasMood}">
-                <ItemsControl ItemsSource="{Binding Mood}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="vm:MoodRow">
-                      <Border Classes="tdRow">
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Classes="num tdValue" Text="{Binding Text}" Width="40" TextAlignment="Right" />
-                          <Border DockPanel.Dock="Right" Width="120" Height="6" CornerRadius="3" Background="{DynamicResource SliderTrack}" Margin="0,0,12,0"
-                                  VerticalAlignment="Center" ClipToBounds="True">
-                            <Border Width="{Binding FillWidth}" CornerRadius="3" Background="{DynamicResource Now.AccentFill}" HorizontalAlignment="Left" />
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="24,0,24,24">
+                  <Border Classes="tdList">
+                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                  </Border>
+                  <TextBlock Classes="t13 dim" Text="≈ Estimated by Coral." Margin="0,8,0,0" IsVisible="{Binding HasEstimate}" />
+                  <TextBlock Classes="t13 b dim" Text="Mood" Margin="0,16,0,8" />
+                  <Border Classes="tdList" IsVisible="{Binding HasMood}">
+                    <ItemsControl ItemsSource="{Binding Mood}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:MoodRow">
+                          <Border Classes="tdRow">
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Right" Classes="num tdValue" Text="{Binding Text}" Width="40" TextAlignment="Right" />
+                              <Border DockPanel.Dock="Right" Width="120" Height="6" CornerRadius="3" Background="{DynamicResource SliderTrack}" Margin="0,0,12,0"
+                                      VerticalAlignment="Center" ClipToBounds="True">
+                                <Border Width="{Binding FillWidth}" CornerRadius="3" Background="{DynamicResource Now.AccentFill}" HorizontalAlignment="Left" />
+                              </Border>
+                              <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
+                            </DockPanel>
                           </Border>
-                          <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
-                        </DockPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Border>
-              <TextBlock Text="Not analysed yet." FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" IsVisible="{Binding !HasMood}" />
-            </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Border>
+                  <TextBlock Text="Not analysed yet." FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" IsVisible="{Binding !HasMood}" />
+                  <TextBlock Classes="t13 b dim" Text="File" Margin="0,16,0,8" IsVisible="{Binding HasFile}" />
+                  <Border Classes="tdList" IsVisible="{Binding HasFile}">
+                    <StackPanel>
+                      <ItemsControl ItemsSource="{Binding FileRows}" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                      <ItemsControl ItemsSource="{Binding FileNames}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:DetailRow">
+                            <Border Classes="tdRow long">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Label}" FontSize="15" LineHeight="20" />
+                                <SelectableTextBlock Text="{Binding Value}" FontSize="13" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}" />
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
           </Border>
         </DataTemplate>
         <!-- Download quality: the standard dialog at 440px; 68px r12 options, the chosen one with a 2px accent ring. -->

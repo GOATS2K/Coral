@@ -269,6 +269,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/shuffle`.
     /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
     func shuffle(_ input: Operations.Shuffle.Input) async throws -> Operations.Shuffle.Output
+    /// Up to limit tracks of one label, genre or year, or of the compilations, to play. In order: the releases newest or oldest first (albums without a year last), each in disc and track order. With shuffle: in random order, without tracks over 20 minutes and hidden tracks, unless that leaves none. A label or genre is found by the id of any of its spellings. A year after next year has no tracks.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/group`.
+    /// - Remark: Generated from `#/paths//api/tracks/group/get(GroupTracks)`.
+    func groupTracks(_ input: Operations.GroupTracks.Input) async throws -> Operations.GroupTracks.Output
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.
     func recommendationsForTrack(_ input: Operations.RecommendationsForTrack.Input) async throws -> Operations.RecommendationsForTrack.Output
@@ -928,6 +933,19 @@ extension APIProtocol {
         headers: Operations.Shuffle.Input.Headers = .init()
     ) async throws -> Operations.Shuffle.Output {
         try await shuffle(Operations.Shuffle.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Up to limit tracks of one label, genre or year, or of the compilations, to play. In order: the releases newest or oldest first (albums without a year last), each in disc and track order. With shuffle: in random order, without tracks over 20 minutes and hidden tracks, unless that leaves none. A label or genre is found by the id of any of its spellings. A year after next year has no tracks.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/group`.
+    /// - Remark: Generated from `#/paths//api/tracks/group/get(GroupTracks)`.
+    internal func groupTracks(
+        query: Operations.GroupTracks.Input.Query = .init(),
+        headers: Operations.GroupTracks.Input.Headers = .init()
+    ) async throws -> Operations.GroupTracks.Output {
+        try await groupTracks(Operations.GroupTracks.Input(
             query: query,
             headers: headers
         ))

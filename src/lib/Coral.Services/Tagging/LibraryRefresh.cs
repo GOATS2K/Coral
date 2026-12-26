@@ -36,8 +36,9 @@ public class LibraryRefresh(CoralDbContext context, IScanChannel scans, ILogger<
             var library = await context.MusicLibraries.FindAsync([libraryId], cancellationToken);
             if (library == null)
                 continue;
+            // With an id, every device hears of the scan and shows the change
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            await scans.Queue(new ScanJob(library, Trigger: ScanTrigger.FileSystemEvent, Done: done), cancellationToken);
+            await scans.Queue(new ScanJob(library, RequestId: Guid.NewGuid(), Trigger: ScanTrigger.FileSystemEvent, Done: done), cancellationToken);
             waits.Add(done.Task);
         }
         if (!wait)

@@ -1138,7 +1138,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Looks for the tunes again. In a tracklist a user edited, only "ID - ID" lines get a name. */
+        /** Looks for the tunes again. The lines a user set stay as they are. */
         post: operations["FindTracksAgain"];
         delete?: never;
         options?: never;
@@ -1844,6 +1844,23 @@ export interface paths {
         get: operations["TrackPage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The tracks with these ids, as they are now, in no order: a player shows its queue's new tags. An id the library doesn't have is left out. Every signed-in user. */
+        post: operations["ReadTracks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2786,12 +2803,19 @@ export interface components {
             total: number;
             tracks: components["schemas"]["TrackDto"][];
         };
+        MixProgressDto: {
+            /** Format: int32 */
+            percent: number;
+            /** Format: int32 */
+            found: number;
+        };
         /** @enum {string} */
         MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed" | "Marked";
         MixSummaryDto: {
             /** Format: uuid */
             trackId: string;
             state: components["schemas"]["MixState"];
+            progress?: components["schemas"]["MixProgressDto"];
         };
         MixTextDto: {
             text: string;
@@ -7922,6 +7946,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackPageDto"];
+                };
+            };
+        };
+    };
+    ReadTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackIdsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleTrackDto"][];
                 };
             };
         };

@@ -6,9 +6,8 @@ final class TracksUITests: CoralUITestCase {
     private var shuffle: XCUIElement { app.buttons["Shuffle all tracks"].firstMatch }
 
     private func openTracks() {
-        tapButton("Playlists")
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tracks'")).firstMatch
-        tap(row, opens: app.textFields["Find in tracks"].firstMatch, timeout: 20, "Tracks on the Playlists tab")
+        openLibrary("Tracks")
+        XCTAssertTrue(app.textFields["Find in tracks"].firstMatch.appears(within: 20), "Tracks didn't open")
     }
 
     /// The playing title, then Up next's rows ("title, artist"). Closes Now playing again.
@@ -76,9 +75,6 @@ final class TracksUITests: CoralUITestCase {
         try downloadAlbums([album])
         try debugLaunch(offline: true)
         XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "no Offline pill")
-        // Offline, Playlists starts on Downloaded only, which leaves out the Tracks row.
-        tapButton("Playlists")
-        tapWhenReady(app.buttons["Show all playlists"].firstMatch, "Show all playlists")
         openTracks()
         XCTAssertTrue(app.staticTexts["\(tracks.count) tracks"].firstMatch.appears(within: 15), "not the album's \(tracks.count) tracks")
         settledShot("tracks-offline")
@@ -93,11 +89,13 @@ final class TracksUITests: CoralUITestCase {
             throw XCTSkip("Needs a server with no music: CORAL_TEST_EMPTY_SERVER and CORAL_TEST_EMPTY_TOKEN.")
         }
         app.terminate()
+        // An empty Library has no tiles: the tab opens on Tracks when it was left there.
+        app.launchArguments = ["-libraryPage", "tracks"]
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Account"].firstMatch.appears(within: 20), "not signed in")
-        openTracks()
+        tapButton("Library")
         XCTAssertTrue(app.staticTexts["No tracks"].firstMatch.appears(within: 15), "no \"No tracks\" line")
         XCTAssertFalse(app.staticTexts["0 tracks"].exists)
         XCTAssertFalse(shuffle.exists, "Shuffle shows with nothing to play")

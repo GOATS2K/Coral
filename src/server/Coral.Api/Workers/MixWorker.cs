@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Coral.Database.Models;
+using Coral.Dto.Models;
 using Coral.Services;
 using Coral.Services.Mixes;
 
@@ -83,7 +84,7 @@ public class MixWorker(
         {
             _index ??= await identifier.LoadIndexAsync();
             var result = await identifier.IdentifyAsync(mix.Path, new MixSearchOptions(Threads: Math.Max(1, Environment.ProcessorCount / 2)),
-                index: _index, cancellationToken: stoppingToken);
+                index: _index, progress: Tell, cancellationToken: stoppingToken);
             var found = await With(async s =>
             {
                 var tunes = await s.BuildAsync(result);
@@ -91,7 +92,7 @@ public class MixWorker(
                 return tunes;
             });
             logger.LogInformation("Found {Known} of {Total} tracks in {Title} in {Seconds} s. {Maybe} are a maybe.",
-                found.Count(t => t is { Track: not null, Maybe: false }), found.Count, mix.Title, (int)clock.Elapsed.TotalSeconds, found.Count(t => t.Maybe));
+                found.Count(IsFound), found.Count, mix.Title, (int)clock.Elapsed.TotalSeconds, found.Count(t => t.Maybe));
         }
         catch (InferenceException ex)
         {
@@ -103,8 +104,22 @@ public class MixWorker(
             logger.LogError(ex, "Couldn't look for the tracks in {Title}", mix.Title);
             await With(s => s.FailAsync(mix, MixState.SearchFailed));
         }
+        finally
+        {
+            queue.InSearch = null;
+        }
         await events.Changed(mix.TrackId);
+
+        async Task Tell(MixPart part)
+        {
+            var tunes = await With(s => s.BuildAsync(part.SoFar));
+            var progress = new MixProgressDto { Percent = part.Percent, Found = tunes.Count(IsFound) };
+            queue.InSearch = new MixInSearch(mix.TrackId, progress);
+            await events.Moved(mix.TrackId, progress);
+        }
     }
+
+    private static bool IsFound(FoundTune tune) => tune is { Track: not null, Maybe: false };
 
     private async Task WaitAsync(TimeSpan? most, CancellationToken stoppingToken)
     {

@@ -58,4 +58,22 @@ public class AtlOverridesTests
 
         Assert.Null(ReleaseTags.Read(track).CatalogNumber);
     }
+
+    /// <summary>The scan falls back to the field an M4A keeps the ISRC in, so it must go too.</summary>
+    [Theory]
+    [InlineData("ISRC", null)]
+    [InlineData("isrc", null)]
+    [InlineData("isrc", "GBAAA2100002")]
+    public void Apply_AnIsrcChangedInCoral_LeavesNoneOfTheFile(string name, string? isrc)
+    {
+        var track = AtlFile.Read(AnyFlac());
+        track.ISRC = "";
+        track.AdditionalFields[name] = "GBAAA2100001";
+        Assert.Equal("GBAAA2100001", ReleaseTags.Isrc(track));
+
+        AtlOverrides.Apply(track, new Dictionary<string, string?> { ["isrc"] = isrc });
+
+        Assert.Equal(isrc ?? "", ReleaseTags.Isrc(track) ?? "");
+        Assert.DoesNotContain("GBAAA2100001", track.AdditionalFields.Values);
+    }
 }

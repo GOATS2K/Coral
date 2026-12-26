@@ -18,13 +18,18 @@ plays, favourites, playlists and analysis.
 
 ## Formats
 
-`Coral.Services/Tagging` writes FLAC, MP3 (ID3v2.2, 2.3 and 2.4, each kept as found) and Ogg Vorbis and Opus, WAV
-and AIFF. M4A and the others can only be saved in Coral.
+`Coral.Services/Tagging` writes FLAC, MP3 (ID3v2.2, 2.3 and 2.4, each kept as found) and Ogg Vorbis and Opus, WAV,
+AIFF and M4A. The others can only be saved in Coral.
 
 **WAV and AIFF** (`ChunkFile`) keep an ID3 tag in a chunk of its own, which `Mp3File` reads and writes. The older text tags
 get the same values: INFO in a WAV (added when it is missing, because Rekordbox reads only that), NAME, AUTH and ANNO in an
 AIFF. With two ID3 chunks the last one counts, as for ATL, and both are written. Every other chunk stays byte for byte. A
 file with bytes that belong to no chunk is refused: a tag can hide behind them.
+
+**M4A** (`Mp4File`) keeps its tags in `moov`. A save uses the free space there first. Without enough, the audio behind `moov`
+moves, and so do the chunk offsets (`stco`, `co64`) that point to it. The check compares each offset by the byte it points to.
+Track, disc, BPM and compilation are whole numbers there, so "01" becomes 1, and a value that doesn't fit is refused with
+its own line. Fragmented and protected files, and tags where the scan doesn't read them, are refused.
 
 **Why Coral writes these itself and not with ATL:** changing only the title through ATL 7.22 turned ID3v2.2 and 2.3 into
 2.4, dropped Serato's GEOB frames from a 2.2 file and cut binary PRIV frames at their first zero byte. Coral's writers

@@ -52,6 +52,8 @@ public interface ICoralApi
     Task<ArtistListItemDtoPaginatedQuery> Artists(int limit, int offset, CancellationToken ct = default);
     /// <summary>Every track at once.</summary>
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
+    /// <summary>These tracks as they are now, in no order; one the library doesn't have is left out.</summary>
+    Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
     /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
@@ -478,6 +480,9 @@ public sealed class CoralApi : ICoralApi
         Get<ArtistListItemDtoPaginatedQuery>($"api/artists?limit={limit}&offset={offset}", ct);
 
     public Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default) => Get<IReadOnlyList<TrackDto>>("api/tracks", ct);
+
+    public Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<IReadOnlyList<SimpleTrackDto>>(HttpMethod.Post, "api/tracks/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
 
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);

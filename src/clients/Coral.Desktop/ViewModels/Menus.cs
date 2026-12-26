@@ -195,6 +195,7 @@ public sealed partial class ShellViewModel
         if (HasDownloads) menu.Add(DownloadEntry(new TrackTarget(t)));
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
+        if (TracklistEntry(t) is { } tracklist) menu.Add(tracklist);
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));

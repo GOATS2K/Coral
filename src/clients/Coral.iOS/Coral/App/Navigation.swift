@@ -87,6 +87,8 @@ enum Route: Hashable {
     case recentlyAdded
     /// One of the user's playlists.
     case userPlaylist(String)
+    /// A mix's tracklist, by its track.
+    case mix(String)
     // The Library tab's pages.
     case albums, artists, labels, genres, years, downloaded
     /// A label, genre or year, or the compilations, with its name.

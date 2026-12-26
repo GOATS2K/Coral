@@ -2,20 +2,11 @@ import Foundation
 
 /// One line of a mix's tracklist (the server's `MixTuneDto`). No title: "ID - ID".
 struct MixTune: Decodable, Equatable, Identifiable {
-    /// The library's track, when the tune is in the library.
-    struct LibraryTrack: Decodable, Equatable {
-        struct AlbumRef: Decodable, Equatable { let id: String }
-        let id: String
-        let title: String
-        let artists: [TrackArtist]
-        let album: AlbumRef
-        var favorited: Bool?
-    }
-
     var id = UUID()
     /// In seconds from the start of the mix.
     let start: Int
-    var track: LibraryTrack?
+    /// The library's track, when the tune is in the library.
+    var track: Track?
     var artist: String?
     var title: String?
     /// Coral isn't sure.
@@ -23,8 +14,7 @@ struct MixTune: Decodable, Equatable, Identifiable {
     /// Played over the tune before it ("w/"): no step of its own.
     var over = false
     /// The tracks it can be. A Maybe with one can be confirmed in the player.
-    var matches: [Match] = []
-    struct Match: Decodable, Equatable { let id: String }
+    var matches: [Track] = []
 
     /// Nobody knows it.
     var unknown: Bool { track == nil && title == nil }
@@ -32,8 +22,28 @@ struct MixTune: Decodable, Equatable, Identifiable {
     var artistLine: String { track.map { ArtistRef.line($0.artists) } ?? artist ?? "" }
 }
 
+/// A mix and what Coral does with it (the server's `MixDto`).
+struct Mix: Decodable {
+    enum State: String, Decodable { case learning = "Learning", waiting = "Waiting", searching = "Searching", ready = "Ready", failed = "Failed", searchFailed = "SearchFailed" }
+    struct Learning: Decodable { let done: Int; let total: Int; let secondsLeft: Int? }
+    struct Progress: Decodable { let percent: Int; let found: Int }
+    let track: Track
+    var state = State.ready
+    var tunes: [MixTune] = []
+    /// While Learning: how far Coral is with the library.
+    var learning: Learning?
+    /// While Searching (the server sends it in `GET /api/mixes`).
+    var progress: Progress?
+    /// Why the server can't search now.
+    var problem: String?
+
+    /// The tunes with a name that Coral is sure of. A Maybe is never counted as known.
+    var known: Int { tunes.count { !$0.unknown && !$0.maybe } }
+    var maybe: Int { tunes.count { !$0.unknown && $0.maybe } }
+}
+
 /// A mix's tracklist, and where Next and Previous go in it.
-struct MixTracklist: Decodable, Equatable {
+struct MixTracklist: Equatable {
     let trackId: String
     /// The steps only, in order: no "w/" lines.
     let steps: [MixTune]
@@ -45,14 +55,6 @@ struct MixTracklist: Decodable, Equatable {
         self.trackId = trackId
         lines = tunes.sorted { ($0.start, $0.over ? 1 : 0) < ($1.start, $1.over ? 1 : 0) }
         steps = lines.filter { !$0.over }
-    }
-
-    /// The server's `MixDto`.
-    private enum CodingKeys: CodingKey { case track, tunes }
-    private struct Mix: Decodable { let id: String }
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(trackId: try c.decode(Mix.self, forKey: .track).id, tunes: try c.decode([MixTune].self, forKey: .tunes))
     }
 
     /// The step playing at a position. Half a second early counts: after a seek mpv can report a little before it.
@@ -93,6 +95,8 @@ struct MixTracklist: Decodable, Equatable {
 @MainActor @Observable
 final class MixPlayback {
     var tracklists: [String: MixTracklist] = [:]
+    /// The mixes by their track's id, for their pages.
+    var mixes: [String: Mix] = [:]
     private(set) var tracklist: MixTracklist?
     /// The step playing, then the tunes played over it.
     private(set) var tunes: [MixTune] = []
@@ -118,12 +122,14 @@ final class MixPlayback {
     }
 
     #if DEBUG
-    /// Design runs: CORAL_DEBUG_MIX is a file with one `MixDto`, until the app reads it from the server.
+    /// Design runs: CORAL_DEBUG_MIX is a file with a list of `MixDto`, until the app reads it from the server.
     func loadDesign() {
         guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MIX"] else { return }
         do {
-            let list = try JSONDecoder().decode(MixTracklist.self, from: Data(contentsOf: URL(filePath: path)))
-            tracklists[list.trackId] = list
+            for mix in try JSONDecoder().decode([Mix].self, from: Data(contentsOf: URL(filePath: path))) {
+                mixes[mix.track.id] = mix
+                if !mix.tunes.isEmpty { tracklists[mix.track.id] = MixTracklist(trackId: mix.track.id, tunes: mix.tunes) }
+            }
         } catch {
             Log.player.error("design tracklist: \(error, privacy: .public)")
         }
@@ -183,7 +189,7 @@ struct NowShowing: Equatable {
         heading = tune.name; headingUnknown = tune.unknown
         let second = over.map { t in "w/ " + [t.artistLine, t.name].filter { !$0.isEmpty }.joined(separator: " – ") }
         detail = ([tune.artistLine] + second).filter { !$0.isEmpty }.joined(separator: " · ")
-        favourite = tune.track.map { Favourite(id: $0.id, server: $0.favorited ?? false) }
+        favourite = tune.track.map { Favourite(id: $0.id, server: $0.favorited) }
         let covered = whole.compactMap { t in t.track.flatMap { cover($0.album.id) }.map { (art: $0, name: t.name) } }.first
         artwork = covered?.art ?? mix.artwork
         coverName = covered?.name ?? mix.track.album.name

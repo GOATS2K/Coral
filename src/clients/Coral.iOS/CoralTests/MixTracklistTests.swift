@@ -51,8 +51,10 @@ final class MixTracklistTests: XCTestCase {
         XCTAssertEqual(list.stepStart(before: 0), 0)
     }
 
-    private func tune(_ start: Int, _ title: String, by artist: String, over: Bool = false, liked: Bool = false) -> MixTune {
-        MixTune(start: start, track: .init(id: "t-\(title)", title: title, artists: [], album: .init(id: "a-\(title)"), favorited: liked), artist: artist, over: over)
+    @MainActor private func tune(_ start: Int, _ title: String, by artist: String, over: Bool = false, liked: Bool = false) -> MixTune {
+        var track = RemoteFixture.track(1)
+        track.id = "t-\(title)"; track.title = title; track.album = .init(id: "a-\(title)", name: title); track.favorited = liked
+        return MixTune(start: start, track: track, artist: artist, over: over)
     }
 
     @MainActor func testADoubleInTheFullPlayer() {

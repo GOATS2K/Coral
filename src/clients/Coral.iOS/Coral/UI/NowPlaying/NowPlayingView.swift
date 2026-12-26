@@ -208,6 +208,7 @@ struct NowPlayingView: View {
     /// The page the queue was started from: the album, playlist, artist, Favourites or Tracks. A radio has no page:
     /// its track's album, as "Playing from" does.
     private var sourceRoute: Route? {
+        if let mix = player.playingMix { return .mix(mix.trackId) }
         guard let c = player.context else { return nil }
         switch c.kind {
         case .album: return .album(c.id)

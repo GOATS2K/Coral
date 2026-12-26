@@ -74,7 +74,7 @@
       <!-- Long tracks that look like a mix: the offline card's look, as Home's cards. -->
       <Border Classes="offline" Height="NaN" MinHeight="56" Padding="16,8,8,8" Margin="0,0,0,32" IsVisible="{Binding Offer, Converter={x:Static ObjectConverters.IsNotNull}}">
         <DockPanel DataContext="{Binding Offer}" x:DataType="vm:MixOfferViewModel">
-          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" Size="22" Margin="0,0,16,0" VerticalAlignment="Center" />
+          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Sparkle}" Size="22" Margin="0,0,16,0" VerticalAlignment="Center" />
           <Button DockPanel.Dock="Right" Classes="plain" Width="36" Height="36" CornerRadius="18" AutomationProperties.Name="Hide this" ToolTip.Tip="Hide this" VerticalAlignment="Center" Command="{Binding HideCommand}">
             <c:Icon Data="{x:Static t:Icons.Close}" Size="18" Foreground="{DynamicResource Secondary}" />
           </Button>

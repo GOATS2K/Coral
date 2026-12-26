@@ -361,6 +361,17 @@ public class MixTests
     }
 
     [AvaloniaFact]
+    public async Task ThePlayerBarsMenu_MakesOrOpensTheTracklist()
+    {
+        var shell = (await Playing(0)).Shell;
+        Assert.Contains("Go to tracklist", shell.PlayerBarMenu(_mix.Track.Simple()).Select(m => m.Label));
+        Assert.DoesNotContain(shell.PlayerBarMenu(_harbour.Simple()), m => m.Label.Contains("tracklist"));
+
+        shell.PlayerBarMenu(Track("Long Mix", "Tallow", 3600).Simple()).Single(m => m.Label == "Make a tracklist").Pick!();
+        await _api.Received(1).MakeTracklists(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>());
+    }
+
+    [AvaloniaFact]
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();

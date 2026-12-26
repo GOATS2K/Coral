@@ -19,6 +19,7 @@ enum LargeTextDesign {
             case playOn = "play-on", playOnDevices = "play-on-devices", moreOptions = "more-options", sortMenu = "sort-menu", queue = "queue"
             case header = "account-circle", settings = "settings", hidden = "hidden-tracks", playback = "playback"
             case offline = "offline-card", search = "search-scopes", newPlaylist = "new-playlist", addToPlaylist = "add-to-playlist", addFolder = "add-folder"
+            case addMusic = "add-music", pageBar = "page-bar"
         }
         let screen: Screen
         @State private var app = AppModel(store: nil)
@@ -59,6 +60,13 @@ enum LargeTextDesign {
             case .newPlaylist: sheet { NewPlaylistSheet(seed: nil) }
             case .addToPlaylist: sheet { AddToPlaylistSheet(track: track(codec: "flac")) }
             case .addFolder: sheet { AddFolderSheet(path: .constant(""), error: nil) { _ in true } }
+            case .addMusic: sheet { AddMusicSheet(playlistId: "p1", name: "Late night") }
+            case .pageBar:
+                // A playlist's bar once its title is under it: + and ···.
+                PageBar(back: "Playlists", title: "Late night drum and bass", frosted: true) {
+                    ForEach(["plus", "ellipsis"], id: \.self) { Image(systemName: $0).font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
             case .moreOptions: MoreOptionsMenu(open: .constant(true)) {}
             case .sortMenu:
                 SortMenu(title: "Sort and filter albums", options: AlbumSort.allCases.map { ($0, $0.label) }, selection: .constant(.added),

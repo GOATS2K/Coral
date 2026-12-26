@@ -28,6 +28,10 @@ final class LargeTextUITests: CoralUITestCase {
         let name = try openTheAlbum()
         let circle = app.buttons["Download \(name)"].firstMatch
         XCTAssertTrue(dragTo(circle), "no download circle")
+        // The title is in the bar now, and back is only its chevron.
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch
+        XCTAssertGreaterThanOrEqual(back.frame.width, 44, "back is too narrow to tap")
+        XCTAssertLessThan(back.frame.width, 60, "back still has its label")
         let confirm = app.buttons["download-confirm"]
         tap(circle, opens: confirm, "the download circle")
         settledShot("large-download-sheet")

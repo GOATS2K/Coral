@@ -147,7 +147,7 @@ i.split .yr { flex: none; white-space: pre; }
 .rail a.open { background: var(--row-hover); }
 /* The rail's playlists while tracks are dragged: beside the rail, the first row level with the Playlists item. */
 .rail-list { position: absolute; z-index: 13; left: 84px; top: 248px; max-height: calc(100% - 256px); width: 232px; padding: 8px; border-radius: 12px; overflow-y: auto; scrollbar-width: none;
-  display: flex; flex-direction: column; gap: 2px; background: var(--menu-bg); backdrop-filter: blur(30px) saturate(1.6); box-shadow: var(--menu-shadow); }
+  display: flex; flex-direction: column; gap: 2px; background: var(--dialog-bg); box-shadow: var(--menu-shadow); }
 .rail .rail-list a { flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; height: 44px; border-radius: 8px; font-size: 13px; font-weight: 400; color: var(--text); }
 /* What is in the hand. It is out of sight: the browser takes its picture. */
 .drag-chip { position: fixed; top: 0; left: -1000px; display: flex; align-items: center; gap: 12px; height: 44px; max-width: 280px; padding: 0 16px 0 8px; border-radius: 12px;

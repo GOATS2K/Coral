@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
 using Coral.Desktop.Services;
@@ -87,9 +88,10 @@ public sealed record MoodRow(string Label, int Percent)
 
 /// <summary>
 /// Track details, from a track's menu: the cover, title and artists; Key (the chosen notation first) and BPM, with
-/// "Unknown" when missing; then Mood: Aggressive, Relaxed, Happy, Valence and Energy, each shown only when known.
+/// "Unknown" when missing; then Mood: Aggressive, Relaxed, Happy, Valence and Energy, each shown only when known; then
+/// the file, as Coral.Web's lib/audioFormat.ts writes it.
 /// </summary>
-public sealed class TrackDetailsDialog(SimpleTrackDto track, Uri? cover, KeyNotation notation)
+public sealed partial class TrackDetailsDialog(SimpleTrackDto track, Uri? cover, KeyNotation notation) : ObservableObject
 {
     public SimpleTrackDto Track { get; } = track;
     public Uri? Cover { get; } = cover;
@@ -127,6 +129,41 @@ public sealed class TrackDetailsDialog(SimpleTrackDto track, Uri? cover, KeyNota
     }
 
     public bool HasMood => Mood.Count > 0;
+
+    /// <summary>What the server tells of the file. Null until it answered, and when it can't.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(FileRows), nameof(FileNames), nameof(HasFile))] private TrackFileInfoDto? _file;
+
+    /// <summary>The format, which comes with the track, and the size. A value Coral doesn't know (null or 0) has no row.</summary>
+    public IReadOnlyList<DetailRow> FileRows
+    {
+        get
+        {
+            var rows = new List<DetailRow>();
+            if (Track.Format is { } f)
+            {
+                if (f.Codec is { Length: > 0 } codec) rows.Add(new("Format", $"{CodecName(codec)} · {(DownloadFormat.IsLossless(Track) ? "Lossless" : "Lossy")}"));
+                if (f.Bitrate > 0) rows.Add(new("Bitrate", $"{Number(f.Bitrate)} kbps"));
+                if (f.SampleRate > 0) rows.Add(new("Sample rate", $"{Number(f.SampleRate / 1000.0)}kHz"));
+                if (f.BitDepth is > 0) rows.Add(new("Bit depth", $"{f.BitDepth}-bit"));
+                if (f.Channels is > 0 and var c) rows.Add(new("Channels", c switch { 1 => "Mono", 2 => "Stereo", _ => $"{c}" }));
+            }
+            if (File is { SizeInBytes: > 0 }) rows.Add(new("Size", GpuText.Bytes(File.SizeInBytes)));
+            return rows;
+        }
+    }
+
+    /// <summary>The long ones, with their text under the label.</summary>
+    public IReadOnlyList<DetailRow> FileNames => File is null ? [] :
+        new DetailRow[] { new("Audio MD5", File.AudioMd5 ?? ""), new("Filename", File.FileName), new("Folder", File.Folder ?? "") }.Where(r => r.Value.Length > 0).ToList();
+
+    public bool HasFile => FileRows.Count + FileNames.Count > 0;
+
+    private static string CodecName(string codec) => codec.ToLowerInvariant() switch
+    {
+        "opus" => "Opus", "vorbis" => "Vorbis", "wavpack" => "WavPack", "wmalossless" => "WMA", var other => other.ToUpperInvariant(),
+    };
+
+    private static string Number(double value) => value.ToString("#,0.###", CultureInfo.InvariantCulture);
 
     private static int Pct(double score) => (int)Math.Round(Math.Clamp(score, 0, 1) * 100, MidpointRounding.AwayFromZero);
 }

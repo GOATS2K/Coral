@@ -7,7 +7,7 @@ namespace Coral.Services;
 public enum PlayVerdict
 {
     Neutral,
-    /// <summary>Heard for under <see cref="ListeningSignal.SkipSeconds"/>.</summary>
+    /// <summary>Heard, for under <see cref="ListeningSignal.SkipSeconds"/>.</summary>
     Skipped,
     /// <summary>The play counts (<see cref="PlayCounting"/>).</summary>
     Liked,
@@ -74,12 +74,12 @@ public static class ListeningSignal
 
     /// <summary>
     /// A play that counts is liked. One under <see cref="SkipSeconds"/> is skipped once it is over (started at least
-    /// the track's length ago): the playing track is still at 0 s until the app reports.
+    /// the track's length ago). One of 0 s says nothing: a player that can't play goes through track after track.
     /// </summary>
     public static PlayVerdict Classify(SignalPlay play, DateTime now)
     {
         if (PlayCounting.Counts(play.ListenedSeconds, play.DurationSeconds)) return PlayVerdict.Liked;
-        if (play.ListenedSeconds < SkipSeconds && play.PlayedAt.AddSeconds(play.DurationSeconds) <= now)
+        if (play.ListenedSeconds is > 0 and < SkipSeconds && play.PlayedAt.AddSeconds(play.DurationSeconds) <= now)
             return PlayVerdict.Skipped;
         return PlayVerdict.Neutral;
     }

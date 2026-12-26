@@ -365,6 +365,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Download (desktop only, when the server is on another machine). It downloads the playing track alone, and reads "Remove download" once that track is on this computer.
   - separator
   - Go to album (album name as detail)
+  - Make a tracklist, or Go to tracklist once it has one (long tracks only, as in the track menu)
   - Add to favourites / Remove from favourites
   - Track details
   - "Don’t recommend this track", or "Recommend this track again" on a hidden track. The track plays on.

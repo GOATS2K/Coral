@@ -31,6 +31,14 @@ test('the offer makes a tracklist, and × hides it with Undo', async ({ page, se
   await expect(page).toHaveURL(page1)
   await expect(page.getByText('Finding the tracks in this mix. This can take a few minutes.')).toBeVisible()
 
+  // The album says so too, until the tracklist is there
+  await page.goto(`/albums/${mixTrack.album.id}`)
+  const card = page.getByRole('status').filter({ hasText: 'Finding the tracks in this mix.' })
+  await expect(card).toContainText('Coral can only find tracks that are in your library.')
+  await expect(page.getByText('This looks like a mix.')).toBeHidden()
+  await card.getByRole('button', { name: 'Go to tracklist' }).click()
+  await expect(page).toHaveURL(page1)
+
   server.mix = mixOf([tune(0, { track: low1 }), tune(300, { matches: [low2, low3, salt1, salt2] }), tune(600, { track: low3, maybe: true, matches: [low3] })])
   await page.reload()
   // A "Maybe" is counted on its own, and an ID - ID keeps the tracks it can be

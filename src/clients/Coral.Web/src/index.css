@@ -724,7 +724,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .offline-card .msg b { font-weight: 600; }
 .offline-card .msg span { color: var(--secondary); }
 .offline-card .msg .dev { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
-.offline-card .ring, .scan-card .spinner { flex: none; }
+.offline-card .ring, .scan-card .spinner, .mix-offer .spinner { flex: none; }
 /* The scan card: one line, so it stays centred on a phone too. */
 .scan-card.offline-card { align-items: center; flex-wrap: nowrap; padding-right: 16px; }
 .scan-card .spinner circle { stroke: var(--ring-track); }

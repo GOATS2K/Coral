@@ -81,7 +81,19 @@
           <Button DockPanel.Dock="Right" Classes="plain pill text" Margin="12,0,8,0" VerticalAlignment="Center" Content="{Binding Button}" Command="{Binding MakeCommand}" />
           <WrapPanel VerticalAlignment="Center">
             <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,4,0" />
-            <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" />
+            <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
+          </WrapPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- The same card while Coral makes the tracklist: the spinner in the glyph's place, and the way to the tracklist. -->
+      <Border Classes="offline" Height="NaN" MinHeight="56" Padding="16,8" Margin="0,0,0,32" IsVisible="{Binding MixWork, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <DockPanel DataContext="{Binding MixWork}" x:DataType="vm:MixWorkViewModel">
+          <Arc DockPanel.Dock="Left" Classes="spinner" Width="22" Height="22" Stroke="{DynamicResource Secondary}" Margin="0,0,16,0" VerticalAlignment="Center" />
+          <Button DockPanel.Dock="Right" Classes="plain pill text" Margin="12,0,0,0" VerticalAlignment="Center" Content="Go to tracklist" Command="{Binding OpenCommand}" IsVisible="{Binding CanOpen}" />
+          <WrapPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,4,0" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
           </WrapPanel>
         </DockPanel>
       </Border>

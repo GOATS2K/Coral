@@ -223,9 +223,27 @@ export function MixOffer({ tracks }: { tracks: Track[] }) {
   return (
     <div className="offline-card mix-offer" role="status">
       <I.Waveform size={22} />
-      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can find the tracks in {n === 1 ? 'it' : 'them'}.</span></span>
+      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can find the tracks in {n === 1 ? 'it' : 'them'} that are in your library.</span></span>
       <button type="button" className="pill text" onClick={() => void makeTracklists(mixes)}>{n === 1 ? 'Make a tracklist' : 'Make tracklists'}</button>
       <button type="button" className="ib" aria-label="Hide this" onClick={() => void hideOffer(mixes)}><I.Close size={18} /></button>
+    </div>
+  )
+}
+
+/** In the offer's place while Coral makes the tracklists. Several mixes: each track's menu goes to its tracklist. */
+export function MixWork({ tracks }: { tracks: Track[] }) {
+  const mixes = (useMixes()?.mixes ?? []).filter((m) => tracks.some((t) => t.id === m.trackId))
+  const working = mixes.filter((m) => m.state === 'Searching' || m.state === 'Waiting' || m.state === 'Learning')
+  const n = working.length
+  if (!n) return null
+  const searching = working.some((m) => m.state === 'Searching')
+  const title = searching ? `Finding the tracks in ${n === 1 ? 'this mix' : `${n} mixes`}.`
+    : working.some((m) => m.state === 'Waiting') ? 'Waiting for another mix to finish.' : 'Coral is still learning your library.'
+  return (
+    <div className="offline-card mix-offer" role="status">
+      <Spinner />
+      <span className="msg"><b>{title}</b> <span>{searching && 'This can take a few minutes. '}Coral can only find tracks that are in your library.</span></span>
+      {n === 1 && <button type="button" className="pill text" onClick={() => go(`/mixes/${working[0].trackId}`)}>Go to tracklist</button>}
     </div>
   )
 }

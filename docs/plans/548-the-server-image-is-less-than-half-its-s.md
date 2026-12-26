@@ -14,14 +14,14 @@ v2.1.0-beta.2 server zip.
   On the rarer files it fails with ours for **G.722, G.726 and ATRAC3+ in a WAV**, and for that M4A.
 - So swapping the programs as they are would break the task's "Never". Part 1 fixes that first.
 
-| Image | Before | After (estimate) | |
+| Image | Before | After | |
 |---|---|---|---|
-| amd64, unpacked | 706 MB | 306 MB | 43% |
-| arm64, unpacked | 685 MB | about 312 MB | 46% |
-| amd64, download | 292 MB | about 148 MB | 51% |
+| amd64, unpacked (measured) | 705 MB | 310 MB | 44% |
+| arm64, unpacked (estimate) | 685 MB | about 312 MB | 46% |
+| amd64, compressed (measured) | 286 MB | 148 MB | 52% |
 
 Ubuntu's ffmpeg brings 189 packages, 394 MiB. Our two programs are 14 MB. "Less than half" is true for the unpacked size.
-The download is about half. The pull request gives the measured numbers from CI.
+The compressed size is about half. The arm64 numbers come from the pull request run's summary.
 
 ## Goal
 

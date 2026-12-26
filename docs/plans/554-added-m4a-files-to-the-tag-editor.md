@@ -57,10 +57,15 @@ A new `Mp4File : ITagFormat` for `.m4a`, `.mp4` and `.alac`. The endpoints stay 
 - An atom with several values shows them joined, and stays as stored unless it is edited.
 - **Read-only, as other apps' data:** Serato (`com.serato.*`), `iTunSMPB`, `iTunNORM`, `Encoding Params`, and every atom
   that isn't UTF-8 text or in the table (`pgap`, `stik`, `cnID`). So ITUNSMPB is no longer a field.
-- **Numbers.** `trkn`, `disk`, `tmpo` and `cpil` hold whole numbers. For a value they can't hold ("A1", BPM 174.5), the file is
-  not changed, and "Save in Coral" is offered with the line above.
+- **Numbers.** `trkn`, `disk`, `tmpo` and `cpil` hold whole numbers.
+  - "01" is written as 1, "0174" and "174.0" as 174. A track or disc number of 0 means none in these atoms, so "0" removes it.
+  - `ITagFormat` gets `StoredAs(key, value)`: the form in which the file gives a value back. By default it is the value itself, so
+    the other formats keep "01". `TagWriter` applies it once, before the write, and the check compares with the same value.
+  - For a value they can't hold ("A1", BPM 174.5), the file is not changed, and "Save in Coral" is offered with the line above.
 - **Cover.** `covr` can hold several pictures without types. All count as the cover, so a new cover replaces them all.
-- **ISRC in the scan.** ATL reads ISRC only from `©isr`. Most taggers write the freeform one, so the scan reads that too.
+- **ISRC in the scan.** ATL reads ISRC only from `©isr`. Most taggers write the freeform one, so the scan reads that too
+  when `©isr` is empty. `AtlOverrides` then has to clear the freeform field as well: now it only sets `track.ISRC`, so an ISRC
+  removed with "Save in Coral" would come back from the file, and search would find the track by it.
 
 ### Writing
 
@@ -76,8 +81,10 @@ A new `Mp4File : ITagFormat` for `.m4a`, `.mp4` and `.alac`. The endpoints stay 
 old offsets.
 
 **Checks before the swap** are those of `TagWriter`. `AudioDigest` covers everything except `ilst`, `free` and the sizes of
-the atoms around them. Each chunk offset counts from the end of the part that Undo keeps, so a wrong offset gives another
-digest and the copy is thrown away. Other apps' atoms and pictures are compared as for the other formats.
+the atoms around them. A chunk offset to audio before `moov` counts from the start of the file, because that audio never moves.
+An offset to audio behind `moov` counts from the end of the part that Undo keeps (`moov` and its `free`). So a right save gives the
+same digest in both layouts, also when a file has audio on both sides. A wrong offset gives another digest, and the copy is
+thrown away. Other apps' atoms and pictures are compared as for the other formats.
 
 ### Unusual files
 
@@ -117,11 +124,14 @@ The line comes from the server (`TypeReason`). Web, Desktop and iOS have no line
 ## Files
 
 - `src/lib/Coral.Services/Tagging/Mp4File.cs`: new
-- `src/lib/Coral.Services/Tagging/ITagFormat.cs`: the three file types
+- `src/lib/Coral.Services/Tagging/ITagFormat.cs`: the three file types, and `StoredAs`
+- `src/lib/Coral.Services/Tagging/TagWriter.cs`: uses `StoredAs` before the write and the check
+- `src/lib/Coral.Services/Tagging/AtlOverrides.cs`: clears the freeform ISRC
 - `src/lib/Coral.Services/Tagging/TagEditService.cs`: `TypeReason` and `OnlyInCoral` go. `FormatReason` stays
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`: the freeform ISRC
 - `docs/plans/tag-editor.md`: its "Formats" part
-- `tests/lib/Coral.Services.Tests/Tagging`: `Mp4FileTests` (new), `TagFixtures`, `TagWriterTests`, `TagEditServiceTests`
+- `tests/lib/Coral.Services.Tests/Tagging`: `Mp4FileTests` (new), `TagFixtures`, `TagWriterTests`, `TagEditServiceTests`,
+  `AtlOverridesTests`
 - `tests/lib/Coral.Services.Tests/ReleaseTagsTests.cs` or `IndexerServiceTests.cs`: the ISRC
 
 No API, database or app code changes.
@@ -131,14 +141,19 @@ No API, database or app code changes.
 With files made by ffmpeg and atoms built in the test:
 
 - AAC and ALAC join `Formats` and `CoverFormats`: change, remove, other apps' data, cover, a bad copy.
-- One theory over layouts: `moov` first and last, free space in `meta`, behind `moov`, too small and none, `co64`, chapters, no
+- One theory over layouts: `moov` first, last and between two `mdat`, free space in `meta`, behind `moov`, too small and none, `co64`, chapters, no
   tags. Each gets a longer and a shorter tag and a cover. ffmpeg decodes before and after, and the audio must match. The
   test also reads the bytes at every chunk offset itself. After Undo the file is the same byte for byte.
 - Serato data, `iTunSMPB`, `chpl`, `uuid` and an unknown atom stay byte for byte.
 - `trkn` and `disk`: only the number, only the total, one removed. `gnre`, `tmpo` with a freeform `BPM`, several values, several
   covers, and the values that don't fit.
 - One test for each refused row. The file stays as it was, and "Save in Coral" works.
-- A copy with one wrong chunk offset fails its check.
+- `AudioDigest` is the same before and after a save that makes `moov` grow, with the audio before it, behind it and on both sides.
+  A copy with one wrong chunk offset fails its check, for audio before `moov` and behind it.
+- Track "01", disc "01" and their totals ("012"), BPM "0174" and "174.0": the save works and the file reads 1, 1, 12 and 174. "0"
+  removes the number and keeps the total. A FLAC and an MP3 keep "01".
+- `AtlOverrides`: an ISRC removed or changed only in Coral also clears a freeform ISRC, in any case of its name. After "Save in
+  Coral" without the ISRC and a full scan, the track has none and search doesn't find it by the old one (`TagEditServiceTests`).
 - The scan reads the new values after a save, also the ISRC, and Undo works there (`TagEditServiceTests`).
 
 Only the `Tagging`, `AtlFile`, `ReleaseTags` and the changed indexer tests run in the box. The pull request's checks run the
@@ -163,5 +178,5 @@ None that block the work. I assumed:
 
 ## Size
 
-About 420 lines of app code: 400 in `Mp4File.cs`, and 20 in the other files. About 450 lines of tests. The parts most likely to
+About 435 lines of app code: 405 in `Mp4File.cs`, and 30 in the other files. About 500 lines of tests. The parts most likely to
 grow are the refusals and the atoms with several values.

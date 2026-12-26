@@ -321,16 +321,6 @@ public sealed record AuthStatusResponse
     public required string InstanceId { get; init; }
 }
 
-public sealed record AvailableIntegrationDto
-{
-    [JsonPropertyName("name")]
-    public required string Name { get; init; }
-    [JsonPropertyName("displayName")]
-    public required string DisplayName { get; init; }
-    [JsonPropertyName("description")]
-    public required string Description { get; init; }
-}
-
 [JsonConverter(typeof(JsonStringEnumConverter<BpmSource>))]
 public enum BpmSource
 {
@@ -721,7 +711,31 @@ public sealed record LabelDto
     public required string Name { get; init; }
 }
 
-public sealed record LastFmConfigRequest
+public sealed record LastFmConnectDto
+{
+    [JsonPropertyName("url")]
+    public required string Url { get; init; }
+}
+
+public sealed record LastFmDto
+{
+    [JsonPropertyName("state")]
+    public required LastFmState State { get; init; }
+    [JsonPropertyName("username")]
+    public string? Username { get; init; }
+    [JsonPropertyName("recentPlays")]
+    public int? RecentPlays { get; init; }
+    [JsonPropertyName("recentDays")]
+    public required int RecentDays { get; init; }
+}
+
+public sealed record LastFmRecentPlaysRequest
+{
+    [JsonPropertyName("send")]
+    public required bool Send { get; init; }
+}
+
+public sealed record LastFmSettings
 {
     [JsonPropertyName("apiKey")]
     public required string ApiKey { get; init; }
@@ -729,14 +743,14 @@ public sealed record LastFmConfigRequest
     public required string SharedSecret { get; init; }
 }
 
-public sealed record LastFmConfigResponse
+[JsonConverter(typeof(JsonStringEnumConverter<LastFmState>))]
+public enum LastFmState
 {
-    [JsonPropertyName("username")]
-    public string? Username { get; init; }
-    [JsonPropertyName("isConnected")]
-    public required bool IsConnected { get; init; }
-    [JsonPropertyName("hasCredentials")]
-    public required bool HasCredentials { get; init; }
+    Unavailable,
+    NotConnected,
+    Waiting,
+    Connected,
+    Disconnected,
 }
 
 public sealed record LeaveRequestDto
@@ -1421,6 +1435,8 @@ public sealed record ServerConfiguration
     public required UpdateCheckSettings UpdateCheck { get; init; }
     [JsonPropertyName("listen")]
     public required ListenSettings Listen { get; init; }
+    [JsonPropertyName("lastFm")]
+    public required LastFmSettings LastFm { get; init; }
 }
 
 public sealed record ServerVersionDto
@@ -1934,16 +1950,6 @@ public sealed record UserDto
     public required UserRole Role { get; init; }
     [JsonPropertyName("hasPassword")]
     public required bool HasPassword { get; init; }
-}
-
-public sealed record UserIntegrationDto
-{
-    [JsonPropertyName("integrationName")]
-    public required string IntegrationName { get; init; }
-    [JsonPropertyName("displayName")]
-    public required string DisplayName { get; init; }
-    [JsonPropertyName("externalUsername")]
-    public string? ExternalUsername { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<UserRole>))]

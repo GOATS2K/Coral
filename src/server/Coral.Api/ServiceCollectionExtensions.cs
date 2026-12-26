@@ -9,8 +9,7 @@ using Coral.Services.Mixes;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.Services.Indexer;
-using Coral.Services.Integrations;
-using Coral.Services.Integrations.LastFm;
+using Coral.Services.LastFm;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 
@@ -44,7 +43,6 @@ namespace Coral.Api
             services.AddScoped<ISearchService, SearchService>();
             services.AddScoped<IArtworkService, ArtworkService>();
             services.AddScoped<IPaginationService, PaginationService>();
-            services.AddScoped<IPlaybackService, PlaybackService>();
             services.AddScoped<IPlaylistService, PlaylistService>();
             services.AddScoped<PlaylistRecommender>();
             services.AddScoped<IUserPlaylistService, UserPlaylistService>();
@@ -76,7 +74,6 @@ namespace Coral.Api
             services.AddScoped<Coral.Services.Tagging.TagEditService>();
             services.AddSingleton<IHostServiceProxy, HostServiceProxy>();
             services.AddSingleton<IPluginContext, PluginContext>();
-            services.AddSingleton<TrackPlaybackEventEmitter>();
             services.AddSingleton<MusicLibraryRegisteredEventEmitter>();
             services.AddSingleton<IServiceProxy, ServiceProxy>();
             services.AddSingleton<IEncoderFactory, EncoderFactory>();
@@ -120,9 +117,11 @@ namespace Coral.Api
             services.AddScoped<IDeviceService, DeviceService>();
             services.AddSingleton<ISignedUrlService, SignedUrlService>();
 
-            // Integrations
-            services.AddScoped<IIntegrationService, IntegrationService>();
-            services.AddScoped<ILastFmIntegrationService, LastFmIntegrationService>();
+            // Last.fm
+            services.AddSingleton<ScrobbleQueue>();
+            services.AddSingleton(sp => new LastFmClient(
+                () => sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(LastFmClient)), sp.GetRequiredService<LastFmKey>()));
+            services.AddScoped<LastFmAccounts>();
         }
     }
 }

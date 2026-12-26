@@ -75,18 +75,13 @@ public static class ArtworkImage
     /// </summary>
     public static byte[] WithEnd(byte[] picture)
     {
-        ReadOnlySpan<byte> endMark = [0xFF, 0xD9], passMark = [0xFF, 0xDA];
-        if (picture is not [0xFF, 0xD8, ..])
+        ReadOnlySpan<byte> jpeg = [0xFF, 0xD8], progressive = [0xFF, 0xC2], pass = [0xFF, 0xDA], end = [0xFF, 0xD9];
+        var start = picture.AsSpan().IndexOf(progressive);
+        if (!picture.AsSpan().StartsWith(jpeg) || start < 0)
             return picture;
-        // Past the segments before the picture itself: the camera's data can hold a small JPEG of its own
-        var at = 2;
-        while (at + 10 <= picture.Length && picture[at] == 0xFF && picture[at + 1] is not (>= 0xC0 and <= 0xC2 or 0xDA))
-            at += 2 + (picture[at + 2] << 8 | picture[at + 3]);
-        if (at + 10 > picture.Length || picture[at] != 0xFF || picture[at + 1] != 0xC2)
-            return picture;
-        var frame = picture.AsSpan(at);
-        // More passes than colour channels: every part of every channel came through
-        return frame.IndexOf(endMark) >= 0 || frame.Count(passMark) <= frame[9] ? picture : [.. picture, .. endMark];
+        var passes = picture.AsSpan(start);
+        // From the fourth pass on, all three colour channels came through
+        return passes.IndexOf(end) >= 0 || passes.Count(pass) < 4 ? picture : [.. picture, .. end];
     }
 
     /// <summary>An encoded picture (embedded artwork), written as a JPEG.</summary>

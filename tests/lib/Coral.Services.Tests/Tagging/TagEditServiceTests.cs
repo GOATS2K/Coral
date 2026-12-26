@@ -310,22 +310,93 @@ public partial class TagEditServiceTests(DatabaseFixture fixture) : TransactionT
     }
 
     [SkippableFact]
-    public async Task AWavFile_SaysItCanOnlyBeSavedInCoral()
+    public async Task AnM4aFile_SaysItCanOnlyBeSavedInCoral()
     {
         Ffmpeg.SkipUnlessInstalled();
-        var service = await Start(async album => File.Move(await TagFixtures.Wav(album), Path.Combine(album, "Tone.wav")));
-        var wav = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).FirstAsync(t => t.AudioFile.FilePath.EndsWith("Tone.wav"));
+        var service = await Start(async album => File.Move(await TagFixtures.M4a(album), Path.Combine(album, "Tone.m4a")));
+        var m4a = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).FirstAsync(t => t.AudioFile.FilePath.EndsWith("Tone.m4a"));
 
-        var tags = (await service.GetTags(wav.Id, CancellationToken.None))!;
+        var tags = (await service.GetTags(m4a.Id, CancellationToken.None))!;
         Assert.False(tags.Writable);
-        Assert.Equal("WAV files can only be saved in Coral.", tags.NotWritable);
+        Assert.Equal("M4A files can only be saved in Coral.", tags.NotWritable);
         // A number the file doesn't have is empty, never 0
         Assert.DoesNotContain(tags.Tags, t => t.Key is "track" or "tracktotal" or "disc" or "disctotal" && t.Value == "0");
 
-        var result = await service.Save(_user, [Change(wav.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None);
+        var result = await service.Save(_user, [Change(m4a.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None);
         var file = Assert.Single(result.Results);
-        Assert.Equal("WAV files can only be saved in Coral.", file.Reason);
+        Assert.Equal("M4A files can only be saved in Coral.", file.Reason);
         Assert.True(file.CanSaveInCoral);
+    }
+
+    /// <summary>A WAV with INFO only: saved into the file, read by the scan, undone byte for byte.</summary>
+    [SkippableFact]
+    public async Task AWavAndAnAiff_AreSavedAndUndone()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async album =>
+        {
+            foreach (var aiff in new[] { false, true })
+                await TagFixtures.Tagged(album, aiff, 16);
+        });
+        var tracks = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile)
+            .Where(t => t.AudioFile.FilePath.Contains("a.wav") || t.AudioFile.FilePath.Contains("a.aiff")).ToListAsync();
+        Assert.Equal(2, tracks.Count);
+        var before = tracks.Select(t => File.ReadAllBytes(t.AudioFile.FilePath)).ToList();
+
+        var result = await service.Save(_user, tracks.Select(t => Change(t.Id, ("title", "Sun Song"), ("genre", "Dub"))).ToList(), SaveTarget.Files, CancellationToken.None);
+
+        Assert.Equal(2, result.Saved);
+        foreach (var track in tracks)
+        {
+            Assert.Equal("Sun Song", TagWriter.Read(track.AudioFile.FilePath)!["title"]);
+            var scanned = await TrackById(track.Id);
+            Assert.Equal("Sun Song", scanned.Title);
+            Assert.Equal("Dub", scanned.Genre!.Name);
+        }
+
+        await service.Undo(_user, CancellationToken.None);
+        Assert.Equal(before, tracks.Select(t => File.ReadAllBytes(t.AudioFile.FilePath)));
+        Assert.All(tracks, t => Assert.Equal("Moon Song", TrackById(t.Id).Result.Title));
+    }
+
+    /// <summary>A whole tag behind a chunk with a wrong size: never written, and the change can be saved in Coral.</summary>
+    [SkippableFact]
+    public async Task AWavWithAHiddenTag_CanOnlyBeSavedInCoral()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = "";
+        var service = await Start(async album =>
+        {
+            path = Path.Combine(album, "Hidden.wav");
+            await File.WriteAllBytesAsync(path, TagFixtures.ChunkFile(false,
+                [.. await TagFixtures.Audio(album, false), new("JUNK", new byte[8]), new("\0\0\0\0", []), new("id3 ", TagFixtures.SmallId3(("TIT2", "Hidden")))]));
+        });
+        var before = await File.ReadAllBytesAsync(path);
+        var track = await File_("Hidden.wav");
+
+        Assert.Equal(TagEditService.FormReason, (await service.GetTags(track.Id, CancellationToken.None))!.NotWritable);
+        var file = Assert.Single((await service.Save(_user, [Change(track.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None)).Results);
+        Assert.Equal(TagEditService.FormReason, file.Reason);
+        Assert.True(file.CanSaveInCoral);
+        Assert.Equal(1, (await service.Save(_user, [Change(track.Id, ("genre", "Dub"))], SaveTarget.Coral, CancellationToken.None)).Saved);
+
+        Assert.Equal("Dub", (await TrackById(track.Id)).Genre!.Name);
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+    }
+
+    [SkippableFact]
+    public async Task AnEmptyAiff_OpensInTheEditor()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = "";
+        var service = await Start(async album => path = await TagFixtures.Tagged(album, aiff: true, 16));
+        var track = await File_("a.aiff");
+        await File.WriteAllBytesAsync(path, []);
+
+        var tags = (await service.GetTags(track.Id, CancellationToken.None))!;
+
+        Assert.False(tags.Writable);
+        Assert.Equal(TagEditService.FormReason, tags.NotWritable);
     }
 
     [SkippableFact]

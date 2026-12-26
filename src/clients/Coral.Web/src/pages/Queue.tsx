@@ -68,7 +68,7 @@ export function Queue() {
             className={drag?.from === i ? 'dragging' : drag?.over === i ? (drag.after ? 'drop-after' : 'drop-before') : ''}
             rowProps={{
               draggable: true,
-              onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; setDrag({ from: i, over: i, after: false }) },
+              onDragStart: () => setDrag({ from: i, over: i, after: false }),
               onDragOver: (e) => {
                 e.preventDefault()
                 const r = e.currentTarget.getBoundingClientRect()

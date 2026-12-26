@@ -127,7 +127,7 @@ function Rows({ mix, show, follow }: { mix: Mix; show: (v: View) => void; follow
   return (
     <div className={`tl-rows${follow ? ' follow' : ''}`} role="list" ref={box}>
       {tunes.map((t, i) => (
-        <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)}
+        <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)} noDrag={!t.track}
           className={`${hasName(t) ? '' : 'tl-id'}${t.maybe ? ' tl-unsure' : ''}${follow && i < nowIndex ? ' tl-done' : ''}`} subtitle={subtitle(t, i)}
           lead={<span onDoubleClick={(e) => e.stopPropagation()}><Time mix={mix} tune={t} /></span>} />
       ))}
@@ -285,7 +285,7 @@ function Pick({ mix, tune, done }: { mix: Mix; tune: Tune; done: () => void }) {
       <input className="field" placeholder="Artist - Title" aria-label="Track" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="tl-rows" role="list">
         {shown && <h3 className="tl-group">{matchCount(tune)}</h3>}
-        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay onPlay={() => pick(t)}
+        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay noDrag onPlay={() => pick(t)}
           trail={shown && !tune.maybe && <span className="tl-check">{t.id === tune.track?.id && <span role="img" aria-label="Chosen"><I.Check size={18} /></span>}</span>}
           subtitle={`${t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ')} · ${t.album.name}`} />)}
       </div>

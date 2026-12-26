@@ -1,14 +1,14 @@
-import { useAtomValue } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { usePlaylists } from '../api/queries'
 import { userAtom } from '../state/atoms'
-import { trackDragAtom } from '../state/trackDrag'
+import { scrollNearEdge, trackDragAtom } from '../state/trackDrag'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
 import { SearchField } from './SearchField'
 import { OfflineCard } from './States'
-import { PlaylistRow, RailPlaylists } from './TrackDrag'
+import { PinnedRow, PlaylistRow, RailPlaylists } from './TrackDrag'
 
 const nav = [
   { to: '/', label: 'Home', Icon: I.Home, end: true },
@@ -25,8 +25,6 @@ export function Sidebar() {
   const playlists = usePlaylists()
   const location = useLocation()
 
-  // Favourites and Recently played take no dropped tracks.
-  const fixed = useAtomValue(trackDragAtom) ? 'pl no-drop' : 'pl'
   // Only the most specific row lights: a pinned playlist's page lights its row, not Playlists.
   const pinned = playlists.some((p) => location.pathname === `/playlists/${p.id}`)
 
@@ -42,9 +40,9 @@ export function Sidebar() {
         ))}
       </div>
       <div className="side-sep" />
-      <div className="side-list">
-        <NavLink to="/favourites" className={fixed}><span className="pl-icon fav"><I.Heart filled size={16} /></span><span className="ell">Favourites</span></NavLink>
-        <NavLink to="/recent" className={fixed}><span className="pl-icon"><I.Clock /></span><span className="ell">Recently played</span></NavLink>
+      <div className="side-list" onDragOver={scrollNearEdge}>
+        <PinnedRow to="/favourites"><span className="pl-icon fav"><I.Heart filled size={16} /></span><span className="ell">Favourites</span></PinnedRow>
+        <PinnedRow to="/recent"><span className="pl-icon"><I.Clock /></span><span className="ell">Recently played</span></PinnedRow>
         {playlists.map((p) => (
           <PlaylistRow key={p.id} p={p} />
         ))}
@@ -60,12 +58,13 @@ export function Sidebar() {
 
 export function Rail() {
   const user = useAtomValue(userAtom)
-  const list = useAtomValue(trackDragAtom)?.list
+  const [drag, setDrag] = useAtom(trackDragAtom)
   return (
     <nav className="rail" aria-label="Library">
       <img src="/logo.png" alt="Coral" />
       {[...nav, { to: '/search', label: 'Search', Icon: I.Search, end: false }].map(({ to, label, Icon, end }) => (
-        <NavLink key={to} to={to} end={end} aria-label={label} className={list && to === '/playlists' ? 'open' : undefined}>
+        <NavLink key={to} to={to} end={end} aria-label={label} className={drag?.list && to === '/playlists' ? 'open' : undefined}
+          onDragEnter={to === '/playlists' ? () => { if (drag && !drag.list) setDrag({ ...drag, list: true }) } : undefined}>
           {({ isActive }) => <><Icon size={22} active={isActive} /><span>{label}</span></>}
         </NavLink>
       ))}

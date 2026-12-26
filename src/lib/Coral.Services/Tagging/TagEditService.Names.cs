@@ -245,7 +245,7 @@ public partial class TagEditService
     }
 
     /// <summary>ERROR_NOT_SAME_DEVICE (17) on Windows, EXDEV (18) on Linux and macOS: a drive mounted in the music folder.</summary>
-    private static bool IsOtherDrive(Exception e) => OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) == 17 : e.HResult == 18;
+    internal static bool IsOtherDrive(Exception e) => OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) == 17 : e.HResult == 18;
 
     /// <summary>
     /// The library follows a renamed file: every track of it, and the album of a file that is one of its own

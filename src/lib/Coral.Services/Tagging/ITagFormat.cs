@@ -25,6 +25,9 @@ internal interface ITagFormat
 
     /// <summary>A SHA-256 of the audio's bytes (the part no tag change touches): Undo puts a tag back only while it matches.</summary>
     string AudioDigest(Stream stream);
+
+    /// <summary>The audio's length for a file ATL gives a wrong one for; null when ATL's is right.</summary>
+    double? LengthMs(Stream stream) => null;
 }
 
 /// <summary>A file Coral reads but can't write safely: a format left out, or a form of one it doesn't write.</summary>
@@ -33,12 +36,14 @@ public class UnsupportedTagFormatException(string message) : Exception(message);
 /// <summary>The formats Coral writes, by file type.</summary>
 internal static class TagFormats
 {
-    /// <summary>The format for a file, or null for a type Coral doesn't write (wav, aiff, m4a, wma and others).</summary>
+    /// <summary>The format for a file, or null for a type Coral doesn't write (m4a, wma and others).</summary>
     public static ITagFormat? For(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".flac" => new FlacFile(),
         ".mp3" => new Mp3File(),
         ".ogg" or ".oga" or ".opus" => new OggFile(),
+        ".wav" => new ChunkFile(aiff: false),
+        ".aif" or ".aiff" => new ChunkFile(aiff: true),
         _ => null,
     };
 

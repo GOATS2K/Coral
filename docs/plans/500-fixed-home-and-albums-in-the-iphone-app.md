@@ -72,7 +72,7 @@ folders. "Loading your library…" stays for a real load.
 
 - **`FirstScan`** (new model) asks the server in rounds. The iPhone app has no library hub connection, so it uses `Poll`,
   as Settings › Music folders does: every 2 s while a scan is going on or nothing is confirmed, every 10 s otherwise.
-  It runs only while a library tab is on screen, Coral is in front and the phone is not offline.
+  It runs only while a library tab is on screen with no page over it, Coral is in front and the phone is not offline.
 - **A round** first reads the scans, then loads the library when it has to.
   - Everyone reads `GET /api/scan/active`. It has every scan, also the one at server start. Admins also read `scanHeld`
     from `GET /api/music-folders`, for a folder that waits for the GPU answer.

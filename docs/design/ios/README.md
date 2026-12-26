@@ -238,7 +238,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
   2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
      submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
-  3. Track details (`pianokeys`), in its own group. It opens the Track details sheet.
+  3. Track details (`pianokeys`), in its own group. It opens the Track details sheet. Under it Remove from Mixes
+     (`minus.circle`) for a track in Mixes, or Add to Mixes (`plus.circle`) for another one over 15 minutes.
   4. Don't recommend this track (`circle.slash`), or Recommend this track again (`sparkles`).
   5. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
@@ -354,8 +355,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
     and comes back when analysis does. ✕ closes it for good on this phone, per server. Not offline.
 
 ### Library
-- The overview has Home's header. Then three glass tiles (radius 16, at least 124pt, 12pt apart): Albums and Artists side by
-  side, Tracks across the page. Each has its name (headline), its count (subheadline, dim), and three covers fanned out in
+- The overview has Home's header. Then four glass tiles (radius 16, at least 124pt, 12pt apart), two across: Albums, Artists,
+  Tracks, Mixes. A server without Mixes has no tile for it, and Tracks takes the row. Each has its name (headline), its count (subheadline, dim), and three covers fanned out in
   the bottom right corner (64pt; artists 54pt and round). At the accessibility sizes the tiles stand under each other.
 - The counts are what the pages list, also with Downloaded only. Offline, Tracks counts the downloaded tracks.
 - **Labels**: a rail of 132pt mosaics with the 20 biggest labels, and "See all 17". Offline, labels with music on the
@@ -363,9 +364,15 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Then 64pt rows with a 44pt cover or glyph tile: Compilations, Genres, Years ("1978 to 2022"), Favourites, Recently
   played, Downloads ("Nothing on this iPhone"). A row with nothing in it drops out, except the last three.
 - The tab opens where the user was. After a new start it opens the page under the overview (Albums, Artists, Tracks,
-  Labels, Genres or Years). A second tap on the tab goes to the overview.
-- **Its pages** (Albums, Artists, Labels, Genres, Years, Compilations, Downloads, and one label, genre or year) sit on the
+  Mixes, Labels, Genres or Years). A second tap on the tab goes to the overview.
+- **Its pages** (Albums, Artists, Mixes, Labels, Genres, Years, Compilations, Downloads, and one label, genre or year) sit on the
   tab's ground with the playing cover's glow: "‹ Library", the large title, which moves into the frosted bar, the content.
+- **Mixes**: tracks of 30 minutes or more, and what the user added, longest first. 80pt rows with a 64pt cover, the title on
+  two lines, "FD · 1 h 15 min" and the track menu. Swipe left to Remove. Offline, mixes that aren't on the phone are
+  greyed. Empty: "Tracks of 30 minutes or more appear here."
+  - After Remove, a Glass notice: "Removed from Mixes", "Still in your library." and Undo. When the album has more mixes, "Remove 2
+    more from this album" under a hairline. It stays 4 seconds, or 8 with that line. Undo brings all of them back.
+  - Only one notice shows at a time: this one and the short Glass notices ("Added to Mixes", "Added to queue") close each other.
 - **Labels**: "Find in labels", the most albums first or by name (then with the A to Z rail, from 31 labels on). No match:
   "No label matches “abc”."
 - **A label**: "4 albums · 2007 to 2013", Play and Shuffle, then its releases under their years, newest or oldest first,

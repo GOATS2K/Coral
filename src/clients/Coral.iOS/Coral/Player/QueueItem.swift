@@ -23,7 +23,7 @@ struct QueueItem: Identifiable, Hashable {
 
 /// The album or playlist page the queue was started from. On that page Play becomes Pause.
 struct PlaybackContext: Equatable {
-    enum Kind: Equatable { case album, playlist, artist, radio, favourites, tracks, group(GroupKey) }
+    enum Kind: Equatable { case album, playlist, artist, radio, favourites, tracks, mixes, group(GroupKey) }
     let kind: Kind
     let id: String
     static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
@@ -32,8 +32,9 @@ struct PlaybackContext: Equatable {
     static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
     /// Track radio, by its seed track. It has no page, so no page's Play turns into Pause.
     static func radio(_ trackId: some CustomStringConvertible) -> Self { .init(kind: .radio, id: trackId.description) }
-    /// The Favourites and Tracks pages: one each, so no id.
+    /// The Favourites, Tracks and Mixes pages: one each, so no id.
     static let favourites = Self(kind: .favourites, id: "")
     static let tracks = Self(kind: .tracks, id: "")
+    static let mixes = Self(kind: .mixes, id: "")
     static func group(_ key: GroupKey) -> Self { .init(kind: .group(key), id: "") }
 }

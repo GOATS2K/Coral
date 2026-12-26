@@ -384,9 +384,14 @@ struct RemoteBannerView: View {
     @ViewBuilder private var card: some View {
         let light = scheme == .light
         if let b = remote.banner {
-            ViewThatFits(in: .vertical) {
-                message(b, light)
-                ScrollView { message(b, light) }
+            Group {
+                // Only at the accessibility sizes: at the others the scroll view takes the pull down that closes the card.
+                if typeSize.isAccessibilitySize {
+                    ViewThatFits(in: .vertical) {
+                        message(b, light)
+                        ScrollView { message(b, light) }
+                    }
+                } else { message(b, light) }
             }
             .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
             .padding(.horizontal, 14).padding(.vertical, 12)

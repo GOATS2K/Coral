@@ -98,7 +98,7 @@ All follow what the app does already: at the accessibility sizes, things beside 
 - **Sheet titles**: `SheetTitle` moves to its own line under the buttons. The five sheets share one `SheetBar`, which replaces
   their five copies of it.
 - **Went offline card** (`RemoteBannerView`): glyph, text and Play here go under each other, the button gets a minimum height, and the card
-  scrolls when it is higher than its room.
+  scrolls when it is higher than its room. At the other sizes it has no scroll view, which would take the pull down that closes it.
 - **New playlist and Add folder**: the buttons and the title stay in place, and what is under them scrolls.
 - **Settings rows** (`SettingsLink`): at the accessibility sizes the icon and the arrow stand on a line of their own. The title goes
   under them, across the whole row, then the value. The icon tile stops growing at 44pt, and the hairline starts at 16pt.

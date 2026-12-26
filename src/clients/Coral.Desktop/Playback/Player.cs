@@ -345,6 +345,13 @@ public sealed partial class Player : ObservableObject
     /// <summary>A downloaded track's file, played instead of streaming (null: stream it).</summary>
     public Func<Guid, string?>? LocalFile { get; set; }
 
+    /// <summary>The same, asked again: a file can move to another folder before the engine opens it.</summary>
+    public Func<Guid, Task<string?>>? FindFile { get; set; }
+    /// <summary>The downloaded files the engine was given, by track.</summary>
+    private readonly Dictionary<Guid, string> _given = [];
+    /// <summary>The engine is done with the current track, and says so before it says that the next one is on.</summary>
+    private bool _ended;
+
     /// <summary>The library on this computer, while it is the one in use: a track's own file, or its server's address.</summary>
     public Services.ThisComputer? ThisComputer { get; set; }
 
@@ -802,6 +809,7 @@ public sealed partial class Player : ObservableObject
             var held = _pendingStart is not null;
             if (held) _engine.SetPause(true);
             _engine.Replace(url);
+            _ended = false;
             if (!held) _engine.SetPause(false);
             // The engine reports pause only when it changes; after a failed track it may already be unpaused.
             Paused = held;
@@ -890,7 +898,12 @@ public sealed partial class Player : ObservableObject
 
     private async Task<Uri?> StreamUrl(SimpleTrackDto track)
     {
-        if (LocalFile?.Invoke(track.Id) is { } file) return new Uri(file);
+        _given.Remove(track.Id);
+        if (LocalFile?.Invoke(track.Id) is { } file)
+        {
+            _given[track.Id] = file;
+            return new Uri(file);
+        }
         if (ThisComputer is { } onThisComputer)
         {
             try
@@ -916,6 +929,7 @@ public sealed partial class Player : ObservableObject
         {
             Error = e.Unreachable ? "Can’t reach your Coral server. Retrying…" : e.Message;
             Buffering = false;
+            var play = _pendingStart?.Play ?? (_awaitingFile || !Paused);
             // Nothing is playing now, so the transport shows Play, not a Pause stuck at 0:00 (the last track, if
             // any, stops too; a retry that works starts playback again through Load).
             _engine.Stop();
@@ -926,7 +940,8 @@ public sealed partial class Player : ObservableObject
             {
                 var gen = _generation;
                 await Task.Delay(TimeSpan.FromSeconds(5));
-                if (gen == _generation && Error is not null && Index is { } i) Load(i);
+                // Where it was: music that came back paused at the start doesn't begin to play by itself.
+                if (gen == _generation && Error is not null && Index is { } i) Load(i, Position, play);
             }
             return null;
         }
@@ -982,6 +997,7 @@ public sealed partial class Player : ObservableObject
             case EngineEvent.FileLoaded:
                 Buffering = false;
                 _awaitingFile = false;
+                _ended = false;
                 if (_pendingStart is { } start)
                 {
                     _pendingStart = null;
@@ -1008,23 +1024,14 @@ public sealed partial class Player : ObservableObject
             case EngineEvent.EndFile { Error: not null } stale when _engine.IsReplaced(stale.Entry):
                 Console.Error.WriteLine($"[Coral] ignored an error from a replaced track: {stale.Error}");
                 break;
+            case EngineEvent.EndFile { Error: null } end when !_engine.IsReplaced(end.Entry):
+                _ended = true;
+                break;
             case EngineEvent.EndFile { Error: { } err }:
-                Error = "Can’t play this track · skipping";
-                Buffering = false;
-                Console.Error.WriteLine($"[Coral] can't play {Current?.Track.Id}: {err}");
-                _plays.End();
-                var gen = ++_generation;
-                _loaded = [];
-                _engine.Stop();
-                _engine.SetPause(true);
-                Paused = true;
-                Position = 0;
-                SkipLater().Forget();
-                async Task SkipLater()
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(2));
-                    if (gen == _generation && Error is not null) NextTrack();
-                }
+                // The next track's error can come before the engine says that it is on.
+                if (_ended && _loaded.Count > 1) Handle(new EngineEvent.PlaylistPos(1));
+                if (Current is { } failed && FindFile is { } find && _given.TryGetValue(failed.Track.Id, out var given)) OpenAgain(failed, find, given, err).Forget();
+                else CantPlay(err);
                 break;
             case EngineEvent.PlaylistPos pos:
                 // The engine moved on to the entry we appended: the next track started on its own.
@@ -1034,6 +1041,7 @@ public sealed partial class Player : ObservableObject
                 for (var k = 0; k < pos.Index; k++) _engine.RemoveEntry(0);
                 _loaded = _loaded.Skip(pos.Index).ToList();
                 Index = n;
+                _ended = false;
                 Position = 0;
                 Duration = _queue[n].Track.DurationInSeconds;
                 _played.Add(_queue[n].Track.Id);
@@ -1042,6 +1050,44 @@ public sealed partial class Player : ObservableObject
                 _plays.Start(_queue[n]);
                 AppendNext(_generation);
                 break;
+        }
+    }
+
+    /// <summary>A downloaded file didn't open. When it has moved, it plays from its new place.</summary>
+    private async Task OpenAgain(QueueItem item, Func<Guid, Task<string?>> find, string given, string error)
+    {
+        var gen = ++_generation;
+        var start = _pendingStart ?? new PendingStart(Position, Play: true);
+        // Nothing else plays meanwhile, and the empty engine isn't the end of the queue.
+        _loaded = [];
+        Buffering = true;
+        _engine.Stop();
+        var file = await find(item.Track.Id);
+        if (gen != _generation || Index is not { } i) return;
+        if (file is not null && file != given) Load(i, start.At, start.Play);
+        else CantPlay(error);
+    }
+
+    private void CantPlay(string error)
+    {
+        // The music from last time, not played yet: it stays here, and nothing starts by itself.
+        var skip = _pendingStart?.Play ?? true;
+        Error = skip ? "Can’t play this track · skipping" : "Can’t play this track";
+        Buffering = false;
+        Console.Error.WriteLine($"[Coral] can't play {Current?.Track.Id}: {error}");
+        _plays.End();
+        var gen = ++_generation;
+        _loaded = [];
+        _engine.Stop();
+        _engine.SetPause(true);
+        Paused = true;
+        if (!skip) return;
+        Position = 0;
+        SkipLater().Forget();
+        async Task SkipLater()
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (gen == _generation && Error is not null) NextTrack();
         }
     }
 

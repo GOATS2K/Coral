@@ -40,7 +40,27 @@ public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool Can
 {
     /// <summary>Albums the save emptied, each with the album most of its tracks went to: the app goes there.</summary>
     public List<AlbumMoveDto> AlbumMoves { get; init; } = [];
+
+    /// <summary>A cover save: "Save in Coral" for the files that failed sends it back, and joins that save.</summary>
+    public string? SaveId { get; init; }
 }
+
+/// <summary>A file's new name in its folder, with its file type.</summary>
+public record TrackNameDto(Guid TrackId, string FileName);
+
+public record TrackNamesDto(List<TrackNameDto> Tracks);
+
+/// <summary>Why a file can't have a name: another file has it, Windows keeps it for itself, or it is too long.</summary>
+public enum NameProblem { Taken, Reserved, TooLong }
+
+/// <param name="Problems">The tracks whose new name can't be used.</param>
+public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems);
+
+/// <summary>Where a cover goes: into the files, an image in the album's folder, or only into Coral.</summary>
+public enum CoverTarget { Files, Folder, Coral }
+
+/// <param name="Folder">The album is alone in its folder, so its cover can be an image there.</param>
+public record AlbumCoverDto(bool Folder);
 
 public enum SaveKind
 {

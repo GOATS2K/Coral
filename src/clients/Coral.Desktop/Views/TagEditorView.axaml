@@ -8,7 +8,7 @@
              x:DataType="vm:TagEditorDialog">
   <!-- The tag editor, as Coral.Web's: 920 wide (1160 for several files), at most the window less 32, at least
        640 tall; the cover 80 r8 at the left of "Edit tags", the title 26/34 and "artist · N files"; Fill from
-       filename; the body scrolls; under a hairline, Save to at the left of Cancel and the confirm button. -->
+       filename and Tag to filename; the body scrolls; under a hairline, Save to at the left of Cancel and the confirm button. -->
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -177,6 +177,39 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
     </Style>
+    <!-- Tag to filename: a new name 14/20, secondary when the file keeps its name; 13/18 under it, and under the
+         template, in the error colour for what is wrong. A hairline between files. -->
+    <Style Selector="TextBlock.newFileName">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.newFileName.same">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.nameNote">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="18" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="c|Icon.nameNote">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.nameNote.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="c|Icon.nameNote.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="Border.newNameRow">
+      <Setter Property="Padding" Value="0,8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="ContentPresenter:nth-child(1) > Border.newNameRow">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
   </UserControl.Styles>
 
   <UserControl.DataTemplates>
@@ -232,20 +265,27 @@
 
   <Border Name="Root" Classes="dialog tagEditor" Width="920" VerticalAlignment="Center" ClipToBounds="True">
     <DockPanel>
-      <!-- Head: the cover, "Edit tags", the title and the line under it; then Fill from filename. -->
+      <!-- Head: the cover, "Edit tags", the title and the line under it; then Fill from filename and Tag to filename. -->
       <StackPanel DockPanel.Dock="Top" Margin="32,28,32,0">
         <DockPanel>
-          <c:Cover DockPanel.Dock="Left" Width="80" Height="80" Margin="0,0,20,0" Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
+          <!-- Files of several albums have no one cover to change. -->
+          <c:Cover DockPanel.Dock="Left" Width="80" Height="80" Margin="0,0,20,0" Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !OneAlbum}" />
+          <Button Name="CoverButton" DockPanel.Dock="Left" IsVisible="{Binding OneAlbum}" Command="{Binding OpenCoverCommand}" Classes="plain" Width="80" Height="80" CornerRadius="8" Margin="0,0,20,0" VerticalContentAlignment="Stretch" AutomationProperties.Name="Cover">
+            <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
+          </Button>
           <StackPanel VerticalAlignment="Center">
             <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="Edit tags" />
             <TextBlock Text="{Binding Title}" FontSize="26" LineHeight="34" FontWeight="Bold" LetterSpacing="-0.5" TextTrimming="CharacterEllipsis" />
             <TextBlock Classes="t13 dim" Text="{Binding Sub}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </DockPanel>
-        <Button Name="FillButton" Classes="plain smallPill" Content="Fill from filename" Command="{Binding ToggleFillCommand}" HorizontalAlignment="Left" Margin="0,28,0,12" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,28,0,12">
+          <Button Name="FillButton" Classes="plain smallPill" Classes.open="{Binding Filling}" Content="Fill from filename" Command="{Binding ToggleFillCommand}" />
+          <Button Name="RenameButton" Classes="plain smallPill" Classes.open="{Binding Renaming}" Content="Tag to filename" Command="{Binding ToggleRenameCommand}" />
+        </StackPanel>
       </StackPanel>
 
-      <!-- Foot: Save to at the left, the error of a save, Cancel and the confirm button. -->
+      <!-- Foot: Save to at the left, the error of a save, Cancel and Save, or Back and Rename. -->
       <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="32,16,32,24">
         <StackPanel>
           <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,0,0,12" TextWrapping="Wrap"
@@ -257,7 +297,7 @@
               <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding SavingFraction}" Height="4" CornerRadius="2"
                            Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
             </StackPanel>
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding !IsSaving}">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding ShowsSaveTo}">
               <TextBlock Classes="t13 dim" Text="Save to" VerticalAlignment="Center" />
               <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}">
                 <ItemsControl Name="SaveToList" ItemsSource="{Binding SaveToChoices}">
@@ -268,8 +308,10 @@
               </Border>
             </StackPanel>
             <c:DialogButtons>
-              <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding CancelCommand}" />
-              <Button Name="ConfirmButton" Classes="plain dlgButton primary" Content="Save" Command="{Binding ConfirmCommand}" />
+              <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding !Renaming}" />
+              <Button Name="ConfirmButton" Classes="plain dlgButton primary" Content="Save" Command="{Binding ConfirmCommand}" IsVisible="{Binding !Renaming}" />
+              <Button Name="BackButton" Classes="plain dlgButton" Content="Back" Command="{Binding ToggleRenameCommand}" IsVisible="{Binding Renaming}" />
+              <Button Name="RenameFilesButton" Classes="plain dlgButton primary" Content="{Binding RenameLabel}" Command="{Binding RenameCommand}" IsVisible="{Binding Renaming}" />
             </c:DialogButtons>
           </DockPanel>
         </StackPanel>
@@ -348,7 +390,50 @@
               </StackPanel>
             </StackPanel>
           </Border>
-          <Grid RowDefinitions="Auto,Auto">
+          <!-- Tag to filename, in place of the fields: the template, then every file's new name with the one it has now. -->
+          <StackPanel Name="RenamePane" IsVisible="{Binding Renaming}">
+            <Border CornerRadius="12" Padding="16" Margin="0,0,0,24" Background="{DynamicResource RowHover}">
+              <StackPanel>
+                <DockPanel Height="24" Margin="0,0,0,4">
+                  <Button DockPanel.Dock="Right" Classes="plain templates" Click="OnTemplates" AutomationProperties.Name="Templates">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="Templates" VerticalAlignment="Center" />
+                      <c:Icon Data="{x:Static t:Icons.ChevronDown}" Size="14" />
+                    </StackPanel>
+                  </Button>
+                  <TextBlock Classes="teName" Text="Template" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBox Classes="te template" Text="{Binding RenameTemplate}" AutomationProperties.Name="Template" />
+                <ItemsControl ItemsSource="{Binding NameNotes}" Margin="0,12,0,0" IsVisible="{Binding NameNotes.Count}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:NameNote">
+                      <DockPanel>
+                        <c:Icon DockPanel.Dock="Left" Classes="nameNote" Classes.error="{Binding Error}" Data="{x:Static t:Icons.Warning}" Size="16" Margin="0,1,8,0"
+                                VerticalAlignment="Top" IsVisible="{Binding Warning}" />
+                        <TextBlock Classes="nameNote" Classes.error="{Binding Error}" Text="{Binding Text}" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+            <ItemsControl Name="NewNamesList" ItemsSource="{Binding NewNames}" Margin="0,0,0,8" AutomationProperties.Name="New names">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:NewNameLine">
+                  <Border Classes="newNameRow">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="newFileName" Classes.same="{Binding !Changes}" Text="{Binding Name}" />
+                      <TextBlock Classes="nameNote" Classes.error="{Binding Needs}" Text="{Binding Below}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <Grid RowDefinitions="Auto,Auto" IsVisible="{Binding !Renaming}">
             <ItemsControl Grid.Row="{Binding TagsPlace}" ItemsSource="{Binding Fields}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><c:SpanGrid Columns="12" /></ItemsPanelTemplate>
@@ -405,7 +490,7 @@
             </StackPanel>
           </Grid>
           <!-- Other tags and new tags, Add tag, then the names of other apps' data, closed until asked for. -->
-          <StackPanel Margin="0,28,0,0">
+          <StackPanel Margin="0,28,0,0" IsVisible="{Binding !Renaming}">
             <TextBlock Text="Other tags" FontSize="13" LineHeight="18" FontWeight="SemiBold" Margin="0,0,0,12" IsVisible="{Binding HasOthers}" />
             <ItemsControl ItemsSource="{Binding Others}">
               <ItemsControl.ItemsPanel>

@@ -26,7 +26,7 @@ struct HubView: View {
             pages
         }
         .overlay(alignment: .bottom) { bottomScrim }
-        .task { if app.catalog.albums.isEmpty { await app.loadLibrary() } }
+        .background { FirstScanWatch(section: section) }
     }
 
     /// Account avatar on the right of a 44pt bar, then the section's large title (34/41 bold).
@@ -238,7 +238,7 @@ struct HomePage: View {
         let albums = offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         LazyVStack(alignment: .leading, spacing: 28) {
             if app.catalog.albums.isEmpty {
-                if offline { OfflineEmpty() } else { LibraryStatus() }
+                if offline { OfflineEmpty() } else { LibraryStatus(section: .home) }
             } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
                     app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
@@ -355,21 +355,34 @@ private struct FavouriteArtists: View {
     }
 }
 
-/// A ring and "Loading your library…", or the server's message and Try again.
+/// A library tab with no albums: a ring and the scan's line or "Loading your library…", the server's message and Try
+/// again, or the empty page once the library is known to be empty.
 struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
+    let section: Section
+
     var body: some View {
+        let scan = app.firstScan.state.text()
+        let error = app.catalog.libraryError ?? app.firstScan.error
+        if app.firstScan.confirmedEmpty, scan == nil, error == nil, !app.reachability.offline {
+            EmptyLibrary(section: section)
+        } else {
+            status(scan: scan, error: error)
+        }
+    }
+
+    private func status(scan: String?, error: String?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if app.reachability.offline {
                 // An offline tab before the library has ever loaded.
                 OfflineEmpty()
-            } else if let e = app.catalog.libraryError {
-                Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
+            } else if scan == nil, let error {
+                Text(error).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
                     .accessibilityIdentifier("library-error")
-                PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)
+                PillButton(title: "Try again") { Task { await app.firstScan.round() } }.padding(.vertical, -6)
             } else {
                 Spinner()
-                Text("Loading your library…").font(.subheadline).foregroundStyle(Theme.dim)
+                Text(scan ?? "Loading your library…").font(.subheadline).monospacedDigit().foregroundStyle(Theme.dim)
             }
         }
         .padding(.top, 8)

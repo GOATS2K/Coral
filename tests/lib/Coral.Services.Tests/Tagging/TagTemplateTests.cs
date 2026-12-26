@@ -18,6 +18,7 @@ public class TagTemplateTests
         new(c["tags"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.GetValue<string>()), c["file"]!.GetValue<string>());
 
     public static TheoryData<int> ReadCases => new(Enumerable.Range(0, Cases["read"]!.AsArray().Count));
+    public static TheoryData<int> WriteCases => new(Enumerable.Range(0, Cases["write"]!.AsArray().Count));
     public static TheoryData<int> CaseCases => new(Enumerable.Range(0, Cases["case"]!.AsArray().Count));
 
     [Theory]
@@ -36,6 +37,29 @@ public class TagTemplateTests
         else
             Assert.Equal(c["values"]!.AsArray().Select(v => v!.GetValue<string>()), result.Values!);
     }
+
+    [Theory]
+    [MemberData(nameof(WriteCases))]
+    public void Write_MatchesTheSharedCases(int index)
+    {
+        var c = Cases["write"]![index]!;
+
+        var result = TagTemplate.Write(c["template"]!.GetValue<string>(), FileOf(c));
+
+        Assert.Equal(c["empty"]!.AsArray().Select(e => e!.GetValue<string>()), result.Empty);
+        if (c["name"] is { } name)
+            Assert.Equal(name.GetValue<string>(), result.Name);
+    }
+
+    [Theory]
+    [InlineData("{track} - {title}", null)]
+    [InlineData("{album}/{title}", @"A file name cannot contain / or \.")]
+    [InlineData(@"{album}\{title}", @"A file name cannot contain / or \.")]
+    [InlineData("{track", "A { has no }.")]
+    [InlineData("track}", "A } has no {.")]
+    [InlineData("{} {title}", "A {} has no tag name.")]
+    public void WriteError_SaysWhatIsWrongWithATemplate(string template, string? error) =>
+        Assert.Equal(error, TagTemplate.WriteError(template));
 
     [Theory]
     [MemberData(nameof(CaseCases))]

@@ -21,6 +21,17 @@ internal sealed class WatchedFiles(string directory) : DownloadFiles(directory)
     /// <summary>Runs before each call, on its thread: a test holds the call here.</summary>
     public Action<string>? Before { get; set; }
 
+    /// <summary>
+    /// Told of each list the app has saved. Tests read the list from here: Windows doesn't let them read downloads.json
+    /// while the app writes it.
+    /// </summary>
+    public Action<DownloadIndex>? Saved { get; init; }
+
+    /// <summary>A move goes to another drive: it copies.</summary>
+    public bool OtherDrive { get; set; }
+    /// <summary>The new drive is full: a copy stops halfway.</summary>
+    public bool Full { get; set; }
+
     private void Note(string call)
     {
         Before?.Invoke(call);
@@ -28,11 +39,29 @@ internal sealed class WatchedFiles(string directory) : DownloadFiles(directory)
         Threads.Enqueue(Environment.CurrentManagedThreadId);
     }
 
-    public override string? Save(DownloadIndex index) { Note("save"); return base.Save(index); }
+    public override string? Save(DownloadIndex index)
+    {
+        Note("save");
+        if (base.Save(index) is { } problem) return problem;
+        Saved?.Invoke(index);
+        return null;
+    }
     public override HashSet<string>? Names(string folder) { Note("names"); return base.Names(folder); }
     public override string? Unwritable(string folder, bool create = true) { Note("check"); return base.Unwritable(folder, create); }
     public override DriveSpace? Space(string folder) { Note("space"); return base.Space(folder); }
     public override long Length(string path) { Note("length"); return base.Length(path); }
+    public override FolderCheck Check(string from, string to)
+    {
+        Note("compare");
+        return base.Check(from, to) is FolderCheck.SameDrive && OtherDrive ? FolderCheck.OtherDrive : base.Check(from, to);
+    }
+    public override Task Copy(string from, string part, CancellationToken stop)
+    {
+        File.WriteAllBytes(part, [1, 2]); // half of it
+        Note("copy");
+        stop.ThrowIfCancellationRequested();
+        return Full ? throw new IOException("No space left on device") : base.Copy(from, part, stop);
+    }
     public override Stream Create(string part) { Note("create"); return base.Create(part); }
     public override void Move(string from, string to) { Note(from == DownloadList.PartOf(to) ? "land" : "move"); base.Move(from, to); }
     public override string? Remove(string path) { Note("remove"); return base.Remove(path); }
@@ -50,7 +79,7 @@ public sealed class DownloadWorkerTests : IDisposable
     private string Music => Path.Combine(_root, "music");
     private int _plans;
 
-    public DownloadWorkerTests() => _files = new WatchedFiles(_root);
+    public DownloadWorkerTests() => _files = new WatchedFiles(_root) { Saved = index => _saved = index };
 
     public void Dispose()
     {
@@ -82,7 +111,8 @@ public sealed class DownloadWorkerTests : IDisposable
         }
     }
 
-    private DownloadStore Store(TimeProvider? time = null) => new(() => _api, Music, _files, _links, time ?? TimeProvider.System);
+    private DownloadStore Store(TimeProvider? time = null) => _store = new(() => _api, Music, _files, _links, time ?? TimeProvider.System);
+    private DownloadStore? _store;
 
     private DownloadItem Album(int tracks)
     {
@@ -128,7 +158,9 @@ public sealed class DownloadWorkerTests : IDisposable
     }
 
     private static bool IsDownloaded(DownloadStore store, DownloadItem item) => store.State(item.Scope, item.ScopeId) == DownloadState.Downloaded;
-    private DownloadIndex Saved() => JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Path.Combine(_root, "downloads.json")), CoralApi.Json)!;
+    /// <summary>downloads.json, as the app last saved it.</summary>
+    private DownloadIndex Saved() => _saved!;
+    private volatile DownloadIndex? _saved;
 
     // MARK: A round that changes nothing waits
 
@@ -223,7 +255,8 @@ public sealed class DownloadWorkerTests : IDisposable
         shell.StartDownload(DownloadScope.Album, second.ScopeId, "Album", "Album", [], second.Entries.Select(e => e.Track).ToList());
         await Until(() => IsDownloaded(store, first));
         Assert.Equal(12, store.BytesOnDisk);
-        Assert.Null(store.MoveTo(Path.Combine(_root, "elsewhere")));
+        Assert.Null(await store.MoveTo(Path.Combine(_root, "elsewhere")));
+        await Until(() => _files.Calls.Contains("move"));
         await store.RemoveTrack(first.Entries[0].Track.Id);
         await store.Remove(first.Key);
         await store.Clear();
@@ -251,84 +284,319 @@ public sealed class DownloadWorkerTests : IDisposable
 
     // MARK: Moving the folder
 
-    /// <summary>What the worker did between the first and the last file that moved, and after it.</summary>
-    private void AssertOnlyMoves(int files)
+    private string Elsewhere => Path.Combine(_root, "elsewhere");
+
+    /// <summary>A store with one finished album, on a drive of its own unless told.</summary>
+    private async Task<(DownloadStore Store, DownloadItem Item)> Downloaded(int tracks, bool otherDrive = true, TimeProvider? time = null)
     {
-        var calls = _files.Calls.ToList();
-        var first = calls.IndexOf("move");
-        Assert.All(calls.Skip(first).Take(files), c => Assert.Equal("move", c));
-        Assert.Equal(files, calls.Count(c => c == "move"));
+        _files.OtherDrive = otherDrive;
+        var store = Store(time);
+        var item = Album(tracks);
+        await store.Download(item);
+        await Until(() => IsDownloaded(store, item));
+        return (store, item);
     }
 
-    [AvaloniaFact]
-    public async Task AMoveWaitsForTheRunningDownloadToEnd()
+    /// <summary>Every track is whole in this folder and nothing else of Coral's is in it or in the empty ones; nothing was downloaded twice.</summary>
+    private void AssertOnlyIn(string folder, DownloadStore store, DownloadItem item, params string[] empty)
     {
-        var store = Store();
-        var done = Album(3);
-        await store.Download(done);
-        await Until(() => IsDownloaded(store, done));
-        _links.Hold.Reset();
-        var running = Album(2);
-        await store.Download(running);
-        await Until(() => store.Written > 0);
-        var asked = _links.Asked.Count;
-        // The .part is gone before the first file moves, and nothing starts before the last one has.
-        var partAtFirstMove = true;
-        var askedDuringMoves = 0;
-        _files.Before = call =>
-        {
-            if (call == "remove") Thread.Sleep(200); // the stopped download takes its time to clean up
-            if (call != "move") return;
-            partAtFirstMove = Directory.GetFiles(Music, "*.part").Length > 0;
-            askedDuringMoves = _links.Asked.Count;
-        };
-        var elsewhere = Path.Combine(_root, "elsewhere");
-        Assert.Null(store.MoveTo(elsewhere));
-        Assert.Equal(elsewhere, store.Location);
-        Assert.StartsWith(elsewhere, store.Local(done.Entries[0].Track.Id));
-        Assert.False(partAtFirstMove);
-        Assert.Equal(asked, askedDuringMoves);
-        AssertOnlyMoves(3);
+        Assert.True(IsDownloaded(store, item));
+        Assert.All(item.Entries, e => Assert.Equal(folder, Path.GetDirectoryName(store.Local(e.Track.Id))));
+        Assert.Equal(item.Entries.Count, Directory.GetFileSystemEntries(folder).Length);
+        Assert.All(Directory.GetFiles(folder), f => Assert.Equal([1, 2, 3, 4], File.ReadAllBytes(f)));
+        Assert.All(empty, f => Assert.Empty(Directory.GetFileSystemEntries(f)));
+        Assert.Equal(item.Entries.Count, _links.Asked.Count);
+    }
 
-        _links.Hold.Set();
-        await Until(() => IsDownloaded(store, running));
-        Assert.Equal(5, Directory.GetFiles(elsewhere).Length);
+    /// <summary>The move is done and saved.</summary>
+    private Task MoveEnded() => Until(() => Saved() is { MovingFrom: [], Deleting: [] });
+
+    /// <summary>Holds the worker at the <paramref name="n"/>th call of this kind.</summary>
+    private Gate HoldAt(string call, int n = 1)
+    {
+        var gate = new Gate();
+        _files.Before = c =>
+        {
+            if (c != call || Interlocked.Decrement(ref n) != 0) return;
+            gate.Reached.Set();
+            gate.Open.Wait();
+        };
+        return gate;
+    }
+
+    private sealed class Gate
+    {
+        public ManualResetEventSlim Reached { get; } = new();
+        public ManualResetEventSlim Open { get; } = new();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChangeReturnsBeforeTheFilesMove(bool otherDrive)
+    {
+        var (store, item) = await Downloaded(3, otherDrive);
+        var start = HoldAt("compare");
+        Assert.Null(await store.MoveTo(Elsewhere));
+        Assert.Equal(Elsewhere, store.Location);
+        Assert.All(item.Entries, e => Assert.StartsWith(Music, store.Local(e.Track.Id)));
+        await Until(() => start.Reached.IsSet);
+        var gate = HoldAt(otherDrive ? "copy" : "move", 2);
+        start.Open.Set();
+        await Until(() => gate.Reached.IsSet);
+        // One has moved. Each plays from where it is.
+        Assert.All(item.Entries, e => Assert.Equal([1, 2, 3, 4], File.ReadAllBytes(store.Local(e.Track.Id)!)));
+        Assert.Single(item.Entries, e => store.Local(e.Track.Id)!.StartsWith(Elsewhere));
+
+        gate.Open.Set();
+        await MoveEnded();
+        AssertOnlyIn(Elsewhere, store, item, Music);
+    }
+
+    /// <summary>A download goes before the move, and never runs beside it.</summary>
+    [AvaloniaFact]
+    public async Task ADownloadDuringAMoveGoesNextToTheNewFolder()
+    {
+        var (store, item) = await Downloaded(3);
+        var gate = HoldAt("copy");
+        await store.MoveTo(Elsewhere);
+        await Until(() => gate.Reached.IsSet);
+        var more = Album(2);
+        await store.Download(more);
+        await Wait(100);
+        Assert.Equal(3, _links.Asked.Count);
+        gate.Open.Set();
+        await Until(() => IsDownloaded(store, more));
+        await MoveEnded();
+        Assert.Equal(["copy", "land", "create", "land", "create", "land", "copy", "land"],
+            _files.Calls.SkipWhile(c => c != "copy").Where(c => c is "copy" or "land" or "create").Take(8));
+        Assert.Equal(5, Directory.GetFiles(Elsewhere).Length);
         Assert.Empty(Directory.GetFiles(Music));
     }
 
-    [AvaloniaFact]
-    public async Task AMoveWaitsForTheFileBeingDeleted()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheNextTrackPlaysAfterItMoved(bool errorFirst)
     {
-        var store = Store();
-        var (gone, kept) = (Album(3), Album(2));
-        await store.Download(gone);
-        await store.Download(kept);
-        await Until(() => IsDownloaded(store, gone) && IsDownloaded(store, kept));
-        using var deleting = new ManualResetEventSlim();
-        var running = 0;
-        ConcurrentDictionary<string, bool> tried = [];
-        store.DeleteFile = f =>
+        var (store, item) = await Downloaded(3);
+        var engine = new FakeEngine();
+        var player = new Player(engine, () => _api) { Autoplay = false, LocalFile = store.Local, FindFile = store.FindFile };
+        player.Play(item.Entries.Select(e => new QueueItem(e.Track, null)).ToList());
+        var next = item.Entries[1].Track.Id;
+        Assert.Equal(2, engine.Playlist.Count);
+        Assert.StartsWith(Music, engine.Playlist[1].LocalPath);
+        await store.MoveTo(Elsewhere);
+        await MoveEnded();
+
+        // The first track ends. mpv can't open the path it was given for the next one.
+        player.Handle(new EngineEvent.EndFile(null, 1));
+        if (!errorFirst) player.Handle(new EngineEvent.PlaylistPos(1));
+        player.Handle(new EngineEvent.EndFile("loading failed", 2));
+        await Until(() => engine.Playlist.Count == 2 && engine.Playlist[0].LocalPath == store.Local(next));
+        Assert.StartsWith(Elsewhere, engine.Playlist[0].LocalPath);
+        Assert.Equal(next, player.Current!.Track.Id);
+        Assert.Null(player.Error);
+
+        // Still no luck at the same path: it skips, as before.
+        player.Handle(new EngineEvent.EndFile("loading failed", 3));
+        await Until(() => player.Error is not null);
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingDuringAMoveGoesOnAtTheNextStart()
+    {
+        var (_, item) = await Downloaded(3);
+        // The first Coral stops here for good, with half a file copied.
+        var closed = HoldAt("copy", 2);
+        await _store!.MoveTo(Elsewhere);
+        await Until(() => closed.Reached.IsSet);
+        Assert.Single(Directory.GetFiles(Elsewhere, "*.part"));
+        // And with the test folder of a check.
+        Directory.CreateDirectory(Path.Combine(Elsewhere, ".coral-check-1"));
+        Directory.CreateDirectory(Path.Combine(Music, ".coral-check-1"));
+
+        // Signed out, and the preferences still name the old folder.
+        var again = new DownloadStore(() => null, Music, new WatchedFiles(_root) { OtherDrive = true, Saved = index => _saved = index }, _links, TimeProvider.System);
+        Assert.Equal(Elsewhere, again.Location);
+        await MoveEnded();
+        await again.Look();
+        AssertOnlyIn(Elsewhere, again, item, Music);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADriveThatIsFullOrGoesAwayLosesNothing(bool full)
+    {
+        var (store, item) = await Downloaded(3, time: _time);
+        var gate = HoldAt("copy", 2);
+        await store.MoveTo(Elsewhere);
+        await Until(() => gate.Reached.IsSet);
+        var unplugged = Elsewhere + "-unplugged";
+        if (full) _files.Full = true;
+        else Directory.Move(Elsewhere, unplugged);
+        gate.Open.Set();
+        await Until(() => _files.Calls.Count(c => c == "remove") >= 2); // the old file of the first, the .part of the second
+        await store.Look();
+
+        // Two are still whole in the old folder and play from there.
+        Assert.Equal(2, Directory.GetFiles(Music).Length);
+        Assert.Equal(2, item.Entries.Count(e => store.Local(e.Track.Id) is { } f && f.StartsWith(Music) && File.ReadAllBytes(f).Length == 4));
+        Assert.True(IsDownloaded(store, item));
+        if (!full)
         {
-            if (tried.TryAdd(f, true)) return "in use"; // so the job deletes them
-            Interlocked.Increment(ref running);
-            deleting.Set();
-            Thread.Sleep(100);
-            Interlocked.Decrement(ref running);
-            return DownloadFiles.Delete(f);
-        };
-        await store.Remove(gone.Key);
-        Assert.True(deleting.Wait(5000));
-        var deletesDuringMoves = 0;
-        _files.Before = call =>
+            _time.Advance(DownloadStore.LocationRetry + TimeSpan.FromSeconds(1));
+            await Wait(200);
+            Assert.False(Directory.Exists(Elsewhere)); // not made again
+            Directory.Move(unplugged, Elsewhere);
+        }
+        _files.Full = false;
+        await Until(() =>
         {
-            if (call == "move") deletesDuringMoves += Volatile.Read(ref running);
+            _time.Advance(TimeSpan.FromSeconds(31));
+            return Saved() is { MovingFrom: [], Deleting: [] };
+        });
+        await store.Look();
+        AssertOnlyIn(Elsewhere, store, item, Music);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("remove")]
+    [InlineData("remove track")]
+    [InlineData("sign out")]
+    [InlineData("third folder")]
+    [InlineData("back")]
+    public async Task ACommandDuringAMoveIsSafe(string command)
+    {
+        var (store, item) = await Downloaded(4);
+        var own = Path.Combine(Music, "my own.flac");
+        File.WriteAllText(own, "mine");
+        // An older half file with the name of the last track, which is still in the old folder.
+        Directory.CreateDirectory(Elsewhere);
+        File.WriteAllBytes(Path.Combine(Elsewhere, Path.GetFileName(store.Local(item.Entries[3].Track.Id)!)), [9]);
+        var gate = HoldAt("copy", 2);
+        await store.MoveTo(Elsewhere);
+        await Until(() => gate.Reached.IsSet);
+        var third = Path.Combine(_root, "third");
+        Task running = command switch
+        {
+            "remove" => store.Remove(item.Key),
+            "remove track" => store.RemoveTrack(item.Entries[1].Track.Id),
+            "sign out" => store.Clear(),
+            "third folder" => store.MoveTo(third),
+            _ => store.MoveTo(Music),
         };
-        Assert.Null(store.MoveTo(Path.Combine(_root, "elsewhere")));
-        Assert.Equal(0, deletesDuringMoves);
-        AssertOnlyMoves(2);
-        Assert.True(IsDownloaded(store, kept));
-        // The rest still goes, in the old folder.
-        await Until(() => Directory.GetFiles(Music).Length == 0 && Saved().Deleting!.Count == 0);
+        gate.Open.Set();
+        await Until(() => running.IsCompleted);
+        await running;
+        await MoveEnded();
+        await store.Look();
+        Assert.Equal("mine", File.ReadAllText(own));
+        File.Delete(own);
+        switch (command)
+        {
+            case "remove" or "sign out":
+                Assert.Empty(store.Items);
+                Assert.Empty(Directory.GetFiles(Music));
+                Assert.Empty(Directory.GetFiles(Elsewhere));
+                break;
+            case "remove track":
+                Assert.Null(store.Local(item.Entries[1].Track.Id));
+                Assert.Equal(3, Directory.GetFiles(Elsewhere).Length);
+                Assert.All(Directory.GetFiles(Elsewhere), f => Assert.Equal([1, 2, 3, 4], File.ReadAllBytes(f)));
+                Assert.Empty(Directory.GetFiles(Music));
+                break;
+            case "third folder":
+                AssertOnlyIn(third, store, item, Music, Elsewhere);
+                break;
+            default:
+                AssertOnlyIn(Music, store, item, Elsewhere);
+                break;
+        }
+    }
+
+    /// <summary>One folder by two paths: its files never go.</summary>
+    [AvaloniaTheory]
+    [InlineData("link")]
+    [InlineData("there and back by a link")]
+    [InlineData("away, then back as the same folder")]
+    public async Task TheSameFolderByAnotherPathKeepsItsFiles(string change)
+    {
+        if (OperatingSystem.IsWindows()) return; // links need rights there
+        var (store, item) = await Downloaded(3, time: _time);
+        var link = Path.Combine(_root, "link");
+        if (change.StartsWith("away"))
+        {
+            // The drive is at another place now, and later also at the old one.
+            Directory.Move(Music, link);
+            await store.MoveTo(link);
+            Assert.All(item.Entries, e => Assert.StartsWith(link, store.Local(e.Track.Id)));
+            await Wait(100);
+            Directory.CreateSymbolicLink(Music, link);
+            _time.Advance(DownloadStore.LocationRetry + TimeSpan.FromSeconds(1));
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(link, Music);
+            if (change.StartsWith("there"))
+            {
+                var gate = HoldAt("copy", 2);
+                await store.MoveTo(Elsewhere);
+                await Until(() => gate.Reached.IsSet);
+                gate.Open.Set();
+            }
+            await store.MoveTo(link);
+        }
+        await MoveEnded();
+        await store.Look();
+        AssertOnlyIn(link, store, item);
+    }
+
+    [AvaloniaFact]
+    public async Task NothingMovesWhileTheFoldersCantBeCompared()
+    {
+        if (OperatingSystem.IsWindows()) return; // Unix permissions
+        var (store, item) = await Downloaded(2, time: _time);
+        _files.Before = c =>
+        {
+            if (c == "compare") File.SetUnixFileMode(Elsewhere, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        };
+        await store.MoveTo(Elsewhere);
+        await Until(() => _files.Calls.Contains("compare"));
+        await Wait(100);
+        _files.Before = null;
+        File.SetUnixFileMode(Elsewhere, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.Equal(2, Directory.GetFiles(Music).Length);
+        Assert.DoesNotContain("copy", _files.Calls);
+
+        _time.Advance(DownloadStore.LocationRetry + TimeSpan.FromSeconds(1));
+        await MoveEnded();
+        await store.Look();
+        AssertOnlyIn(Elsewhere, store, item, Music);
+    }
+
+    /// <summary>Windows doesn't delete the playing file: its copy is complete, so only the delete is tried again.</summary>
+    [AvaloniaFact]
+    public async Task AnOldFileInUseIsCopiedOnce()
+    {
+        var (store, item) = await Downloaded(2, time: _time);
+        var playing = store.Local(item.Entries[0].Track.Id)!;
+        store.DeleteFile = f => f == playing ? "in use" : DownloadFiles.Delete(f);
+        await store.MoveTo(Elsewhere);
+        await Until(() => Saved() is { MovingFrom: [], Deleting: [_] });
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await Wait(100);
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await Wait(100);
+        Assert.Equal(2, _files.Calls.Count(c => c == "copy"));
+        Assert.StartsWith(Elsewhere, store.Local(item.Entries[0].Track.Id));
+
+        store.DeleteFile = DownloadFiles.Delete;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await MoveEnded();
+        await store.Look();
+        AssertOnlyIn(Elsewhere, store, item, Music);
     }
 
     [AvaloniaFact]
@@ -341,7 +609,7 @@ public sealed class DownloadWorkerTests : IDisposable
         await Until(() => store.Written > 0);
         var blocker = Path.Combine(_root, "a-file");
         File.WriteAllText(blocker, "");
-        Assert.NotNull(store.MoveTo(Path.Combine(blocker, "x")));
+        Assert.NotNull(await store.MoveTo(Path.Combine(blocker, "x")));
         _links.Hold.Set();
         await Until(() => IsDownloaded(store, item));
         Assert.Single(_links.Asked);

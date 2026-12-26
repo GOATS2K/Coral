@@ -11,7 +11,7 @@ public static class TagOverrideStore
         CancellationToken cancellationToken)
     {
         var rows = await context.TagOverrides
-            .Where(o => o.Track.AudioFile.LibraryId == libraryId)
+            .Where(o => o.Track.AudioFile.LibraryId == libraryId && o.Key != TagKeys.Cover)
             .Select(o => new { o.Track.AudioFile.FilePath, o.Key, o.Value })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.FilePath)

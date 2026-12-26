@@ -14,14 +14,14 @@ public class FolderPickerTests
     public async Task AFolderThatDoesNotExistIsNoFolder()
     {
         _storage.OpenFolderPickerAsync(Arg.Any<FolderPickerOpenOptions>()).ThrowsAsync(new ArgumentException("Directory must exist"));
-        Assert.Null(await FolderPicker.Pick(_storage));
+        Assert.Null(await FolderPicker.Pick(_storage, new FolderPickerOpenOptions()));
     }
 
     [Fact]
     public async Task CancelIsNoFolder()
     {
         _storage.OpenFolderPickerAsync(Arg.Any<FolderPickerOpenOptions>()).Returns([]);
-        Assert.Null(await FolderPicker.Pick(_storage));
+        Assert.Null(await FolderPicker.Pick(_storage, new FolderPickerOpenOptions()));
     }
 
     [Fact]
@@ -31,6 +31,19 @@ public class FolderPickerTests
         var folder = Substitute.For<IStorageFolder>();
         folder.Path.Returns(new Uri(path));
         _storage.OpenFolderPickerAsync(Arg.Any<FolderPickerOpenOptions>()).Returns([folder]);
-        Assert.Equal(path, await FolderPicker.Pick(_storage));
+        Assert.Equal(path, await FolderPicker.Pick(_storage, new FolderPickerOpenOptions()));
+    }
+
+    [Fact]
+    public async Task SeveralFoldersForMusic()
+    {
+        var folders = new[] { "/srv/a", "/srv/b" }.Select(p =>
+        {
+            var folder = Substitute.For<IStorageFolder>();
+            folder.Path.Returns(new Uri("file://" + p));
+            return folder;
+        }).ToList();
+        _storage.OpenFolderPickerAsync(Arg.Is<FolderPickerOpenOptions>(o => o.AllowMultiple && o.Title == "Choose folders")).Returns(folders);
+        Assert.Equal(folders.Select(f => f.Path.LocalPath), await FolderPicker.PickSeveral(_storage));
     }
 }

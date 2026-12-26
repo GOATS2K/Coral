@@ -2,6 +2,7 @@ using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
+using Coral.Services.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services;
@@ -79,6 +80,7 @@ public class PlaylistService : IPlaylistService
         {
             track.Track.Favorited = true;
         }
+        dto.Gone = await GoneTracks.Of(_context, playlist.Id);
 
         return dto;
     }

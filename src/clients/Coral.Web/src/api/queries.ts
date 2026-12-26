@@ -5,7 +5,7 @@ import { discographyPageSize } from '../lib/discography'
 import { favouritesAtom } from '../lib/favourite'
 import { albumsAtom } from '../state/atoms'
 import type { ScanMoved } from '../lib/libraryHub'
-import { api, APIError, get, type Album, type PlaylistSummary } from './client'
+import { api, APIError, get, type Album, type PlaylistSummary, type Schemas } from './client'
 
 /**
  * The cache of server data. A page opened again shows its data at once and refreshes in the background after 30 s.
@@ -53,6 +53,8 @@ export const keys = {
   quickSearch: (q: string) => ['library', 'quick-search', q] as const,
   favourites: ['library', 'favorites'] as const,
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
+  /** Under 'library': saving tags writes the file, so its size changes. */
+  trackFile: (id: string) => ['library', 'track-file', id] as const,
   playlists: ['playlists'] as const,
   playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
   /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */
@@ -64,6 +66,9 @@ export const keys = {
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
   devices: ['devices'] as const,
   musicFolders: ['music-folders'] as const,
+  folderRemoval: (id: string) => ['folder-removal', id] as const,
+  folderCount: (path: string) => ['folder-count', path] as const,
+  directories: (path: string) => ['directories', path] as const,
   soundAnalysis: ['sound-analysis'] as const,
   gpu: ['gpu'] as const,
   systemInfo: ['system-info'] as const,
@@ -120,6 +125,8 @@ export async function loadRelease(artistId: string, albumId: string, page: numbe
 }
 
 export const loadPlaylists = async (): Promise<PlaylistSummary[]> => (await get(api.GET('/api/playlists'))) ?? []
+export const loadMusicFolders = () => get(api.GET('/api/music-folders'))
+export const loadSystemInfo = () => get(api.GET('/api/Onboarding/system-info'))
 export const loadExcluded = async () => (await get(api.GET('/api/recommendations/excluded-tracks'))) ?? []
 
 /** The sidebar's playlists (also Home, Playlists, the player and the menus). */
@@ -139,6 +146,13 @@ export const invalidateLibrary = () => Promise.all([invalidate(keys.library), in
 
 /** A heart changed: the favourites lists and their counts. */
 export const favouritesChanged = () => invalidate(keys.favourites)
+/** Folders were added or changed: their rows show at once, with their scan. */
+export function foldersAdded(folders: Schemas['MusicFolderDto'][]) {
+  const ids = new Set(folders.map((f) => f.id))
+  queryClient.setQueryData<Schemas['MusicFolderDto'][]>(keys.musicFolders, (old) =>
+    old && [...old.filter((f) => !ids.has(f.id)), ...folders].sort((a, b) => (a.path < b.path ? -1 : 1)))
+  void foldersChanged()
+}
 /** Music folders and the GPU files' status (its held scans) after a folder was added or a GPU answer given. */
 export const foldersChanged = () => Promise.all([invalidate(keys.musicFolders), invalidate(keys.gpu)])
 
@@ -177,8 +191,8 @@ export async function libraryChanged(goneArtistIds: string[] = []) {
   for (const id of goneArtistIds) dropWhenUnobserved(keys.artist(id))
 }
 
-/** A scan finished: the library, the folders' counts and sound analysis. */
-export const scanFinished = () => Promise.all([libraryChanged(), mixesChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
+/** A scan or a removal finished: the library, playlists (their tracks come and go), the folders' counts and sound analysis. */
+export const scanFinished = () => Promise.all([libraryChanged(), playlistChanged(), mixesChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
 
 const batchRefresh = 3000
 const savedScans = new Set<string>()

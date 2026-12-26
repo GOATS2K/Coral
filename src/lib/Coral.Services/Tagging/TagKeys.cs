@@ -25,6 +25,12 @@ public static class TagKeys
     public const string Compilation = "compilation";
     public const string Comment = "comment";
 
+    /// <summary>
+    /// The album's cover, Coral's own key and never a tag. In a file: the hash of its cover picture. In a row: see
+    /// <see cref="CoverRows"/>.
+    /// </summary>
+    public const string Cover = "_cover";
+
     /// <summary>Every key Coral has a field for, in the editor's order.</summary>
     public static readonly string[] Known =
     [

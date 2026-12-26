@@ -98,7 +98,7 @@ test('an empty playlist has no More like this', async ({ page }) => {
   const asked = await recommend(page)
   await page.route((u) => u.pathname === `/api/playlists/${playlistId}`, (r) => r.fulfill({
     json: {
-      id: playlistId, name: 'Night Drive', description: '', trackCount: 0, durationInSeconds: 0, artworks: [], tracks: [],
+      id: playlistId, name: 'Night Drive', description: '', trackCount: 0, durationInSeconds: 0, artworks: [], tracks: [], gone: [],
       createdAt: '2026-12-10T12:00:00Z', updatedAt: '2026-12-10T12:00:00Z',
     },
   }))

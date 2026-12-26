@@ -100,6 +100,7 @@ public partial class App : Application
             };
             main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes,
                 async album => shell.Api is { } api ? (await api.Album(album)).ArtistLine() : null);
+            shell.CoverChanged += () => media?.ShowAgain();
             desktop.ShutdownRequested += (_, _) =>
             {
                 // Each caught here: the error net keeps the app running, and then Coral could not be closed.
@@ -119,11 +120,13 @@ public partial class App : Application
                     Console.Error.WriteLine("[Coral] SIGTERM: closing");
                     Dispatcher.UIThread.Post(() => desktop.Shutdown());
                 });
-            // Where the music is, paused, then the normal close (the built-in server stops cleanly). Velopack goes on once
-            // this process has exited.
-            void CloseToRestart(string? expected)
+            // Every way out keeps the music for the next start. Closed before its library opened: what was kept stays.
+            string? expected = null;
+            desktop.Exit += (_, _) => new ResumeStore().Save(new ResumeState(expected, player.Snapshot() ?? shell.ResumeState));
+            // The normal close (the built-in server stops cleanly). Velopack goes on once this process has exited.
+            void CloseToRestart(string? version)
             {
-                new ResumeStore().Save(new ResumeState(expected, player.Snapshot()));
+                expected = version;
                 player.SetPaused(true);
                 desktop.Shutdown();
             }
@@ -134,7 +137,7 @@ public partial class App : Application
                 Dispatcher.UIThread.Post(() => CloseToRestart(null));
                 return true;
             };
-            // Settings › Updates (Services/UpdateController.cs). After a restart from inside Coral, the music as it was.
+            // Settings › Updates (Services/UpdateController.cs), and the music as it was when Coral closed.
             var resume = new ResumeStore().Take();
             shell.ResumeState = resume?.Player;
             _updates = new UpdateController(shell.Updates, new VelopackUpdater(), new UpdateControllerOptions

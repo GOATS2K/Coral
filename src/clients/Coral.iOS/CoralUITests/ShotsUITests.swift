@@ -69,7 +69,7 @@ final class ShotsUITests: CoralUITestCase {
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
         let any = { (label: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
-        tapButton("Albums", timeout: 20)
+        openLibrary("Albums")
         XCTAssertTrue(app.buttons["Grid"].firstMatch.appears(within: 10))
         shot("glass-albums")
         tapButton("Playlists")
@@ -100,7 +100,7 @@ final class ShotsUITests: CoralUITestCase {
         let artist = try albumArtist()
         let albumName = try albumToPlay()
         // Search from the Artists tab, open the artist from Top result.
-        tapButton("Artists")
+        openLibrary("Artists")
         XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
         tapButton("Search")
         let field = searchField

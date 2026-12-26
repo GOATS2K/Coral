@@ -83,6 +83,8 @@ extension Player {
             case .radio: return HubContext(kind: .Other, id: c.id)
             case .favourites: return HubContext(kind: .Favorites, name: source)
             case .tracks: return HubContext(kind: .Tracks, name: source)
+            // No hub kind for a label, genre or year.
+            case .group: return HubContext(kind: .Other, name: source)
             }
         }
         if let playlist { return HubContext(kind: .Playlist, id: playlist) }

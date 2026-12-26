@@ -51,7 +51,7 @@ The user's rule: follow Apple's Human Interface Guidelines. In this app that mea
   stay fixed and content widths grow.
 - Page margin: 16pt on both sides, everywhere. Cards, rows, hairlines and headers line up on it.
 - Spacing steps: 4, 6, 8, 12, 14, 16, 20, 24, 28, 32pt.
-- Library pages (Home, Artists, Albums, Playlists): a 44pt top bar, then the large title (34/41 bold, tracking −0.7),
+- Tab pages (Home, Library, Playlists) and the Library tab’s pages: a 44pt top bar, then the large title (34/41 bold, tracking −0.7),
   then 16pt to the content.
 - Section headers on Home: Title 2 (22/28 bold), 12pt to the content. Library page sections: Title 3 semibold,
   16pt to the content. No grey subtext under or beside a section title anywhere ("by sound", "from your library" are
@@ -154,13 +154,13 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Dot grid** ("Starlight Dynamics"): two offset 20pt lattices of 1pt dots in dot1 and dot2, breathing to 23pt and
   back over 60 s, opacity .85 down to .30. It sits on the ground of every page.
   Reduce Motion: the grid rests still at 20pt and .85. It follows the setting while the app is open.
-- **Cover glow** behind Home and the tabs: the playing cover, blurred, upside down, 560pt wide, in the top left, at
+- **Cover glow** behind the tabs and the Library pages: the playing cover, blurred, upside down, 560pt wide, in the top left, at
   .35 on dark and .22 on light. It crossfades over 1.2 s when the cover changes.
 
 ## Components
 
 ### Tab bar and mini player
-- The native tab bar with four tabs: Home, Artists, Albums, Playlists. Outline icons, a touch heavier when selected.
+- The native tab bar with three tabs: Home, Library, Playlists. Outline icons, a touch heavier when selected.
   Search is its own glass circle beside the bar (the search tab role).
 - Sideways swipe on the content moves between tabs. The tab bar stays native.
 - The mini player is the tab bar's bottom accessory. 34pt cover (radius 8), title (subheadline semibold) and
@@ -181,7 +181,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   (132pt small), 18pt apart.
 - No cover: a frosted tile (the glass token over the thin material) with a hairline edge, a brighter top edge
   and an outline music note. The same tile without the note is the placeholder while a cover loads.
-- Albums tab grid: two columns of cards. List view: 72pt rows with artist and year.
+- Albums page grid: two columns of cards. List view: 72pt rows with artist and year.
 
 ### Rows
 - **Numbered track row** (album page, Up next): 20pt number column (caption, dim, right-aligned), title (callout),
@@ -192,11 +192,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   over artist (footnote, dim), optional duration, ···. 60 to 62pt with a hairline. The playing row darkens its cover
   by .5 and shows three white bars (3pt wide, up to 7/13/10pt), so playing never rests on colour alone.
 - **Artist row**: 48 to 52pt round picture, name (headline), "N releases" (footnote) from the server's count.
-  64pt rows under letter headers on the Artists tab, with an A to Z and # rail on the right. A letter with no artists
+  64pt rows under letter headers on the Artists page, with an A to Z and # rail on the right. A letter with no artists
   jumps to the next one that has some.
 - **Release row** (artist page, Discography): cover 64pt on the artist page and 72pt in Discography, with the card
   shadow, title (17pt), "EP · 2022" (15pt), 8pt above and below the cover, no separator.
 - **More like this row**: 64pt, 48pt cover (radius 8), title (17pt), artist (15pt), ···, an inset hairline.
+- **Label or genre row**: 64pt, a 48pt mosaic (radius 8), the name (body), "4 albums" (subheadline), a chevron, a hairline.
+- **Label release row**: 72pt, a 56pt cover (radius 8), the name (body) over the artist (subheadline), and the catalogue
+  number at the right edge (footnote, monospaced digits). At the accessibility sizes the number goes under the artist.
 - **Settings row**: 52pt, an optional 30pt icon tile, title, value in dim, chevron. Hairline under every row but the
   last.
 - **Device and hidden-track rows**: 64pt with a 40pt tile or cover.
@@ -312,7 +315,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   Playlists.
 - **Home offline with nothing downloaded**: "Nothing downloaded yet" and a Downloads pill that opens Settings ›
   Downloads.
-- **No music on the server**: the empty state on Home (`music.note`), Albums (`square.stack`) and Artists (`person`), at
+- **No music on the server**: the empty state on Home and the Library overview (`music.note`), Albums (`square.stack`) and Artists (`person`), at
   the height of "Nothing downloaded yet".
   - Admins: "Add your music" on Home, "No albums yet", "No artists yet", each with "Add a music folder", which opens
     Settings › Music folders.
@@ -350,11 +353,38 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   - Once it appeared it stays until no track waits, also after a relaunch. It goes after a minute without analysis,
     and comes back when analysis does. ✕ closes it for good on this phone, per server. Not offline.
 
-### Artists, Albums, Playlists tabs
-- Same header as Home. Trailing controls: Artists has sort; Albums has sort and the grid/list switch (a neutral glass
+### Library
+- The overview has Home's header. Then three glass tiles (radius 16, at least 124pt, 12pt apart): Albums and Artists side by
+  side, Tracks across the page. Each has its name (headline), its count (subheadline, dim), and three covers fanned out in
+  the bottom right corner (64pt; artists 54pt and round). At the accessibility sizes the tiles stand under each other.
+- The counts are what the pages list, also with Downloaded only. Offline, Tracks counts the downloaded tracks.
+- **Labels**: a rail of 132pt mosaics with the 20 biggest labels, and "See all 17". Offline, labels with music on the
+  phone come first.
+- Then 64pt rows with a 44pt cover or glyph tile: Compilations, Genres, Years ("1978 to 2022"), Favourites, Recently
+  played, Downloads ("Nothing on this iPhone"). A row with nothing in it drops out, except the last three.
+- The tab opens where the user was. After a new start it opens the page under the overview (Albums, Artists, Tracks,
+  Labels, Genres or Years). A second tap on the tab goes to the overview.
+- **Its pages** (Albums, Artists, Labels, Genres, Years, Compilations, Downloads, and one label, genre or year) sit on the
+  tab's ground with the playing cover's glow: "‹ Library", the large title, which moves into the frosted bar, the content.
+- **Labels**: "Find in labels", the most albums first or by name (then with the A to Z rail, from 31 labels on). No match:
+  "No label matches “abc”."
+- **A label**: "4 albums · 2007 to 2013", Play and Shuffle, then its releases under their years, newest or oldest first,
+  as rows or cards ("HDBCD020 · DJ Rashad"). "No year" comes last. Once the title is in the bar, sort leaves it, so the
+  name fits.
+- **Genres**: the most albums first. **Years**: cards under their decade, three across.
+- **A genre, a year, Compilations**: the count, Play and Shuffle, then the albums as a grid or a list, newest first.
+  Compilations are the albums of that type only.
+- **Year**: the release date's, else the release year. A year after next year is no year.
+- **Play and Shuffle** play up to 500 tracks in the page's order, or random ones without long and hidden tracks. A genre
+  plays only its own tracks. Offline they use the downloaded tracks. With nothing on the phone they are at .4.
+- **Downloads**: the albums on the phone, and a gear that opens Settings › Downloads.
+- **A server before 2.4** sends no labels or genres: the rail and the Genres row drop out, and years and Compilations have
+  no Play and Shuffle online.
+
+### Artists, Albums, Playlists
+- Artists and Albums are Library pages. Trailing controls: Artists has sort; Albums has sort and the grid/list switch (a neutral glass
   capsule with two 44pt glyph buttons); Playlists has sort. Sort is a plain 44pt glyph with no circle.
-- **Playlists**: Favourites (a heart tile and "86 tracks · 14 albums · 9 artists"), Recently played, Tracks (the
-  two-note glyph and the count), then "Your playlists" with New playlist and every playlist. A playlist's cover is a
+- **Playlists**: Favourites (a heart tile and "86 tracks · 14 albums · 9 artists"), then "Your playlists" with New playlist and every playlist. A playlist's cover is a
   mosaic of its first four albums. Downloaded playlists show "↓ 15 tracks". Swipe left to Delete; it asks first.
   No Edit mode on the tab.
 - **Favourites, Tracks, Recently played, Recently added**: one shell with the page wash, "‹ Back", a 34pt title and
@@ -421,7 +451,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - A 44pt top bar: Close (chevron down) on the left, the playing source's title (headline) in the middle, More options
   on the right, as plain glyphs. The open menu draws the bar's buttons in the same place over its scrim.
 - The title opens the page the queue was started from: the album, playlist or artist; a radio opens its track's
-  album. Favourites and Tracks open their pages. With no such page (search, Recently played) it does nothing.
+  album. Favourites, Tracks, a label, a genre, a year and Compilations open their pages. With no such page (search, Recently played) it does nothing.
 - Once the cover scrolls up under the bar, the bar gets the top scrim over full-bleed art (fading in over 200 ms), and
   its glyphs, title and the status bar turn light, as on album pages.
 - The cover sits 12pt under the bar, 24pt in from each edge: radius 14, a soft shadow (black .4 on dark, .18 on
@@ -529,7 +559,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Downloads and the Live Activity
 - Download rows: a 44pt glass circle with a 3pt progress ring 1.5pt in and a 5.5pt stop square, "5 / 8 downloaded •
   4.2 MB/s", time left, and a bar. An artist or playlist row shows its kind ("Artist") as the subtitle.
-- While something downloads, the library pages show a glass pill beside the Offline pill with the ring and speed. It
+- While something downloads, Home, Library and Playlists show a glass pill beside the Offline pill with the ring and speed. It
   opens Settings › Downloads. Dark: track white .22, text #C9D0D8. Light: ink .126 and the cover-tinted secondary.
 - Live Activity: lock screen card with the cover, title, "Lenzman · 2 more after this", "5 / 8 downloaded
   • 4.2 MB/s", "40 s left", and a bar in the accent. The card tint is rgba(18,20,24,.75).
@@ -545,7 +575,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   radius 10).
 
 ### Offline
-- When the server can't be reached, an Offline pill (`icloud.slash`) sits at the top left of every library page. A tap
+- When the server can't be reached, an Offline pill (`icloud.slash`) sits at the top left of Home, Library and Playlists. A tap
   opens a glass card under it that says what offline means, with Downloads and Try again, over the dimmed page.
   "Coral can’t reach your server. Music you download plays here when you’re offline."
 - Everything stays listed. What has no files on the phone is greyed (.4), says "Not downloaded" to VoiceOver,

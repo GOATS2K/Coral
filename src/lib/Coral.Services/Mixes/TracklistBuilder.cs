@@ -16,7 +16,8 @@ public sealed record FoundTune(int Start, int End, TuneInfo? Track, bool Maybe, 
 /// <item>Two parts in a row are one line when they are the same recording and its position moved on with the mix.</item>
 /// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe", when the
 /// steps close together cover <see cref="MinUnknownSeconds"/>. When it
-/// can be more than <see cref="MaxMaybeMatches"/> tracks, it is an "ID - ID" line that keeps those matches.</item>
+/// can be more than <see cref="MaxMaybeMatches"/> tracks, and was never clearly ahead of them (<see cref="ClearLead"/>), it
+/// is an "ID - ID" line that keeps those matches.</item>
 /// <item>A tune plays on past a step or two that no track fits, when it is heard again where it would be by then.</item>
 /// <item>The rest is "ID - ID" from <see cref="MinUnknownSeconds"/>. After a shorter gap the tune before runs on.</item>
 /// </list>
@@ -37,6 +38,14 @@ public static class TracklistBuilder
     /// matches, 25 of the 28 wrong ones 6 to 10.
     /// </summary>
     public const int MaxMaybeMatches = 3;
+
+    /// <summary>
+    /// A "Maybe" with more matches must be this far ahead of every other title in <see cref="ClearLeadSteps"/> steps.
+    /// Measured on ten mixes against the names their owner gave: all 5 right ones had 2 or more such steps, the 10 wrong
+    /// ones had 1 at most. Being first in most steps proves nothing: 4 of the wrong ones were.
+    /// </summary>
+    public const float ClearLead = 0.01f;
+    public const int ClearLeadSteps = 2;
 
     public const int MinUnknownSeconds = 30;
 
@@ -86,7 +95,7 @@ public static class TracklistBuilder
             if (part == null) break;
             // The first tune starts the list; later a short gap belongs to the tune before.
             var matches = Matches(mix, parts, i);
-            var maybe = part.Maybe && matches.Count <= MaxMaybeMatches;
+            var maybe = part.Maybe && (matches.Count <= MaxMaybeMatches || mix.IsAhead(part));
             lines.Add(new FoundTune(lines.Count == 0 ? 0 : start, 0, part.Maybe && !maybe ? null : part.Track, maybe, matches));
             cursor = (int)result.Steps[part.Last].End;
         }
@@ -126,6 +135,18 @@ public static class TracklistBuilder
 
         public bool MovesOn(Guid track, int before, int after) => _index.TryGetValue(track, out var i) &&
             MixNamer.MovesOn(Steps[before], Steps[after], i, after - before);
+
+        /// <summary>The part's title is clearly ahead of all others in enough of its steps.</summary>
+        public bool IsAhead(Part part) => Steps.Skip(part.First).Take(part.Last - part.First + 1)
+            .Count(s => Lead(s, part.Titles) >= ClearLead) >= ClearLeadSteps;
+
+        /// <summary>How far the titles are ahead of the best other one. A track that is not in <see cref="TracksToRead"/> counts as another.</summary>
+        private float Lead(StepScores step, IReadOnlySet<string> titles)
+        {
+            if (step.Ranked.Count == 0 || !IsOne(step.Ranked[0])) return 0;
+            return step.Ranked[0].Score - (step.Ranked.FirstOrDefault(t => !IsOne(t))?.Score ?? 0);
+            bool IsOne(TrackScore t) => Info(result.TrackIds[t.Track]) is { } track && titles.Contains(MixNamer.TitleKey(track.Title));
+        }
 
         public bool PlaysOn(Guid track, int before, int after) => MovesOn(track, before, after) &&
             Steps[after].Ranked.First(t => t.Track == _index[track]).Score >= PlaysOnScore;

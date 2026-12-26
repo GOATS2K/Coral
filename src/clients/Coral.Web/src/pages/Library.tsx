@@ -93,8 +93,8 @@ export function Playlist() {
   )
 }
 
-const recsStep = 10
-const recsMax = 50
+const recsFirst = 10
+const recsMore = 50
 
 /** The element that scrolls the page: the content pane, or the document. */
 function scroller(el: Element): Element {
@@ -117,9 +117,9 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
   const hidden = useMemo(() => new Set(excluded?.map((e) => e.track.id)), [excluded])
   const current = useAtomValue(currentAtom)
   const playlistId = playlist.id
-  const recs = useServer(keys.playlistRecs(playlistId), () => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId } } })))
+  const recs = useServer(keys.playlistRecs(playlistId), () => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId }, query: { limit: 1000 } } })))
   const [added, setAdded] = useState(new Set<string>())
-  const [n, setN] = useState(recsStep)
+  const [n, setN] = useState(recsFirst)
   // The clicked button and where it was, kept until the track list above changes length.
   const anchor = useRef<{ el: Element; top: number; count: number } | null>(null)
   const count = useRef(trackCount)
@@ -133,8 +133,8 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
     if (moved) scroller(a.el).scrollTop += moved
   }, [trackCount])
   if (offline || !recs.data) return null
-  const list = recs.data.filter((t) => !hidden.has(t.id)).slice(0, recsMax)
-  const refresh = () => { setAdded(new Set()); setN(recsStep); recs.reload() }
+  const list = recs.data.filter((t) => !hidden.has(t.id))
+  const refresh = () => { setAdded(new Set()); setN(recsFirst); recs.reload() }
   const keep = (el: Element) => { anchor.current = { el, top: el.getBoundingClientRect().top, count: count.current } }
   const mark = (id: string, on: boolean) => setAdded((s) => {
     const next = new Set(s)
@@ -177,7 +177,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
         })}
       </div>
       </PickList.Provider>
-      {list.length > n && n < recsMax && <button className="pill text showmore" onClick={() => setN(n + recsStep)}>Show more</button>}
+      {list.length > n && <button className="pill text showmore" onClick={() => setN(n + recsMore)}>Show more</button>}
     </section>
   )
 }

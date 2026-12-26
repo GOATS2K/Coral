@@ -1,46 +1,40 @@
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
-/// <summary>What the Settings › Last.fm card shows.</summary>
-public enum LastFmState
+/// <summary>
+/// Settings › Last.fm: connect an account, see it, disconnect, and the offer to send the last 14 days. Hidden when the
+/// server has no Last.fm key. It reads the status every 2 seconds while the user is on Last.fm's page.
+/// </summary>
+public sealed partial class LastFmViewModel(ShellViewModel shell) : ObservableObject
 {
-    /// <summary>The server has no Last.fm key: no card.</summary>
-    Unavailable,
-    NotConnected,
-    /// <summary>The Last.fm page is open in the browser.</summary>
-    Waiting,
-    Connected,
-    /// <summary>Last.fm no longer accepts the connection: the user has to connect again.</summary>
-    Disconnected,
-}
+    /// <summary>How often the status is read while it waits; tests make it short.</summary>
+    internal static TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(2);
 
-/// <summary>Settings › Last.fm: connect an account, see it, disconnect, and the offer to send the last 14 days.</summary>
-public sealed partial class LastFmViewModel : ObservableObject
-{
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsShown), nameof(IsConnected), nameof(Title), nameof(Line), nameof(IsError), nameof(PillLabel), nameof(HasOffer))]
-    private LastFmState _state;
-
-    /// <summary>The connected Last.fm account.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Title))] private string _username = "";
+    [NotifyPropertyChangedFor(nameof(IsShown), nameof(IsConnected), nameof(Title), nameof(Line), nameof(IsError), nameof(PillLabel),
+        nameof(HasOffer), nameof(OfferTitle), nameof(OfferLine))]
+    private LastFmDto? _status;
 
     /// <summary>The last Connect couldn't reach Last.fm.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Line), nameof(IsError))] private bool _failed;
 
-    /// <summary>The plays of the last 14 days, while the user hasn't answered the offer to send them.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasOffer), nameof(OfferLine))] private int? _recentPlays;
+    private bool _watching;
 
+    private LastFmState State => Status?.State ?? LastFmState.Unavailable;
     public bool IsShown => State != LastFmState.Unavailable;
     public bool IsConnected => State == LastFmState.Connected;
     public bool IsError => Failed || State == LastFmState.Disconnected;
-    public bool HasOffer => IsConnected && RecentPlays > 0;
+    public bool HasOffer => IsConnected && Status!.RecentPlays > 0;
 
     public string Title => State switch
     {
         LastFmState.Waiting => "Waiting for Last.fm",
-        LastFmState.Connected => Username,
+        LastFmState.Connected => Status!.Username ?? "",
         LastFmState.Disconnected => "No longer connected",
         _ => "Not connected",
     };
@@ -60,11 +54,71 @@ public sealed partial class LastFmViewModel : ObservableObject
         _ => "Connect",
     };
 
-    public string OfferLine =>
-        $"{RecentPlays:N0} {(RecentPlays == 1 ? "play" : "plays")}. Last.fm shows a play twice if another app sent it too.";
+    public string OfferTitle => $"Send the last {Status?.RecentDays} days";
 
-    // The buttons do nothing until the design is approved.
-    [RelayCommand] private void Pill() { }
-    [RelayCommand] private void Skip() { }
-    [RelayCommand] private void Send() { }
+    public string OfferLine =>
+        $"{Status?.RecentPlays:N0} {(Status?.RecentPlays == 1 ? "play" : "plays")}. Last.fm shows a play twice if another app sent it too.";
+
+    public async Task Load()
+    {
+        if (shell.Api is not { } api) return;
+        try
+        {
+            Status = await api.LastFm();
+        }
+        catch (Exception e)
+        {
+            // An older server has no Last.fm: no card. While the server is away, the card stays as it is.
+            Guard.Log("last.fm", e);
+            if (e is not CoralApiException { Unreachable: true }) Status = null;
+        }
+        if (State == LastFmState.Waiting && !_watching) Watch(api).Forget();
+    }
+
+    private async Task Watch(ICoralApi api)
+    {
+        _watching = true;
+        try
+        {
+            while (State == LastFmState.Waiting && shell.Api == api)
+            {
+                await Task.Delay(PollEvery);
+                Status = await api.LastFm();
+            }
+        }
+        finally
+        {
+            _watching = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task Pill() => Act(async api =>
+    {
+        if (State is LastFmState.Waiting or LastFmState.Connected)
+        {
+            await api.DisconnectLastFm();
+            return;
+        }
+        try
+        {
+            shell.OpenLink((await api.ConnectLastFm()).Url);
+        }
+        catch (CoralApiException e) when (e.Status == HttpStatusCode.FailedDependency)
+        {
+            Failed = true;
+        }
+    });
+
+    [RelayCommand] private Task Skip() => Act(api => api.AnswerLastFmOffer(false));
+    [RelayCommand] private Task Send() => Act(api => api.AnswerLastFmOffer(true));
+
+    /// <summary>Runs a call, then reads the status again.</summary>
+    private Task Act(Func<ICoralApi, Task> call) => shell.Guarded(async () =>
+    {
+        if (shell.Api is not { } api) return;
+        Failed = false;
+        await call(api);
+        await Load();
+    });
 }

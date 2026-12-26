@@ -192,7 +192,7 @@
                   <Button Classes="plain smallPill" Content="Skip" Command="{Binding SkipCommand}" />
                   <Button Classes="plain smallPill" Content="Send" Command="{Binding SendCommand}" />
                 </StackPanel>
-                <TextBlock Text="Send the last 14 days" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding OfferTitle}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
               </DockPanel>
               <TextBlock Classes="updateLine" Text="{Binding OfferLine}" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>

@@ -16,7 +16,11 @@ public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingServi
     /// </summary>
     public const int MaxSeeds = 20;
 
-    public const int RecommendationLimit = 50;
+    /// <summary>
+    /// The first picks are drawn band by band, as the playlist's tracks are spread. With a higher limit the rest of
+    /// what fits the playlist follows, from every band, so the first ones are the same.
+    /// </summary>
+    public const int DefaultLimit = 50;
 
     /// <summary>A track from the seeds' pools: how many seeds listed it, and its best place in their lists.</summary>
     private sealed record PoolEntry(Guid TrackId, int Seeds, int BestRank);
@@ -27,7 +31,7 @@ public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingServi
     /// library gives the same list.
     /// </summary>
     public async Task<List<Guid>> Recommend(IReadOnlyList<Guid> playlistTracks, Random random,
-        int limit = RecommendationLimit)
+        int limit = DefaultLimit)
     {
         // The playlist's spread: its centre, its tracks' distances and the bands they make
         var embeddings = await embeddingService.GetEmbeddingsAsync(playlistTracks.ToList());
@@ -85,7 +89,7 @@ public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingServi
                 .Select(c => c with { Band = spread.Bands.BandOf(distances[c.TrackId]) })
                 .Where(c => c.Band >= 0)
                 .ToList();
-            quotas = PlaylistSpread.Quotas(spread.Bands, spread.PlaylistDistances, limit);
+            quotas = PlaylistSpread.Quotas(spread.Bands, spread.PlaylistDistances, Math.Min(limit, DefaultLimit));
         }
 
         // Re-ranked by BPM, mood, key and the user's skips and likes, then drawn band by band

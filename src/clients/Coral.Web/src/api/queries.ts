@@ -65,6 +65,7 @@ export const keys = {
   artistNames: ['artist-names'] as const,
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
   devices: ['devices'] as const,
+  lastFm: ['last-fm'] as const,
   musicFolders: ['music-folders'] as const,
   folderRemoval: (id: string) => ['folder-removal', id] as const,
   folderCount: (path: string) => ['folder-count', path] as const,

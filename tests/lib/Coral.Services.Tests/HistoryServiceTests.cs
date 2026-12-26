@@ -3,6 +3,7 @@ using Coral.Database.Models;
 using Coral.Dto.History;
 using Coral.Dto.Models;
 using Coral.Services.Helpers;
+using Coral.Services.LastFm;
 using Coral.TestProviders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -15,7 +16,7 @@ namespace Coral.Services.Tests;
 public class HistoryServiceTests : TransactionTestBase
 {
     private readonly ILibraryService _libraryService = Substitute.For<ILibraryService>();
-    private readonly IPlaybackService _playbackService = Substitute.For<IPlaybackService>();
+    private readonly ScrobbleQueue _scrobbles = new ScrobbleQueue(new LastFmKey("key", "secret"));
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -29,7 +30,7 @@ public class HistoryServiceTests : TransactionTestBase
     private IHistoryService HistoryService => new HistoryService(
         TestDatabase.Context,
         _libraryService,
-        _playbackService,
+        _scrobbles,
         new MemoryCache(new MemoryCacheOptions()),
         _time,
         new AlbumMappingHelper(TestDatabase.Context),
@@ -62,12 +63,10 @@ public class HistoryServiceTests : TransactionTestBase
     // Logging
 
     [Fact]
-    public async Task LogPlay_KnownTrack_StoresPlayForUserAndRaisesPlaybackEvent()
+    public async Task LogPlay_KnownTrack_StoresPlayForUserAndIsNowPlaying()
     {
         var user = await CreateUser("alice");
         var track = TestDatabase.Believe;
-        var trackDto = new TrackDto { Id = track.Id, Title = track.Title };
-        _libraryService.GetTrackDto(track.Id).Returns(trackDto);
 
         var logged = await HistoryService.LogPlay(user.Id, null, track.Id);
 
@@ -76,7 +75,9 @@ public class HistoryServiceTests : TransactionTestBase
         Assert.Equal(user.Id, play.UserId);
         Assert.Equal(track.Id, play.TrackId);
         Assert.Equal(Now, play.PlayedAt);
-        _playbackService.Received(1).RegisterPlayback(trackDto);
+        Assert.True(_scrobbles.Reader.TryRead(out var started));
+        Assert.Equal(new StartedPlay(user.Id, track.Id, Now), started);
+        Assert.False(_scrobbles.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -88,11 +89,11 @@ public class HistoryServiceTests : TransactionTestBase
 
         Assert.Equal(LogPlayResult.TrackNotFound, logged);
         Assert.Empty(await TestDatabase.Context.TrackPlays.ToListAsync());
-        _playbackService.DidNotReceiveWithAnyArgs().RegisterPlayback(default!);
+        Assert.False(_scrobbles.Reader.TryRead(out _));
     }
 
     [Fact]
-    public async Task LogPlay_OldPlay_IsStoredWithoutRaisingPlaybackEvent()
+    public async Task LogPlay_OldPlay_IsStoredAndIsNotNowPlaying()
     {
         var user = await CreateUser("alice");
         var playedAt = Now.AddHours(-3);
@@ -102,7 +103,7 @@ public class HistoryServiceTests : TransactionTestBase
         Assert.Equal(LogPlayResult.Logged, logged);
         var play = Assert.Single(await TestDatabase.Context.TrackPlays.ToListAsync());
         Assert.Equal(playedAt, play.PlayedAt);
-        _playbackService.DidNotReceiveWithAnyArgs().RegisterPlayback(default!);
+        Assert.False(_scrobbles.Reader.TryRead(out _));
     }
 
     [Fact]

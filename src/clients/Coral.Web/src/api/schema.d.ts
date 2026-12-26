@@ -905,7 +905,7 @@ export interface paths {
         put?: never;
         /**
          * Log that the current user played a track.
-         * @description Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.
+         * @description Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, shows it as now playing at Last.fm. Plays with a listened time are sent to Last.fm once they count, also when logged later (e.g. after being offline). Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.
          */
         post: operations["LogPlay"];
         delete?: never;
@@ -1014,38 +1014,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/Integrations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["GetIntegrations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/Integrations/available": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["GetAvailableIntegrations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/integrations/lastfm": {
         parameters: {
             query?: never;
@@ -1053,48 +1021,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["GetLastFmConfig"];
-        put?: never;
-        post: operations["SaveLastFmConfig"];
-        delete: operations["DeleteLastFmConfig"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/integrations/lastfm/authorize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["Authorize"];
+        /**
+         * The current user's Last.fm connection.
+         * @description Unavailable: this server has no Last.fm key, and apps hide Last.fm. Read it again every 2 seconds while Waiting.
+         */
+        get: operations["LastFmStatus"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Stops waiting for Last.fm's page, or disconnects the account. */
+        delete: operations["DisconnectLastFm"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/integrations/lastfm/callback/{callbackToken}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["Callback"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/integrations/lastfm/session": {
+    "/api/integrations/lastfm/connect": {
         parameters: {
             query?: never;
             header?: never;
@@ -1103,8 +1044,32 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["DisconnectLastFmSession"];
+        /**
+         * Starts connecting the current user to Last.fm.
+         * @description Answers Last.fm's page. Open it for the user, who allows Coral there within 10 minutes. 409 without a Last.fm key, 424 when Last.fm can't be reached (never 502: apps read that as Coral being away).
+         */
+        post: operations["ConnectLastFm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations/lastfm/recent-plays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answers the offer to send the plays from before the connection.
+         * @description send: true sends the plays of the last recentDays days. Either answer ends the offer. 409 when there is no offer.
+         */
+        post: operations["AnswerLastFmOffer"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2473,11 +2438,6 @@ export interface components {
             localSignInAvailable: boolean;
             instanceId: string;
         };
-        AvailableIntegrationDto: {
-            name: string;
-            displayName: string;
-            description: string;
-        };
         /** @enum {string} */
         BpmSource: "Tag" | "Estimated";
         ChangeMusicFolderRequest: {
@@ -2687,15 +2647,26 @@ export interface components {
             id: string;
             name: string;
         };
-        LastFmConfigRequest: {
+        LastFmConnectDto: {
+            url: string;
+        };
+        LastFmDto: {
+            state: components["schemas"]["LastFmState"];
+            username?: string | null;
+            /** Format: int32 */
+            recentPlays?: number | null;
+            /** Format: int32 */
+            recentDays: number;
+        };
+        LastFmRecentPlaysRequest: {
+            send: boolean;
+        };
+        LastFmSettings: {
             apiKey: string;
             sharedSecret: string;
         };
-        LastFmConfigResponse: {
-            username?: string | null;
-            isConnected: boolean;
-            hasCredentials: boolean;
-        };
+        /** @enum {string} */
+        LastFmState: "Unavailable" | "NotConnected" | "Waiting" | "Connected" | "Disconnected";
         LeaveRequestDto: {
             connectionId: string;
         };
@@ -3257,6 +3228,7 @@ export interface components {
             auth: components["schemas"]["AuthSettings"];
             updateCheck: components["schemas"]["UpdateCheckSettings"];
             listen: components["schemas"]["ListenSettings"];
+            lastFm: components["schemas"]["LastFmSettings"];
         };
         ServerVersionDto: {
             version: string;
@@ -3590,11 +3562,6 @@ export interface components {
             username: string;
             role: components["schemas"]["UserRole"];
             hasPassword: boolean;
-        };
-        UserIntegrationDto: {
-            integrationName: string;
-            displayName: string;
-            externalUsername?: string | null;
         };
         /** @enum {string} */
         UserRole: "User" | "Admin";
@@ -5805,7 +5772,7 @@ export interface operations {
             };
         };
     };
-    GetIntegrations: {
+    LastFmStatus: {
         parameters: {
             query?: never;
             header?: never;
@@ -5820,12 +5787,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserIntegrationDto"][];
+                    "application/json": components["schemas"]["LastFmDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
     };
-    GetAvailableIntegrations: {
+    DisconnectLastFm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ConnectLastFm: {
         parameters: {
             query?: never;
             header?: never;
@@ -5840,32 +5843,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AvailableIntegrationDto"][];
+                    "application/json": components["schemas"]["LastFmConnectDto"];
                 };
             };
-        };
-    };
-    GetLastFmConfig: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LastFmConfigResponse"];
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
     };
-    SaveLastFmConfig: {
+    AnswerLastFmOffer: {
         parameters: {
             query?: never;
             header?: never;
@@ -5874,93 +5884,34 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LastFmConfigRequest"];
+                "application/json": components["schemas"]["LastFmRecentPlaysRequest"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-        };
-    };
-    DeleteLastFmConfig: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
-        };
-    };
-    Authorize: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-        };
-    };
-    Callback: {
-        parameters: {
-            query?: {
-                token?: string;
-                returnUrl?: string;
-            };
-            header?: never;
-            path: {
-                callbackToken: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
-                content?: never;
-            };
-        };
-    };
-    DisconnectLastFmSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -7305,6 +7256,7 @@ export interface operations {
         parameters: {
             query?: {
                 seed?: number;
+                limit?: number;
             };
             header?: never;
             path: {

@@ -25,6 +25,21 @@ public class BpmEstimatorTests
     }
 
     [Fact]
+    public void DrumAndBassTwoStep_OffersTheFasterTempo()
+    {
+        // The kicks 1.5 beats apart are the strongest pulse, so the estimate is 2/3 of 175.
+        var estimate = BpmEstimator.Estimate(TwoStep(175, seconds: 60));
+
+        Assert.NotNull(estimate);
+        Assert.Equal(116.7, estimate.Bpm, 0.5);
+        Assert.NotNull(estimate.Faster);
+        Assert.Equal(175, estimate.Faster.Value, 0.5);
+    }
+
+    [Fact]
+    public void AStraightBeat_OffersNoFasterTempo() => Assert.Null(Estimate(Drums(124, seconds: 60))!.Faster);
+
+    [Fact]
     public void Silence_HasNoTempo() => Assert.Null(Estimate(new float[SampleRate * 30]));
 
     [Fact]
@@ -109,6 +124,32 @@ public class BpmEstimatorTests
         return audio;
     }
 
+    /// <summary>
+    /// The onset envelope of a drum and bass two-step at <see cref="BpmEstimator.FrameRate"/>: per bar a kick on 1 and
+    /// on the "and" of 3, quieter snares on 2 and 4 and hats on the eighths. The kicks are 1.5 beats apart.
+    /// </summary>
+    private static float[] TwoStep(double bpm, double seconds)
+    {
+        var envelope = new float[(int)(seconds * BpmEstimator.FrameRate)];
+        var beat = 60 * BpmEstimator.FrameRate / bpm;
+        for (var bar = 0.0; bar < envelope.Length; bar += 4 * beat)
+        {
+            Hit(envelope, bar, 1);
+            Hit(envelope, bar + 2.5 * beat, 1);
+            Hit(envelope, bar + beat, 0.4f);
+            Hit(envelope, bar + 3 * beat, 0.4f);
+            for (var eighth = 0; eighth < 8; eighth++) Hit(envelope, bar + eighth * beat / 2, 0.4f);
+        }
+
+        return envelope;
+    }
+
+    private static void Hit(float[] envelope, double at, float strength)
+    {
+        var frame = (int)Math.Round(at);
+        if (frame < envelope.Length) envelope[frame] += strength;
+    }
+
     /// <summary>16 kHz mono 32-bit float WAV.</summary>
     private static byte[] Wav(float[] samples)
     {
@@ -161,4 +202,32 @@ public class LibraryTempoTests
     [Fact]
     public void AnEqualCount_KeepsTheEstimate() =>
         Assert.Equal(120, LibraryTempo.Choose(120, [120, 240, 60], None));
+
+    [Fact]
+    public void TheFasterTempo_WinsWhenMoreTagsAgree() =>
+        Assert.Equal(175, LibraryTempo.Choose(116.7, None, [175, 174, 176, 172, 116], faster: 175));
+
+    [Fact]
+    public void TheFasterTempo_IsReadLikeTheEstimate() =>
+        Assert.Equal(128, LibraryTempo.Choose(170.7, [128, 127, 128], None, faster: 256));
+
+    [Fact]
+    public void TheFasterTempo_LosesWhenFewerTagsAgree() =>
+        Assert.Equal(98, LibraryTempo.Choose(98, [98, 99, 97, 147], None, faster: 147));
+
+    [Fact]
+    public void TheFasterTempo_LosesATie() =>
+        Assert.Equal(98, LibraryTempo.Choose(98, [98, 147, 100], None, faster: 147));
+
+    [Theory]
+    [InlineData("Drum & Bass", 175)]
+    [InlineData("Liquid DnB", 175)]
+    [InlineData("Trip Hop", 116.7)]
+    [InlineData(null, 116.7)]
+    public void WithoutTags_DrumAndBassGetsItsUsualTempo(string? genre, double expected) =>
+        Assert.Equal(expected, LibraryTempo.Choose(116.7, None, LibraryTempo.UsualTempos(genre), faster: 175));
+
+    [Fact]
+    public void TheFasterTempo_IsNotUsedWithoutTags() =>
+        Assert.Equal(116.7, LibraryTempo.Choose(116.7, None, None, faster: 175));
 }

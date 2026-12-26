@@ -1,4 +1,5 @@
 using Coral.Database;
+using Coral.Database.Models;
 using Coral.Services.DataMigrations;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -123,6 +124,27 @@ public class DatabaseVersionTests : IDisposable
         await db.Database.ExecuteSqlRawAsync("DELETE FROM DataMigrations WHERE Id = '2026_02_01_01_Newer'");
         await Assert.ThrowsAsync<DatabaseBackupException>(() =>
             CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, _ => 1000, build));
+    }
+
+    [Fact]
+    public async Task ASaveInANewDatabaseStaysWhileSomethingReadsIt()
+    {
+        await using var db = Open();
+        await CoralServer.Migrate(db, NullLogger.Instance);
+
+        await using var other = new SqliteConnection($"Data Source={Path.Combine(_dir, "coral.db")}");
+        await other.OpenAsync();
+        await using var command = other.CreateCommand();
+        command.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory";
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            await reader.ReadAsync();
+            db.Users.Add(new User { Username = "owner", PasswordHash = "", Role = UserRole.Admin });
+            await db.SaveChangesAsync();
+        }
+
+        await using var again = Open();
+        Assert.Equal("owner", (await again.Users.SingleAsync()).Username);
     }
 
     [Fact]

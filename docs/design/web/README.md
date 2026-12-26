@@ -312,7 +312,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - Row: 52 tall, padding 0 12, gap 16, r8.
 - Number column 40 wide (four digits fit), centred, 15px in the secondary colour. A track number above 9999 counts as none.
 - Title 15/20 400 in the text colour, one line with "…". A second line, when the row has one, is 13/18 secondary.
-- Duration 13, tabular, secondary, at the right end.
+- Duration 13, tabular, secondary, at the right end. At 768 and up its column is at least 50 wide, right aligned (not in the Up next panel): "1:04:28" fits, so the key and BPM stay in line on every row.
 - Rows with art (playlist, search, Queue, artist, Up next): a 40px cover, r4, with the art inner edge, in place of the number.
 - **Hover:** the Row hover fill. The number becomes a ▶ glyph in the text colour.
 - **Playing:** the title and the bars use the accent text colour (light: see "Playing row text, light"). The bars are three 3px bars, r1, gap 2, in a 14px box, at 55%, 100% and 70% height. On desktop the bars move, as on iOS. On a row with art, the bars sit on the cover over a `rgba(0,0,0,.45)` layer, in white.
@@ -329,6 +329,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
+- **Dragging into other apps** (desktop, where "Show in Explorer" is offered): a track row, or the player bar's cover and title, dragged 8px gives the other app the music file, as a copy. A row that is one of the picked ones takes them all, in list order. Playlist rows, Up next and More like this in Now playing change places inside the window, and give their files once the pointer is outside it. The system shows its own drag pointer. No file left: the toast "Can’t find this file."
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".
@@ -364,6 +365,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Download (desktop only, when the server is on another machine). It downloads the playing track alone, and reads "Remove download" once that track is on this computer.
   - separator
   - Go to album (album name as detail)
+  - Make a tracklist (sparkle glyph), or Go to tracklist (waveform glyph) once it has one (long tracks only, as in the track menu)
   - Add to favourites / Remove from favourites
   - Track details
   - "Don’t recommend this track", or "Recommend this track again" on a hidden track. The track plays on.
@@ -482,7 +484,8 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **List:** under a hairline, padding 0 8 8, at most 560 tall (less on short windows), then it scrolls. Groups in this order, each under a 13/18 600 secondary header (padding 12 12 4): Top result (1), Tracks (4), Albums (3), Artists (3), Playlists (3). The top result is left out of its own group. Playlists are the user's playlists whose name contains the text.
 - **Rows:** 52 tall, padding 0 12, gap 16, r8. A 40px tile: the cover at r4 with the art inner edge, for artists a round Tile-fill tile with a 22px person glyph, for playlists the 40px mosaic. Title 15/20, second line 13/18 secondary, each one line with "…".
   - Top result: "Track · Artist", "Album · Artist", "Artist". Tracks: "Artist · Album". Albums: "Artist · Year". Artists: "Artist". Playlists: "N tracks".
-- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. The first row is selected when results come.
+- **Key and BPM** on tracks, before the row's right end: the columns of track rows, each only when its switch in Settings is on.
+- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. Its place (34 wide) is kept on every row, so nothing moves with the selection. The first row is selected when results come.
 - **Last row:** after a hairline (margin 8 12), a 40px Tile-fill tile with a 20px magnifier and "Show all results". It opens the Search page with the typed text.
 - **Just opened:** web shows the field row alone. Desktop shows its recent searches under the field (the "Recent searches" rows, ten at most).
 - **Loading:** after 300 ms with no answer for the current text, the 22px spinner at the field row's right end. The rows for the older text stay until the new answer comes. A late answer for older text never replaces newer rows.
@@ -753,7 +756,7 @@ The Discography page is gone: its old address opens the artist page.
   - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
   - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
-  - 10 rows, then the Show more pill (+10, up to 50).
+  - 10 rows, then the Show more pill (+50, until every track that fits the playlist is there).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 - **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile (r8, the Tile fill, the note glyph in the secondary colour, 16 from the field) sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
 - **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic (36px quarters), the field prefilled and all of it selected, and Save.
@@ -818,7 +821,8 @@ A long track can have a tracklist. Its page is like the album page: `/mixes/<tra
 - **Dialogs** (Choose track, Change track, Import, Export): 720 wide, at most 760 tall and 32 clear of the window's top and bottom.
 - **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
 - **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
-- **Offer** on the album page: a card in the look of "Can’t reach the server" with the waveform glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more.
+- **Offer** on the album page: a card in the look of "Can’t reach the server" with the sparkle glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more. "This looks like a mix. Coral can detect the tracks if they are in your library."
+  - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button. It goes when the search ends.
 
 ### Settings
 
@@ -831,9 +835,16 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
 - **Now playing:** after App. A card with one row and no icon, in the iOS app's words: "Time" with a value and ⌄ (a menu: "Remaining" with "-3:36", "Total" with "5:08"; Remaining by default) and the footer "The time at the end of the seek bar." A click on that time in the player switches it too. Kept in this browser (desktop: on this computer). Titles need no choice here: they wrap onto two lines.
-- **Key and BPM:** after Now playing, before About. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser (desktop: on this computer, with the other display settings). The notation also orders the key in Track details.
+- **Key and BPM:** after Now playing, before Last.fm. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser (desktop: on this computer, with the other display settings). The notation also orders the key in Track details.
   - Desktop: each switch is a whole 52px row (the row hover on hover) with a 40×24 switch at its right end: r12, the Slider track fill off and the brand coral on, a 20px white knob. Keyboard focus shows a 2px ring, 2 out. Space toggles it.
-- **About:** after Key and BPM. A card with two 52px rows, "App" and "Server", labels 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary, tabular: "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date, "d MMM yyyy" with an English short month). The text can be selected and copied. There is no copy button.
+- **Last.fm:** after Key and BPM, before About. Header "Last.fm". One card in the GPU card's layout (padding 16): the title 17/600 with a 32px small pill at the right, then one 15px secondary line 8 below. Hidden when the server has no Last.fm key.
+  - "Not connected", "Coral can send the tracks you play to Last.fm.", "Connect". Connect opens Last.fm's page in a new tab (desktop: in the browser).
+  - "Waiting for Last.fm", "Allow Coral on the Last.fm page.", "Cancel". Last.fm can't be reached: "Not connected" with "Couldn’t reach Last.fm. Try again." in the error colour.
+  - Connected: a check in the brand text colour before the Last.fm name, "Coral sends the tracks you play to Last.fm.", "Disconnect".
+  - The offer, once after connecting, under a hairline as wide as the card: "Send the last 14 days" 17/600 with the small pills "Skip" and "Send" (12 apart), then "86 plays. Last.fm shows a play twice if another app sent it too." It goes after either answer. No plays: no offer.
+  - Last.fm no longer accepts the connection: "No longer connected", "Connect again to send your plays." in the error colour, "Connect".
+  - Desktop, server not answering: the card stays in place at .4.
+- **About:** after Last.fm. A card with two 52px rows, "App" and "Server", labels 15/600 with no icons, as the Account page's Username / Role card. The value is 15px secondary, tabular: "0.2.0 · 4e4eeea · 16 Dec 2026" (the version, the short commit and the commit's date, "d MMM yyyy" with an English short month). The text can be selected and copied. There is no copy button.
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").

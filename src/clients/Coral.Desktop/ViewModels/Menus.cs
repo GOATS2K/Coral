@@ -195,6 +195,7 @@ public sealed partial class ShellViewModel
         if (HasDownloads) menu.Add(DownloadEntry(new TrackTarget(t)));
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
+        if (TracklistEntry(t) is { } tracklist) menu.Add(tracklist);
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
@@ -399,6 +400,25 @@ public sealed partial class ShellViewModel
     /// <summary>A track's path on this computer: from the built-in server, else from the local server's admin endpoint.</summary>
     private async Task<string?> FileOf(Guid trackId) =>
         UsesBuiltInServer ? await Local!.FileOf(trackId) : (await Api!.TrackFile(trackId)).Path;
+
+    /// <summary>The tracks' files that are on this computer now, in the tracks' order.</summary>
+    public async Task<IReadOnlyList<string>> FilesOf(IReadOnlyList<SimpleTrackDto> tracks)
+    {
+        var paths = await Task.WhenAll(tracks.Select(async t =>
+        {
+            try
+            {
+                return await FileOf(t.Id);
+            }
+            catch (CoralApiException e) when (!e.Unreachable)
+            {
+                Guard.Log($"file of track {t.Id}", e);
+                return null;
+            }
+        }));
+        // Away from the UI thread: a sleeping network drive can take seconds to answer.
+        return await Task.Run(() => paths.OfType<string>().Where(File.Exists).ToList());
+    }
 
     /// <summary>Opens the track's folder with the file selected; "Can’t find this file." when it's gone or its drive is off.</summary>
     public async Task ShowTrackFile(Guid trackId, Uri? cover)

@@ -1,183 +1,83 @@
-using Coral.Dto;
 using System.Security.Claims;
+using Coral.Dto;
 using Coral.Dto.Integrations;
-using Coral.Services.Integrations.LastFm;
+using Coral.Services.LastFm;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Coral.Api.Controllers;
 
+/// <summary>The current user's Last.fm account. No answer has the session key.</summary>
 [ApiController]
 [Route("api/integrations/lastfm")]
 [Authorize]
-public class LastFmController : ControllerBase
+[Produces("application/json")]
+[ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+public class LastFmController(LastFmAccounts accounts, LastFmClient client, LastFmKey key, ScrobbleQueue queue, TimeProvider time,
+    ILogger<LastFmController> logger) : ControllerBase
 {
-    private readonly ILastFmIntegrationService _lastFmService;
+    /// <summary>How long Coral waits for the user to allow it on Last.fm's page.</summary>
+    public static readonly TimeSpan SignInTime = TimeSpan.FromMinutes(10);
 
-    public LastFmController(ILastFmIntegrationService lastFmService)
-    {
-        _lastFmService = lastFmService;
-    }
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
-    private Guid? GetCurrentUserId()
-    {
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        return Guid.TryParse(userIdClaim, out var userId) ? userId : null;
-    }
+    private Guid? UserId => Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+
+    private UnauthorizedObjectResult NotSignedIn() => Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
 
     [HttpGet]
-    public async Task<ActionResult<LastFmConfigResponse>> GetLastFmConfig()
+    [EndpointSummary("The current user's Last.fm connection.")]
+    [EndpointDescription("Unavailable: this server has no Last.fm key, and apps hide Last.fm. Read it again every 2 seconds while Waiting.")]
+    [ProducesResponseType<LastFmDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<LastFmDto>> LastFmStatus() =>
+        UserId is { } user ? Ok(await accounts.Status(user, key.Exists)) : NotSignedIn();
+
+    [HttpPost("connect")]
+    [EndpointSummary("Starts connecting the current user to Last.fm.")]
+    [EndpointDescription("Answers Last.fm's page. Open it for the user, who allows Coral there within 10 minutes. 409 without a Last.fm key, 424 when Last.fm can't be reached (never 502: apps read that as Coral being away).")]
+    [ProducesResponseType<LastFmConnectDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status424FailedDependency)]
+    public async Task<ActionResult<LastFmConnectDto>> ConnectLastFm(CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
-        if (userId == null)
+        if (UserId is not { } user) return NotSignedIn();
+        if (!key.Exists) return Conflict(new ApiError("This server has no Last.fm key."));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ConnectTimeout);
+        try
         {
-            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
+            var token = await client.GetToken(timeout.Token);
+            queue.SignIns[user] = new LastFmSignIn(token, time.GetUtcNow() + SignInTime);
+            queue.Wake();
+            return Ok(new LastFmConnectDto { Url = client.PageFor(token) });
         }
-
-        var config = await _lastFmService.GetConfigAsync(userId.Value);
-        if (config == null)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested && (e is LastFmException || LastFmClient.NoAnswer(e)))
         {
-            return Ok(new LastFmConfigResponse
-            {
-                HasCredentials = false,
-                IsConnected = false,
-                Username = null
-            });
+            logger.LogWarning("Couldn't start connecting to Last.fm: {Error}", e.Message);
+            return StatusCode(StatusCodes.Status424FailedDependency, new ApiError("Couldn’t reach Last.fm. Try again."));
         }
-
-        return Ok(new LastFmConfigResponse
-        {
-            HasCredentials = !string.IsNullOrEmpty(config.ApiKey),
-            IsConnected = !string.IsNullOrEmpty(config.SessionKey),
-            Username = config.Username
-        });
     }
 
-    [HttpPost]
-    public async Task<ActionResult> SaveLastFmConfig([FromBody] LastFmConfigRequest request)
+    [HttpPost("recent-plays")]
+    [EndpointSummary("Answers the offer to send the plays from before the connection.")]
+    [EndpointDescription("send: true sends the plays of the last recentDays days. Either answer ends the offer. 409 when there is no offer.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> AnswerLastFmOffer([FromBody] LastFmRecentPlaysRequest request)
     {
-        var userId = GetCurrentUserId();
-        if (userId == null)
-        {
-            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
-        }
-
-        // Get existing config to preserve session if it exists
-        var existingConfig = await _lastFmService.GetConfigAsync(userId.Value);
-
-        var config = new LastFmUserConfig
-        {
-            ApiKey = request.ApiKey,
-            SharedSecret = request.SharedSecret,
-            SessionKey = existingConfig?.SessionKey,
-            Username = existingConfig?.Username
-        };
-
-        await _lastFmService.SaveConfigAsync(userId.Value, config);
-        return Ok();
-    }
-
-    [HttpGet("authorize")]
-    public async Task<IActionResult> Authorize()
-    {
-        var userId = GetCurrentUserId();
-        if (userId == null)
-        {
-            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
-        }
-
-        var config = await _lastFmService.GetConfigAsync(userId.Value);
-        if (config == null || string.IsNullOrEmpty(config.ApiKey))
-        {
-            return BadRequest(new ApiError("Save your Last.fm API key first."));
-        }
-
-        // Generate callback token
-        var callbackToken = _lastFmService.CreateCallbackToken(userId.Value);
-
-        // Build backend callback URL (proxy-aware)
-        var scheme = Request.Headers["X-Forwarded-Proto"].FirstOrDefault() ?? Request.Scheme;
-        var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? Request.Host.ToString();
-        var callbackUrl = $"{scheme}://{host}/api/integrations/lastfm/callback/{callbackToken}";
-
-        // Embed frontend origin from Referer header so the callback can redirect back to the SPA
-        var referer = Request.Headers.Referer.ToString();
-        if (!string.IsNullOrEmpty(referer) && Uri.TryCreate(referer, UriKind.Absolute, out var refererUri))
-        {
-            var frontendOrigin = refererUri.GetLeftPart(UriPartial.Authority);
-            var returnUrl = $"{frontendOrigin}/integrations/callback";
-            callbackUrl += $"?returnUrl={Uri.EscapeDataString(returnUrl)}";
-        }
-
-        // Redirect to Last.fm authorization
-        var authUrl = _lastFmService.GetAuthorizationUrl(config, callbackUrl);
-        return Redirect(authUrl);
-    }
-
-    [HttpGet("callback/{callbackToken}")]
-    [AllowAnonymous]
-    public async Task<IActionResult> Callback(string callbackToken, [FromQuery] string token, [FromQuery] string? returnUrl)
-    {
-        // Validate callback token and get userId
-        var userId = _lastFmService.ValidateCallbackToken(callbackToken);
-        if (userId == null)
-            // Anyone can open this address with any returnUrl: without our token it leads back to Coral, never elsewhere
-            return BuildCallbackRedirect(null, success: false, error: "invalid_token");
-
-        // Get user's config
-        var config = await _lastFmService.GetConfigAsync(userId.Value);
-        if (config == null)
-            return BuildCallbackRedirect(returnUrl, success: false, error: "no_config");
-
-        // Exchange token for session
-        var result = await _lastFmService.ExchangeTokenForSessionAsync(config, token);
-        if (result == null)
-            return BuildCallbackRedirect(returnUrl, success: false, error: "exchange_failed");
-
-        // Update config with session info
-        config.SessionKey = result.SessionKey;
-        config.Username = result.Username;
-        await _lastFmService.SaveConfigAsync(userId.Value, config);
-
-        return BuildCallbackRedirect(returnUrl, success: true, error: null);
-    }
-
-    private RedirectResult BuildCallbackRedirect(string? returnUrl, bool success, string? error)
-    {
-        var basePath = string.IsNullOrEmpty(returnUrl) ? "/integrations/callback" : returnUrl;
-        var query = success ? "?success=true" : $"?success=false&error={Uri.EscapeDataString(error ?? "unknown")}";
-        return Redirect($"{basePath}{query}");
-    }
-
-    [HttpDelete("session")]
-    public async Task<ActionResult> DisconnectLastFmSession()
-    {
-        var userId = GetCurrentUserId();
-        if (userId == null)
-            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
-
-        var disconnected = await _lastFmService.DisconnectSessionAsync(userId.Value);
-        if (!disconnected)
-            return NotFound(new ApiError("Last.fm isn’t connected."));
-
+        if (UserId is not { } user) return NotSignedIn();
+        if (!await accounts.AnswerOffer(user, request.Send)) return Conflict(new ApiError("There are no plays to send."));
+        queue.Wake();
         return NoContent();
     }
 
     [HttpDelete]
-    public async Task<ActionResult> DeleteLastFmConfig()
+    [EndpointSummary("Stops waiting for Last.fm's page, or disconnects the account.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> DisconnectLastFm()
     {
-        var userId = GetCurrentUserId();
-        if (userId == null)
-        {
-            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
-        }
-
-        var deleted = await _lastFmService.DeleteConfigAsync(userId.Value);
-        if (!deleted)
-        {
-            return NotFound(new ApiError("There are no Last.fm settings to delete."));
-        }
-
+        if (UserId is not { } user) return NotSignedIn();
+        if (!queue.SignIns.TryRemove(user, out _)) await accounts.Disconnect(user);
         return NoContent();
     }
 }

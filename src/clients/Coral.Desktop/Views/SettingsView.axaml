@@ -166,6 +166,41 @@
       </StackPanel>
     </Border>
 
+    <!-- Last.fm: the Updates card's layout. The offer to send the last 14 days sits under a rule as wide as the card.
+         Hidden while the server has no Last.fm key. It needs the server, so it is disabled at .4 while offline. -->
+    <StackPanel x:DataType="vm:LastFmViewModel" DataContext="{Binding LastFm}" IsVisible="{Binding IsShown}">
+      <TextBlock Classes="setHeader" Text="Last.fm" AutomationProperties.HeadingLevel="2" />
+      <Border Classes="setCard lastFm" Margin="0,0,0,32"
+              IsEnabled="{Binding $parent[UserControl].((vm:SettingsPageViewModel)DataContext).ServerRowsEnabled, FallbackValue=True}"
+              Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
+        <StackPanel>
+          <StackPanel Margin="16">
+            <DockPanel MinHeight="32">
+              <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="{Binding PillLabel}" Command="{Binding PillCommand}" Margin="12,0,0,0" />
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <c:Icon Data="{x:Static t:Icons.Check}" Size="20" StrokeWidth="2.25" Foreground="{DynamicResource BrandNav}" IsVisible="{Binding IsConnected}" />
+                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+            </DockPanel>
+            <TextBlock Classes="updateLine" Classes.error="{Binding IsError}" Text="{Binding Line}" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding HasOffer}">
+            <Border Classes="setRule" />
+            <StackPanel Margin="16">
+              <DockPanel MinHeight="32">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" Margin="12,0,0,0">
+                  <Button Classes="plain smallPill" Content="Skip" Command="{Binding SkipCommand}" />
+                  <Button Classes="plain smallPill" Content="Send" Command="{Binding SendCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding OfferTitle}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock Classes="updateLine" Text="{Binding OfferLine}" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
     <!-- About: App and Server rows, labels 15/600 with no icons as the Account card; the version text can be selected. -->
     <StackPanel>
       <TextBlock Classes="setHeader" Text="About" />

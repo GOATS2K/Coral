@@ -121,6 +121,11 @@ public static class CoralServer
         builder.Services.AddHostedService<TagWriteWorker>();
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
         builder.Services.AddHostedService<ScheduledTasksWorker>();
+        builder.Services.AddSingleton(Coral.Services.LastFm.LastFmKey.Of(
+            coralConfig.GetSection("LastFm").Get<LastFmSettings>(), typeof(CoralServer).Assembly));
+        builder.Services.AddHttpClient(nameof(Coral.Services.LastFm.LastFmClient), http => http.Timeout = TimeSpan.FromSeconds(30))
+            .RemoveAllLoggers(); // Several lines for each request, every few seconds while a user connects
+        builder.Services.AddHostedService<ScrobbleWorker>();
         builder.Services.AddGpuRuntime();
         builder.Services.AddHttpContextAccessor();
 
@@ -514,6 +519,18 @@ public static class CoralServer
             await db.Database.ExecuteSqlRawAsync("DELETE FROM __EFMigrationsLock");
     }
 
+    /// <summary>Makes a new database, or brings an older one up to date.</summary>
+    public static async Task Migrate(CoralDbContext db, ILogger logger)
+    {
+        await RefuseNewerDatabase(db);
+        await BackUpBeforeMigrating(db, logger);
+        await RemoveLeftoverMigrationLock(db);
+        // Entity Framework turns WAL on only when it makes the file itself, and the lines above already opened it.
+        // Without WAL a save can be lost with no error while something else reads the database.
+        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL");
+        await db.Database.MigrateAsync();
+    }
+
     /// <summary>Applies database migrations and initializes the embeddings database. Call before starting.</summary>
     public static async Task InitializeDatabases(WebApplication app)
     {
@@ -521,10 +538,7 @@ public static class CoralServer
         {
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
-            await RefuseNewerDatabase(db);
-            await BackUpBeforeMigrating(db, app.Logger);
-            await RemoveLeftoverMigrationLock(db);
-            await db.Database.MigrateAsync();
+            await Migrate(db, app.Logger);
 
             WarnAboutMissingTools(app.Logger);
             await WarnAboutOwnerWithoutPassword(db, app.Logger);

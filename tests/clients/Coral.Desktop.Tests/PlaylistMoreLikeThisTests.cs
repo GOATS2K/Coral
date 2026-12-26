@@ -53,16 +53,18 @@ public class PlaylistMoreLikeThisTests
     }
 
     [Fact]
-    public async Task ShowsTenThenShowMoreAddsTenUpToFifty()
+    public async Task ShowsTenThenShowMoreAddsFiftyUntilAllAreThere()
     {
-        var recs = Given(3, 60);
+        var recs = Given(3, 125);
         var page = await Open();
 
         Assert.True(page.ShowRecommendations);
         Assert.Equal(recs.Take(10).Select(t => t.Id), page.MoreLikeThis.Select(r => r.Track.Id));
         Assert.True(page.CanShowMore);
-        for (var i = 0; i < 4; i++) page.ShowMoreCommand.Execute(null);
-        Assert.Equal(50, page.MoreLikeThis.Count);
+        page.ShowMoreCommand.Execute(null);
+        Assert.Equal(60, page.MoreLikeThis.Count);
+        for (var i = 0; i < 2; i++) page.ShowMoreCommand.Execute(null);
+        Assert.Equal(125, page.MoreLikeThis.Count);
         Assert.False(page.CanShowMore);
         Assert.False(page.NoMoreLikeThis);
     }
@@ -195,7 +197,7 @@ public class PlaylistMoreLikeThisTests
         Given(2, 30);
         var page = await Open();
         page.ShowMoreCommand.Execute(null);
-        Assert.Equal(20, page.MoreLikeThis.Count);
+        Assert.Equal(30, page.MoreLikeThis.Count);
         page.MoreLikeThis[0].Added = true;
 
         var fresh = Tracks("Fresh", 30);

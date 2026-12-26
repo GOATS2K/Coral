@@ -75,6 +75,107 @@ internal static class TagFixtures
         return path;
     }
 
+    /// <summary>An M4A: a type Coral reads but doesn't write.</summary>
+    public static async Task<string> M4a(string directory)
+    {
+        var path = Path.Combine(directory, "a.m4a");
+        await Ffmpeg([.. Tone, "-c:a", "aac", path]);
+        return path;
+    }
+
+    /// <summary>One chunk of a WAV or AIFF. Pad: whether an odd one gets its pad byte.</summary>
+    public record Chunk(string Id, byte[] Data, bool Pad = true);
+
+    /// <summary>The chunks of a whole WAV or AIFF.</summary>
+    public static List<Chunk> ChunksOf(byte[] file)
+    {
+        var aiff = file[0] == 'F';
+        var chunks = new List<Chunk>();
+        for (var at = 12; at + 8 <= file.Length && file[at] != 0;)
+        {
+            var size = (int)(aiff ? BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at + 4)) : BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(at + 4)));
+            chunks.Add(new Chunk(Encoding.ASCII.GetString(file, at, 4), file.AsSpan(at + 8, size).ToArray()));
+            at += 8 + size + (size & 1);
+        }
+        return chunks;
+    }
+
+    /// <summary>The chunks as bytes, or the entries of INFO.</summary>
+    public static byte[] ChunkBytes(bool aiff, params Chunk[] chunks)
+    {
+        var result = new List<byte>();
+        foreach (var chunk in chunks)
+        {
+            var size = new byte[4];
+            if (aiff)
+                BinaryPrimitives.WriteInt32BigEndian(size, chunk.Data.Length);
+            else
+                BinaryPrimitives.WriteInt32LittleEndian(size, chunk.Data.Length);
+            result.AddRange([.. Encoding.ASCII.GetBytes(chunk.Id), .. size, .. chunk.Data, .. new byte[chunk.Pad ? chunk.Data.Length & 1 : 0]]);
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>A WAV or AIFF of these chunks.</summary>
+    /// <param name="wrongBy">How much more than its real size the header says.</param>
+    public static byte[] ChunkFile(bool aiff, IEnumerable<Chunk> chunks, int wrongBy = 0, string? type = null)
+    {
+        var body = ChunkBytes(aiff, chunks.ToArray());
+        var file = ChunkBytes(aiff, new Chunk(aiff ? "FORM" : "RIFF", [.. Encoding.ASCII.GetBytes(type ?? (aiff ? "AIFF" : "WAVE")), .. body], Pad: false));
+        if (aiff)
+            BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(4), file.Length - 8 + wrongBy);
+        else
+            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), file.Length - 8 + wrongBy);
+        return file;
+    }
+
+    public static Chunk Info(params (string Id, string Value)[] entries) =>
+        new("LIST", [.. "INFO"u8, .. ChunkBytes(false, entries.Select(e => new Chunk(e.Id, [.. Encoding.UTF8.GetBytes(e.Value), 0])).ToArray())]);
+
+    /// <summary>The format and the audio of a tone: "fmt " and "data", or COMM and SSND.</summary>
+    public static async Task<Chunk[]> Audio(string directory, bool aiff, int bits = 16, string? codec = null)
+    {
+        var path = Path.Combine(directory, $"tone-{Guid.NewGuid():N}{(codec != null ? ".aifc" : aiff ? ".aiff" : ".wav")}");
+        await Ffmpeg([.. Tone, "-c:a", codec ?? $"pcm_s{bits}{(aiff ? "be" : "le")}", .. aiff ? new[] { "-f", "aiff" } : [], path]);
+        var chunks = ChunksOf(await File.ReadAllBytesAsync(path)).Where(c => c.Id is "fmt " or "data" or "COMM" or "SSND").ToArray();
+        File.Delete(path);
+        return chunks;
+    }
+
+    /// <summary>An ID3v2 tag alone, with the frames of <see cref="Mp3"/>.</summary>
+    public static async Task<byte[]> Id3(string directory, int version)
+    {
+        var path = await Mp3(directory, version, $"tag-{Guid.NewGuid():N}.mp3");
+        var file = await File.ReadAllBytesAsync(path);
+        File.Delete(path);
+        return file[..(10 + (file[6] << 21 | file[7] << 14 | file[8] << 7 | file[9]))];
+    }
+
+    /// <summary>An ID3v2.3 tag of these text frames, exactly full.</summary>
+    public static byte[] SmallId3(params (string Id, string Value)[] frames) => FullId3(frames.SelectMany(f => Frame(f.Id, Text(f.Value), 3)).ToArray());
+
+    /// <summary>The same with a cover of about 300 kB, as from the shops.</summary>
+    public static byte[] LargeId3(string title, int coverSize) =>
+        FullId3([.. Frame("TIT2", Text(title), 3), .. Frame("APIC", [0, .. "image/jpeg"u8, 0, 3, 0, .. Enumerable.Repeat((byte)7, coverSize)], 3)]);
+
+    private static byte[] FullId3(byte[] area)
+    {
+        byte[] header = [.. "ID3"u8, 3, 0, 0, 0, 0, 0, 0];
+        Synchsafe(header.AsSpan(6), area.Length);
+        return [.. header, .. area];
+    }
+
+    /// <summary>A WAV or AIFF with the tag of <see cref="Mp3"/> in its ID3 chunk, and an older title.</summary>
+    public static async Task<string> Tagged(string directory, bool aiff, int bits)
+    {
+        var audio = await Audio(directory, aiff, bits);
+        var id3 = new Chunk(aiff ? "ID3 " : "id3 ", await Id3(directory, 3));
+        var old = aiff ? new Chunk("NAME", "Old Song"u8.ToArray()) : Info(("INAM", "Old Song"), ("ISFT", "Some App"));
+        var path = Path.Combine(directory, aiff ? "a.aiff" : "a.wav");
+        await File.WriteAllBytesAsync(path, ChunkFile(aiff, [.. audio, old, id3]));
+        return path;
+    }
+
     /// <summary>An MP3 with no tag, to put a built one in front of.</summary>
     private static async Task<byte[]> BareMp3(string directory)
     {

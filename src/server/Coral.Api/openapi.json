@@ -2409,7 +2409,7 @@
           "History"
         ],
         "summary": "Log that the current user played a track.",
-        "description": "Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.",
+        "description": "Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, shows it as now playing at Last.fm. Plays with a listened time are sent to Last.fm once they count, also when logged later (e.g. after being offline). Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.",
         "operationId": "LogPlay",
         "requestBody": {
           "content": {
@@ -2753,163 +2753,153 @@
         }
       }
     },
-    "/api/Integrations": {
-      "get": {
-        "tags": [
-          "Integrations"
-        ],
-        "operationId": "GetIntegrations",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserIntegrationDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/Integrations/available": {
-      "get": {
-        "tags": [
-          "Integrations"
-        ],
-        "operationId": "GetAvailableIntegrations",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AvailableIntegrationDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/integrations/lastfm": {
       "get": {
         "tags": [
           "LastFm"
         ],
-        "operationId": "GetLastFmConfig",
+        "summary": "The current user's Last.fm connection.",
+        "description": "Unavailable: this server has no Last.fm key, and apps hide Last.fm. Read it again every 2 seconds while Waiting.",
+        "operationId": "LastFmStatus",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LastFmConfigResponse"
+                  "$ref": "#/components/schemas/LastFmDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
         }
       },
+      "delete": {
+        "tags": [
+          "LastFm"
+        ],
+        "summary": "Stops waiting for Last.fm's page, or disconnects the account.",
+        "operationId": "DisconnectLastFm",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/lastfm/connect": {
       "post": {
         "tags": [
           "LastFm"
         ],
-        "operationId": "SaveLastFmConfig",
+        "summary": "Starts connecting the current user to Last.fm.",
+        "description": "Answers Last.fm's page. Open it for the user, who allows Coral there within 10 minutes. 409 without a Last.fm key, 424 when Last.fm can't be reached (never 502: apps read that as Coral being away).",
+        "operationId": "ConnectLastFm",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastFmConnectDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "424": {
+            "description": "Failed Dependency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/lastfm/recent-plays": {
+      "post": {
+        "tags": [
+          "LastFm"
+        ],
+        "summary": "Answers the offer to send the plays from before the connection.",
+        "description": "send: true sends the plays of the last recentDays days. Either answer ends the offer. 409 when there is no offer.",
+        "operationId": "AnswerLastFmOffer",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LastFmConfigRequest"
+                "$ref": "#/components/schemas/LastFmRecentPlaysRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "LastFm"
-        ],
-        "operationId": "DeleteLastFmConfig",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/integrations/lastfm/authorize": {
-      "get": {
-        "tags": [
-          "LastFm"
-        ],
-        "operationId": "Authorize",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/integrations/lastfm/callback/{callbackToken}": {
-      "get": {
-        "tags": [
-          "LastFm"
-        ],
-        "operationId": "Callback",
-        "parameters": [
-          {
-            "name": "callbackToken",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
             }
           },
-          {
-            "name": "token",
-            "in": "query",
-            "schema": {
-              "type": "string"
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
             }
-          },
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/integrations/lastfm/session": {
-      "delete": {
-        "tags": [
-          "LastFm"
-        ],
-        "operationId": "DisconnectLastFmSession",
-        "responses": {
-          "200": {
-            "description": "OK"
           }
         }
       }
@@ -4627,6 +4617,17 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
           }
         ],
         "responses": {
@@ -5485,6 +5486,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrackPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/read": {
+      "post": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The tracks with these ids, as they are now, in no order: a player shows its queue's new tags. An id the library doesn't have is left out. Every signed-in user.",
+        "operationId": "ReadTracks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackIdsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
+                  }
                 }
               }
             }
@@ -7422,25 +7457,6 @@
           }
         }
       },
-      "AvailableIntegrationDto": {
-        "required": [
-          "description",
-          "displayName",
-          "name"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        }
-      },
       "BpmSource": {
         "enum": [
           "Tag",
@@ -8161,7 +8177,54 @@
         },
         "description": "An album's label: spellings that differ only in case and signs are one. An album's label is null without one, and in the albums of the tracks of GET /api/tracks and of download jobs."
       },
-      "LastFmConfigRequest": {
+      "LastFmConnectDto": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "LastFmDto": {
+        "required": [
+          "recentDays",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/LastFmState"
+          },
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "recentPlays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "recentDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "LastFmRecentPlaysRequest": {
+        "required": [
+          "send"
+        ],
+        "type": "object",
+        "properties": {
+          "send": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LastFmSettings": {
         "required": [
           "apiKey",
           "sharedSecret"
@@ -8176,24 +8239,15 @@
           }
         }
       },
-      "LastFmConfigResponse": {
-        "required": [
-          "hasCredentials",
-          "isConnected"
+      "LastFmState": {
+        "enum": [
+          "Unavailable",
+          "NotConnected",
+          "Waiting",
+          "Connected",
+          "Disconnected"
         ],
-        "type": "object",
-        "properties": {
-          "username": {
-            "type": "string",
-            "nullable": true
-          },
-          "isConnected": {
-            "type": "boolean"
-          },
-          "hasCredentials": {
-            "type": "boolean"
-          }
-        }
+        "type": "string"
       },
       "LeaveRequestDto": {
         "required": [
@@ -10098,6 +10152,7 @@
           "fileWatcher",
           "inference",
           "jwt",
+          "lastFm",
           "listen",
           "paths",
           "scheduledTasks",
@@ -10136,6 +10191,9 @@
           },
           "listen": {
             "$ref": "#/components/schemas/ListenSettings"
+          },
+          "lastFm": {
+            "$ref": "#/components/schemas/LastFmSettings"
           }
         }
       },
@@ -11261,25 +11319,6 @@
           },
           "hasPassword": {
             "type": "boolean"
-          }
-        }
-      },
-      "UserIntegrationDto": {
-        "required": [
-          "displayName",
-          "integrationName"
-        ],
-        "type": "object",
-        "properties": {
-          "integrationName": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "externalUsername": {
-            "type": "string",
-            "nullable": true
           }
         }
       },

@@ -3,6 +3,7 @@ using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.History;
 using Coral.Dto.Models;
+using Coral.Services.LastFm;
 using Coral.Services.Helpers;
 using Coral.Services.Models;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +14,7 @@ namespace Coral.Services;
 public interface IHistoryService
 {
     /// <summary>
-    /// Records that a user played a track. Plays that started recently also raise the track playback event
-    /// (Last.fm scrobbling). With a playId the play is stored under that id with 0 listened seconds, and logging
+    /// Records that a user played a track. A play that started recently also shows as now playing at Last.fm. With a playId the play is stored under that id with 0 listened seconds, and logging
     /// the same id again changes nothing. A <paramref name="seed"/> names the recommendation the play came from
     /// (<see cref="ListeningSignal"/>); a seed that is not in the library, not the user's playlist, or the track
     /// itself is dropped.
@@ -100,7 +100,7 @@ public class HistoryService : IHistoryService
 
     private readonly CoralDbContext _context;
     private readonly ILibraryService _libraryService;
-    private readonly IPlaybackService _playbackService;
+    private readonly ScrobbleQueue _scrobbles;
     private readonly IMemoryCache _memoryCache;
     private readonly TimeProvider _timeProvider;
     private readonly IAlbumMappingHelper _albumMappingHelper;
@@ -109,7 +109,7 @@ public class HistoryService : IHistoryService
     public HistoryService(
         CoralDbContext context,
         ILibraryService libraryService,
-        IPlaybackService playbackService,
+        ScrobbleQueue scrobbles,
         IMemoryCache memoryCache,
         TimeProvider timeProvider,
         IAlbumMappingHelper albumMappingHelper,
@@ -117,7 +117,7 @@ public class HistoryService : IHistoryService
     {
         _context = context;
         _libraryService = libraryService;
-        _playbackService = playbackService;
+        _scrobbles = scrobbles;
         _memoryCache = memoryCache;
         _timeProvider = timeProvider;
         _albumMappingHelper = albumMappingHelper;
@@ -181,14 +181,9 @@ public class HistoryService : IHistoryService
             throw;
         }
 
-        // Only a track starting now is a playback event. Older plays being synced would confuse
-        // listeners like the Last.fm plugin, which times scrobbles from one event to the next.
+        // Only a track starting now is now playing; older plays are being synced
         if (now - playedAt <= LivePlayWindow)
-        {
-            var track = await _libraryService.GetTrackDto(trackId);
-            if (track != null)
-                _playbackService.RegisterPlayback(track);
-        }
+            _scrobbles.Started(new StartedPlay(userId, trackId, playedAt));
 
         return LogPlayResult.Logged;
     }
@@ -229,7 +224,8 @@ public class HistoryService : IHistoryService
                 .SetProperty(p => p.UpdatedAt, now));
             if (crossed == 1)
             {
-                await OnPlayCounted(playId);
+                // The play waits for Last.fm from now on (LastFmAccounts.Waiting)
+                _scrobbles.Wake();
                 return ListenedUpdate.Counted;
             }
         }
@@ -241,12 +237,6 @@ public class HistoryService : IHistoryService
                 .SetProperty(p => p.UpdatedAt, now));
         return raised == 1 ? ListenedUpdate.Updated : ListenedUpdate.Unchanged;
     }
-
-    /// <summary>
-    /// The moment a play starts to count (runs once per play, from <see cref="UpdateListened"/>). The play's
-    /// PlayedAt is when it started. Scrobbling hooks in here later.
-    /// </summary>
-    private Task OnPlayCounted(Guid playId) => Task.CompletedTask;
 
     private record SeedAlbum(Guid AlbumId, double Weight);
 

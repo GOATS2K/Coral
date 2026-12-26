@@ -243,12 +243,13 @@ export function playerMenu(t: Track): MenuSpec {
         { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
         playlistItems([t]),
       ],
-      [
+      compact([
         { label: 'Go to album', icon: <I.Albums />, detail: t.album.name, onSelect: () => go(`/albums/${t.album.id}`) },
+        tracklistItem(t),
         favouriteItem('track', t.id, t.favorited),
         trackDetailsItem(t),
         recommendItem(t),
-      ],
+      ]),
       t.artists.length ? [
         { label: 'Artists', header: true },
         ...[...t.artists].sort((a, b) => roleRank[a.role] - roleRank[b.role])

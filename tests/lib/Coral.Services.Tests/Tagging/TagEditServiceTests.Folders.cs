@@ -1,0 +1,680 @@
+using Coral.Database.Models;
+using Coral.Dto.Models;
+using Coral.Services.Tagging;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Coral.Services.Tests.Tagging;
+
+/// <summary>Tag to filename with folders: real files move inside a music folder, and the library follows.</summary>
+public partial class TagEditServiceTests
+{
+    private sealed record Go(Guid Id, string Name, string? Folder);
+
+    private static List<TrackNameDto> Names(IEnumerable<Go> files) => files.Select(f => new TrackNameDto(f.Id, f.Name, f.Folder)).ToList();
+
+    private Task<TagsSaveResultDto> Move(TagEditService service, params Go[] files) => service.Rename(_user, Names(files), CancellationToken.None);
+
+    private static Task<NamesCheckDto> CheckMove(TagEditService service, params Go[] files) => service.CheckNames(Names(files), CancellationToken.None);
+
+    private string At(params string[] parts) => Path.Combine([_root, .. parts]);
+
+    /// <summary>All of the album's files to one folder, under their own names.</summary>
+    private async Task<Go[]> AllTo(string folder) => (await Tracks()).Select(t => new Go(t.Id, NameOf(t), folder)).ToArray();
+
+    private async Task<Guid> Favourite()
+    {
+        var album = await OneAlbum();
+        TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { Id = Guid.NewGuid(), UserId = _user, AlbumId = album });
+        await TestDatabase.Context.SaveChangesAsync();
+        return album;
+    }
+
+    private Task<bool> IsFavourite(Guid album) =>
+        TestDatabase.Context.FavoriteAlbums.IgnoreQueryFilters().AnyAsync(f => f.UserId == _user && f.AlbumId == album);
+
+    private static async Task Retag(string folder, Action<ATL.Track, int> change)
+    {
+        foreach (var (file, i) in Directory.GetFiles(folder, "*.flac").Order(StringComparer.Ordinal).Select((f, i) => (f, i)))
+        {
+            var tags = new ATL.Track(file);
+            change(tags, i);
+            Assert.True(await tags.SaveAsync());
+        }
+    }
+
+    /// <summary>The journal outside the music folder, for the tests that take its drive away.</summary>
+    private void JournalElsewhere() => _undo = new TagUndoStore(Path.Combine(_root + "-journal"));
+
+    private TagSteps StopAt(string step, int time) => new(_undo, new OwnChanges(TimeProvider.System))
+    {
+        At = Stopper(step, time),
+    };
+
+    /// <summary>Stops at a step's nth start. Each step is told twice: before and after it.</summary>
+    private static Action<string, int> Stopper(string step, int time)
+    {
+        var seen = 0;
+        return (now, _) => { if (now == step && ++seen == time * 2 - 1) throw new StepStopped(step); };
+    }
+
+    // MARK: Moving
+
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAlbumMovesWithItsCover_KeepsEverything_AndUndoBringsItBack(bool albumArtist)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (service, ids) = await AlbumWithPlaylist();
+        if (!albumArtist)
+        {
+            await Retag(Folder, (t, _) => t.AlbumArtist = "");
+            await Rescan();
+        }
+        var album = await Favourite();
+        // The old folder in a folder of its own: both are empty after the move
+        Assert.Equal(albumArtist, !(await AlbumKey(album)).StartsWith("dir:"));
+        var before = await Capture();
+        var move = await AllTo("Neptune/2022 - Discovery");
+
+        var check = await CheckMove(service, move);
+        var result = await Move(service, move);
+        await Rescan();
+
+        Assert.Equal((1, 0, 0), (check.CoverImages, check.Problems.Count, check.Folders.Count));
+        Assert.Equal(ids.Count, result.Saved);
+        Assert.DoesNotContain(result.Results, r => r.TrackId == Guid.Empty);
+        Assert.False(Directory.Exists(Folder));
+        Assert.True(File.Exists(At("Neptune", "2022 - Discovery", "cover.jpg")));
+        var after = await Capture();
+        Assert.Equal((before.PlaylistRows, before.Plays), (after.PlaylistRows, after.Plays));
+        foreach (var f in move)
+        {
+            Assert.Equal(At("Neptune", "2022 - Discovery", f.Name), after.Tracks[f.Id].Path);
+            Assert.Equal(before.Tracks[f.Id].Bytes, after.Tracks[f.Id].Bytes);
+        }
+        Assert.Equal(album, await OneAlbum());
+        Assert.True(await IsFavourite(album));
+
+        var undone = (await service.Undo(_user, CancellationToken.None))!;
+        await Rescan();
+
+        Assert.Equal(ids.Count, undone.Saved);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+        Assert.False(Directory.Exists(At("Neptune")));
+        Assert.Equal(album, await OneAlbum());
+        Assert.True(await IsFavourite(album));
+    }
+
+    private async Task<string> AlbumKey(Guid album) =>
+        (await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == album)).GroupKey ?? "";
+
+    /// <summary>From Artist/Album to the folder above it: both ways one folder is inside the other.</summary>
+    [SkippableFact]
+    public async Task AnAlbumWithoutAnArtistThatMovesOneFolderDown_KeepsItsId()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(folder => Retag(folder, (t, _) => t.AlbumArtist = ""));
+        var album = await Favourite();
+
+        await Move(service, await AllTo("Neptune - Discovery/Inside"));
+        await Rescan();
+        Assert.Equal(album, await OneAlbum());
+        await Undo(service);
+        await Rescan();
+
+        Assert.Equal(album, await OneAlbum());
+        Assert.True(await IsFavourite(album));
+        Assert.False(Directory.Exists(At("Neptune - Discovery", "Inside")));
+    }
+
+    /// <summary>Two discs with different years are two albums by their tags, and one by their folder (AlbumJoins).</summary>
+    [SkippableFact]
+    public async Task AJoinedAlbumWithoutAnArtist_KeepsItsId()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var writer = new TagWriter(Microsoft.Extensions.Logging.Abstractions.NullLogger<TagWriter>.Instance);
+        var service = await Start(async folder =>
+        {
+            foreach (var (from, i) in Directory.GetFiles(folder, "*.flac").Select((f, i) => (f, i)))
+            {
+                var file = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, $"CD{i + 1}")).FullName, Path.GetFileName(from));
+                File.Move(from, file);
+                Assert.True((await writer.WriteAsync(file, new TagChanges(new Dictionary<string, string?> { ["album_artist"] = null, ["date"] = $"{2020 + i}" }),
+                    null, CancellationToken.None)).Ok);
+            }
+        });
+        var album = await Favourite();
+        Assert.StartsWith("join:dir:", await AlbumKey(album));
+        var oldKeys = await TestDatabase.Context.AlbumRedirects.AsNoTracking().Where(r => r.ToAlbumId == album).Select(r => r.GroupKey).ToListAsync();
+
+        await Move(service, (await Tracks()).Select(t => new Go(t.Id, NameOf(t), $"Neptune/Discovery/{Path.GetFileName(Path.GetDirectoryName(t.AudioFile.FilePath))}")).ToArray());
+        await Rescan();
+
+        Assert.Equal(album, await OneAlbum());
+        Assert.NotEmpty(oldKeys);
+        Assert.Contains("neptune" + Path.DirectorySeparatorChar + "discovery", await AlbumKey(album));
+        Assert.All(await TestDatabase.Context.AlbumRedirects.AsNoTracking().Where(r => r.ToAlbumId == album).ToListAsync(), r => Assert.DoesNotContain(r.GroupKey, oldKeys));
+        await Undo(service);
+        await Rescan();
+        Assert.Equal(album, await OneAlbum());
+        Assert.True(await IsFavourite(album));
+    }
+
+    [SkippableFact]
+    public async Task AFolderThatHasTheSameAlbum_TakesTheTracksIn_AndUndoGivesTheOldAlbumBack()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            await Retag(folder, (t, _) => t.AlbumArtist = "");
+            Directory.CreateDirectory(At("Same"));
+            File.Copy(Directory.GetFiles(folder, "*.flac").Order(StringComparer.Ordinal).First(), At("Same", "copy.flac"));
+        });
+        var moving = (await Tracks()).Where(t => t.AudioFile.FilePath.StartsWith(Folder)).ToList();
+        var album = Assert.Single(moving.Select(t => t.AlbumId).Distinct());
+        TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { Id = Guid.NewGuid(), UserId = _user, AlbumId = album });
+        TestDatabase.Context.TrackPlays.Add(new TrackPlay { Id = Guid.NewGuid(), UserId = _user, TrackId = moving[0].Id, PlayedAt = DateTime.UtcNow });
+        await TestDatabase.Context.SaveChangesAsync();
+        Assert.NotEqual(album, (await Tracks()).Single(t => t.AudioFile.FilePath == At("Same", "copy.flac")).AlbumId);
+        var before = await Capture();
+
+        await Move(service, moving.Select(t => new Go(t.Id, NameOf(t), "Same")).ToArray());
+        await Rescan();
+
+        var target = await OneAlbum();
+        Assert.True(await IsFavourite(target));
+        Assert.Equal(target, await Coral.Services.Indexer.AlbumRedirects.Resolve(TestDatabase.Context, album));
+        await Undo(service);
+        await Rescan();
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+        Assert.All(await Tracks(), t => Assert.Equal(t.AudioFile.FilePath.StartsWith(Folder), t.AlbumId == album));
+        Assert.True(await IsFavourite(album));
+    }
+
+    // MARK: The cover and other files
+
+    /// <summary>CD1 and CD2 count as their album's folder, as for the scan.</summary>
+    [SkippableFact]
+    public async Task DiscFolders_ShareTheCoverOfTheirAlbumFolder()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            await Retag(folder, (t, i) => t.DiscNumber = i % 2 + 1);
+            await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), await TagFixtures.Picture(_root, "yellow"));
+        });
+        var before = await Capture();
+        var discs = (await Tracks()).ToDictionary(t => t.Id, t => t.DiscNumber);
+        var move = (await Tracks()).Select(t => new Go(t.Id, NameOf(t), $"Neptune/Discovery/CD{t.DiscNumber}")).ToArray();
+
+        Assert.Equal(1, (await CheckMove(service, move)).CoverImages);
+        await Move(service, move);
+        await Rescan();
+
+        Assert.True(File.Exists(At("Neptune", "Discovery", "cover.jpg")));
+        Assert.False(Directory.Exists(Folder));
+        Assert.Equal(discs, (await Tracks()).ToDictionary(t => t.Id, t => t.DiscNumber));
+        await OneAlbum();
+        await Undo(service);
+        await Rescan();
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+        Assert.Equal(discs, (await Tracks()).ToDictionary(t => t.Id, t => t.DiscNumber));
+    }
+
+    /// <summary>The cover is in the folder above two folders of the album (Part 01, Part 02), or in a disc folder.</summary>
+    [SkippableTheory]
+    [InlineData("Part 01", "Part 02", "")]
+    [InlineData("CD1", "CD2", "CD1")]
+    public async Task TwoFoldersIntoOne_BringTheirCover(string one, string two, string coverIn)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            Directory.CreateDirectory(Path.Combine(folder, one));
+            Directory.CreateDirectory(Path.Combine(folder, two));
+            foreach (var (file, i) in Directory.GetFiles(folder, "*.flac").Select((f, i) => (f, i)))
+                File.Move(file, Path.Combine(folder, i % 2 == 0 ? one : two, Path.GetFileName(file)));
+            await File.WriteAllBytesAsync(Path.Combine(folder, coverIn, "Front.jpg"), await TagFixtures.Picture(_root, "yellow"));
+        });
+        var before = await Capture();
+
+        await Move(service, await AllTo("Flat"));
+
+        Assert.True(File.Exists(At("Flat", "Front.jpg")));
+        Assert.False(Directory.Exists(Folder));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    [SkippableTheory]
+    [InlineData("half")]
+    [InlineData("image")]
+    [InlineData("music")]
+    public async Task TheCoverStays(string why)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (service, _) = await AlbumWithPlaylist();
+        Directory.CreateDirectory(At("New"));
+        if (why == "image")
+            await File.WriteAllTextAsync(At("New", "folder.jpg"), "another");
+        if (why == "music")
+            await File.WriteAllTextAsync(At("New", "other.flac"), "someone's");
+        var move = (await AllTo("New")).Skip(why == "half" ? 1 : 0).ToArray();
+        var before = await Capture();
+
+        Assert.Equal(0, (await CheckMove(service, move)).CoverImages);
+        Assert.Equal(move.Length, (await Move(service, move)).Saved);
+
+        Assert.True(File.Exists(InFolder("cover.jpg")));
+        Assert.False(File.Exists(At("New", "cover.jpg")));
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    [SkippableFact]
+    public async Task OtherFilesStayInTheOldFolder_WithTheSameBytes()
+    {
+        var service = await StartWith();
+        await File.WriteAllTextAsync(InFolder("Discovery.cue"), $"FILE \"{NameOf(await Track("Gallileo"))}\" WAVE");
+        await File.WriteAllTextAsync(InFolder("rip.log"), "log");
+        async Task Same()
+        {
+            Assert.StartsWith("FILE \"", await File.ReadAllTextAsync(InFolder("Discovery.cue")));
+            Assert.Equal("log", await File.ReadAllTextAsync(InFolder("rip.log")));
+            Assert.Single(Directory.GetFiles(_root, "*.cue", SearchOption.AllDirectories));
+        }
+
+        await Move(service, await AllTo("Neptune"));
+        Assert.Equal(2, OnDisk().Length);
+        await Same();
+        await Undo(service);
+        await Same();
+    }
+
+    // MARK: Names and folders that can't be used
+
+    [SkippableFact]
+    public async Task ATakenNameInTheNewFolder_KeepsBothFiles()
+    {
+        var service = await StartWith();
+        var (one, two) = (await Track("Gallileo"), await Track("Urbain"));
+        Directory.CreateDirectory(At("New"));
+        await File.WriteAllTextAsync(At("New", "Tide.flac"), "someone's");
+        await File.WriteAllTextAsync(At("notes"), "a file");
+        var before = await Capture();
+        Go[] move = [new(one.Id, "tide.flac", "New"), new(two.Id, "two.flac", "Notes/In")];
+
+        Assert.Equal([NameProblem.Taken, NameProblem.Taken], (await CheckMove(service, move)).Problems.Values);
+        Assert.Equal(0, (await Move(service, move)).Saved);
+
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
+    [SkippableFact]
+    public async Task AFolderInOtherCase_IsUsedAsTheDiskSpellsIt()
+    {
+        var service = await StartWith();
+        Directory.CreateDirectory(At("Moon Band", "Old"));
+        var (one, two) = (await Track("Gallileo"), await Track("Urbain"));
+        Go[] move = [new(one.Id, "1.flac", "moon band/New"), new(two.Id, "2.flac", "MOON BAND/new")];
+
+        var check = await CheckMove(service, move);
+        Assert.Equal(2, (await Move(service, move)).Saved);
+        await Rescan();
+
+        Assert.Equal(new() { ["moon band/New"] = "Moon Band/New", ["MOON BAND/new"] = "Moon Band/New" }, check.Folders);
+        Assert.Equal(At("Moon Band", "New", "1.flac"), (await TrackById(one.Id)).AudioFile.FilePath);
+        Assert.Equal(At("Moon Band", "New", "2.flac"), (await TrackById(two.Id)).AudioFile.FilePath);
+        Assert.False(Directory.Exists(At("moon band")) && !Directory.EnumerateDirectories(_root).Contains(At("Moon Band")));
+    }
+
+    [SkippableTheory]
+    [InlineData("..")]
+    [InlineData("a/../../b")]
+    [InlineData("/tmp")]
+    [InlineData("a//b")]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("a\\b")]
+    [InlineData("a:b")]
+    [InlineData("a./b")]
+    public async Task AFolderThatIsNoFolderInTheMusicFolder_IsRefused(string folder)
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        var before = await Capture();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Move(service, new Go(track.Id, "a.flac", folder)));
+        await Assert.ThrowsAsync<ArgumentException>(() => CheckMove(service, new Go(track.Id, "a.flac", folder)));
+
+        Assert.True(before.SameAs(await Capture()));
+    }
+
+    [SkippableFact]
+    public async Task ALinkThatLeadsOut_AReservedName_AndADeadLink_KeepTheFile()
+    {
+        Skip.If(System.OperatingSystem.IsWindows(), "Links need rights on Windows");
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        var outside = Directory.CreateDirectory(_root + "-outside").FullName;
+        try
+        {
+            Directory.CreateSymbolicLink(At("Out"), outside);
+            var before = await Capture();
+            Directory.CreateSymbolicLink(At("Drive"), "/nowhere/drive");
+
+            Assert.Equal(TagEditService.OutsideReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Out/New"))).Results).Reason);
+            Assert.Equal("Windows cannot use the name Aux/a.flac.", Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Aux"))).Results).Reason);
+            Assert.Equal(TagEditService.UnreachableReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Drive/New"))).Results).Reason);
+
+            Assert.Empty(Directory.EnumerateFileSystemEntries(outside));
+            File.Delete(At("Drive"));
+            Assert.True(before.SameAs(await Capture()));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [SkippableFact]
+    public async Task AMusicFolderInsideAnother_KeepsItsFiles()
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        TestDatabase.Context.MusicLibraries.Add(new MusicLibrary { Id = Guid.NewGuid(), LibraryPath = Folder });
+        await TestDatabase.Context.SaveChangesAsync();
+
+        await Move(service, await AllTo("New"));
+
+        Assert.StartsWith(InFolder("New"), (await TrackById(track.Id)).AudioFile.FilePath);
+        // Emptied into the outer folder's name: the music folder itself is never removed
+        await Undo(service);
+        Assert.True(Directory.Exists(Folder));
+    }
+
+    // MARK: Drives
+
+    /// <summary>An unplugged drive in the music folder leaves its folder, empty, while Coral has tracks there.</summary>
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADriveThatIsAway_IsNeverMadeAnew(bool scanned)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var drive = _root + "-drive";
+        var service = await Start(folder =>
+        {
+            Directory.CreateDirectory(At("Drive", "Old"));
+            File.Copy(Directory.GetFiles(folder, "01*.flac").First(), At("Drive", "Old", "a.flac"));
+            return Task.CompletedTask;
+        });
+        var track = await Track("Urbain");
+        Directory.Move(At("Drive"), drive);
+        Directory.CreateDirectory(At("Drive"));
+        try
+        {
+            if (scanned)
+                await Rescan();
+            var go = new Go(track.Id, "b.flac", "Drive/New");
+
+            Assert.Equal(NameProblem.Unreachable, (await CheckMove(service, go)).Problems[track.Id]);
+            Assert.Equal(TagEditService.UnreachableReason, Assert.Single((await Move(service, go)).Results).Reason);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(At("Drive")));
+            Assert.True(File.Exists(track.AudioFile.FilePath));
+        }
+        finally
+        {
+            Directory.Delete(drive, recursive: true);
+        }
+    }
+
+    [SkippableFact]
+    public async Task UndoToADriveThatIsAway_KeepsTheFile_AndWorksWhenItIsBack()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var drive = _root + "-drive";
+        var service = await Start(folder =>
+        {
+            Directory.CreateDirectory(At("Drive", "Old"));
+            foreach (var name in new[] { "a.flac", "b.flac" })
+                File.Copy(Directory.GetFiles(folder, "01*.flac").First(), At("Drive", "Old", name));
+            return Task.CompletedTask;
+        });
+        var a = (await Tracks()).Single(t => t.AudioFile.FilePath == At("Drive", "Old", "a.flac"));
+        await Move(service, new Go(a.Id, "a.flac", "New"));
+        Directory.Move(At("Drive"), drive);
+        Directory.CreateDirectory(At("Drive"));
+
+        var undone = (await service.Undo(_user, CancellationToken.None))!;
+        Assert.Equal(TagEditService.DriveGoneReason, Assert.Single(undone.Results).Reason);
+        Assert.Equal(At("New", "a.flac"), (await TrackById(a.Id)).AudioFile.FilePath);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(At("Drive")));
+
+        Directory.Delete(At("Drive"));
+        Directory.Move(drive, At("Drive"));
+        await Undo(service);
+        Assert.Equal(At("Drive", "Old", "a.flac"), (await TrackById(a.Id)).AudioFile.FilePath);
+    }
+
+    /// <summary>A drive mounted in the music folder: a link to one inside it stands for the mount, as a test can't mount.</summary>
+    [SkippableFact]
+    public void AMoveToAnotherDrive_IsNeverACopy()
+    {
+        Skip.IfNot(System.OperatingSystem.IsLinux() && Directory.Exists("/dev/shm"), "Needs a second drive");
+        var here = Directory.CreateDirectory(_root).FullName;
+        var there = Directory.CreateDirectory(Path.Combine("/dev/shm", Path.GetFileName(_root))).FullName;
+        try
+        {
+            Skip.If(new DriveInfo(here).TotalSize == new DriveInfo(there).TotalSize, "One drive");
+            File.WriteAllText(Path.Combine(here, "a.flac"), "a");
+            var steps = new TagSteps(new TagUndoStore(Path.Combine(here, "journal")), new OwnChanges(TimeProvider.System));
+
+            var error = Assert.ThrowsAny<IOException>(() => steps.Rename(Path.Combine(here, "a.flac"), Path.Combine(there, "a.flac")));
+
+            Assert.True(TagEditService.IsOtherDrive(error));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(there));
+            Assert.Equal("a", File.ReadAllText(Path.Combine(here, "a.flac")));
+        }
+        finally
+        {
+            Directory.Delete(there, recursive: true);
+        }
+    }
+
+    // MARK: Stops
+
+    /// <summary>After a file's rename and before the database: the next start puts every file and the cover back.</summary>
+    [SkippableTheory]
+    [InlineData(false, "database", 1)]
+    [InlineData(true, "database", 1)]
+    [InlineData(false, "database", 3)]
+    [InlineData(true, "database", 2)]
+    [InlineData(false, "rename", 1)]
+    [InlineData(false, "remove folder", 1)]
+    public async Task AStopInAMove_PutsTheAlbumBack(bool stopTheUndo, string step, int time)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (service, _) = await AlbumWithPlaylist();
+        var album = await OneAlbum();
+        var before = await Capture();
+        var move = await AllTo("Neptune/Discovery");
+        if (stopTheUndo)
+            await Move(service, move);
+
+        await Assert.ThrowsAsync<StepStopped>(() => stopTheUndo
+            ? Service(StopAt(step, time)).Undo(_user, CancellationToken.None)
+            : Move(Service(StopAt(step, time)), move));
+        TestDatabase.Context.ChangeTracker.Clear();
+        await Service().Recover(CancellationToken.None);
+        await Rescan();
+
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+        Assert.False(Directory.Exists(At("Neptune")));
+        Assert.Equal(album, await OneAlbum());
+    }
+
+    /// <summary>The old folder is empty then, while the database still has its track there: no drive that is away.</summary>
+    [SkippableFact]
+    public async Task AStopAfterTheOnlyFileOfAFolderMoved_IsRecovered_AndBlocksNothing()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        await Start(folder =>
+        {
+            Directory.CreateDirectory(At("Alone"));
+            File.Copy(Directory.GetFiles(folder, "01*.flac").First(), At("Alone", "a.flac"));
+            return Task.CompletedTask;
+        });
+        var track = (await Tracks()).Single(t => t.AudioFile.FilePath == At("Alone", "a.flac"));
+        var before = await Capture();
+
+        await Assert.ThrowsAsync<StepStopped>(() => Move(Service(StopAt("database", 1)), new Go(track.Id, "a.flac", "New")));
+        TestDatabase.Context.ChangeTracker.Clear();
+        Assert.Empty(Directory.EnumerateFileSystemEntries(At("Alone")));
+        await Service().Recover(CancellationToken.None);
+        await Rescan();
+
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+        Assert.False(Directory.Exists(At("New")));
+        Assert.Equal(1, (await Service().Save(_user, [Change(track.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None)).Saved);
+    }
+
+    [SkippableFact]
+    public async Task AFileDeletedAfterTheStop_BlocksNothing()
+    {
+        var service = await StartWith("a.flac");
+        var (track, other) = (await File_("a.flac"), await Track("Urbain"));
+        await Assert.ThrowsAsync<StepStopped>(() => Move(Service(StopAt("database", 1)), new Go(track.Id, "b.flac", null)));
+        TestDatabase.Context.ChangeTracker.Clear();
+        File.Delete(InFolder("b.flac"));
+
+        Assert.Equal(1, (await service.Save(_user, [Change(other.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None)).Saved);
+    }
+
+    // MARK: A music folder that leaves meanwhile
+
+    /// <summary>
+    /// A stop at the second of three files, the drive goes away, and its tracks leave Coral: with their music folder, or
+    /// with a scan that finds the drive's folder empty. When all is back, every track has what belonged to it.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(false, "removed")]
+    [InlineData(true, "removed")]
+    [InlineData(false, "larger")]
+    [InlineData(false, "unplugged")]
+    [InlineData(true, "unplugged")]
+    public async Task ACutOffMove_WhoseTracksLeftCoral_GivesEverythingBack(bool stopTheUndo, string how)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var away = _root + "-away";
+        try
+        {
+            var (service, ids) = await InHouse(how);
+            var album = await Favourite();
+            var before = await Capture();
+            var move = await AllTo(how == "unplugged" ? "House/New" : "New");
+            if (stopTheUndo)
+                await Move(service, move);
+            await Assert.ThrowsAsync<StepStopped>(() => stopTheUndo
+                ? Service(StopAt("database", 2)).Undo(_user, CancellationToken.None)
+                : Move(Service(StopAt("database", 2)), move));
+            TestDatabase.Context.ChangeTracker.Clear();
+
+            Directory.Move(At("House"), away);
+            Directory.CreateDirectory(At("House"));
+            await Service().Recover(CancellationToken.None);
+            if (how == "unplugged")
+                await Scan();
+            else
+            {
+                Service().SetAside(_library.LibraryPath);
+                await Indexer().RemoveLibrary(_library);
+                TestDatabase.Context.ChangeTracker.Clear();
+                Assert.Empty(await Tracks());
+                // Not held up by the change that waits
+                Assert.NotNull(await Service().Save(_user, [], SaveTarget.Files, CancellationToken.None));
+            }
+            Assert.False(await TestDatabase.Context.TrackPlays.AnyAsync(p => ids.Contains(p.TrackId)));
+
+            Directory.Delete(At("House"));
+            Directory.Move(away, At("House"));
+            if (how != "unplugged")
+            {
+                _library = new MusicLibrary { Id = Guid.NewGuid(), LibraryPath = how == "larger" ? _root : At("House"), LastScan = DateTime.MinValue };
+                TestDatabase.Context.MusicLibraries.Add(_library);
+                await TestDatabase.Context.SaveChangesAsync();
+            }
+            await Service().Recover(CancellationToken.None);
+            await Scan();
+
+            Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+            Assert.Equal(album, await OneAlbum());
+            Assert.True(await IsFavourite(album));
+            Assert.Equal(ids.Count, await TestDatabase.Context.TrackPlays.CountAsync(p => ids.Contains(p.TrackId)));
+            Assert.Empty(_undo.All().Where(r => !r.Record.Finished));
+        }
+        finally
+        {
+            foreach (var folder in new[] { away, _root + "-journal" }.Where(Directory.Exists))
+                Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>The album in House, which is the music folder itself, or a drive in it. Without an album artist: found by its folder.</summary>
+    private async Task<(TagEditService Service, List<Guid> Ids)> InHouse(string how)
+    {
+        var (_, first) = await AlbumWithPlaylist();
+        File.Copy(Directory.GetFiles(Folder, "02*.flac").First(), InFolder("03 - Third.flac"));
+        await Rescan();
+        var third = (await Tracks()).Single(t => !first.Contains(t.Id)).Id;
+        TestDatabase.Context.TrackPlays.Add(new TrackPlay { Id = Guid.NewGuid(), UserId = _user, TrackId = third, PlayedAt = DateTime.UtcNow });
+        await TestDatabase.Context.SaveChangesAsync();
+        Directory.CreateDirectory(At("House"));
+        await Retag(Folder, (t, _) => t.AlbumArtist = "");
+        await Move(Service(), await AllTo("House/Neptune - Discovery"));
+        await Rescan();
+        JournalElsewhere();
+        if (how == "unplugged")
+            // A music folder without any music file is away as a whole
+            await File.WriteAllTextAsync(At("other.mp3"), "no music");
+        else
+        {
+            await TestDatabase.Context.MusicLibraries.Where(l => l.Id == _library.Id).ExecuteUpdateAsync(set => set.SetProperty(l => l.LibraryPath, At("House")));
+            _library.LibraryPath = At("House");
+        }
+        TestDatabase.Context.ChangeTracker.Clear();
+        return (Service(), (await Tracks()).Select(t => t.Id).ToList());
+    }
+
+    /// <summary>Another file was at the path once: what Coral remembers of it stays where it is.</summary>
+    [SkippableFact]
+    public async Task TheMemoryOfAnotherFileAtThePath_Stays()
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        TestDatabase.Context.RememberedTracks.Add(new RememberedTrack
+        {
+            Id = Guid.NewGuid(), FilePath = track.AudioFile.FilePath, FileSizeInBytes = 1, Title = "Another", Artist = "", Analysis = "{}", Plays = "[]", HiddenBy = "[]",
+        });
+        await TestDatabase.Context.SaveChangesAsync();
+
+        await Move(service, new Go(track.Id, "a.flac", "New"));
+
+        Assert.Equal(track.AudioFile.FilePath, (await TestDatabase.Context.RememberedTracks.AsNoTracking().SingleAsync()).FilePath);
+    }
+
+    [SkippableFact]
+    public async Task AMusicFolderThatIsBeingRemoved_TakesNoMove()
+    {
+        var service = await StartWith();
+        var track = await Track("Gallileo");
+        await TestDatabase.Context.MusicLibraries.ExecuteUpdateAsync(set => set.SetProperty(l => l.Removing, true));
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => Move(service, new Go(track.Id, "a.flac", "New")));
+
+        Assert.Equal("Coral doesn’t have this music folder.", refused.Message);
+        Assert.True(File.Exists(track.AudioFile.FilePath));
+    }
+}

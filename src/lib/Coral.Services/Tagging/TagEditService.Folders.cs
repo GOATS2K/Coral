@@ -73,7 +73,8 @@ public partial class TagEditService
                     else if (Directory.Exists(listed))
                         at = there = listed;
                     else
-                        return new Place(folder, File.Exists(listed) ? NameProblem.Taken : NameProblem.Unreachable);
+                        // File.Exists says yes to a link that leads nowhere
+                        return new Place(folder, new FileInfo(listed).LinkTarget == null ? NameProblem.Taken : NameProblem.Unreachable);
                 }
                 return await service.IsEmptyWithTracks(there) ? new Place(at, NameProblem.Unreachable) : new Place(at);
             }

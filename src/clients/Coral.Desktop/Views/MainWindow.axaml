@@ -34,6 +34,16 @@
     <DataTemplate DataType="vm:MusicFoldersPageViewModel"><v:MusicFoldersView /></DataTemplate>
     <DataTemplate DataType="vm:SoundAnalysisPageViewModel"><v:SoundAnalysisView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistNamesPageViewModel"><v:ArtistNamesView /></DataTemplate>
+    <!-- A playlist in the sidebar and in the rail's list: dragged tracks are dropped on it. -->
+    <DataTemplate DataType="vm:SidebarPlaylist">
+      <Button AutomationProperties.Name="{Binding Name}" Classes="plain pl" Classes.active="{Binding IsActive}" Classes.drop="{Binding IsDropTarget}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"
+              c:Offline.Target="{Binding Target}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <c:Cover Width="32" Height="32" Radius="4" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" />
+          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
   </Window.DataTemplates>
 
   <!-- Zoom (Ctrl + and Ctrl −): the whole window at Zoom.Shared's scale. -->
@@ -122,7 +132,7 @@
           <!-- Favourites, Recently played, playlists. -->
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="2">
-              <Button AutomationProperties.Name="Favourites" Classes="plain pl" Command="{Binding GoFavouritesCommand}"
+              <Button AutomationProperties.Name="Favourites" Classes="plain pl" Classes.noDrop="{Binding Dragged, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding GoFavouritesCommand}"
                       Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Favourites}}">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <Border Width="32" Height="32" CornerRadius="4" Background="{DynamicResource Brand}">
@@ -131,7 +141,7 @@
                   <TextBlock Text="Favourites" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button AutomationProperties.Name="Recently played" Classes="plain pl" Command="{Binding GoRecentlyPlayedCommand}"
+              <Button AutomationProperties.Name="Recently played" Classes="plain pl" Classes.noDrop="{Binding Dragged, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding GoRecentlyPlayedCommand}"
                       Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.RecentlyPlayed}}">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <Border Width="32" Height="32" CornerRadius="4" Background="{DynamicResource Tile}">
@@ -140,19 +150,7 @@
                   <TextBlock Text="Recently played" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <ItemsControl ItemsSource="{Binding Playlists}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate DataType="vm:SidebarPlaylist">
-                    <Button AutomationProperties.Name="{Binding Name}" Classes="plain pl" Classes.active="{Binding IsActive}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"
-                            c:Offline.Target="{Binding Target}">
-                      <StackPanel Orientation="Horizontal" Spacing="12">
-                        <c:Cover Width="32" Height="32" Radius="4" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" />
-                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
-                      </StackPanel>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Playlists}" Classes.noDrop="{Binding DropBlocked}" />
             </StackPanel>
           </ScrollViewer>
         </DockPanel>
@@ -182,7 +180,7 @@
             <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" /></StackPanel>
             </Button>
-            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
+            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Classes.open="{Binding RailPlaylistsOpen}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" /></StackPanel>
             </Button>
             <Button Name="RailSearch" Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search">
@@ -292,6 +290,13 @@
         </Border>
       </Panel>
 
+      <!-- The rail has no playlists: they open beside it when tracks are dragged over its Playlists item. The first row is
+           level with the item (the top is set in code). -->
+      <Border Name="RailPlaylists" Grid.Row="0" Grid.Column="1" Classes="menuPanel" Background="{DynamicResource MenuBg}" Width="232" Padding="8" Margin="8,264,0,8"
+              HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding RailPlaylistsOpen}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl ItemsSource="{Binding Playlists}" Classes.noDrop="{Binding DropBlocked}" /></ScrollViewer>
+      </Border>
+
       <!-- Now playing panel (360px until it is dragged; its width is set in code), opened by Up next. -->
       <!-- Tablet: it lies over the content at the right, with the panel shadow (code). -->
       <Border Name="UpNextHost" Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" IsVisible="{Binding NowPlayingOpen}">
@@ -323,6 +328,17 @@
 
     <!-- First start: where the music is (this computer or a server). -->
     <v:WelcomeView DataContext="{Binding Welcome}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsWelcome}" />
+
+    <!-- What is in the hand while tracks are dragged to a playlist. It follows the pointer (code). -->
+    <Canvas IsHitTestVisible="False">
+      <Border Name="DragChip" Classes="menuPanel" Background="{DynamicResource MenuBg}" Height="44" MaxWidth="280" Padding="8,0,16,0"
+              IsVisible="{Binding Dragged, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <DockPanel>
+          <c:Cover DockPanel.Dock="Left" Width="30" Height="30" Radius="4" Margin="0,0,12,0" Source="{Binding Dragged.Cover, FallbackValue={x:Null}}" Edge="{DynamicResource ArtEdge}" />
+          <TextBlock Classes="t13 b" Text="{Binding Dragged.Text, FallbackValue=''}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </Border>
+    </Canvas>
 
     <!-- Toast: centred on the window, so it sits over the player bar's Play, 20px above the bar or the window's bottom
          (over the Up next panel too when it is open), held while hovered or focused. It is over every page and dialog,

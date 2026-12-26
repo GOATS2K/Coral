@@ -845,7 +845,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Can't update here: "Coral can’t update itself in this folder." (a read-only folder, an AppImage owned by root) or "Move Coral to Applications, then open it again." (a Mac app run from Downloads), with "Open release", which opens the release page.
   - The server is too old for the new app: "Update your server to 2.2 first.", what is new, no pill.
   - Debug builds, checkouts and try copies: "This copy of Coral doesn’t update itself." No pill.
-  - Coral looks once a day by itself (unless `UpdateCheck.Enabled` is false; the button still works) and never downloads, installs or restarts without a click. After the restart the queue and position are back, paused.
+  - Coral looks once a day by itself (unless `UpdateCheck.Enabled` is false; the button still works) and never downloads, installs or restarts without a click. After the restart the queue and position are back, paused, as after any quit.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Desktop, server not answering:** Settings opens at once and never shows the page error. Library, App, Now playing, Key and BPM, About › App, Updates and Sign out work as always. The account row (the name, and the host with no role), Sessions and the Server card (when the user was an admin at sign-in) stay in place, disabled at .4, with no values. They load and light up by themselves when the server answers. Sign out then sends nothing to the server.

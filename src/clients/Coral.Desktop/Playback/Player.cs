@@ -929,6 +929,7 @@ public sealed partial class Player : ObservableObject
         {
             Error = e.Unreachable ? "Can’t reach your Coral server. Retrying…" : e.Message;
             Buffering = false;
+            var play = _pendingStart?.Play ?? (_awaitingFile || !Paused);
             // Nothing is playing now, so the transport shows Play, not a Pause stuck at 0:00 (the last track, if
             // any, stops too; a retry that works starts playback again through Load).
             _engine.Stop();
@@ -939,7 +940,8 @@ public sealed partial class Player : ObservableObject
             {
                 var gen = _generation;
                 await Task.Delay(TimeSpan.FromSeconds(5));
-                if (gen == _generation && Error is not null && Index is { } i) Load(i);
+                // Where it was: music that came back paused at the start doesn't begin to play by itself.
+                if (gen == _generation && Error is not null && Index is { } i) Load(i, Position, play);
             }
             return null;
         }
@@ -1068,7 +1070,9 @@ public sealed partial class Player : ObservableObject
 
     private void CantPlay(string error)
     {
-        Error = "Can’t play this track · skipping";
+        // The music from last time, not played yet: it stays here, and nothing starts by itself.
+        var skip = _pendingStart?.Play ?? true;
+        Error = skip ? "Can’t play this track · skipping" : "Can’t play this track";
         Buffering = false;
         Console.Error.WriteLine($"[Coral] can't play {Current?.Track.Id}: {error}");
         _plays.End();
@@ -1077,6 +1081,7 @@ public sealed partial class Player : ObservableObject
         _engine.Stop();
         _engine.SetPause(true);
         Paused = true;
+        if (!skip) return;
         Position = 0;
         SkipLater().Forget();
         async Task SkipLater()

@@ -1,7 +1,7 @@
 import type { Artist, SimpleAlbum } from '../api/client'
 import { byRelease } from './releaseOrder'
 
-export type ReleaseKind = 'albums' | 'eps' | 'singles' | 'featured' | 'remixer' | 'appears'
+export type ReleaseKind = 'albums' | 'eps' | 'singles' | 'featured' | 'remixer' | 'appears' | 'mixes'
 export type ReleaseGroup = { id: ReleaseKind; title: string; list: SimpleAlbum[]; sub: 'type' | 'artist' | 'compilation' }
 
 const eps = ['EP', 'MiniAlbum']

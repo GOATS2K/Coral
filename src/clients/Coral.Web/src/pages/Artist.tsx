@@ -22,6 +22,7 @@ import { Page } from '../ui/Shell'
 import { PickList } from '../lib/picking'
 import { TrackRow } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
+import { MixCard, MixRows, useMixTracks } from './Mixes'
 
 const sorts = [{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'title', label: 'Title' }]
 
@@ -103,6 +104,7 @@ function ArtistPage({ place }: { place: string }) {
   const [filter, setFilterNow] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
   const near = useNearReleases()
+  const allMixes = useMixTracks().data?.tracks
   // The release with the focus stays drawn wherever the page scrolls (its box has the same height), so the keys go
   // on scrolling from it, as in Search (#471).
   const [focused, setFocused] = useState<string | null>(null)
@@ -152,16 +154,19 @@ function ArtistPage({ place }: { place: string }) {
     : (await Promise.all(shown().map((r) => albumTracks(r.id).catch(() => [] as Track[])))).flat()
   const play = async (shuffle: boolean) => engine.playTracks(await tracksToPlay(), 0, { kind: 'artist', id: a.id }, shuffle)
   const mostPlayed: Track[] = most.data ?? []
-  const groups = releaseGroups(a)
+  const mixes = (allMixes ?? []).filter((t) => t.artists.some((x) => x.id === a.id))
+  const mixesIn = (r: SimpleAlbum) => mixes.filter((t) => t.album.id === r.id).length
+  // A release that holds nothing but mixes shows under Mixes only
+  const groups = releaseGroups(a).map((g) => ({ ...g, list: g.list.filter((r) => !mixesIn(r) || mixesIn(r) < r.trackCount) })).filter((g) => g.list.length)
   const pages = discographyPages(groups)
   const shownGroups = filter === 'all' ? groups : groups.filter((g) => g.id === filter)
 
   // The pills, sort and view stay under the top bar while the page scrolls.
   const bar = (
     <div className={`disco-bar${barIsStuck ? ' stuck' : ''}`}>
-      {groups.length > 1 && (
+      {groups.length + (mixes.length ? 1 : 0) > 1 && (
         <div className="chips" role="group" aria-label="Show">
-          {[{ id: 'all' as const, title: 'All' }, ...groups].map((g) => (
+          {[{ id: 'all' as const, title: 'All' }, ...groups, ...(mixes.length ? [{ id: 'mixes' as const, title: 'Mixes' }] : [])].map((g) => (
             <button key={g.id} className="chip" aria-pressed={filter === g.id} onClick={() => setFilter(g.id)}>{g.title}</button>
           ))}
         </div>
@@ -214,12 +219,19 @@ function ArtistPage({ place }: { place: string }) {
           </PickList.Provider>
         </Section>
       )}
-      {!!groups.length && (
+      {!!(groups.length || mixes.length) && (
         <section ref={discography} id="discography" className={`section disco-all ${view}`} onKeyDown={onKeys} onFocus={onFocus} onBlur={onBlur}>
           <div className="h2"><h2>Discography</h2></div>
           <div ref={barMark} className="stuck-mark" />
           {bar}
           {sections}
+          {!!mixes.length && (filter === 'all' || filter === 'mixes') && (
+            <div className="disco-type">
+              {filter === 'all' && <div className="h3"><h3>Mixes</h3></div>}
+              {view === 'list' ? <MixRows mixes={mixes} />
+                : <div className={narrow && filter === 'all' ? 'cards one-row' : 'cards wrap'}>{mixes.map((m) => <MixCard key={m.id} mix={m} />)}</div>}
+            </div>
+          )}
         </section>
       )}
     </Page>

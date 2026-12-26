@@ -65,7 +65,7 @@ const PlayGlyph = () => (
  * On mouse layouts, hovering or focusing a card dims its art and shows play (in the cover's dominant
  * colour) and ··· (the card's menu). The buttons sit beside the link, not inside it. The colour is read on first hover.
  */
-function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, style, children }: {
+export function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, style, children }: {
   to: string; menu: () => MenuSpec; urls: string[]; kind: 'album' | 'playlist'; id: string; label: string
   load: () => Promise<Track[]>; canPlay?: boolean; style?: CSSProperties; children: ReactNode
 }) {

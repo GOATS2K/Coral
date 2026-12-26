@@ -165,7 +165,7 @@ struct AlbumsPage: View {
     }
 }
 
-private struct AlbumListRow: View {
+struct AlbumListRow: View {
     @Environment(AppModel.self) private var app
     let album: Album
     var body: some View {
@@ -191,9 +191,7 @@ private struct AlbumListRow: View {
 
 /// Sort menu, then the grid/list switch in a glass capsule.
 struct AlbumsControls: View {
-    @Environment(\.colorScheme) private var scheme
     @State private var sortOpen = false
-    @AppStorage("libraryLayout") private var layout = "list"
     @AppStorage("albumsSort") private var sort = AlbumSort.added
     @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
 
@@ -203,13 +201,22 @@ struct AlbumsControls: View {
                 .accessibilityIdentifier("sort-albums")
                 .sortMenu("Sort and filter albums", isPresented: $sortOpen, selection: $sort, options: AlbumSort.allCases.map { ($0, $0.label) },
                           downloadedOnly: $downloadedOnly)
-            HStack(spacing: 2) {
-                segment("square.grid.2x2", "grid", "Grid")
-                segment("layout-list", "list", "List")
-            }
-            .padding(4)
-            .background(LgGlass())
+            LayoutSwitch()
         }
+    }
+}
+
+/// The grid/list switch in a glass capsule.
+struct LayoutSwitch: View {
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("libraryLayout") private var layout = "list"
+    var body: some View {
+        HStack(spacing: 2) {
+            segment("square.grid.2x2", "grid", "Grid")
+            segment("layout-list", "list", "List")
+        }
+        .padding(4)
+        .background(LgGlass())
     }
 
     private func segment(_ symbol: String, _ value: String, _ label: String) -> some View {

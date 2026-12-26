@@ -92,7 +92,7 @@ struct RootView: View {
                 // Signed in, the tabs wait for the saved library (a few ms after launch), so an empty Home never
                 // shows first. Until then only the ground is drawn, the launch screen's colour.
                 TabView(selection: $nav.tab) {
-                    ForEach(Section.library, id: \.self) { s in
+                    ForEach(Section.bar, id: \.self) { s in
                         // Outline icons, a touch heavier when selected.
                         Tab(s.title, image: s.tabImage + (app.nav.tab == s ? "-on" : ""), value: s) { TabStackView(section: s) }
                     }
@@ -126,6 +126,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.queueNotice)
         }
+        .overlay(alignment: .bottom) { MixNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.facets.notice) }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
@@ -200,6 +201,17 @@ struct TabStackView: View {
                         case .recentlyPlayed: RecentlyPlayedView()
                         case .recentlyAdded: RecentlyAddedView()
                         case .userPlaylist(let id): UserPlaylistView(id: id)
+                        case .albums: AlbumsLibraryPage()
+                        case .artists: ArtistsLibraryPage()
+                        case .mixes: MixesPage()
+                        case .labels: LabelsPage()
+                        case .label(let name): LabelPage(name: name)
+                        case .genres: GenresPage()
+                        case .genre(let name): AlbumGroupPage(route: r, name: name)
+                        case .years: YearsPage()
+                        case .year(let name): AlbumGroupPage(route: r, name: name)
+                        case .compilations: AlbumGroupPage(route: r, name: "Compilations")
+                        case .downloaded: DownloadedPage()
                         }
                     }
                     .containerBackground(.clear, for: .navigation)
@@ -268,14 +280,16 @@ struct AppBackground: View {
     @Environment(AppModel.self) private var app
     private let section: Section?
     private let active: Bool
-    init(active: Bool) { section = nil; self.active = active }
+    /// The Library tab has no cover glow: its pages are full of covers of their own.
+    private let glow: Bool
+    init(active: Bool, glow: Bool = true) { section = nil; self.active = active; self.glow = glow }
     /// Behind a tab: it animates while the tab is selected and at its root (a page covers it with its own Wash).
-    init(section: Section) { self.section = section; active = false }
+    init(section: Section) { self.section = section; active = false; glow = section != .library }
     var body: some View {
         ZStack {
             Theme.ground
             DotGrid(paused: !(section.map { app.nav.tab == $0 && app.nav.stacks[$0]!.routes.isEmpty } ?? active) || app.nav.nowPlayingOpen)
-            CoverGlow()
+            if glow { CoverGlow() }
         }
         .ignoresSafeArea()
     }

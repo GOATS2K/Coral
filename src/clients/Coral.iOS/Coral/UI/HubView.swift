@@ -8,8 +8,6 @@ struct HubView: View {
     let section: Section
     @State private var page: Int?
     @State private var pull: CGFloat = 0
-    /// The A–Z index's latest pick on the Artists page (a fresh value each time, so the same letter jumps again).
-    @State private var artistJump: LetterJump?
     /// Sections whose large title has scrolled under the top bar (frosted inline bar).
     @State private var scrolledUnder: Set<Section> = []
     @Environment(\.colorScheme) private var scheme
@@ -37,8 +35,6 @@ struct HubView: View {
                 if !app.reachability.offline { DownloadPill() }   // on the 16pt page margin
                 Spacer()
                 switch s {
-                case .artists: ArtistsSortButton()
-                case .albums: AlbumsControls()
                 case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
@@ -88,9 +84,7 @@ struct HubView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 page(.home) { HomePage() }
-                page(.artists) { ArtistsPage(jump: artistJump) }
-                    .overlay(alignment: .trailing) { LetterIndex(letters: app.catalog.artistIndex.all.letters) { artistJump = $0 } }
-                page(.albums) { AlbumsPage() }
+                page(.library) { LibraryPage() }
                 page(.playlists) { PlaylistsPage() }
             }
             .scrollTargetLayout()
@@ -101,6 +95,8 @@ struct HubView: View {
             // A swipe settled on another section: select it in the tab bar, then put this copy back on its own
             // section for when its tab is picked again.
             guard phase == .idle, let p = page, p != section.rawValue, let s = Section(rawValue: p) else { return }
+            // The swipe showed the Library overview, so that is what it lands on.
+            if s == .library, app.nav.tab != .library { app.nav.stacks[.library]!.routes = [] }
             app.nav.tab = s
             Task { @MainActor in page = section.rawValue }
         }

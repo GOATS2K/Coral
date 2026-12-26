@@ -102,7 +102,7 @@ enum LibraryListsDesign {
                 case .tracksTitle, .tracksArtist: NavigationStack { TracksView() }
                 case .tracksFind: NavigationStack { TracksView(query: "burial") }
                 case .tracksNone: NavigationStack { TracksView(query: "zzqx") }
-                case .albumsTitle, .albumsPlayed: HubView(section: .albums).environment(\.tabSection, .albums)
+                case .albumsTitle, .albumsPlayed: NavigationStack { AlbumsLibraryPage() }.environment(\.tabSection, .library)
                 case .homeFavourites: HubView(section: .home).environment(\.tabSection, .home)
                 case .playlist: NavigationStack { UserPlaylistView(id: LibraryListsDesign.playlistId) }
                 }

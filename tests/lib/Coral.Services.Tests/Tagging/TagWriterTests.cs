@@ -28,7 +28,7 @@ public class TagWriterTests : IDisposable
         Directory.Delete(_directory, recursive: true);
     }
 
-    public static TheoryData<string> Formats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4" };
+    public static TheoryData<string> Formats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4", "wav", "aiff" };
 
     private async Task<string> Make(string format) => format switch
     {
@@ -38,6 +38,8 @@ public class TagWriterTests : IDisposable
         "mp3-2" => await TagFixtures.Mp3(_directory, 2),
         "mp3-3" => await TagFixtures.Mp3(_directory, 3),
         "mp3-4" => await TagFixtures.Mp3(_directory, 4),
+        "wav" => await TagFixtures.Tagged(_directory, aiff: false, bits: 24),
+        "aiff" => await TagFixtures.Tagged(_directory, aiff: true, bits: 16),
         _ => throw new ArgumentException(format),
     };
 
@@ -62,7 +64,7 @@ public class TagWriterTests : IDisposable
     private void NoCopiesLeft() =>
         Assert.Empty(Directory.EnumerateFiles(_directory, "*" + TagWriter.TempSuffix, SearchOption.AllDirectories));
 
-    public static TheoryData<string> CoverFormats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4", "mp3-none" };
+    public static TheoryData<string> CoverFormats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4", "mp3-none", "wav", "aiff" };
 
     /// <summary>A new cover, then none: the back cover, every tag, Serato's data and the audio stay; Undo's bytes too.</summary>
     [SkippableTheory]
@@ -474,7 +476,7 @@ public class TagWriterTests : IDisposable
         _writer.DamageCopy = copy =>
         {
             var bytes = File.ReadAllBytes(copy);
-            bytes[^200] ^= 0xFF; // in the audio
+            bytes[format is "wav" or "aiff" ? bytes.Length / 2 : ^200] ^= 0xFF; // in the audio
             File.WriteAllBytes(copy, bytes);
         };
 
@@ -500,10 +502,10 @@ public class TagWriterTests : IDisposable
     }
 
     [SkippableFact]
-    public async Task Write_WavFile_IsLeftOut()
+    public async Task Write_M4aFile_IsLeftOut()
     {
         Ffmpeg.SkipUnlessInstalled();
-        var path = await TagFixtures.Wav(_directory);
+        var path = await TagFixtures.M4a(_directory);
 
         var result = await Write(path, Changes(("title", "Sun Song")));
 

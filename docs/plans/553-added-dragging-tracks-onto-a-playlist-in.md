@@ -27,7 +27,7 @@ of Add to playlist.
   Add to playlist does. The title in the hand is the mix's.
 - **These never drag:** a tune the library doesn't have ("ID - ID", or a name alone). A
   greyed row whose track is gone. The rows in the "Choose track" and "Change track" dialogs. A press in a tune's time field.
-- **In the hand:** the cover and the title, or "4 tracks".
+- **In the hand:** the cover and the title, or "4 tracks". On Desktop they hide while the pointer is outside the window.
 - **Desktop, one drag for two places:** a playlist in Coral takes the tracks, another app takes the files (pull request 421).
 - **Desktop, rows that change places** (playlist rows, Up next and More like this in Now playing) still do inside their list.
   Once the pointer is over the sidebar, wide or narrow, they can go to a playlist: the list drops its line and keeps its order,

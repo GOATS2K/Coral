@@ -167,7 +167,7 @@ public sealed class FileDrag
                     if (await _window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) data.Add(DataTransferItem.CreateFile(file));
                 }
                 if (!Held()) return;
-                if (!new Rect(_layer.Bounds.Size).Contains(_at)) SayMissing(shell);
+                if (!Inside(_at)) SayMissing(shell);
             }
             data.Add(DataTransferItem.Create(Marker, "tracks"));
             _looking = false;
@@ -219,7 +219,7 @@ public sealed class FileDrag
     }
 
     /// <summary>
-    /// Out of the window no row is lit, and a missing file is said. Going from one control to the next is a leave too, with its enter in the same
+    /// Out of the window the chip goes, no row is lit, and a missing file is said. Going from one control to the next is a leave too, with its enter in the same
     /// step: only a leave that stays one counts, or the ring would flicker and the offline toast repeat.
     /// </summary>
     private void OnDragLeave(object? sender, DragEventArgs e)
@@ -229,6 +229,7 @@ public sealed class FileDrag
         {
             // Escape is a leave as well, and has ended the drag by now
             if (!_left || Shell is not { Dragged: not null } shell) return;
+            _chip.Opacity = 0;
             Light(null);
             SayMissing(shell);
         }, DispatcherPriority.Background);
@@ -241,16 +242,19 @@ public sealed class FileDrag
         if (_over is { } row) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
     }
 
-    /// <summary>The chip goes along, and the row under the pointer lights.</summary>
+    /// <summary>The chip goes along inside the window, and the row under the pointer lights.</summary>
     private void Follow(Point at)
     {
         _at = at;
+        _chip.Opacity = Inside(at) ? 1 : 0;
         Canvas.SetLeft(_chip, at.X + 12);
         Canvas.SetTop(_chip, at.Y + 12);
         var button = Under()?.FindAncestorOfType<Button>(includeSelf: true);
         if (button == _railItem) Shell!.RailPlaylistsOpen = true;
         Light(button?.Classes.Contains("pl") == true ? button : null);
     }
+
+    private bool Inside(Point at) => new Rect(_layer.Bounds.Size).Contains(at);
 
     private Visual? Under() => _layer.TranslatePoint(_at, _window) is { } at ? _window.InputHitTest(at) as Visual : null;
 

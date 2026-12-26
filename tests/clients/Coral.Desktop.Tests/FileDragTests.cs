@@ -365,6 +365,11 @@ public class FileDragTests : IDisposable
             ui.Down(at);
             ui.Move(at + new Point(20, 0));
             Assert.Equal("Track 3", ui.Shell.Dragged?.Text); // in the hand at once
+            var chip = ui.Window.FindControl<Border>("DragChip")!;
+            ui.Move(Outside);
+            Assert.Equal(0, chip.Opacity);
+            ui.Move(at);
+            Assert.Equal(1, chip.Opacity);
             ui.Move(Playlist(ui));
             ui.Window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.LeftMouseButton);
             Assert.Null(ui.Shell.Dragged);

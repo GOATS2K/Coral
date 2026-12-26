@@ -45,16 +45,22 @@ public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool Can
     public string? SaveId { get; init; }
 }
 
-/// <summary>A file's new name in its folder, with its file type.</summary>
-public record TrackNameDto(Guid TrackId, string FileName);
+/// <summary>A file's new name, with its file type.</summary>
+/// <param name="Folder">Where it moves, inside its music folder ("Artist/2020 - Album"). Null: it stays in its folder.</param>
+public record TrackNameDto(Guid TrackId, string FileName, string? Folder = null);
 
 public record TrackNamesDto(List<TrackNameDto> Tracks);
 
-/// <summary>Why a file can't have a name: another file has it, Windows keeps it for itself, or it is too long.</summary>
-public enum NameProblem { Taken, Reserved, TooLong }
+/// <summary>
+/// Why a file can't have a name: another file has it, Windows keeps it for itself, it is too long, or its new folder is
+/// on a drive that is away.
+/// </summary>
+public enum NameProblem { Taken, Reserved, TooLong, Unreachable }
 
 /// <param name="Problems">The tracks whose new name can't be used.</param>
-public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems);
+/// <param name="OldFolders">How many album folders have other files that move along; 0 when something stays in a folder that files leave.</param>
+/// <param name="Folders">Asked folders that the disk spells otherwise ("moon band"), and that spelling.</param>
+public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems, int OldFolders, Dictionary<string, string> Folders);
 
 /// <summary>Where a cover goes: into the files, an image in the album's folder, or only into Coral.</summary>
 public enum CoverTarget { Files, Folder, Coral }

@@ -36,7 +36,7 @@ public record TagStep
     /// <summary>An image that goes: New stays null.</summary>
     public bool Removes { get; init; }
 
-    /// <summary>The file at Path gets the name Target, and no copy is made. Old: the file, the same under both names.</summary>
+    /// <summary>The file at Path gets the name Target, also in another folder, and no copy is made. Old: the file, the same under both names. Without a TrackId it is a file that goes along with the music.</summary>
     public bool Renames { get; init; }
 
     /// <summary>The digest of the file's audio, which the swap keeps.</summary>
@@ -237,6 +237,19 @@ public class TagUndoStore(string directory)
             File.Delete(RecordOf(userId));
         if (Directory.Exists(FoldersOf(userId)))
             Directory.Delete(FoldersOf(userId), recursive: true);
+    }
+
+    /// <summary>
+    /// An operation that isn't finished gets a record of its own, under a new id, and the user can save again. The new
+    /// record is written first, so a stop in between leaves one that has everything.
+    /// </summary>
+    public void SetAside(Guid userId, TagOperation record)
+    {
+        var id = Guid.NewGuid();
+        Save(id, record);
+        if (Directory.Exists(FoldersOf(userId)))
+            Directory.Move(FoldersOf(userId), FoldersOf(id));
+        File.Delete(RecordOf(userId));
     }
 
     /// <summary>Saves older than a week go; then the oldest, while the store holds more than 2 GB.</summary>

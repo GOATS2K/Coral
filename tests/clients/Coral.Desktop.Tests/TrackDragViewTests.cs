@@ -64,6 +64,9 @@ public class TrackDragViewTests
                 await Shot("several", t, "Late night rollers", "4 tracks");
                 foreach (var r in rows) r.Picked = false;
                 await Shot("long", t, "Kitchen", rows[3].Track.Title, scroll: 330);
+                shell.DropOn(null, shell.DragOf(rows[3]));
+                await Save(window, $"favourites-{t}.png");
+                shell.Toast = null;
                 shell.Offline = true;
                 shell.ShowOfflinePlaylistChange();
                 await Shot("offline", t, "Late night rollers", rows[3].Track.Title);

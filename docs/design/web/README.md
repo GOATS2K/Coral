@@ -329,6 +329,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
+- **Dragging into other apps** (desktop, where "Show in Explorer" is offered): a track row, or the player bar's cover and title, dragged 8px gives the other app the music file, as a copy. A row that is one of the picked ones takes them all, in list order. Playlist rows, Up next and More like this in Now playing change places inside the window, and give their files once the pointer is outside it. The system shows its own drag pointer. No file left: the toast "Can’t find this file."
 - **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".

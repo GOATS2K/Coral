@@ -13,7 +13,8 @@ public sealed record FoundTune(int Start, int End, TuneInfo? Track, bool Maybe, 
 /// <item>A named part grows over the unknown steps beside it while its title stays within
 /// <see cref="MixNamer.GroupWidth"/> of the first.</item>
 /// <item>A "(Mixed)" track gives way to the original when both are the same recording.</item>
-/// <item>Two parts in a row are one line when they are the same recording and its position moved on with the mix.</item>
+/// <item>Two parts in a row of the same recording are one line when they are back to back: a loop makes its position jump.
+/// With an unknown part between them, they are when the position moved on with the mix.</item>
 /// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe", when the
 /// steps close together cover <see cref="MinUnknownSeconds"/>. When it
 /// can be more than <see cref="MaxMaybeMatches"/> tracks, and was never clearly ahead of them (<see cref="ClearLead"/>), it
@@ -169,7 +170,7 @@ public static class TracklistBuilder
         return new Part(first, last, shown.Track, false, candidates.Select(c => c.Title).ToHashSet());
     }
 
-    /// <summary>Grows each part over the unknown steps beside it, then joins the ones that are one play of a recording.</summary>
+    /// <summary>Grows each part over the unknown steps beside it, then joins the ones that are one line.</summary>
     private static List<Part> Join(Search mix, List<Part> parts)
     {
         for (var i = 0; i < parts.Count; i++)
@@ -188,8 +189,9 @@ public static class TracklistBuilder
         {
             var a = parts[i - 1];
             var b = parts[i];
+            var backToBack = mix.Steps[b.First].Start - mix.Steps[a.Last].End < MinUnknownSeconds;
             if (!SameName(a.Track, b.Track) ||
-                !(mix.MovesOn(a.Track.Id, a.Last, b.First) || mix.MovesOn(b.Track.Id, a.Last, b.First))) continue;
+                !(backToBack || mix.MovesOn(a.Track.Id, a.Last, b.First) || mix.MovesOn(b.Track.Id, a.Last, b.First))) continue;
             parts[i - 1] = a with
             {
                 Last = b.Last,

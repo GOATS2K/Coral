@@ -126,7 +126,7 @@ internal protocol APIProtocol: Sendable {
     func removeFavoriteArtist(_ input: Operations.RemoveFavoriteArtist.Input) async throws -> Operations.RemoveFavoriteArtist.Output
     /// Log that the current user played a track.
     ///
-    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.
+    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, shows it as now playing at Last.fm. Plays with a listened time are sent to Last.fm once they count, also when logged later (e.g. after being offline). Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.
     ///
     /// - Remark: HTTP `POST /api/history/plays`.
     /// - Remark: Generated from `#/paths//api/history/plays/post(LogPlay)`.
@@ -152,6 +152,16 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/history/albums/most-played`.
     /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
     func mostPlayedAlbums(_ input: Operations.MostPlayedAlbums.Input) async throws -> Operations.MostPlayedAlbums.Output
+    /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
+    ///
+    /// - Remark: HTTP `GET /api/mixes/tracks`.
+    /// - Remark: Generated from `#/paths//api/mixes/tracks/get(MixTracks)`.
+    func mixTracks(_ input: Operations.MixTracks.Input) async throws -> Operations.MixTracks.Output
+    /// Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track.
+    ///
+    /// - Remark: HTTP `PUT /api/mixes/tracks`.
+    /// - Remark: Generated from `#/paths//api/mixes/tracks/put(MarkMixes)`.
+    func markMixes(_ input: Operations.MarkMixes.Input) async throws -> Operations.MarkMixes.Output
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -598,7 +608,7 @@ extension APIProtocol {
     }
     /// Log that the current user played a track.
     ///
-    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.
+    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, shows it as now playing at Last.fm. Plays with a listened time are sent to Last.fm once they count, also when logged later (e.g. after being offline). Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id. Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a listened time, such plays change the user's track recommendations.
     ///
     /// - Remark: HTTP `POST /api/history/plays`.
     /// - Remark: Generated from `#/paths//api/history/plays/post(LogPlay)`.
@@ -656,6 +666,32 @@ extension APIProtocol {
         try await mostPlayedAlbums(Operations.MostPlayedAlbums.Input(
             query: query,
             headers: headers
+        ))
+    }
+    /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
+    ///
+    /// - Remark: HTTP `GET /api/mixes/tracks`.
+    /// - Remark: Generated from `#/paths//api/mixes/tracks/get(MixTracks)`.
+    internal func mixTracks(
+        query: Operations.MixTracks.Input.Query = .init(),
+        headers: Operations.MixTracks.Input.Headers = .init()
+    ) async throws -> Operations.MixTracks.Output {
+        try await mixTracks(Operations.MixTracks.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track.
+    ///
+    /// - Remark: HTTP `PUT /api/mixes/tracks`.
+    /// - Remark: Generated from `#/paths//api/mixes/tracks/put(MarkMixes)`.
+    internal func markMixes(
+        headers: Operations.MarkMixes.Input.Headers = .init(),
+        body: Operations.MarkMixes.Input.Body
+    ) async throws -> Operations.MarkMixes.Output {
+        try await markMixes(Operations.MarkMixes.Input(
+            headers: headers,
+            body: body
         ))
     }
     /// Every music folder with its track count, last check and running scan, by path.

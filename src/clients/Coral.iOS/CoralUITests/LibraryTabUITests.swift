@@ -43,6 +43,80 @@ final class LibraryTabUITests: CoralUITestCase {
         XCTAssertTrue(app.staticTexts["No label matches “zzqx”."].firstMatch.appears(within: 10), "Find doesn't say it found nothing")
     }
 
+    /// Skips on a library with no mixes.
+    private func openMixes() throws {
+        tapButton("Library")
+        let tile = app.buttons["library-mixes"].firstMatch
+        try XCTSkipUnless(tile.appears(within: 10) && tile.label != "Mixes, 0", "Needs a track of 30 minutes.")
+        settledShot("library-tiles")
+        tapWhenReady(tile, "Mixes")
+        XCTAssertTrue(trackMenus.firstMatch.appears(within: 10), "no mixes")
+    }
+
+    /// Takes an album's mixes off and brings them back, then the same from Search.
+    func testMixesAreRemovedAndAddedBack() throws {
+        signIn()
+        try openMixes()
+        settledShot("library-mixes")
+        let count = trackMenus.count, menu = trackMenus.firstMatch
+        let title = String(menu.label.dropFirst("More options for ".count))
+        func choose(_ item: String) { tapWhenReady(app.buttons["More options for \(title)"].firstMatch, "the menu"); tapLastMenuItem(app.buttons[item].firstMatch, item) }
+        let undo = app.buttons["Undo"].firstMatch, removed = app.staticTexts["Removed from Mixes"].firstMatch
+        // The menu fits here, and a swipe would close it.
+        tapWhenReady(menu, "the menu")
+        tapWhenReady(app.buttons["Remove from Mixes"].firstMatch, "Remove from Mixes")
+        XCTAssertTrue(removed.appears(within: 10), "no notice")
+        settledShot("library-mixes-removed")
+        XCTAssertEqual(trackMenus.count, count - 1)
+        let more = button("Remove ")
+        if more.exists {
+            tapWhenReady(more, "Remove more")
+            XCTAssertTrue(removed.disappears(within: 10), "the others stayed")
+            settledShot("library-mixes-removed-more")
+        }
+        tapWhenReady(undo, "Undo")
+        XCTAssertTrue(waitUntil { trackMenus.count == count }, "Undo didn't bring all back")
+
+        openTrackMenu(title)
+        tapLastMenuItem(app.buttons["Remove from Mixes"].firstMatch, "Remove from Mixes")
+        XCTAssertTrue(removed.appears(within: 10), "no notice in Search")
+        choose("Add to Mixes")
+        XCTAssertTrue(app.staticTexts["Added to Mixes"].firstMatch.appears(within: 10), "adding back says nothing")
+        XCTAssertFalse(removed.exists, "the older notice covers the new one")
+        settledShot("library-mixes-added")
+        // The other way round.
+        choose("Remove from Mixes")
+        XCTAssertTrue(removed.appears(within: 10))
+        tapWhenReady(app.buttons["More options for \(title)"].firstMatch, "the menu")
+        tapWhenReady(app.buttons["Add to queue"].firstMatch, "Add to queue")
+        XCTAssertTrue(app.staticTexts["Added to queue"].firstMatch.appears(within: 10))
+        XCTAssertTrue(removed.disappears(within: 5), "Removed from Mixes covers Added to queue")
+        choose("Add to Mixes")
+        XCTAssertTrue(app.staticTexts["Added to Mixes"].firstMatch.appears(within: 10))
+
+        try debugLaunch(offline: false)
+        waitForHub()
+        tapButton("Library")
+        XCTAssertTrue(back(to: "Library").appears(within: 10), "a new start forgot Mixes")
+        XCTAssertTrue(app.staticTexts["Mixes"].firstMatch.exists)
+        XCTAssertEqual(trackMenus.count, count)
+    }
+
+    /// Offline, a mix that isn't on the phone still opens its menu, and Remove says why it can't.
+    func testAGreyedMixOpensItsMenuOffline() throws {
+        signIn()
+        try openMixes()
+        try debugLaunch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "not offline")
+        tapButton("Library")
+        tapWhenReady(trackMenus.firstMatch, "a greyed mix's menu")
+        XCTAssertTrue(app.buttons["Track details"].firstMatch.appears(within: 5), "the menu didn't open")
+        let offline = app.staticTexts["You can change Mixes when you’re back online."].firstMatch
+        XCTAssertFalse(offline.exists, "the tap reached the hidden Remove")
+        tapWhenReady(app.buttons["Remove from Mixes"].firstMatch, "Remove from Mixes")
+        XCTAssertTrue(offline.appears(within: 5), "Remove offline says nothing")
+    }
+
     func testTheTabOpensWhereItWasLeft() throws {
         signIn()
         openLibrary("Artists")

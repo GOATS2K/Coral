@@ -25,8 +25,9 @@ struct EmptyLibrary: View {
     }
 }
 
-/// Runs `FirstScan` while its tab (or its page, `route`) is on screen, with no page or Settings over it, Coral in front and the server in
-/// reach. (An album opened from Search shows in this tab: its page needs the server first.)
+/// Runs `FirstScan` while its tab, or its Library page `route`, is on screen, with no other page or Settings over it,
+/// Coral in front and the server in reach. (An album opened from Search shows in this tab: its page needs the server
+/// first.)
 struct FirstScanWatch: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase

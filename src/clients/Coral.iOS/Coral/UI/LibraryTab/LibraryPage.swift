@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Library tab's overview: four tiles, the labels, then the smaller ways in.
+/// The Library tab's overview: the tiles, the labels, then the smaller ways in.
 struct LibraryPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -12,9 +12,8 @@ struct LibraryPage: View {
             } else {
                 LibraryTiles(columns: typeSize.isAccessibilitySize ? 1 : 2)
                 LabelShelf()
+                LibraryRows()
             }
-            // An empty library has nothing to list.
-            if !app.catalog.albums.isEmpty { LibraryRows() }
         }
         .task { await app.library.loadTotal() }
         .task { if app.playlists.favourites == nil { await app.playlists.load() } }

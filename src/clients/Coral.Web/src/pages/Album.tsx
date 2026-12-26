@@ -20,7 +20,7 @@ import { Page } from '../ui/Shell'
 import { PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
-import { MixOffer } from '../ui/Tracklist'
+import { MixOffer, MixWork } from '../ui/Tracklist'
 
 /** The genre more than half the tracks share, or null. */
 function mainGenre(a: AlbumDto) {
@@ -115,6 +115,7 @@ export function Album() {
         </div>
       </div>
       <MixOffer tracks={tracks} />
+      <MixWork tracks={tracks} />
       <PickList.Provider value={tracks}>
       <div className="tracks">
         {discs.map((d) => (

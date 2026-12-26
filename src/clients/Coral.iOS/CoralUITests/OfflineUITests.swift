@@ -110,9 +110,11 @@ final class OfflineUITests: CoralUITestCase {
         settledShot("offline-home")
         openLibrary("Albums")
         XCTAssertTrue(app.buttons["sort-albums"].firstMatch.appears(within: 10), "Albums didn't open")
-        XCTAssertTrue(greyed.firstMatch.appears(within: 10), "nothing greyed on the Albums tab")
+        // Offline, Albums starts on Downloaded only: with it off, the rest is listed and greyed.
+        tap(app.buttons["sort-albums"].firstMatch, opens: app.buttons["Downloaded only"], "Albums' sort button")
+        tapWhenReady(app.buttons["Downloaded only"], "Downloaded only in Albums' menu")
+        XCTAssertTrue(greyed.firstMatch.appears(within: 10), "nothing greyed on Albums")
         settledShot("offline-albums")
-        XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
         openLibrary("Artists")
         XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
         settledShot("offline-artists")

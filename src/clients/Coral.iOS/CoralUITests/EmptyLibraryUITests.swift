@@ -16,12 +16,11 @@ final class EmptyLibraryUITests: CoralUITestCase {
         XCTAssertTrue(app.staticTexts["Add your music"].firstMatch.appears(within: 20), "Home doesn't say it is empty")
         XCTAssertFalse(app.staticTexts["Loading your library…"].firstMatch.exists)
         settledShot("empty-server-home")
-        openLibrary("Artists")
-        XCTAssertTrue(app.staticTexts["No artists yet"].firstMatch.appears(within: 10))
-        settledShot("empty-server-artists")
-        openLibrary("Albums")
-        XCTAssertTrue(app.staticTexts["No albums yet"].firstMatch.appears(within: 10))
-        settledShot("empty-server-albums")
+        tapButton("Library")
+        // Both tabs say it: the one on screen can be tapped.
+        XCTAssertTrue(waitUntil(timeout: 10) { app.staticTexts.matching(identifier: "Add your music").allElementsBoundByIndex.contains { $0.isHittable } }, "Library doesn't say it is empty")
+        XCTAssertFalse(app.buttons["library-albums"].exists, "an empty library shows its tiles")
+        settledShot("empty-server-library")
 
         tapButton("Home")
         XCTAssertTrue(app.staticTexts["Add your music"].firstMatch.appears(within: 10))

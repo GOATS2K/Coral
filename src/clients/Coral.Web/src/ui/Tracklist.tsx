@@ -223,7 +223,7 @@ export function MixOffer({ tracks }: { tracks: Track[] }) {
   return (
     <div className="offline-card mix-offer" role="status">
       <I.Waveform size={22} />
-      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can find the tracks in {n === 1 ? 'it' : 'them'} that are in your library.</span></span>
+      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can detect the tracks if they are in your library.</span></span>
       <button type="button" className="pill text" onClick={() => void makeTracklists(mixes)}>{n === 1 ? 'Make a tracklist' : 'Make tracklists'}</button>
       <button type="button" className="ib" aria-label="Hide this" onClick={() => void hideOffer(mixes)}><I.Close size={18} /></button>
     </div>

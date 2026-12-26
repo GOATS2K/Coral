@@ -208,6 +208,18 @@ public class TracklistBuilderTests
     }
 
     [Theory]
+    [InlineData(2, "0-80 Dub 7?")]
+    [InlineData(1, "0-80 ID")] // first in every step, but only once clearly
+    public void Maybe_WithManyMatches_NeedsAClearLeadInTwoSteps(int clear, string text)
+    {
+        Hit[] ahead = [new(7, 0.98f), new(8, 0.965f)];
+        Hit[] near = [new(7, 0.970f), ..Enumerable.Range(8, 5).Select(i => new Hit(i, 0.969f))];
+        var lines = Build(Result([], [.. Repeat(clear, ahead), .. Repeat(5 - clear, near)]));
+        Assert.Equal(text, Text(lines));
+        Assert.Equal(6, lines[0].Matches.Count);
+    }
+
+    [Theory]
     [InlineData("Tin Roof Rain (Mixed)", "tin roof rain")]
     [InlineData("Tin Roof Rain [Mixed]", "tin roof rain")]
     [InlineData("Tin Roof Rain (VIP)", "tin roof rain (vip)")]

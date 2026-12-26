@@ -84,12 +84,14 @@ build names (`adpcm_g722`) and ignores a name it doesn't know when others in the
 - `server-image.yml` first calls `libmpv.yml` for Linux, the same call the release makes. It restores the cached, verified
   build and gives it to Docker as the `programs` stage (`build-contexts`). With no change in `libmpv-build`, nothing
   compiles. GitHub drops a cache after 7 days without use or when the repo is over its limit. Then one run builds again.
-- `docker build .` and `docker compose` still work without CI: there the `programs` stage builds from source. The first
-  build then takes about 5 minutes longer.
+- On a release tag, the Release workflow calls `server-image.yml` (added by #551, after this plan). That run already has
+  the programs, so there the image takes them and doesn't call `libmpv.yml` again.
+- `docker build .` and `docker compose` still work without CI: there the `programs` stage builds from source, with
+  `build.sh linux-x64 programs`, which skips libmpv. The first build then takes about 5 minutes longer.
 - The test stage keeps Ubuntu's ffmpeg: the tests make MP3 and Opus files. That stage is not in the image.
 - The image is built and checked on pull requests that change `Dockerfile`, `server-image.yml`, `libmpv.yml` or
-  `libmpv-build`. Those runs push nothing. Today the image is built only after a merge. On main the check runs before
-  the push.
+  `libmpv-build`. Those runs push nothing. Today the image is built only after a merge. On main and on a tag, the
+  image is pushed without a tag, checked, and gets its tags only when the check passes.
 
 ### Part 3. Licenses and sources for everything in the image
 
@@ -100,8 +102,8 @@ all of them. In `/app/licenses`:
 - `LICENSE`: Coral's own.
 - `ffmpeg/`: the LGPL, zlib's license and `BUILDINFO.txt`, from Part 1.
 - `dotnet/<package>/`: the license and notice files of each package in the publish, .NET's runtime included. Some packages
-  (CliWrap, RestSharp, ATL) ship only a license name. They get that license's text, with the package's copyright line and
-  source address. A package with neither stops the build.
+  (CliWrap, RestSharp, ATL) ship only a license name. They get that license's text, with the package's copyright line. A
+  package with neither stops the build. `PACKAGES.txt` lists where each package's source is.
 - `web.md`: written by Vite's own `build.license`. I tried it: it lists all 10 packages. It leaves out the Inter font, so
   its license is copied beside it.
 - `SOURCES.txt`: where the sources of ffmpeg, zlib and Coral are, with commits, and of the Ubuntu packages, with versions.
@@ -110,7 +112,8 @@ all of them. In `/app/licenses`:
 
 - `src/tools/libmpv-build/`: `build.sh`, `versions.sh`, `list-audio-decoders.sh`, `audio-decoders.txt`,
   `make-test-media.sh`, `make-cmov.py` (new), `samples/`, `sources.sh`, `README.md`.
-- `src/server/Coral.Api/Packaging/`: `check-server.py`, `licenses.cs` (new, run with `dotnet run`).
+- `src/server/Coral.Api/Packaging/`: `check-server.py`, `check-image.sh` and `image-sources.sh` (new).
+- `src/tools/licenses/licenses.cs` (new, run with `dotnet run`).
 - `src/server/Coral.Api/Coral.Api.csproj`: one comment ("Docker uses Ubuntu's").
 - `Dockerfile`, `.dockerignore` (`libmpv-build`'s `output` and `work`), `.github/workflows/server-image.yml`.
 - `src/clients/Coral.Web/vite.config.ts`: `build.license`.
@@ -122,13 +125,16 @@ all of them. In `/app/licenses`:
 - `docs/building.md`: — → "Run `docker build .` in the repo. The first build also builds FFmpeg. This takes about 5 more minutes."
 - `SOURCES.txt`: — → "Sources of the programs and libraries in the Coral server image"
 - `SOURCES.txt`: — → "Ubuntu packages. Their licenses are in /usr/share/doc. Get their sources at https://launchpad.net/ubuntu."
+- `SOURCES.txt`: — → ".NET and its packages. Their licenses are in licenses/dotnet. Their sources are in licenses/dotnet/PACKAGES.txt."
+- `SOURCES.txt`: — → "The web app's packages. Their licenses are in licenses/web.md and licenses/inter.txt."
 - Pull request title: "The server's Docker image is now less than half the size"
 
 No screen changes.
 
 ## Tests
 
-The box has no Docker and no C compiler, so the image and our ffmpeg are built and checked in CI, on the pull request.
+The box has no Docker, so the image is built and checked in CI, on the pull request. Our ffmpeg for linux-x64 was also
+built in the box, with a compiler from conda-forge.
 
 - **libmpv-build**: the new guard, `verify.py` on every platform, and `check-server.py` on all five server zips.
 - **The image**, on native amd64 and arm64 runners: a container from it, with only Python added, runs `check-server.py
@@ -138,7 +144,7 @@ The box has no Docker and no C compiler, so the image and our ffmpeg are built a
   package has no copyright file, or `/app/licenses` lacks a listed file.
 - **The `docker build .` path**: the amd64 job builds the `programs` stage from source only when `libmpv-build` changed.
   This pull request does that.
-- **Before merge**: I run today's comparison again with the ffmpeg from the pull request's run, on the same 65 files and
+- **Before merge**: I run today's comparison again with the new ffmpeg, on the same 65 files and
   the 300 songs. All 65 must be indexed, and the four broken ones must decode.
 - **Size**: the job writes the unpacked and download size of the old and new image to its summary, for the pull request.
 - **Local**: `actionlint`, `release-scope.test.sh`, `licenses.cs` on a real publish for both platforms, `bunx eslint .`

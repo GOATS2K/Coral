@@ -93,6 +93,34 @@ public class LibraryUpdateTests
     }
 
     [AvaloniaFact]
+    public async Task NewTagsShowOnThePlayingTrackAndUpNext_AndTheMusicGoesOn()
+    {
+        var tracks = Tracks(3);
+        var api = Api(Album(tracks));
+        var ui = await ViewShell.Create(api);
+        var player = ui.Player;
+        ui.Shell.Play(tracks, 0, new Playback.PlaybackContext(Playback.PlaybackContextKind.Album, AlbumId));
+        player.Position = 42;
+        var entries = player.Queue.Select(q => q.Id).ToList();
+        IReadOnlyList<SimpleTrackDto> now =
+        [
+            tracks[1] with { Title = "Another title" },
+            tracks[0] with { Title = "A corrected title", Artists = [tracks[0].Artists[0] with { Name = "A corrected artist" }] },
+        ];
+        api.ReadTracks(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(now));
+
+        ui.Shell.LibraryChanged();
+        await Settle(() => ui.Shell.NowPlaying.Title == "A corrected title");
+
+        Assert.Equal("A corrected title", ui.Shell.NowPlaying.Title);
+        Assert.Equal("A corrected artist", ui.Shell.NowPlaying.Artist);
+        Assert.Equal(["Another title", "Track 3"], ui.Shell.NowPlaying.UpNext.Select(r => r.Title));
+        Assert.Equal(entries, player.Queue.Select(q => q.Id));
+        Assert.Equal(42, player.Position);
+        Assert.False(player.Paused);
+    }
+
+    [AvaloniaFact]
     public async Task ARefreshWithNothingNewReplacesNoRowOrCard()
     {
         var api = Api(Album(Tracks(5)));

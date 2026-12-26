@@ -87,6 +87,20 @@ public class MediaSessionTests
         Assert.True(_session.States[^1].Playing);
     }
 
+    [Fact]
+    public void NewTagsOfThePlayingTrackAreShown()
+    {
+        PlayTwo();
+        var told = _session.Tracks.Count;
+        _player.ShowNew([_player.Current!.Track]);
+        Assert.Equal(told, _session.Tracks.Count);
+
+        _player.ShowNew([_player.Current!.Track with { Title = "A (VIP)" }]);
+
+        Assert.Equal("A (VIP)", _session.Tracks[^1].Track?.Title);
+        Assert.True(_session.States[^1].Playing);
+    }
+
     /// <summary>With no system controls, the cover and album artist aren't fetched for each track.</summary>
     [Fact]
     public void WithoutSystemControlsNothingIsFetched()

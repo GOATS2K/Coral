@@ -1,9 +1,11 @@
+using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.EmbeddedTests;
 
 /// <summary>
-/// Tags changed in another program: the server's file watcher reads the files again, and the open album shows them. The
+/// Tags changed in another program: the server's file watcher reads the files again, and the open album and the player show them. The
 /// analysis model never downloads here, so the scan never completes: the page must not wait for the analysis.
 /// </summary>
 [Collection(nameof(OnThisComputer))]
@@ -26,10 +28,21 @@ public class TagChangeTests(FirstStart first)
             var page = Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
             await AppShell.Until(() => page.Tracks.Count > 0, "the album page");
 
+            shell.Play(page.Tracks.Select(t => t.Track).ToList(), 0, new PlaybackContext(PlaybackContextKind.Album, id));
+            var playing = app.Player.Current!;
+
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Tag(Directory.GetFiles(folder)[0], t => t.Title = "A corrected title");
             await AppShell.Until(() => page.Tracks.Any(t => t.Title == "A corrected title"), "the new title on the open page");
             Console.WriteLine($"New title after {clock.Elapsed.TotalSeconds:0.0} s");
+
+            await AppShell.Until(() => app.Player.Queue.Any(q => q.Track.Title == "A corrected title"), "the new title in the queue");
+
+            // The tag editor's save, while the track plays: the player bar shows it, and the same entry plays on.
+            await api.SaveTags([new TrackTagsChangeDto { TrackId = playing.Track.Id, Tags = new Dictionary<string, string> { ["title"] = "Edited while playing" } }], SaveTarget.Files);
+            await AppShell.Until(() => shell.NowPlaying.Title == "Edited while playing", "the new title on the player bar");
+            Assert.Equal(playing.Id, app.Player.Current?.Id);
+            Assert.Single(app.Engine.Opened.Distinct(), app.Engine.Opened[0]);
 
             // A new album name makes it another album on the server; the page follows its tracks.
             foreach (var file in Directory.GetFiles(folder)) Tag(file, t => t.Album = "After");

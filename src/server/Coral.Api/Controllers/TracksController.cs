@@ -50,6 +50,16 @@ public class TracksController : ControllerBase
         return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
     }
 
+    [HttpPost]
+    [Route("read")]
+    [EndpointSummary("The tracks with these ids, as they are now, in no order: a player shows its queue's new tags. An " +
+        "id the library doesn't have is left out. Every signed-in user.")]
+    [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<SimpleTrackDto>>> ReadTracks(TrackTagsController.TrackIdsRequestDto request)
+    {
+        return Ok((await _libraryService.GetTracksById(request.TrackIds)).Values.ToList());
+    }
+
     /// <summary>The most ids one call gives: a pick of the whole library.</summary>
     public const int MaxIds = 100_000;
 

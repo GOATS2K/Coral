@@ -66,7 +66,7 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
         Answer(() => tags.CheckNames(request.Tracks, cancellationToken));
 
     [HttpPatch("names")]
-    [EndpointSummary("Renames the files of several tracks in their folders: one save, one undo, a result per file.")]
+    [EndpointSummary("Renames the files of several tracks, and moves them inside their music folder: one save, one undo, a result per file.")]
     [ProducesResponseType<TagsSaveResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]

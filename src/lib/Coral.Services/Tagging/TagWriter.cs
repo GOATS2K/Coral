@@ -23,6 +23,8 @@ public enum TagWriteOutcome
     NameTaken,
     /// <summary>Reached through a link out of the music folder.</summary>
     Outside,
+    /// <summary>The new folder is on another drive (one mounted in the music folder): a move there would be a copy.</summary>
+    OtherDrive,
 }
 
 public record TagWriteResult(TagWriteOutcome Outcome, string? Detail = null)

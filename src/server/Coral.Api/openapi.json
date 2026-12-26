@@ -6173,7 +6173,7 @@
         "tags": [
           "TrackTags"
         ],
-        "summary": "Renames the files of several tracks in their folders: one save, one undo, a result per file.",
+        "summary": "Renames the files of several tracks, and moves them inside their music folder: one save, one undo, a result per file.",
         "operationId": "RenameFiles",
         "requestBody": {
           "content": {
@@ -8931,12 +8931,15 @@
         "enum": [
           "Taken",
           "Reserved",
-          "TooLong"
+          "TooLong",
+          "Unreachable"
         ],
         "type": "string"
       },
       "NamesCheckDto": {
         "required": [
+          "coverImages",
+          "folders",
           "problems"
         ],
         "type": "object",
@@ -8945,6 +8948,16 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/NameProblem"
+            }
+          },
+          "coverImages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "folders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
             }
           }
         }
@@ -10955,6 +10968,10 @@
           },
           "fileName": {
             "type": "string"
+          },
+          "folder": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

@@ -245,6 +245,27 @@ public sealed class RemoteDragTests : IDisposable
     }
 
     [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadyIsSaidWithOtherTracksInTheHand(bool outside)
+    {
+        await Open();
+        _server.Hold = new();
+        Press("Track 3");
+        await Move(Outside);
+        await Pump(() => HalfFiles.Length == 1);
+        await LetGo();
+        Press("Track 4");
+        await Move(outside ? Outside : At(Row("Track 4"), 260));
+        Assert.Equal("Track 4", _shell.Dragged?.Text);
+        _server.Hold.SetResult();
+        await Pump(() => _shell.Toast?.Detail == "Ready. Drag it again.");
+        Assert.Equal(("Track 3", "Ready. Drag it again."), (_shell.Toast?.Text, _shell.Toast?.Detail));
+        Assert.Equal("Track 4", _shell.Dragged?.Text);
+        await LetGo();
+    }
+
+    [AvaloniaTheory]
     [InlineData("escape")]
     [InlineData("window")]
     [InlineData("playlist")]

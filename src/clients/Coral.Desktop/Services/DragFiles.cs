@@ -216,8 +216,8 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
 
     private static void RemoveEmpty(string folder)
     {
+        if (!Directory.Exists(folder)) return; // never made
         try { Directory.Delete(folder); }
-        catch (DirectoryNotFoundException) { } // never made
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Guard.Log($"empty folder {folder}", e); }
     }
 

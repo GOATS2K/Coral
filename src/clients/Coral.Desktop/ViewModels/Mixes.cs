@@ -704,7 +704,7 @@ public sealed partial class MixOfferViewModel(ShellViewModel shell, IReadOnlyLis
     private bool One => trackIds.Count == 1;
     public IReadOnlyList<Guid> TrackIds => trackIds;
     public string Title => One ? "This looks like a mix." : $"{trackIds.Count} tracks look like mixes.";
-    public string Detail => One ? "Coral can find the tracks in it that are in your library." : "Coral can find the tracks in them that are in your library.";
+    public string Detail => "Coral can detect the tracks if they are in your library.";
     public string Button => One ? "Make a tracklist" : "Make tracklists";
 
     [RelayCommand] private Task Make() => shell.MakeTracklists(trackIds);

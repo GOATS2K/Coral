@@ -20,6 +20,7 @@ enum LargeTextDesign {
             case header = "account-circle", settings = "settings", hidden = "hidden-tracks", playback = "playback"
             case offline = "offline-card", search = "search-scopes", newPlaylist = "new-playlist", addToPlaylist = "add-to-playlist", addFolder = "add-folder"
             case addMusic = "add-music", pageBar = "page-bar", wentOffline = "went-offline", newPlaylistTrack = "new-playlist-track"
+            case notDownloaded = "not-downloaded"
         }
         let screen: Screen
         @State private var app = AppModel(store: nil)
@@ -62,6 +63,7 @@ enum LargeTextDesign {
             case .downloadArtist: sheet { DownloadSheet(title: "A Tribe Called Quest", tracks: nil) { _ in } }
             case .playOn, .playOnDevices: sheet { PlayOnSheet() }
             case .newPlaylistTrack: sheet { NewPlaylistSheet(seed: track(codec: "flac")) }
+            case .notDownloaded: NotDownloaded(noun: "album") {}.padding(16)
             case .wentOffline: RemoteBannerView()
             case .newPlaylist: sheet { NewPlaylistSheet(seed: nil) }
             case .addToPlaylist: sheet { AddToPlaylistSheet(track: track(codec: "flac")) }

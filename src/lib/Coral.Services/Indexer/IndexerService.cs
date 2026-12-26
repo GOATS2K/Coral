@@ -227,7 +227,6 @@ public partial class IndexerService : IIndexerService
         {
             _readTagged.UnionWith(analyzedTracks.Where(t => !LooseFiles.IsLoose(t)).Select(t => t.Path));
             analyzedTracks.RemoveAll(t => !LooseFiles.IsLoose(t));
-            _readAgain.UnionWith(analyzedTracks.Select(t => t.Path));
             _looseFilesReadAgain += analyzedTracks.Count;
         }
         if (analyzedTracks.Count == 0)
@@ -258,7 +257,6 @@ public partial class IndexerService : IIndexerService
                 // Stored before OwnAlbumTagged was kept, a file may turn out tagged: it is left as it is
                 _readTagged.UnionWith(more.Where(t => !LooseFiles.IsLoose(t)).Select(t => t.Path));
                 more.RemoveAll(t => !LooseFiles.IsLoose(t));
-                _readAgain.UnionWith(more.Select(t => t.Path));
                 analyzedTracks.AddRange(more);
                 storedSiblings = await Prepare(analyzedTracks, cancellationToken);
             }
@@ -325,8 +323,6 @@ public partial class IndexerService : IIndexerService
     private bool MaybeLoose(StoredFile file) =>
         !_readTagged.Contains(file.Path) && MaybeLoose(file.Tagged, file.Path, file.OwnAlbumName ?? file.AlbumName);
 
-    // Files read again for the loose files' rule, not because they changed (see InheritDate)
-    private readonly HashSet<string> _readAgain = new(StringComparer.Ordinal);
     private int _looseFilesReadAgain;
     // Files read again for that rule that turned out tagged: they stay as stored, and count as tagged siblings
     private readonly HashSet<string> _readTagged = new(StringComparer.Ordinal);
@@ -1048,7 +1044,7 @@ public partial class IndexerService : IIndexerService
         if (moved)
         {
             var oldAlbumId = existingTrack.AlbumId;
-            await InheritDate(existingTrack.Id, oldAlbumId, newAlbum, atlTrack);
+            await InheritDate(existingTrack.Id, oldAlbumId, newAlbum);
             CountMove(oldAlbumId, newAlbum.Id);
             _context.AlbumMoves.Add(new AlbumMove { Id = Guid.NewGuid(), FromAlbumId = oldAlbumId, ToAlbumId = newAlbum.Id, TrackId = existingTrack.Id });
 
@@ -1399,17 +1395,14 @@ public partial class IndexerService : IIndexerService
     private readonly HashSet<Guid> _albumsMadeThisScan = new();
 
     /// <summary>
-    /// A loose file, or one read again for the loose files' rule, moved to an album made in this scan (its own album,
-    /// or the folder album again): the album takes the added date of the album the file was on when that is older, so
-    /// it keeps its place in Recently added. An album that got its own old date back keeps that. An Unknown Album takes
+    /// A track moved to an album made in this scan, for example because its album tag changed: the album takes the added
+    /// date of the album the track was on when that is older. Its music isn't new, so it doesn't go to Recently added. An album that got its own old date back keeps that. An Unknown Album takes
     /// the oldest date also when it was there before: its tracks can come from several music folders. A track that
     /// leaves an Unknown Album for a new album brings the date of the album it was on before that.
     /// Written with the first-scan dates (WriteAlbumDates).
     /// </summary>
-    private async Task InheritDate(Guid trackId, Guid fromAlbumId, Album to, ATL.Track atlTrack)
+    private async Task InheritDate(Guid trackId, Guid fromAlbumId, Album to)
     {
-        if (!(LooseFiles.IsLoose(atlTrack) || _readAgain.Contains(atlTrack.Path)))
-            return;
         if (!UnknownAlbum.Is(to.GroupKey)
             && (!_albumsMadeThisScan.Contains(to.Id) || _albumsGivenBack.GetValueOrDefault(to.Id)?.AddedAt != null))
             return;
@@ -1998,7 +1991,6 @@ public partial class IndexerService : IIndexerService
         _albumDates.Clear();
         _albumDatesToWrite.Clear();
         _albumsMadeThisScan.Clear();
-        _readAgain.Clear();
         _readTagged.Clear();
         _looseFoldersToRead.Clear();
         var albumNames = await AlbumNamesOf(library, cancellationToken);

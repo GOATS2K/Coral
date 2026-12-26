@@ -156,4 +156,4 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 
 ## Size
 
-About 290 lines of app code, without tests and generated files: desktop 285 (65 are on this branch), server 5.
+About 290 lines of app code, without tests and generated files: desktop 285 (51 are on this branch), server 5.

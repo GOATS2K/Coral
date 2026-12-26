@@ -127,6 +127,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.queueNotice)
         }
+        .overlay(alignment: .bottom) { MixNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.mixNotice) }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
@@ -204,6 +205,7 @@ struct TabStackView: View {
                         case .mix(let id): MixPage(id: id)
                         case .albums: AlbumsLibraryPage()
                         case .artists: ArtistsLibraryPage()
+                        case .mixes: MixesPage()
                         case .labels: LabelsPage()
                         case .genres: GenresPage()
                         case .years: YearsPage()

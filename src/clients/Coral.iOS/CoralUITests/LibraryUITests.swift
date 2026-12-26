@@ -157,6 +157,9 @@ final class LibraryUITests: CoralUITestCase {
         tapButton("Library")
         open("Recently played"); shot("c-recent")
         back()
+        // The tile is under the status bar, where a tap scrolls to the top.
+        app.swipeDown()
+        settle()
         open("Tracks")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' tracks'")).firstMatch.appears(within: 20))
         settledShot("c-tracks")

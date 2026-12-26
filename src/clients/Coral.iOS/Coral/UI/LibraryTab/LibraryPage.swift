@@ -34,12 +34,20 @@ private struct LibraryTiles: View {
         let albums = app.catalog.albumOrder.albums(.added, downloaded: albumsDownloaded ? app.downloads.localAlbums : nil).count
         let artists = artistsDownloaded ? app.catalog.artistIndex.downloaded(app.downloadedArtistIds).count : app.catalog.artists.count
         let tracks = app.reachability.offline ? app.downloads.localTracks.count : app.library.total ?? l.trackCount
+        let mixes = app.mixes.list
+        let tracksTile = LibraryTile(route: .tracks, title: "Tracks", count: tracks, art: l.trackArt)
         VStack(spacing: 12) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
                 LibraryTile(route: .albums, title: "Albums", count: albums, art: l.albumArt)
                 LibraryTile(route: .artists, title: "Artists", count: artists, art: artistArt, round: true)
+                if let mixes {
+                    tracksTile
+                    LibraryTile(route: .mixes, title: "Mixes", count: mixes.count,
+                                art: Array(mixes.prefix(12).compactMap { app.catalog.artwork($0.album.id) }.uniqued().prefix(3)))
+                }
             }
-            LibraryTile(route: .tracks, title: "Tracks", count: tracks, art: l.trackArt)
+            // An older server has no Mixes: Tracks takes the row.
+            if mixes == nil { tracksTile }
         }
     }
 

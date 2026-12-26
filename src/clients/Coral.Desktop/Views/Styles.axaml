@@ -662,6 +662,14 @@
   <Style Selector="ContentPresenter:nth-child(1) > Border.tdRow">
     <Setter Property="BorderThickness" Value="0" />
   </Style>
+  <!-- The file's long values, as tall as their text. They follow other rows, so the first has a hairline too. -->
+  <Style Selector="Border.tdRow.long">
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="Padding" Value="16,12" />
+  </Style>
+  <Style Selector="ContentPresenter:nth-child(1) > Border.tdRow.long">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
   <Style Selector="TextBlock.tdValue">
     <Setter Property="FontSize" Value="15" />
     <Setter Property="Foreground" Value="{DynamicResource Secondary}" />

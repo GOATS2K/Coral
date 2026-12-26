@@ -474,8 +474,15 @@ public sealed partial class ShellViewModel
         await ShowTrackFile(first.Id, cover);
     }
 
-    /// <summary>Track details: key, BPM and mood from the track the list already loaded (no request).</summary>
-    public void ShowTrackDetails(SimpleTrackDto t) => Modal = new TrackDetailsDialog(t, AlbumArt(t.Album.Id), TrackInfo.Notation);
+    /// <summary>Track details, from the track the list already loaded. The file's name and size follow from the server.</summary>
+    public void ShowTrackDetails(SimpleTrackDto t)
+    {
+        var details = new TrackDetailsDialog(t, AlbumArt(t.Album.Id), TrackInfo.Notation);
+        Modal = details;
+        if (!Offline && Api is { } api) LoadFile(details, api).Forget();
+    }
+
+    private static async Task LoadFile(TrackDetailsDialog details, ICoralApi api) => details.File = await api.TrackFileInfo(details.Track.Id);
 
     /// <summary>Analyse again: admins, online, and tracks from 1 to 15 minutes (the server analyses only those).</summary>
     private bool CanAnalyse(SimpleTrackDto t) => IsAdmin && !Offline && t.DurationInSeconds is >= 60 and <= 15 * 60;

@@ -41,10 +41,13 @@ the tag, and does not change. There is no second copy of the ID3 code.
 
 - WAV: `ID3 ` or `id3 ` (any case), and in `LIST` of type `INFO` the entries INAM, IART, IPRD, IGNR, ICMT, ICRD, IPRT and
   ITRK. Other INFO entries (ISFT and so on) and `LIST adtl` (names of cue points) stay as they are.
-- AIFF: `ID3 `, `NAME` (title) and `AUTH` (artist). ANNO, COMT and `(c) ` stay as they are.
+- AIFF: `ID3 `, `NAME` (title), `AUTH` (artist) and `ANNO` (comment). ATL 7.22 reads ANNO as the comment. Several ANNO
+  chunks are one comment, joined by "; ": a new comment goes into the first, and the others go. COMT and `(c) ` stay as they are.
 
 **Reading.** The last ID3 chunk counts, as in the scan. A known tag it lacks comes from the other ID3 chunk, then from
-INFO or NAME and AUTH. INFO is read as UTF-8, or as Latin-1 when it isn't valid UTF-8.
+INFO or NAME, AUTH and ANNO. INFO is read as UTF-8, or as Latin-1 when it isn't valid UTF-8.
+
+**Entries of INFO.** An odd entry without its pad byte is read right when all the rest then fits. Otherwise the file is refused.
 
 **Writing.**
 
@@ -55,8 +58,10 @@ INFO or NAME and AUTH. INFO is read as UTF-8, or as Latin-1 when it isn't valid 
 - With two ID3 chunks, both stay, each with its own version and frames (one can hold Serato or Traktor data). The change
   goes into both. Known tags the older one holds also get the value Coral shows, so no old title is left. A new or
   removed cover goes into both as well.
-- INFO, NAME and AUTH get the same values, as UTF-8. A value that is already the same keeps its bytes. A WAV without INFO
-  gets one. An AIFF gets no new NAME or AUTH.
+- INFO, NAME, AUTH and ANNO get the same values, as UTF-8. A value that is already the same keeps its bytes. A WAV without INFO
+  gets one. An AIFF gets no new NAME, AUTH or ANNO.
+- A full date in INFO, or in the older ID3 chunk, stays when the tag that counts has only the start of it ("2021-05-14" and
+  "2021") and the user didn't change the date.
 - So a save of only the genre also corrects an old title that INFO still had.
 - When `LIST` or an ID3 chunk stands before `data`, the audio moves in the file. Its bytes stay the same. Cue points count
   from the start of the audio, so they stay right.
@@ -75,6 +80,8 @@ INFO or NAME and AUTH. INFO is read as UTF-8, or as Latin-1 when it isn't valid 
 | A frame that goes past the chunk; a chunk that goes past the file | Refused |
 | Any other bytes that belong to no chunk: a chunk's size is 4 bytes off, or padding stands between chunks | Refused: a whole `id3 ` chunk can stand behind them |
 | A file of 0 bytes, or too short for its header | Refused |
+| A stated size that ends before the audio | Refused: ATL finds no audio there, so nothing can check the copy |
+| Entries of INFO that don't fit, two ID3 tags in one chunk | Refused |
 | No `fmt ` or `data` (`COMM` or `SSND`), or two of one | Refused |
 | RF64, BW64, RIFX, an ID3 tag before `RIFF`, a result over 4 GB | Refused |
 
@@ -82,8 +89,8 @@ The user's 3 WAVs with junk are of that kind: ffprobe, ATL and Coral don't see t
 tag and never adds a second one.
 
 A refused file is not changed, and its changes can be saved in Coral. `ChunkFile` refuses with
-`UnsupportedTagFormatException`, so the editor and the save both show the line Coral has for this: "Coral cannot write the tags of this file.", with "Save in Coral". The exact cause goes into the exception,
-as for the other formats.
+`UnsupportedTagFormatException`, so the editor and the save both show the line Coral has for this: "Coral cannot write
+the tags of this file.", with "Save in Coral". The exact cause goes into the exception, as for the other formats.
 
 **Checks before the swap**, as for the other formats, in `TagWriter`:
 
@@ -108,10 +115,12 @@ These lines come from the server. No app has a line of its own about these types
 
 - `src/lib/Coral.Services/Tagging/ChunkFile.cs`: new
 - `src/lib/Coral.Services/Tagging/ITagFormat.cs`: the three file types
+- `src/lib/Coral.Services/Tagging/Mp3File.cs`: three helpers become internal, for `ChunkFile`
 - `src/lib/Coral.Services/Tagging/TagWriter.cs`: the length check
 - `src/lib/Coral.Services/Tagging/TagEditService.cs`: the two lines go
 - `docs/plans/tag-editor.md`: its "Formats" part
-- `tests/lib/Coral.Services.Tests/Tagging`: `TagFixtures`, `TagWriterTests`, `TagEditServiceTests`
+- `tests/lib/Coral.Services.Tests/Tagging`: `ChunkFileTests` (new), `TagFixtures`, `TagWriterTests`,
+  `TagEditServiceTests`
 
 No API, database or app code changes.
 
@@ -130,6 +139,8 @@ Tests run on files built in the test, with ffmpeg audio in 16 and 24 bit:
 - A save of only the genre on a file with INFO only, and on one with NAME and AUTH only. The bytes of the new ID3 chunk
   alone, read with `Mp3File`, hold the genre and every tag the file had. The same for an ID3 chunk without a title next to
   an INFO with one, and for a new INFO in a WAV with only ID3.
+- ANNO: read, changed and removed with the comment. A full date in INFO next to a year in ID3. An odd INFO entry without
+  its pad byte, and INFO entries that don't fit.
 - One test for each row of "Unusual files". A refused file stays as it was. For hidden tags there are three files with a
   whole `id3 ` chunk (v2.3): behind a chunk whose size is 4 too small, behind one 4 too large, and behind padding.
 - A WAV with a hidden tag and an .aiff of 0 bytes in the editor (`TagEditServiceTests`): the line shows, and "Save in Coral"
@@ -153,7 +164,7 @@ them. Please also open one saved WAV and one saved AIFF in Rekordbox and Mp3tag.
 ## Known limits
 
 - Rekordbox has no place for label, key and BPM in a WAV's INFO. It shows those only from an AIFF.
-- A title inside bext, iXML or XMP stays, because these chunks must not change.
+- A title inside bext, iXML or XMP stays, because these chunks must not change. So does a comment in an AIFF's COMT.
 
 ## Open questions
 
@@ -164,4 +175,5 @@ None that block the work. I assumed:
 
 ## Size
 
-About 290 lines of app code: 270 in `ChunkFile.cs`, 20 in the other files. About 300 lines of tests.
+Planned: about 290 lines of app code. Built: about 500, of which 480 are in `ChunkFile.cs`. The parts that took more than
+planned are INFO's entries, the two ID3 chunks and Undo. About 600 lines of tests.

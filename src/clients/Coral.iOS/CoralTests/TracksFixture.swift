@@ -7,7 +7,7 @@ import XCTest
 /// A server with `count` tracks, in the page's order ("Track 0000", …): answers trackPage and shuffle by their query.
 final class TracksServer: ClientTransport {
     struct Call: Equatable { var operation: String; var find: String?; var sort: String?; var offset: Int?; var limit: Int? }
-    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = [] }
+    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = []; var albums: [Album]?; var groups: [String] = []; var gone: String? }
     private let state: Mutex<State>
     init(count: Int) { state = Mutex(State(count: count)) }
 
@@ -15,6 +15,12 @@ final class TracksServer: ClientTransport {
     /// The calls for music: pages, the count and Shuffle.
     var tracksCalls: [Call] { calls.filter { ["TrackPage", "Shuffle"].contains($0.operation) } }
     func setCount(_ n: Int) { state.withLock { $0.count = n } }
+    /// The library's albums (none: the list fails).
+    func setAlbums(_ all: [Album]) { state.withLock { $0.albums = all } }
+    /// The queries for a label, genre, year or the compilations.
+    var groups: [String] { state.withLock { $0.groups } }
+    /// The server has no label or genre with this id any more.
+    func setGone(_ id: String?) { state.withLock { $0.gone = id } }
     func setHidden(_ ids: [String]) { state.withLock { $0.hidden = ids } }
     func hold(_ operation: String) { state.withLock { _ = $0.held.insert(operation) } }
     func release(_ operation: String) { state.withLock { _ = $0.held.remove(operation) } }
@@ -39,6 +45,17 @@ final class TracksServer: ClientTransport {
             data = try JSONEncoder().encode(Components.Schemas.TrackPageDto(total: Int32(all.count), tracks: Array(all[from..<to])))
         case "Shuffle":
             data = try JSONEncoder().encode(Array(all.shuffled().prefix(call.limit ?? 500)))
+        case "GroupTracks":
+            state.withLock { $0.groups.append(request.path ?? "") }
+            if let gone = now.gone, request.path?.contains(gone) == true {
+                return (HTTPResponse(status: .notFound, headerFields: [.contentType: "application/json"]), HTTPBody(#"{"error":"Label not found."}"#))
+            }
+            data = try JSONEncoder().encode(all)
+        case "AllAlbums" where now.albums != nil:
+            // As the generated client reads dates.
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            data = try encoder.encode(now.albums)
         case "ExcludedTracks":
             let entries = try now.hidden.map { id in
                 let track = try JSONEncoder().encode(TrackListTests.track(id, id))
@@ -82,7 +99,7 @@ class TracksTestCase: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for o in ["TrackPage", "Shuffle"] { server.release(o) }
+        for o in ["TrackPage", "Shuffle", "GroupTracks"] { server.release(o) }
         if app.api != nil { app.sessionEnded() }
         app = nil; player = nil
         UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
@@ -107,14 +124,14 @@ class TracksTestCase: XCTestCase {
 
     /// The phone loses its network. A late answer from before can't bring the app back online.
     func goOffline() async {
-        for o in ["TrackPage", "Shuffle", "GetStatus"] { server.fail(o) }
+        for o in ["TrackPage", "Shuffle", "GroupTracks", "GetStatus"] { server.fail(o) }
         await app.networkPath(up: false, mobile: false)
         XCTAssertTrue(app.offline)
     }
 
     /// The network is back, and the server answers.
     func goOnline() async {
-        for o in ["TrackPage", "Shuffle", "GetStatus"] { server.fail(o, false) }
+        for o in ["TrackPage", "Shuffle", "GroupTracks", "GetStatus"] { server.fail(o, false) }
         await app.networkPath(up: true, mobile: false)
         XCTAssertFalse(app.offline)
     }

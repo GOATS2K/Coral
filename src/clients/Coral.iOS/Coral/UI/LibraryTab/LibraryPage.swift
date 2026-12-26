@@ -16,11 +16,7 @@ struct LibraryPage: View {
             // An empty library has nothing to list.
             if !app.catalog.albums.isEmpty { LibraryRows() }
         }
-        .task(id: app.catalog.albums.count) { await app.facets.update(albums: app.catalog.albums) }
-        .task(id: app.library.source) {
-            await app.library.loadTracks()
-            await app.facets.update(tracks: app.library.tracks)
-        }
+        .task { await app.library.loadTotal() }
         .task { if app.playlists.favourites == nil { await app.playlists.load() } }
     }
 }
@@ -29,23 +25,29 @@ struct LibraryPage: View {
 
 private struct LibraryTiles: View {
     @Environment(AppModel.self) private var app
+    @DownloadedOnly("albumsDownloadedOnly") private var albumsDownloaded
+    @DownloadedOnly("artistsDownloadedOnly") private var artistsDownloaded
     let columns: Int
 
     var body: some View {
-        let l = app.facets.lists
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
-            LibraryTile(route: .albums, title: "Albums", count: app.catalog.albums.count, art: l.albumArt)
-            LibraryTile(route: .artists, title: "Artists", count: app.catalog.artists.count, art: artistArt, round: true)
-            LibraryTile(route: .tracks, title: "Tracks", count: app.library.tracks?.count, art: l.trackArt)
-            LibraryTile(route: .mixes, title: "Mixes", count: app.facets.mixes?.count,
-                        art: (app.facets.mixes ?? []).prefix(12).compactMap { app.catalog.artwork($0.album.id) }.uniqued().prefix(3).map { $0 })
+        let l = app.catalog.facets.lists
+        // The counts of what the pages list, with their Downloaded only.
+        let albums = app.catalog.albumOrder.albums(.added, downloaded: albumsDownloaded ? app.downloads.localAlbums : nil).count
+        let artists = artistsDownloaded ? app.catalog.artistIndex.downloaded(app.downloadedArtistIds).count : app.catalog.artists.count
+        let tracks = app.reachability.offline ? app.downloads.localTracks.count : app.library.total ?? l.trackCount
+        VStack(spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
+                LibraryTile(route: .albums, title: "Albums", count: albums, art: l.albumArt)
+                LibraryTile(route: .artists, title: "Artists", count: artists, art: artistArt, round: true)
+            }
+            LibraryTile(route: .tracks, title: "Tracks", count: tracks, art: l.trackArt)
         }
     }
 
-    /// The artists played most on this phone, else the first with a picture.
+    /// The artists played most on this phone, then the first with a picture.
     private var artistArt: [Artwork] {
         let ranked = app.listening.rankedArtists.prefix(12).compactMap { app.catalog.artistIndex.byId[$0]?.cover }
-        return Array((ranked + app.catalog.artists.lazy.filter { $0.albums.count > 2 }.compactMap(\.cover).prefix(6)).uniqued().prefix(3))
+        return Array((ranked + app.catalog.artists.lazy.compactMap(\.cover).prefix(6)).uniqued().prefix(3))
     }
 }
 
@@ -109,7 +111,8 @@ private struct LabelShelf: View {
     @Environment(Accent.self) private var accent
 
     var body: some View {
-        let labels = app.facets.lists.labels
+        let labels = app.catalog.facets.lists.labels
+        let shelf = app.catalog.facets.shelf(downloaded: app.reachability.offline ? app.downloads.localAlbums : nil)
         if !labels.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
@@ -123,7 +126,7 @@ private struct LabelShelf: View {
                 .padding(.bottom, 12)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(shelf(labels)) { LabelCard(label: $0) }
+                        ForEach(shelf) { LabelCard(label: $0) }
                     }
                     .scrollTargetLayout()
                     .padding(.horizontal, 16).padding(.vertical, 20)
@@ -133,19 +136,13 @@ private struct LabelShelf: View {
             }
         }
     }
-
-    /// The 20 biggest; offline, the ones with music on the phone come first.
-    private func shelf(_ labels: [AlbumGroup]) -> [AlbumGroup] {
-        guard app.reachability.offline else { return Array(labels.prefix(20)) }
-        return Array((labels.filter { !app.greyed(group: $0) } + labels.filter { app.greyed(group: $0) }).prefix(20))
-    }
 }
 
 private struct LabelCard: View {
     @Environment(AppModel.self) private var app
     let label: AlbumGroup
     var body: some View {
-        Button { app.nav.path.append(.label(label.name)) } label: {
+        Button { app.nav.path.append(.group(label.key, label.name)) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 GroupArt(artworks: label.artworks, size: 132, radius: 12)
                     .modifier(CardShadow(enabled: !label.artworks.isEmpty))
@@ -157,7 +154,7 @@ private struct LabelCard: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("\(label.name), \(label.countText)")
-        .greyed(app.greyed(group: label))
+        .greyed(app.greyed(group: label.key))
     }
 }
 
@@ -174,11 +171,6 @@ struct GroupArt: View {
     }
 }
 
-extension AppModel {
-    /// Offline, a label, genre or year with nothing on the phone.
-    func greyed(group: AlbumGroup) -> Bool { reachability.offline && !group.albums.contains { downloads.hasAlbum($0.id) } }
-}
-
 extension Sequence where Element == Artwork {
     func uniqued() -> [Artwork] {
         var seen = Set<String>()
@@ -191,16 +183,17 @@ extension Sequence where Element == Artwork {
 private struct LibraryRows: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        let l = app.facets.lists
+        let l = app.catalog.facets.lists
+        let compilations = l.groups[.compilations]
         let downloads = app.downloads.localAlbums.count
         VStack(spacing: 0) {
-            if !l.compilations.isEmpty {
-                LibraryRow(route: .compilations, title: "Compilations", detail: plural(l.compilations.count, "album"), art: l.compilations.lazy.compactMap(\.artworks).first)
+            if let compilations {
+                LibraryRow(route: .group(.compilations, "Compilations"), title: "Compilations", detail: compilations.countText, art: compilations.artworks.first)
             }
             if !l.genres.isEmpty {
                 LibraryRow(route: .genres, title: "Genres", detail: plural(l.genres.count, "genre"), symbol: "guitars")
             }
-            if let newest = l.years.first, let oldest = l.years.last {
+            if let newest = l.decades.first?.years.first, let oldest = l.decades.last?.years.last {
                 LibraryRow(route: .years, title: "Years", detail: newest.name == oldest.name ? newest.name : "\(oldest.name) to \(newest.name)", symbol: "calendar")
             }
             LibraryRow(route: .playlist, title: "Favourites", detail: favourites, symbol: "heart")

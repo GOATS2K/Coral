@@ -433,6 +433,16 @@ class CoralUITestCase: XCTestCase {
         XCTFail("no tappable \"\(label)\" button")
     }
 
+    /// Opens a page of the Library tab by its tile: "Albums", "Artists" or "Tracks".
+    func openLibrary(_ page: String, timeout: TimeInterval = 20) {
+        let tile = app.buttons["library-" + page.lowercased()]
+        tapButton("Library", timeout: timeout)
+        // The tab opens on the page it was left on: a second tap goes to the overview.
+        if !tile.appears(within: 3) { tapButton("Library") }
+        tapWhenReady(tile, timeout: timeout, "\(page) in Library")
+        XCTAssertTrue(app.buttons["Back to Library"].firstMatch.appears(within: 10), "\(page) didn't open")
+    }
+
     /// Taps the page bar's back button ("Back to <previous page>") that is on screen.
     func tapBack(timeout: TimeInterval = 10) {
         let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '"))

@@ -28,11 +28,10 @@ struct LibraryShell<Content: View, Trailing: View>: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             PageBar(back: app.backTitle(route, in: section), title: scrolled ? title : nil, frosted: scrolled, trailing: trailing)
         }
-        .background { AppBackground(active: app.nav.tab == section && app.nav.stacks[section]!.routes.last == route, glow: false) }
+        .background { AppBackground(active: app.nav.tab == section && app.nav.stacks[section]!.routes.last == route) }
+        .background { FirstScanWatch(section: section, route: route) }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
-        // A launch can open this page before the overview.
-        .task(id: app.catalog.albums.count) { await app.facets.update(albums: app.catalog.albums) }
     }
 }
 
@@ -84,9 +83,8 @@ struct FindField: View {
 struct GroupRow: View {
     @Environment(AppModel.self) private var app
     let group: AlbumGroup
-    let route: Route
     var body: some View {
-        Button { app.nav.path.append(route) } label: {
+        Button { app.nav.path.append(.group(group.key, group.name)) } label: {
             HStack(spacing: 12) {
                 GroupArt(artworks: group.artworks, size: 48, radius: 8)
                 VStack(alignment: .leading, spacing: 0) {
@@ -101,6 +99,6 @@ struct GroupRow: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel("\(group.name), \(group.countText)")
-        .greyed(app.greyed(group: group))
+        .greyed(app.greyed(group: group.key))
     }
 }

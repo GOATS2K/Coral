@@ -79,8 +79,8 @@ final class AppModel {
         load: { [weak self] in await Task { await self?.loadLibrary() ?? false }.value })
     /// Shuffle, Play and a row on the Tracks page.
     let trackShuffle = TrackShuffle()
-    /// Labels, genres, years and mixes (the Library tab).
-    let facets = LibraryFacets()
+    /// Play and Shuffle for a label, genre or year.
+    let groupPlay = GroupPlay()
     /// The downloaded music shown while offline, and the saved album list and details it's built from.
     let offlineLibrary: OfflineLibrary
     /// Where the history, album details, lists and playlists are saved (nil: nothing is loaded or saved).
@@ -116,13 +116,11 @@ final class AppModel {
         case .userPlaylist(let id): playlists.list?.first { $0.id == id }?.name ?? "Playlist"
         case .albums: "Albums"
         case .artists: "Artists"
-        case .mixes: "Mixes"
         case .labels: "Labels"
         case .genres: "Genres"
         case .years: "Years"
-        case .compilations: "Compilations"
         case .downloaded: "Downloads"
-        case .label(let name), .genre(let name), .year(let name): name
+        case .group(_, let name): name
         }
     }
 
@@ -165,6 +163,7 @@ final class AppModel {
         playlists.app = self
         library.app = self
         trackShuffle.app = self
+        groupPlay.app = self
         offlineLibrary.app = self
         listeningRestore.app = self
         #if DEBUG
@@ -183,6 +182,7 @@ final class AppModel {
             for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("analysisNotice") {
                 UserDefaults.standard.removeObject(forKey: k)
             }
+            nav.reset()   // Library opens on its overview
             server = ""; username = ""
             clearHistory()
             // The tests start with no history, also after a sign-in.
@@ -471,6 +471,8 @@ final class AppModel {
         return true
     }
     func greyed(track id: String) -> Bool { reachability.offline && !hasFiles(track: id) }
+    /// A label, genre or year with nothing on the phone.
+    func greyed(group key: GroupKey) -> Bool { reachability.offline && !catalog.facets.onPhone(downloads.localAlbums).contains(key) }
     func greyed(artist id: String) -> Bool { reachability.offline && !hasFiles(artist: id) }
 }
 

@@ -67,18 +67,6 @@ struct TrackMenuItems: View {
         // Track details: key, BPM and mood, in its own group before Don't recommend (as on web).
         Divider()
         Button { app.nav.trackDetails = track } label: { Label("Track details", systemImage: "pianokeys") }
-        // A track of 30 minutes or more is on Mixes unless the user took it off.
-        if Int(track.durationInSeconds) >= LibraryFacets.mixSeconds {
-            let off = app.facets.notMixes.contains(track.id)
-            Button {
-                withAnimation(Theme.ease) {
-                    if off {
-                        app.facets.addToMixes(track)
-                        app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(track.album.id), text: "Added to Mixes")
-                    } else { app.facets.removeFromMixes(track) }
-                }
-            } label: { Label(off ? "Add to Mixes" : "Remove from Mixes", systemImage: off ? "plus.circle" : "minus.circle") }
-        }
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()

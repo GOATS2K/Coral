@@ -25,7 +25,7 @@ I then opened the pages and sheets one by one. "Fix" is in this task. "Later" is
 | Play on | Rows have a fixed height and names are cut. The sheet does not scroll, so with more devices AirPlay would end up off the screen (from the code; I had one device) | Fix |
 | Search | The four scopes are "…", "…", "A…", "…" | Fix |
 | Settings, your account | The name is cut by the card's top edge and touches the row below | Fix |
-| Settings rows | The icon tile grows to 69pt, so words break ("Ap-pear-ance") | Fix |
+| Settings rows | The icon tile and the arrow leave too little room for the title, so words break ("Ap-pear-ance", "Downl-oads") | Fix |
 | Playback "Load ahead", Sound analysis "Tracks at once" | Words break into pieces ("Loa-d ahe-ad") | Fix |
 | Downloads settings | "New downloads": the first line is centred | Fix |
 | Add to playlist, New playlist, Add folder, Add music, Track details | The sheet has no title: the room for it is 0 | Fix |
@@ -89,8 +89,13 @@ All follow what the app does already: at the accessibility sizes, things beside 
 - **Search**: the scopes keep their full words in a row that scrolls sideways.
 - **Sheet titles**: `SheetTitle` moves to its own line under the buttons. The five sheets share one `SheetBar`, which replaces
   their five copies of it.
-- **Settings**: the account card gets a minimum height of 76pt. The icon tile stops growing at 44pt. "New downloads"
-  is aligned left.
+- **Settings rows** (`SettingsLink`): at the accessibility sizes the icon and the arrow stand on a line of their own. The title goes
+  under them, across the whole row, then the value. The icon tile stops growing at 44pt, and the hairline starts at 16pt.
+  - Measured at the largest body size (53pt): "Appearance" is 273pt wide and "Downloads" 253pt. On an SE the row has 313pt inside its margins.
+    A smaller tile beside the title leaves about 210pt. With no tile, the arrow still leaves about 270pt, so both have to move.
+  - "recommendations" is 406pt, wider than the screen. The title "Hidden from recommendations" stops growing at accessibility 3
+    (40pt, about 306pt), so its words stay whole too.
+- **Settings, the rest**: the account card gets a minimum height of 76pt. "New downloads" is aligned left.
 - **Page bar**: with a title in the bar, back is only its chevron. VoiceOver still says "Back to Home". The trailing buttons
   sit in one row. I check if + and ··· are also stacked at the default size on main.
 - **Up next**: the number's width grows with the text, as on the album page.
@@ -116,6 +121,8 @@ No line changes.
 
 - **Shot cases**: one for each fixed place at the largest text, in light and dark. `ViewShots` gets `CORAL_SHOT_SIZE=375x667`, which
   shoots in a window of that size. The download sheet has three: one track, a lossless album with AAC, and an artist.
+  The Settings case shows every row with an icon at SE size. It passes only when each word is whole, "Appearance", "Downloads"
+  and "recommendations" too.
 - **The same at the default size**: the existing cases before and after, compared pixel by pixel. New cases for the download sheet, Play on,
   More options, Queue and the header, shot on main too.
 - **UI**, new `LargeTextUITests` with the largest text: the download sheet's button can be tapped and the download starts; More
@@ -143,4 +150,4 @@ None. I assume that the largest text is judged at the SE's normal size, without 
 
 ## Size
 
-About 230 lines of app code, without tests, previews and docs. About 45 are the two named bugs.
+About 240 lines of app code, without tests, previews and docs. About 45 are the two named bugs.

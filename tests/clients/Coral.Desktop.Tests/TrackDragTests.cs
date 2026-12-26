@@ -190,6 +190,35 @@ public class TrackDragTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task APlaylistRowGoesByItsHandleTooAndTheQueuesHandleOnlyChangesPlaces()
+    {
+        using var ui = await Open();
+        await Grab(ui.Row("Track 1"));
+        Assert.Equal("Track 1", ui.Shell.Dragged?.Text);
+        await ui.LetGo();
+        Assert.Equal(["List 1: Track 1"], _adds);
+
+        ui.Shell.Player.Play(_tracks.Select(t => new QueueItem(t, null)).ToList(), 0);
+        ui.Shell.GoQueueCommand.Execute(null);
+        await Pump(() => ui.Window.GetVisualDescendants().OfType<QueueView>().Any(q => q.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("tr")) == 5));
+        await Grab(ui.Row("Track 3"));
+        Assert.Null(ui.Shell.Dragged);
+        await ui.LetGo();
+        Assert.Single(_adds);
+
+        // The handle shows while the mouse is over the row
+        async Task Grab(Button row)
+        {
+            ui.Window.MouseMove(ui.At(row, 200));
+            await Pump(() => false, 50);
+            var handle = row.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("handle"));
+            Assert.True(handle.IsEffectivelyVisible);
+            ui.Press(handle);
+            await ui.Move(ui.At(ui.Pinned("List 1")));
+        }
+    }
+
+    [AvaloniaFact]
     public async Task AGreyedRowNeverGoesToAPlaylistAndStillChangesPlaces()
     {
         using var ui = await Open();

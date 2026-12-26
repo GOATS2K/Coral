@@ -74,8 +74,8 @@ public sealed class TrackDrag
         if (source.FindAncestorOfType<Button>(includeSelf: true) is not { } button || source.FindAncestorOfType<TextBox>(includeSelf: true) is not null) return null;
         if ((button.Name is "CoverButton" or "TitleButton") && button.FindAncestorOfType<PlayerBar>() is not null) return shell.Player.Current is { } playing ? shell.DragOf(playing.Track) : null;
         if (!button.Classes.Contains("tr")) return null;
-        // The Queue page's handle only changes places
-        if (source.FindAncestorOfType<Border>(includeSelf: true)?.Classes.Contains("handle") == true) return null;
+        // The Queue page's handle only changes places. A playlist row has one too, and goes by it as by the rest of the row.
+        if (button.DataContext is TrackRowViewModel { QueueId: not null } && source.FindAncestorOfType<Border>(includeSelf: true)?.Classes.Contains("handle") == true) return null;
         return button.DataContext switch
         {
             TrackRowViewModel { Gone: false } row when row.Track.Id != Guid.Empty => shell.DragOf(row),

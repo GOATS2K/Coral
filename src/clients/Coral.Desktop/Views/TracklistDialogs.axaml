@@ -23,7 +23,8 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:PickRow">
                 <Button Classes="plain tr" Command="{Binding PickCommand}" AutomationProperties.Name="{Binding Row.Title}" AutomationProperties.HelpText="{Binding Row.Subtitle}">
-                  <Grid ColumnDefinitions="40,*,Auto,Auto" ColumnSpacing="16">
+                  <!-- The check has its place on every row, so the key and BPM stay in line. -->
+                  <Grid ColumnDefinitions="40,*,Auto,18" ColumnSpacing="16">
                     <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Row.Cover}" Edge="{DynamicResource ArtEdge}" EmptyIsNoCover="True" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                       <TextBlock Classes="t15 title" Text="{Binding Row.Title}" />

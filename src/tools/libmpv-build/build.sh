@@ -192,7 +192,7 @@ meson_dep() {
 # $1: FFmpeg's build directory
 check_decoders() {
     local missing
-    missing=$(comm -23 <(tr ',' '\n' <<<"$decoders" | LC_ALL=C sort) \
+    missing=$(LC_ALL=C comm -23 <(tr ',' '\n' <<<"$decoders" | LC_ALL=C sort) \
         <(sed -n 's/^#define CONFIG_\(.*\)_DECODER 1$/\1/p' "$1/config_components.h" | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort))
     [ -z "$missing" ] && return 0
     echo "FFmpeg's configure left out these decoders of audio-decoders.txt:" $missing >&2

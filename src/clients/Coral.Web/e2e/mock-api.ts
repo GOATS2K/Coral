@@ -292,6 +292,8 @@ function playlistRoutes(): Routes {
   ]
 }
 
+export const lastFmPage = 'https://www.last.fm/api/auth/?api_key=k&token=t'
+
 const missing = 'That folder doesn\'t exist on the server.'
 
 /** An added folder as the server answers it: its scan waits. With gpuOffer the server holds it. */
@@ -366,6 +368,19 @@ function userRoutes(server: MockServer): Routes {
       return { status: 202 }
     }],
     ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
+    // Last.fm: server.lastFm is the status. The page the user allows Coral on is lastFmPage.
+    ['GET', /^\/api\/integrations\/lastfm$/, () => ({ json: server.lastFm })],
+    ['POST', /^\/api\/integrations\/lastfm\/connect$/, () => {
+      if (server.lastFmAway) return { status: 424, json: { error: 'Couldn’t reach Last.fm. Try again.' } }
+      server.lastFm = { ...server.lastFm, state: 'Waiting' }
+      return { json: { url: lastFmPage } }
+    }],
+    ['POST', /^\/api\/integrations\/lastfm\/recent-plays$/, (_, body) => {
+      server.lastFmAnswers.push((body as S['LastFmRecentPlaysRequest']).send)
+      server.lastFm = { ...server.lastFm, recentPlays: null }
+      return { status: 204 }
+    }],
+    ['DELETE', /^\/api\/integrations\/lastfm$/, () => { server.lastFm = { state: 'NotConnected', recentDays: 14 }; return { status: 204 } }],
     // The NVIDIA GPU files: server.gpu is the status; server.gpuCalls lists the actions in order.
     ['GET', /^\/api\/gpu$/, () => ({ json: server.gpu })],
     ['POST', /^\/api\/gpu\/download$/, () => {
@@ -473,6 +488,9 @@ export class MockServer {
   /** Sound analysis: up to date unless a test sets another status (analysisStatus). */
   analysis: S['SoundAnalysisStatusDto'] = analysisStatus(9, 0)
   /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */
+  lastFm: S['LastFmDto'] = { state: 'Unavailable', recentDays: 14 }
+  lastFmAway = false
+  lastFmAnswers: boolean[] = []
   gpu: S['GpuStatusDto'] = gpuStatus('None')
   /** Adding music folders answers gpuOffer. */
   gpuOffer = false

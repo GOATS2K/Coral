@@ -2,7 +2,8 @@ name: Server zip
 
 # One standalone server zip (src/server/Coral.Api/Packaging/package.sh) and its check, for one RID. The Release workflow
 # calls it once per RID, each after its platform's libmpv and ffmpeg programs were built and verified, so one
-# platform's missing runner doesn't stop the others. It gets no secrets.
+# platform's missing runner doesn't stop the others. Its only secret is Coral's Last.fm key, on a tag and only in the
+# step that builds.
 on:
   workflow_call:
     inputs:
@@ -22,6 +23,12 @@ on:
         description: the Mac for osx-arm64 and osx-x64 (Release's version job)
         type: string
         default: macos-latest
+    secrets:
+      LASTFM_API_KEY:
+        description: Coral's own Last.fm key, with its secret. Empty but for a tag; the build then has no Last.fm.
+        required: false
+      LASTFM_SHARED_SECRET:
+        required: false
 
 permissions:
   contents: read
@@ -49,9 +56,13 @@ jobs:
           # For licenses/SOURCES.txt: a pull request's own commit (its merge commit is not kept).
           CORAL_SOURCE_REPO: ${{ github.repository }}
           CORAL_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Read by Directory.Build.targets. In no other step.
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
         run: |
           src/server/Coral.Api/Packaging/package.sh ${{ inputs.rid }} ${{ inputs.version }} \
             "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/package"
+          echo "Last.fm key in ${{ inputs.rid }}: $([ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_SHARED_SECRET" ] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-${{ inputs.rid }}
@@ -127,6 +138,8 @@ jobs:
           src/clients/Coral.Desktop/Packaging/sign-macos.sh sign-folder "${folder%/}" adhoc-hardened
           src/clients/Coral.Desktop/Packaging/sign-macos.sh verify-folder "${folder%/}" adhoc-hardened
       - name: Check the zip
+        env:
+          LASTFM: ${{ secrets.LASTFM_API_KEY != '' && secrets.LASTFM_SHARED_SECRET != '' && 'yes' || 'no' }}
         run: |
           python=python3
           command -v python3 >/dev/null || python=python
@@ -137,4 +150,4 @@ jobs:
           # Windows paths for Windows' Python (Git Bash doesn't turn every POSIX path argument into one).
           if command -v cygpath >/dev/null; then folder=$(cygpath -w "$folder"); media=$(cygpath -w "$media"); fi
           "$python" -I src/server/Coral.Api/Packaging/check-server.py "$folder" tests/Content "$media" \
-            --analysis "$analysis"
+            --analysis "$analysis" --lastfm "$LASTFM"

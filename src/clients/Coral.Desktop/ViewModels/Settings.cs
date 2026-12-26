@@ -27,6 +27,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         HasArtistNames = shell.IsAdmin;
         AccountLine = Host;
         _openedOn = shell.Api;
+        LastFm = new LastFmViewModel(shell);
         shell.PropertyChanged += (_, e) =>
         {
             // A page of a library that was closed (switched or signed out) loads nothing more.
@@ -85,6 +86,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// </summary>
     public bool ShowServerUpdate => HasServerUpdate && !Shell.OnThisComputer;
 
+    /// <summary>Settings › Last.fm: the user's account there.</summary>
+    public LastFmViewModel LastFm { get; }
+
     /// <summary>Settings › Updates: this app's own updates.</summary>
     public UpdatesViewModel Updates => Shell.Updates;
 
@@ -127,7 +131,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         var load = ++_serverLoad;
         ServerRows = ServerRowsState.Loading;
-        var version = LoadServerVersion();
+        var version = Task.WhenAll(LoadServerVersion(), LastFm.Load());
         try
         {
             await LoadAccount();

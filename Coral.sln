@@ -29,8 +29,6 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Coral.Dto.Tests", "tests\li
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Coral.PluginBase", "src\plugins\Coral.PluginBase\Coral.PluginBase.csproj", "{1F37196D-99DB-4C17-B598-AAD337606DAD}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Coral.Plugin.LastFM", "src\plugins\Coral.Plugin.LastFM\Coral.Plugin.LastFM.csproj", "{6AD003D4-E65E-4C69-A507-133DAF523FFF}"
-EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Coral.PluginHost", "src\plugins\Coral.PluginHost\Coral.PluginHost.csproj", "{9BCC4141-72C8-4CB1-9569-F8514688DAF2}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Coral.Events", "src\lib\Coral.Events\Coral.Events.csproj", "{DD11F27F-59D4-48C1-A9FB-41838BA8DC42}"
@@ -211,18 +209,6 @@ Global
 		{1F37196D-99DB-4C17-B598-AAD337606DAD}.Release|x64.Build.0 = Release|Any CPU
 		{1F37196D-99DB-4C17-B598-AAD337606DAD}.Release|x86.ActiveCfg = Release|Any CPU
 		{1F37196D-99DB-4C17-B598-AAD337606DAD}.Release|x86.Build.0 = Release|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Debug|x64.Build.0 = Debug|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Debug|x86.Build.0 = Debug|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Release|Any CPU.Build.0 = Release|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Release|x64.ActiveCfg = Release|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Release|x64.Build.0 = Release|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Release|x86.ActiveCfg = Release|Any CPU
-		{6AD003D4-E65E-4C69-A507-133DAF523FFF}.Release|x86.Build.0 = Release|Any CPU
 		{9BCC4141-72C8-4CB1-9569-F8514688DAF2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{9BCC4141-72C8-4CB1-9569-F8514688DAF2}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9BCC4141-72C8-4CB1-9569-F8514688DAF2}.Debug|x64.ActiveCfg = Debug|Any CPU

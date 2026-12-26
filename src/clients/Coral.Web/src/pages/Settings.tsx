@@ -20,6 +20,7 @@ import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
 import { GpuFilesDialog } from '../ui/GpuOffer'
 import * as I from '../ui/icons'
+import { LastFm } from '../ui/LastFm'
 import { Page } from '../ui/Shell'
 
 /** Settings and its pages: a 640px column of cards under the h1. */
@@ -221,6 +222,7 @@ export function Settings() {
             <Toggle title="Show BPM" on={showBpm} onChange={setShowBpm} />
           </Card>
         </Group>
+        <LastFm />
         <AboutGroup app={app.data ?? ''} server={server.data?.text ?? ''} update={server.data?.update} />
         <button className="card-button" onClick={() => void signOut()}><span className="label">Sign out</span></button>
       </div>

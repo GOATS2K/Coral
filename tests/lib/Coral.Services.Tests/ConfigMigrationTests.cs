@@ -35,6 +35,7 @@ public sealed class ConfigMigrationTests : IDisposable
             "UpdateCheck.Enabled",
         ]),
         [6] = new(Added: ["Listen.Address", "Listen.Port"]),
+        [7] = new(Added: ["LastFm.ApiKey", "LastFm.SharedSecret"]),
     };
 
     private sealed record VersionSettings(string[]? Added = null, string[]? Removed = null);
@@ -117,7 +118,7 @@ public sealed class ConfigMigrationTests : IDisposable
         // The new settings are there with the model's defaults, and nothing else is added.
         var defaults = JsonSerializer.SerializeToNode(new ServerConfiguration())!.AsObject();
         var addedPaths = Leaves(after).Select(l => l.Path).Except(Leaves(before).Select(l => l.Path)).Order().ToList();
-        Assert.Equal(SettingsPerVersion[5].Added!.Concat(SettingsPerVersion[6].Added!).Order(), addedPaths);
+        Assert.Equal(SettingsPerVersion[5].Added!.Concat(SettingsPerVersion[6].Added!).Concat(SettingsPerVersion[7].Added!).Order(), addedPaths);
         foreach (var path in addedPaths)
             Assert.True(JsonNode.DeepEquals(Find(defaults, path), Find(after, path)), $"{path} isn't the default");
         Assert.True((bool)after["Auth"]!["LocalNetworkSignIn"]!);
@@ -132,7 +133,7 @@ public sealed class ConfigMigrationTests : IDisposable
         // The backup is the old file, owner-only like config.json, and no temp files are left.
         var backup = Path.Combine(_folder, "config.v4.json.bak");
         Assert.Equal(V4File, File.ReadAllText(backup));
-        Assert.Equal(new[] { backup, Path.Combine(_folder, "config.v5.json.bak"), ConfigFile }.Order(),
+        Assert.Equal(new[] { backup, Path.Combine(_folder, "config.v5.json.bak"), Path.Combine(_folder, "config.v6.json.bak"), ConfigFile }.Order(),
             Directory.GetFiles(_folder).Order());
         if (!OperatingSystem.IsWindows())
         {
@@ -228,7 +229,7 @@ public sealed class ConfigMigrationTests : IDisposable
         new ConfigMigration(5, ConfigFile).Migrate();
 
         var after = ReadConfig();
-        Assert.Equal(6, (int)after["ConfigVersion"]!);
+        Assert.Equal(ServerConfiguration.CurrentVersion, (int)after["ConfigVersion"]!);
         Assert.Equal("Network", (string)after["Listen"]!["Address"]!);
         Assert.Equal(5000, (int)after["Listen"]!["Port"]!);
         Assert.Equal("/data", (string)after["Paths"]!["Data"]!);
@@ -249,12 +250,12 @@ public sealed class ConfigMigrationTests : IDisposable
     }
 
     [Fact]
-    public void Migrate_V6File_IsNotWrittenAgain()
+    public void Migrate_V7File_IsNotWrittenAgain()
     {
-        File.WriteAllText(ConfigFile, """{ "ConfigVersion": 6, "Paths": { "Data": "/data" } }""");
+        File.WriteAllText(ConfigFile, """{ "ConfigVersion": 7, "Paths": { "Data": "/data" } }""");
         var written = File.GetLastWriteTimeUtc(ConfigFile);
 
-        new ConfigMigration(6, ConfigFile).Migrate();
+        new ConfigMigration(7, ConfigFile).Migrate();
 
         Assert.Equal(written, File.GetLastWriteTimeUtc(ConfigFile));
         Assert.Equal([ConfigFile], Directory.GetFiles(_folder));

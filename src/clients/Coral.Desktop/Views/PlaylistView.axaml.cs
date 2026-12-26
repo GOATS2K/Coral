@@ -40,7 +40,7 @@ public partial class PlaylistView : UserControl
         _rows.AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
         _rows.AddHandler(PointerMovedEvent, OnMove, RoutingStrategies.Tunnel, handledEventsToo: true);
         _rows.AddHandler(PointerReleasedEvent, OnRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
-        _rows.AddHandler(PointerCaptureLostEvent, (_, _) => EndDrag(), RoutingStrategies.Bubble, handledEventsToo: true);
+        _rows.AddHandler(PointerCaptureLostEvent, (_, _) => EndDrag(), RoutingStrategies.Direct, handledEventsToo: true);
         _rows.AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         DetachedFromVisualTree += (_, _) => EndDrag();
     }

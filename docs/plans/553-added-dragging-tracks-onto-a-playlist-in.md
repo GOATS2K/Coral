@@ -22,6 +22,10 @@ of Add to playlist.
 - **From:** every track list (album, artist, playlist, More like this, Favourites, Recently played, Tracks, Search,
   Queue, Up next), and the player bar's title and cover. A picked row takes the whole pick, in list order. Another row
   takes itself. Mouse and pen; touch keeps press and hold.
+- **Mixes:** on the mix page and in the tracklist panel, a tune that is in the library drags as that track, a "Maybe" too
+  (as "Play this track" in its menu). While a mix plays, the player bar shows the tune of the moment, and that tune drags.
+- **These never drag:** a tune the library doesn't have ("ID - ID", or a name alone), in the list and in the player bar. A
+  greyed row whose track is gone. The rows in the "Choose track" and "Change track" dialogs. A press in a tune's time field.
 - **In the hand:** the cover and the title, or "4 tracks".
 - **The playlist under the pointer:** an accent ring and the Tile fill.
 - **Can't take tracks:** Favourites and Recently played go to .4 during a drag. Every other playlist in the sidebar takes tracks.
@@ -38,20 +42,24 @@ No new words. These lines get a new place:
 
 - Desktop, offline, over a playlist: — → "You’re offline" / "You can change playlists when you’re back online."
 - Web, offline, over a playlist: — → "Can’t reach the server."
-- Web, an add that fails (also from the menu): — → "Couldn’t reach the server."
+- Web, an add that fails (also from the menu): — → the server's message, for example "Playlist or track not found." With no
+  answer from the server: — → "Couldn’t reach the server." Desktop does this today.
 
 ## Web: the browser's own drag, as Queue and Up next
 
 - `state/trackDrag.ts`: `startTrackDrag(e, tracks)` sets the atom, gives the browser the chip as the drag image and
   removes the link a title or cover carries. The end of the drag clears the atom.
-- `ui/TrackRow.tsx`: every row can be dragged with a mouse or pen. A press with Shift, Ctrl or ⌘ already stops a drag.
+- `ui/TrackRow.tsx`: a row can be dragged with a mouse or pen, unless it has the new `noDrag`. A press with Shift, Ctrl or ⌘ already stops a drag.
   Queue and Up next keep their own drag for the order.
+- `ui/Tracklist.tsx`: `noDrag` on tunes without a `track` (their row has a made-up track with the tune's id, which the server
+  refuses), on a row while its time is edited, and on the dialog's rows. Greyed rows are `GoneRow`, which has no drag.
 - `pages/Queue.tsx`, `ui/NowPlaying.tsx`: `effectAllowed` becomes `copyMove`, else a playlist can't take the row.
-- `ui/Player.tsx`: the title and the cover.
+- `ui/Player.tsx`: the title and the cover, with the tune's track while a mix plays.
 - `ui/TrackDrag.tsx`: a playlist row takes the drop through `addTracksToPlaylist`.
 - `ui/Shell.tsx`: the Playlists icon opens the list. The sidebar's list scrolls near its edges. Checked: Chromium does
   that itself, Firefox doesn't.
-- `lib/menus.tsx`: the toast when an add fails.
+- `lib/menus.tsx`: the toast when an add fails, with the `APIError`'s message. The API client already puts the server's
+  message there, or "Couldn’t reach the server." when nothing answers.
 
 ## Desktop: Avalonia's DragDrop
 
@@ -72,6 +80,9 @@ How:
 - Rows that reorder (a playlist, Up next) keep Coral's pointer drag inside their list. Once the pointer is 20px left of
   the list, `TrackDrag` takes over, and the list drops its line. The Queue's handles only reorder; the rest of a Queue
   row drags to a playlist.
+- What a row gives: a `TrackRowViewModel` its track, a `TuneRowViewModel` its tune's track. With `Gone` set, or without a
+  library track, `TrackDrag` never starts, also when a greyed playlist row is pulled left of its list. That row still
+  reorders as now.
 - `Views/MainWindow.axaml.cs`: a plain press on a picked row clears the pick today, so a pick could never be dragged. It
   will clear on release, unless a drag began. A press on any other row clears it as now.
 - `ViewModels/TrackDrag.cs`: the dragged tracks and the drop, through `AddToPlaylist`. The Tracks page loads picked rows
@@ -85,11 +96,13 @@ How:
 ## Tests
 
 - Web, new `e2e/track-drag.spec.ts` (tagged `@firefox`): one track, a pick in list order, title, cover, Undo, Queue and Up
-  next rows, Escape (Chromium), letting go elsewhere, offline, a failed add, the narrow sidebar, scrolling. A click, double
-  click, Shift and Ctrl still do what they did. Run with it: `picking`, `playlist`, `toast`, `resizable-bars`, `tracks`,
+  next rows, Escape (Chromium), letting go elsewhere, offline, a failed add, the narrow sidebar, scrolling. A mix: a known
+  tune drags, a tune by name and "ID - ID" don't, the time field still takes the mouse. A failed add shows the server's
+  message for a 404 and "Couldn’t reach the server." without an answer. A click, double click, Shift and Ctrl still do what they did. Run with it: `picking`, `playlist`, `toast`, `resizable-bars`, `tracks`,
   `search`, `mixes`.
-- Desktop, new `TrackDragTests`: the same cases, plus a reorder and a press on a picked row. Run with it: `PickRows`,
-  `PlaylistReorder`, `Offline`, `ResizableBars`, `Tablet` and the Up next tests.
+- Desktop, new `TrackDragTests`: the same cases, plus a reorder, a press on a picked row, and a greyed row that
+  reorders and never reaches another playlist. Run with it: `PickRows`,
+  `PlaylistReorder`, `Offline`, `ResizableBars`, `Tablet`, the mix and the Up next tests.
 - `TrackDragViewTests` (on this branch) draws the desktop states with real music.
 - The pull request's checks run the whole suites.
 - By hand on real machines, before merge: a pen on Windows, and macOS. This box has neither.
@@ -104,7 +117,7 @@ How:
 
 ## Size
 
-About 330 lines of app code, without tests: web 120 (70 are on this branch), desktop 210 (90 are on this branch).
+About 345 lines of app code, without tests: web 130 (70 are on this branch), desktop 215 (90 are on this branch).
 
 ## Next tasks
 

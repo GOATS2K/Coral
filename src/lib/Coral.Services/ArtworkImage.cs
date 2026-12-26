@@ -69,10 +69,25 @@ public static class ArtworkImage
         SaveJpeg(resized, target);
     }
 
+    /// <summary>
+    /// A progressive JPEG has the whole picture in its first passes, and the later ones sharpen it. One that is cut in a
+    /// later pass gets the end mark it misses, so it can be read. Any other picture comes back as it is.
+    /// </summary>
+    public static byte[] WithEnd(byte[] picture)
+    {
+        ReadOnlySpan<byte> jpeg = [0xFF, 0xD8], progressive = [0xFF, 0xC2], pass = [0xFF, 0xDA], end = [0xFF, 0xD9];
+        var start = picture.AsSpan().IndexOf(progressive);
+        if (!picture.AsSpan().StartsWith(jpeg) || start < 0)
+            return picture;
+        var passes = picture.AsSpan(start);
+        // From the fourth pass on, all three colour channels came through
+        return passes.IndexOf(end) >= 0 || passes.Count(pass) < 4 ? picture : [.. picture, .. end];
+    }
+
     /// <summary>An encoded picture (embedded artwork), written as a JPEG.</summary>
     public static void SaveAsJpeg(byte[] picture, string target)
     {
-        using var data = SKData.CreateCopy(picture);
+        using var data = SKData.CreateCopy(WithEnd(picture));
         using var bitmap = Decode(SKCodec.Create(data), "the embedded picture");
         SaveJpeg(bitmap, target);
     }
@@ -87,7 +102,7 @@ public static class ArtworkImage
             return true;
         try
         {
-            using var data = SKData.CreateCopy(picture);
+            using var data = SKData.CreateCopy(WithEnd(picture));
             using var bitmap = Decode(SKCodec.Create(data), "the embedded picture");
             return true;
         }

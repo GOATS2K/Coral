@@ -201,6 +201,36 @@ public class ArtworkImageTests
         Assert.True(File.Exists(target));
     }
 
+    // 96x96, 3 channels, 10 passes: the 4th starts at byte 473, the last at 922
+    private static readonly byte[] Progressive = Convert.FromBase64String(
+        "/9j/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01" +
+        "T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wgARCABgAGADASIAAhEBAxEB/8QAGAABAQEBAQAAAAAAAAAAAAAA" +
+        "AgEDBAX/xAAYAQEBAQEBAAAAAAAAAAAAAAADAgEFBP/aAAwDAQACEAMQAAAB83VD1TNaZWa04k1plZrTiHamV4taV4k1plTtTiHamVO1OKdqZTh2pXiHamVO" +
+        "1OKdqZQ6oYs1QlOLVBeLNUJSaoYs1QlJqhizVCV4tUF4k1QlJqhizWmVmtMpNacXi1pXiTWmVmtOJNaZU7Uyh2pxf//EABQQAQAAAAAAAAAAAAAAAAAAAHD/" +
+        "2gAIAQEAAQUCEP/EABYRAQEBAAAAAAAAAAAAAAAAAAEAEf/aAAgBAwEBPwEdh2HYdh2HYdh2HYdh2HYdh2HYdh2HYdh2HYdh2HYdh2HYdh2HYdh2HYdh2Hb/" +
+        "xAAWEQADAAAAAAAAAAAAAAAAAAAAERP/2gAIAQIBAT8BchyHIchyHIchyHIchyHIchyHIchyHIchyHIchyHIchyHIchyHIchyHIchyHI/8QAFBABAAAAAAAA" +
+        "AAAAAAAAAAAAcP/aAAgBAQAGPwIQ/8QAFRABAQAAAAAAAAAAAAAAAAAAABH/2gAIAQEAAT8hiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI" +
+        "iIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI/9oADAMBAAIAAwAAABBV50omskqmuimmuCPTXTfRdRRRdRx8hwokiuj/xAAUEQEAAAAAAAAA" +
+        "AAAAAAAAAABQ/9oACAEDAQE/EBJJJJJJJJJJJJJJJJJJP//EABkRAAEFAAAAAAAAAAAAAAAAAAABETFxgf/aAAgBAgEBPxBbXyBbXyBbXyBbXyBbXyBbXyBb" +
+        "XyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyBbXyD/" +
+        "xAAVEAEBAAAAAAAAAAAAAAAAAAAAAf/aAAgBAQABPxCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEI" +
+        "QhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhCEIQhD/2Q==");
+
+    [SkippableTheory]
+    [InlineData(1000, true)]
+    [InlineData(600, true)]
+    [InlineData(460, false)]
+    [InlineData(300, false)]
+    public void ProgressiveJpegCutShort_IsReadOnceTheWholePictureCameThrough(int length, bool read)
+    {
+        SkipUnlessSkiaLoads();
+        var cut = Progressive[..length];
+
+        Assert.Equal(read, ArtworkImage.DecodesCompletely(cut));
+        Assert.Equal(read, ArtworkImage.WithEnd(cut).Length == length + 2);
+        Assert.Same(Progressive, ArtworkImage.WithEnd(Progressive));
+    }
+
     [SkippableFact]
     public void ProminentColors_ImageFileCutShort_IsRefused()
     {

@@ -120,11 +120,7 @@ public class ArtworkService : IArtworkService
         var outputDir = ApplicationConfiguration.ExtractedArtwork;
         Directory.CreateDirectory(outputDir);
         var outputFile = Path.Join(outputDir, $"{Guid.NewGuid()}{Path.GetExtension(imagePath).ToLowerInvariant()}");
-        await using (var source = File.OpenRead(imagePath))
-        await using (var target = File.Create(outputFile))
-        {
-            await source.CopyToAsync(target);
-        }
+        await File.WriteAllBytesAsync(outputFile, ArtworkImage.WithEnd(await File.ReadAllBytesAsync(imagePath)));
         _logger.LogDebug("Copied folder artwork {Image}", imagePath);
         CopySources[outputFile] = imagePath;
         return outputFile;

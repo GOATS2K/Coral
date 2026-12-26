@@ -217,6 +217,7 @@ struct NowPlayingView: View {
         case .radio: return player.current.map { .album($0.track.album.id) }
         case .favourites: return .playlist
         case .tracks: return .tracks
+        case .mixes: return .mixes
         case .group(let key): return .group(key, player.source)
         }
     }

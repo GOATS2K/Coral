@@ -546,6 +546,24 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(l.hidden.isEmpty)
     }
 
+    // MARK: Mixes
+
+    func testMixesComeBackAfterARelaunchUntilSignOut() async {
+        let s = store()
+        s.send(.mixes([Self.track(1), Self.track(2), Self.track(3)]))
+        let before = await s.flush().changes
+        s.send(.mixes([Self.track(1), Self.track(2)]))
+        do { let v = await s.flush().changes - before; XCTAssertEqual(v, 1, "only the row that went") }
+        let again = await relaunch(s)
+        let app = AppModel(store: again)
+        await app.catalog.restoring?.value
+        XCTAssertEqual(app.mixes.list?.map(\.id), ["t1", "t2"])
+        app.forgetLibrary()
+        XCTAssertNil(app.mixes.list)
+        let l = await again.load()
+        XCTAssertNil(l.mixes)
+    }
+
     func testAFailedArtistListKeepsTheLastOne() async {
         let app = AppModel(store: nil)
         let artists = [Self.artist("ar1", name: "Burial", releases: 3)]

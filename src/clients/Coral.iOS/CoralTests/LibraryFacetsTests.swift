@@ -92,6 +92,8 @@ final class LibraryFacetsTests: XCTestCase {
         let nav = Navigation()
         nav.stacks[.library]!.routes = [.labels, .group(.label("h"), "Hyperdub")]
         XCTAssertEqual(Navigation().stacks[.library]!.routes, [.labels])
+        nav.stacks[.library]!.routes = [.mixes]
+        XCTAssertEqual(Navigation().stacks[.library]!.routes, [.mixes])
         nav.reset()
         XCTAssertEqual(Navigation().stacks[.library]!.routes, [], "signed out: the overview")
     }

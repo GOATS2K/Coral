@@ -2,8 +2,9 @@
 
 ## In the app now
 
-- Drawn from the real window on the `coral` server, which is not on this computer: an album row has no "Show in Explorer",
-  and `CanShowFiles` is false. `FileDrag` returns on the press, so a drag gives nothing, also for a downloaded track.
+- The real window, headless, on the `coral` server, which is not on this computer: "Archangel" dragged from its album row out
+  of the window. No drag started, no toast, nothing played. The row's menu has Download and no "Show in Explorer".
+- `FileDrag` returns on the press when the files are not on this computer. By the code that is the same for a downloaded track.
 - The original comes over the API the app already uses. Tried on 6 tracks (m4a, FLAC, MP3): the bytes from
   `/api/stream/tracks/{id}` with `delivery=original&quality=original` have the same SHA-256 as the file in the library.
   `/api/tracks/{id}/file-info` gives the real name and the size, also to users who are no admin.

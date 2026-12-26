@@ -36,27 +36,27 @@ final class NavigationLightingTests: XCTestCase {
 
     func testPushOnOneTabLeavesTheOthers() async {
         let app = AppModel(store: nil)
-        app.tab = .artists
+        app.tab = .library
         let homeChanged = await changes({ _ = app.stacks[.home]!.routes }) {
             app.path.append(.artist("a1", "Artist"))
         }
         XCTAssertFalse(homeChanged, "a push on Artists reached Home's stack")
-        XCTAssertEqual(app.stacks[.artists]!.routes, [.artist("a1", "Artist")])
+        XCTAssertEqual(app.stacks[.library]!.routes, [.artist("a1", "Artist")])
         XCTAssertEqual(app.stacks[.home]!.routes, [])
         app.tab = .home
         XCTAssertEqual(app.path, [], "app.path is the visible tab's stack")
         app.path.append(.album("b1"))
         XCTAssertEqual(app.stacks[.home]!.routes, [.album("b1")])
-        XCTAssertEqual(app.stacks[.artists]!.routes, [.artist("a1", "Artist")])
+        XCTAssertEqual(app.stacks[.library]!.routes, [.artist("a1", "Artist")])
     }
 
     func testBackTitleReadsItsOwnTab() {
         let app = AppModel(store: nil)
-        app.stacks[.artists]!.routes = [.artist("a1", "Artist"), .discography("a1", "Artist")]
+        app.stacks[.library]!.routes = [.artist("a1", "Artist"), .discography("a1", "Artist")]
         app.stacks[.home]!.routes = [.recentlyAdded]
         app.tab = .home
-        XCTAssertEqual(app.backTitle(.discography("a1", "Artist"), in: .artists), "Artist")
-        XCTAssertEqual(app.backTitle(.artist("a1", "Artist"), in: .artists), "Artists")
+        XCTAssertEqual(app.backTitle(.discography("a1", "Artist"), in: .library), "Artist")
+        XCTAssertEqual(app.backTitle(.artist("a1", "Artist"), in: .library), "Library")
         XCTAssertEqual(app.backTitle(.recentlyAdded, in: .home), "Home")
     }
 
@@ -69,17 +69,17 @@ final class NavigationLightingTests: XCTestCase {
         XCTAssertEqual(l.chrome.colors, hue(10))
         XCTAssertEqual(l.tabs[.home]!.colors, hue(10))
         XCTAssertEqual(l.tabs[.home]!.glow, playing)
-        XCTAssertEqual(l.tabs[.artists]!.colors, .none, "a hidden tab changed")
-        XCTAssertNil(l.tabs[.artists]!.glow)
+        XCTAssertEqual(l.tabs[.library]!.colors, .none, "a hidden tab changed")
+        XCTAssertNil(l.tabs[.library]!.glow)
     }
 
     func testAPageLeavesHiddenTabsAlone() async {
         let l = lighting()
-        l.update(tab: .artists, atRoot: true, nowPlayingOpen: false, playing: playing)
+        l.update(tab: .library, atRoot: true, nowPlayingOpen: false, playing: playing)
         await settle()
         l.update(tab: .home, atRoot: true, nowPlayingOpen: false, playing: playing)
         await settle()
-        let artists = l.tabs[.artists]!
+        let artists = l.tabs[.library]!
         let hidden = await changes({ _ = artists.colors; _ = artists.glow; _ = artists.coral }) {
             l.update(tab: .home, atRoot: false, nowPlayingOpen: false, playing: playing)
             l.lightPage(cover, in: .home)
@@ -115,9 +115,9 @@ final class NavigationLightingTests: XCTestCase {
         l.lightPage(cover, in: .home)
         await settle()
         // Artists at its root: the playing cover.
-        l.update(tab: .artists, atRoot: true, nowPlayingOpen: false, playing: playing)
+        l.update(tab: .library, atRoot: true, nowPlayingOpen: false, playing: playing)
         await settle()
-        XCTAssertEqual(l.tabs[.artists]!.colors, hue(10))
+        XCTAssertEqual(l.tabs[.library]!.colors, hue(10))
         XCTAssertEqual(l.chrome.colors, hue(10))
         XCTAssertEqual(l.tabs[.home]!.colors, hue(200), "the hidden Home tab lost its page's colours")
         // Back to Home, still on the page: its own cover lights the chrome again.
@@ -129,16 +129,16 @@ final class NavigationLightingTests: XCTestCase {
 
     func testClosingNowPlayingGoesBackToThePage() async {
         let l = lighting()
-        l.update(tab: .albums, atRoot: false, nowPlayingOpen: false, playing: playing)
-        l.lightPage(cover, in: .albums)
+        l.update(tab: .playlists, atRoot: false, nowPlayingOpen: false, playing: playing)
+        l.lightPage(cover, in: .playlists)
         await settle()
-        l.update(tab: .albums, atRoot: false, nowPlayingOpen: true, playing: playing)
+        l.update(tab: .playlists, atRoot: false, nowPlayingOpen: true, playing: playing)
         await settle()
         XCTAssertEqual(l.chrome.colors, hue(10))
-        l.update(tab: .albums, atRoot: false, nowPlayingOpen: false, playing: playing)
+        l.update(tab: .playlists, atRoot: false, nowPlayingOpen: false, playing: playing)
         await settle()
         XCTAssertEqual(l.chrome.colors, hue(200))
-        XCTAssertEqual(l.tabs[.albums]!.glow, cover)
+        XCTAssertEqual(l.tabs[.playlists]!.glow, cover)
     }
 
     func testAPushFromTheRootDoesNotGoBackToAnOldPage() async {
@@ -157,25 +157,25 @@ final class NavigationLightingTests: XCTestCase {
     func testAPageInAHiddenTabWaitsForItsTab() async {
         let l = lighting()
         // Albums has a page open, then Home is shown at its root.
-        l.update(tab: .albums, atRoot: false, nowPlayingOpen: false, playing: playing)
-        l.lightPage(cover, in: .albums)
+        l.update(tab: .playlists, atRoot: false, nowPlayingOpen: false, playing: playing)
+        l.lightPage(cover, in: .playlists)
         await settle()
         l.update(tab: .home, atRoot: true, nowPlayingOpen: false, playing: playing)
         await settle()
         // The hidden Albums page reloads (or a favourite changes): Home and the chrome keep the playing cover.
         let home = l.tabs[.home]!
         let changed = await changes({ _ = home.colors; _ = home.glow }) {
-            l.lightPage(other, in: .albums)
+            l.lightPage(other, in: .playlists)
             await settle()
         }
         XCTAssertFalse(changed, "a page in a hidden tab relit the tab on screen")
         XCTAssertEqual(l.chrome.glow, playing)
         XCTAssertEqual(l.chrome.colors, hue(10))
         // Albums shown again: its page's latest cover lights it.
-        l.update(tab: .albums, atRoot: false, nowPlayingOpen: false, playing: playing)
+        l.update(tab: .playlists, atRoot: false, nowPlayingOpen: false, playing: playing)
         await settle()
         XCTAssertEqual(l.chrome.glow, other)
-        XCTAssertEqual(l.tabs[.albums]!.colors, hue(300))
+        XCTAssertEqual(l.tabs[.playlists]!.colors, hue(300))
     }
 
     func testSameColoursGiveTheSameColor() {

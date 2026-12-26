@@ -19,18 +19,11 @@ struct PlaylistsPage: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if !downloadedOnly {
-                // Favourites (the heart tile, and what's in it), Recently played, Tracks.
-                libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
+                // Favourites: the heart tile, and what's in it. (Tracks and Recently played are in Library.)
+                favouritesRow(store.favourites.map { f in
                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
                         .map { plural(Int($0.0), $0.1) }.joined(separator: " · ")
-                }, coral: true)
-                // Offline, a row is greyed only when none of its tracks is on the phone. (Favourites'
-                // tracks load on its page, so offline it can't tell: it stays as it is.)
-                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
-                           greyed: app.reachability.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
-                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.total.map { plural($0, "track") },
-                           greyed: app.reachability.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
-
+                })
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 }
@@ -69,7 +62,6 @@ struct PlaylistsPage: View {
             }
         }
         .task { await store.load() }
-        .task { await app.library.loadTotal() }
         .bottomActionSheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                            message: "Deletes \(deleting?.name ?? "this playlist") on every device. The tracks stay in your library.",
                            action: "Delete playlist") {
@@ -77,21 +69,16 @@ struct PlaylistsPage: View {
         }
     }
 
-    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false, greyed: Bool = false) -> some View {
-        let light = scheme == .light
-        return Button { app.nav.path.append(route) } label: {
+    private func favouritesRow(_ detail: String?) -> some View {
+        Button { app.nav.path.append(.playlist) } label: {
             HStack(spacing: 12) {
-                Group {
-                    // Tracks uses the outlined two-note glyph (an asset); the rest are SF Symbols.
-                    if symbol == "music-notes" { Image("music-notes").resizable().renderingMode(.template).scaledToFit().frame(width: 24, height: 24) }
-                    else { Image(systemName: symbol).font(.system(size: 22, weight: .regular)) }
-                }
-                    .foregroundStyle(coral ? (light ? Color.white : Theme.onCoral) : Theme.fg)
+                Image(systemName: "heart").font(.system(size: 22, weight: .regular))
+                    .foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                     .frame(width: 48, height: 48)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(coral ? AnyShapeStyle(accent.coral.opacity(0.9)) : AnyShapeStyle(PagePill.fill(light))))
+                        .fill(accent.coral.opacity(0.9)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.body)
+                    Text("Favourites").font(.body)
                     if let detail, !detail.isEmpty {
                         Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                     }
@@ -103,7 +90,6 @@ struct PlaylistsPage: View {
             .overlay(alignment: .bottom) { PlaylistsLine.color.frame(height: 0.5) }
         }
         .buttonStyle(RowStyle())
-        .greyed(greyed)
     }
 
     private func downloaded(_ p: PlaylistSummary) -> Bool {

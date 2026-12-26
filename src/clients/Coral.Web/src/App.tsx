@@ -15,6 +15,7 @@ import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { CantReachPage, SignIn, Setup } from './pages/Auth'
 import { Home } from './pages/Home'
+import { Mixes } from './pages/Mixes'
 import { NowPlayingPage } from './pages/NowPlaying'
 import { Albums, Artists, Favourites, Playlist, Recent, Tracks } from './pages/Library'
 import { Playlists } from './pages/Playlists'
@@ -98,6 +99,7 @@ function Shell() {
             <Route path="/playlists/:id" element={<Playlist />} />
             <Route path="/favourites" element={<Favourites />} />
             <Route path="/recent" element={<Recent />} />
+            <Route path="/mixes" element={<Mixes />} />
             <Route path="/mixes/:id" element={<MixPage />} />
             <Route path="/tracks" element={<Tracks />} />
             <Route path="/settings" element={<Settings />} />

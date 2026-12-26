@@ -3,121 +3,282 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Coral.Desktop.Api;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// Dragging tracks into other apps (Ableton Live, Explorer): they get the music files on this computer, as from Explorer.
-/// From track rows (all picked ones, when the row is picked) and the player bar's track. Rows that change places by
-/// dragging still do inside the window; their files go along once the pointer leaves it.
+/// Dragging tracks, one drag for two places: a playlist in the sidebar takes the tracks, another app (Ableton Live, Explorer)
+/// takes the music files on this computer, as from Explorer. From track rows (all picked ones, when the row is picked), a
+/// mix's known tunes and the player bar's track. Rows that change places by dragging still do in their list; they go along
+/// once the pointer is over the sidebar or out of the window.
 /// </summary>
 public sealed class FileDrag
 {
     private const double Threshold = 8;
+    private const double Edge = 40;
+    /// <summary>Marks a drag as Coral's own tracks; the tracks themselves stay in <see cref="ShellViewModel.Dragged"/>.</summary>
+    private static readonly DataFormat<string> Marker = DataFormat.CreateStringApplicationFormat("coral-tracks");
 
     /// <summary>For tests: takes the files in place of the system's drag.</summary>
     internal static Action<IReadOnlyList<string>>? Override { get; set; }
 
     private readonly MainWindow _window;
-    private Func<Task<IReadOnlyList<SimpleTrackDto>>>? _pressed;
+    private readonly Avalonia.Controls.Grid _frame;
+    private readonly Canvas _layer;
+    private readonly Border _chip;
+    private readonly Button _railItem;
+    /// <summary>Scrolls a long list while the pointer stays near its edge: a still pointer sends nothing on Linux.</summary>
+    private readonly DispatcherTimer _edgeScroll = new() { Interval = TimeSpan.FromMilliseconds(16) };
+
+    private DraggedTracks? _pressed;
     private bool _changesPlaces;
     private Point _start;
-    /// <summary>The files are being looked up, and the button is still down.</summary>
-    private bool _starting;
+    private Point _at;
+    /// <summary>The files are being looked up, and the button is still down. The system's drag starts after that.</summary>
+    private bool _looking;
+    /// <summary>What to say once the tracks leave the window: none of their files is there.</summary>
+    private string? _missing;
+    /// <summary>The sidebar row under the pointer: a playlist, Favourites or Recently played.</summary>
+    private Button? _over;
+    /// <summary>The pointer left a control and is over no other one yet.</summary>
+    private bool _left;
 
     public FileDrag(MainWindow window)
     {
         _window = window;
+        _frame = window.FindControl<Avalonia.Controls.Grid>("Frame")!;
+        _layer = window.FindControl<Canvas>("DragLayer")!;
+        _chip = window.FindControl<Border>("DragChip")!;
+        _railItem = window.FindControl<Button>("RailPlaylistsItem")!;
+        _edgeScroll.Tick += (_, _) => ScrollNearEdge();
         window.AddHandler(InputElement.PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.PointerMovedEvent, OnMove, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.PointerReleasedEvent, OnRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+        window.AddHandler(InputElement.KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        window.AddHandler(DragDrop.DragEnterEvent, OnDragOver);
+        window.AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        window.AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
+        window.AddHandler(DragDrop.DropEvent, OnDrop);
     }
+
+    private ShellViewModel? Shell => _window.DataContext as ShellViewModel;
+
+    // MARK: The start
 
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
         _pressed = null;
         // Mouse or pen only: on touch a press and hold opens the row menu. With a key held the press picks rows.
         if (e.Pointer.Type == PointerType.Touch || e.KeyModifiers != KeyModifiers.None || !e.GetCurrentPoint(_window).Properties.IsLeftButtonPressed) return;
-        if (_window.DataContext is not ShellViewModel { CanShowFiles: true } shell || e.Source is not Visual source) return;
+        if (Shell is not { Modal: null } shell || e.Source is not Visual source) return;
         _pressed = TracksAt(shell, source);
         _changesPlaces = source.FindAncestorOfType<Button>(includeSelf: true)?.DataContext is TrackRowViewModel { PlaylistTrackId: not null }
                          || source.FindAncestorOfType<NowPlayingPanel>() is not null;
         _start = e.GetPosition(_window);
     }
 
-    private static Func<Task<IReadOnlyList<SimpleTrackDto>>>? TracksAt(ShellViewModel shell, Visual source)
+    private static DraggedTracks? TracksAt(ShellViewModel shell, Visual source)
     {
-        if (source.FindAncestorOfType<Button>(includeSelf: true) is { DataContext: TrackRowViewModel row } button && button.Classes.Contains("tr"))
+        if (source.FindAncestorOfType<PlayerBar>() is not null)
         {
-            // The Queue page's handle only changes places
-            var handle = source.FindAncestorOfType<Border>(includeSelf: true)?.Classes.Contains("handle") == true;
-            return handle || row.Gone || row.Track.Id == Guid.Empty ? null : () => shell.TracksToDrag(row);
+            var track = source.GetSelfAndVisualAncestors().OfType<Control>().Any(c => c.Classes.Contains("menuSource"));
+            return track && shell.Player.Current is { } playing ? shell.DragOf(playing.Track) : null;
         }
-        var inBar = source.FindAncestorOfType<PlayerBar>() is not null
-                    && source.GetSelfAndVisualAncestors().OfType<Control>().Any(c => c.Classes.Contains("menuSource"));
-        return inBar && shell.Player.Current is { Track: var track } ? () => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([track]) : null;
+        // A tune's start time is edited in its row
+        if (source.FindAncestorOfType<Button>(includeSelf: true) is not { } button || !button.Classes.Contains("tr") || source.FindAncestorOfType<TextBox>(includeSelf: true) is not null) return null;
+        // The Queue page's handle only changes places. A playlist row has one too, and goes by it as by the rest of the row.
+        if (button.DataContext is TrackRowViewModel { QueueId: not null } && source.FindAncestorOfType<Border>(includeSelf: true)?.Classes.Contains("handle") == true) return null;
+        return button.DataContext switch
+        {
+            TrackRowViewModel { Gone: false } row when row.Track.Id != Guid.Empty => shell.DragOf(row),
+            TuneRowViewModel { Track: { } tune } => shell.DragOf(tune.Track),
+            _ => null,
+        };
     }
 
     private void OnMove(object? sender, PointerEventArgs e)
     {
-        if (_starting) { e.Handled = true; return; }
-        if (_pressed is not { } tracks || _window.DataContext is not ShellViewModel shell) return;
+        if (_looking)
+        {
+            Follow(e.GetPosition(_layer));
+            e.Handled = true;
+            return;
+        }
+        if (_pressed is not { } dragged || Shell is not { } shell) return;
         if (!e.GetCurrentPoint(_window).Properties.IsLeftButtonPressed) { _pressed = null; return; }
         var at = e.GetPosition(_window);
         if (_changesPlaces
-                ? new Rect(_window.ClientSize).Contains(at)
+                ? new Rect(_window.ClientSize).Contains(at) && e.GetPosition(_frame).X >= _frame.ColumnDefinitions[0].ActualWidth
                 : Math.Abs(at.X - _start.X) < Threshold && Math.Abs(at.Y - _start.Y) < Threshold) return;
         _pressed = null;
-        _starting = true;
         e.Handled = true;
         e.Pointer.Capture(_window); // the row lets go: it doesn't play, and a list stops changing its order
-        shell.Guarded(() => Drag(shell, tracks, e)).Forget();
+        _window.KeepPick();
+        shell.Dragged = dragged;
+        _looking = true;
+        Follow(e.GetPosition(_layer));
+        _edgeScroll.Start();
+        shell.Guarded(() => Drag(shell, dragged, e)).Forget();
     }
 
+    /// <summary>Let go while the files are looked up: a playlist takes the tracks all the same. Later the drop does this.</summary>
     private void OnRelease(object? sender, PointerReleasedEventArgs e)
     {
         _pressed = null;
-        if (!_starting) return;
-        _starting = false;
+        if (!_looking || Shell is not { Dragged: { } dragged } shell) return;
+        var row = _over;
+        End(shell);
         e.Pointer.Capture(null);
+        e.Handled = true;
+        if (row is not null) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
+    }
+
+    /// <summary>Escape while the files are looked up. Later the system's drag takes it.</summary>
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (!_looking || e.Key != Key.Escape || Shell is not { } shell) return;
+        End(shell);
         e.Handled = true;
     }
 
-    private async Task Drag(ShellViewModel shell, Func<Task<IReadOnlyList<SimpleTrackDto>>> load, PointerEventArgs e)
+    private async Task Drag(ShellViewModel shell, DraggedTracks dragged, PointerEventArgs e)
     {
         try
         {
-            var tracks = await load();
-            var files = await shell.FilesOf(tracks);
-            // Let go before the files were there: a drag started now would drop them at once
-            if (!_starting) return;
-            if (files.Count == 0)
-            {
-                shell.ShowToast(new ToastViewModel(null, tracks.Count == 1 ? "Can’t find this file." : "Can’t find these files.", null));
-                return;
-            }
-            if (Override is { } fake)
-            {
-                fake(files);
-                return;
-            }
             var data = new DataTransfer();
-            foreach (var path in files)
+            // Without files here (a server on another machine) only playlists take the tracks
+            if (shell.CanShowFiles)
             {
-                if (await _window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) data.Add(DataTransferItem.CreateFile(file));
+                var tracks = await dragged.Tracks();
+                var files = await shell.FilesOf(tracks);
+                // Let go before the files were there: a drag started now would drop them at once
+                if (!Held()) return;
+                if (files.Count == 0) _missing = tracks.Count == 1 ? "Can’t find this file." : "Can’t find these files.";
+                else if (Override is { } fake)
+                {
+                    fake(files);
+                    return;
+                }
+                foreach (var path in files)
+                {
+                    if (await _window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) data.Add(DataTransferItem.CreateFile(file));
+                }
+                if (!Held()) return;
+                if (!Inside(_at)) SayMissing(shell);
             }
-            if (!_starting) return;
+            data.Add(DataTransferItem.Create(Marker, "tracks"));
+            _looking = false;
+            // Only while Coral's tracks are dragged: files from other apps still find no place to drop on the window
+            DragDrop.SetAllowDrop(_window, true);
             // Only ever a copy, so no app moves the music out of its folder
             await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Copy);
         }
         finally
         {
-            _starting = false;
-            e.Pointer.Capture(null);
+            if (Held())
+            {
+                End(shell);
+                e.Pointer.Capture(null);
+            }
         }
+
+        // Another drag can have started while this one still looked for its files
+        bool Held() => ReferenceEquals(shell.Dragged, dragged);
+    }
+
+    private void End(ShellViewModel shell)
+    {
+        _looking = false;
+        _missing = null;
+        _window.ClearValue(DragDrop.AllowDropProperty);
+        _edgeScroll.Stop();
+        Light(null);
+        shell.RailPlaylistsOpen = false;
+        shell.Dragged = null;
+    }
+
+    private void SayMissing(ShellViewModel shell)
+    {
+        if (_missing is not { } text) return;
+        _missing = null;
+        shell.ShowToast(new ToastViewModel(null, text, null));
+    }
+
+    // MARK: Over the window
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        if (Shell is not { Dragged: not null } shell || !e.DataTransfer.Contains(Marker)) return;
+        _left = false;
+        Follow(e.GetPosition(_layer));
+        // The system only sends a drop where an effect is allowed, so also Favourites allows it, to say no
+        e.DragEffects = _over is null || shell.Offline ? DragDropEffects.None : DragDropEffects.Copy;
+    }
+
+    /// <summary>
+    /// Out of the window the chip goes, no row is lit, and a missing file is said. Going from one control to the next is a leave too, with its enter in the same
+    /// step: only a leave that stays one counts, or the ring would flicker and the offline toast repeat.
+    /// </summary>
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        _left = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            // Escape is a leave as well, and has ended the drag by now
+            if (!_left || Shell is not { Dragged: not null } shell) return;
+            _chip.Opacity = 0;
+            Light(null);
+            SayMissing(shell);
+        }, DispatcherPriority.Background);
+    }
+
+    private void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (Shell is not { Dragged: { } dragged } shell || !e.DataTransfer.Contains(Marker)) return;
+        Follow(e.GetPosition(_layer));
+        if (_over is { } row) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
+    }
+
+    /// <summary>The chip goes along inside the window, and the row under the pointer lights.</summary>
+    private void Follow(Point at)
+    {
+        _at = at;
+        _chip.Opacity = Inside(at) ? 1 : 0;
+        Canvas.SetLeft(_chip, at.X + 12);
+        Canvas.SetTop(_chip, at.Y + 12);
+        var button = Under()?.FindAncestorOfType<Button>(includeSelf: true);
+        if (button == _railItem) Shell!.RailPlaylistsOpen = true;
+        Light(button?.Classes.Contains("pl") == true ? button : null);
+    }
+
+    private bool Inside(Point at) => new Rect(_layer.Bounds.Size).Contains(at);
+
+    private Visual? Under() => _layer.TranslatePoint(_at, _window) is { } at ? _window.InputHitTest(at) as Visual : null;
+
+    private void Light(Button? row)
+    {
+        if (row == _over) return;
+        if (_over?.DataContext is SidebarPlaylist before) before.IsDropTarget = false;
+        _over = row;
+        if (row is null || Shell is not { } shell) return;
+        if (shell.Offline) shell.ShowOfflinePlaylistChange();
+        else if (row.DataContext is SidebarPlaylist playlist) playlist.IsDropTarget = true;
+    }
+
+    /// <summary>Near the top or bottom of the playlists they scroll (faster the nearer the edge), and another row comes under the pointer.</summary>
+    private void ScrollNearEdge()
+    {
+        if (_over?.FindAncestorOfType<ScrollViewer>() is not { } list || _layer.TranslatePoint(_at, list) is not { Y: var y }) return;
+        var h = list.Bounds.Height;
+        var step = y < Edge ? -(Edge - y) / 4 : y > h - Edge ? (y - (h - Edge)) / 4 : 0;
+        var to = Math.Clamp(list.Offset.Y + step, 0, Math.Max(0, list.Extent.Height - list.Viewport.Height));
+        if (to == list.Offset.Y) return;
+        list.Offset = new Vector(0, to);
+        list.UpdateLayout();
+        Follow(_at);
     }
 }

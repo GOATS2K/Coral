@@ -42,10 +42,11 @@ whether the new folder has room for it.
   Coral does not know, or a file that is not on the disk, keeps the rest where it is. It is checked again after the music
   moved, as for the cover today.
 - **Where a file goes.** It keeps its place: `Scans/back/01.png` goes to `<new>/Scans/back/01.png`.
-  - The files of a disc folder follow its music when that goes to a disc folder of its own (`CD1` → `Disc 1`). Otherwise the
+  - The files of a disc folder follow its music when all of it goes to a disc folder with no other music (`CD1` → `Disc 1`). Otherwise the
     subfolder keeps its name (`<new>/CD1/rip.log`), so two logs with one name never meet.
   - **The cover**, as #539 does: when the new album folder has no cover of its own after the move, the first one found in the
-    folders with music goes there. Also when CD1 and CD2 have one each, and from folders like `Part 01`.
+    folders with music goes there. Also when CD1 and CD2 have one each, and from folders like `Part 01`. A disc folder that
+    keeps some of its music keeps its cover.
 - **Steps.** One `TagStep.Renames` without a track per file, as the cover has now. Recovery and Undo need no new kind of step.
 - **Nothing is overwritten.** A name that is taken in the new folder stays. The user sees it in the "1 file not renamed"
   dialog that is there today, with "Another file is named rip.log."
@@ -102,6 +103,7 @@ Server (`TagEditServiceTests.Folders.cs` and `.Names.cs`), real files, bytes com
 - A name taken in the new folder: both files keep their bytes, the result names the file, the others go.
 - `CD1` and `CD2` into one folder and into `Disc 1` and `Disc 2`, each with a `rip.log`. `Part 01` and `Part 02` with files above them.
 - `CD1` and `CD2`, and `Part 01` and `Part 02`, with a `cover.jpg` each: the first is next to the music, the second goes along.
+- One track goes from `CD1` to `CD2` of the same album: the files of `CD1` stay.
 - A `.DS_Store` that is in the way, in the move and in Undo: both stay, and no result names it.
 - An artist's picture and a text file in the folder above stay: "Moon Band" with one album, "Tide - Discography" with the
   self-titled album in one folder, and with it in "Tide (CD 1)" and "Tide (CD 2)". Files next to loose music in a music folder stay.

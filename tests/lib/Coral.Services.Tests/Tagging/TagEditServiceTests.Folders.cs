@@ -548,6 +548,49 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
+    /// <summary>One track goes to the other disc of its album: the disc's files stay with the music that stays, or that was there.</summary>
+    [SkippableTheory]
+    [InlineData("stays")]
+    [InlineData("was there")]
+    [InlineData("fails")]
+    public async Task ATrackThatGoesToAnotherDisc_LeavesTheDiscsFiles(string music)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(folder =>
+        {
+            Discs(folder, "CD1", music == "was there" ? "CD2" : "CD1");
+            foreach (var name in new[] { "CD1/rip.log", "CD1/Discovery.cue", "CD1/Scans/01.png", "CD1/cover.jpg" })
+                Write(Path.Combine(folder, name));
+            // With all music of CD1 gone its cover would go to the album's folder, which has none
+            if (music == "was there")
+                Write(Path.Combine(folder, "cover.jpg"));
+            return Task.CompletedTask;
+        });
+        var before = await Capture();
+        var others = Others("Neptune - Discovery");
+        var tracks = (await Tracks()).Where(t => t.AudioFile.FilePath.Contains("CD1")).ToList();
+        var move = tracks.Take(music == "fails" ? 2 : 1).Select(t => new Go(t.Id, NameOf(t), "Neptune - Discovery/CD2")).ToArray();
+
+        Assert.Equal(0, (await CheckMove(service, move)).OldFolders);
+        if (music == "fails")
+        {
+            // The second track is deleted between the plan and its own rename
+            var renames = 0;
+            service = Service(new TagSteps(_undo, new OwnChanges(TimeProvider.System))
+            {
+                At = (step, _) => { if (step == "rename" && ++renames == 2) File.Move(tracks[1].AudioFile.FilePath, At("away")); },
+            });
+        }
+        var result = await Move(service, move);
+
+        Assert.Equal(1, result.Saved);
+        Assert.Equal(others, Others("Neptune - Discovery"));
+        if (music == "fails")
+            File.Move(At("away"), tracks[1].AudioFile.FilePath);
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
     /// <summary>
     /// The folder above the album's: an artist's picture and notes stay in it. The album is "Discovery".
     /// </summary>

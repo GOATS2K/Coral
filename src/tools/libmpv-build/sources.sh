@@ -19,7 +19,7 @@ sources_header() {
 
 # The ffmpeg and ffprobe paragraph: sources_ffmpeg <the package's licenses folder>
 sources_ffmpeg() {
-    echo "ffmpeg and ffprobe (LGPL 2.1 or later; licenses/ffmpeg), from this source."
+    echo "ffmpeg and ffprobe (LGPL 2.1 or later; licenses/ffmpeg), from these sources."
     echo "The exact configure options are in licenses/ffmpeg/BUILDINFO.txt."
     sources_of "$1/ffmpeg/BUILDINFO.txt"
 }

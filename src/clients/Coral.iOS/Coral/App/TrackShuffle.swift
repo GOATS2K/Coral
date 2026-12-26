@@ -67,7 +67,7 @@ final class TrackShuffle {
     static func window(at i: Int) -> Range<Int> { max(0, i - before)..<(i + most) }
 
     /// The rows a start at `i` plays from a list of `count`.
-    private static func window(at i: Int, in count: Int) -> Range<Int> { window(at: i).clamped(to: 0..<count) }
+    static func window(at i: Int, in count: Int) -> Range<Int> { window(at: i).clamped(to: 0..<count) }
 
     /// The server's tracks for a start.
     private func fetch(_ start: Start, _ query: TrackQuery, _ api: CoralAPI) async throws -> [Track] {

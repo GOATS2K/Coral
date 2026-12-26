@@ -541,7 +541,8 @@ jobs:
   # publish gives it the tag :release, the newest release (betas too). :latest stays main's image, which has no key.
   server-image:
     name: Server image
-    needs: version
+    # libmpv-linux: the image takes the ffmpeg that job built and verified, as the server zips do.
+    needs: [version, libmpv-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read

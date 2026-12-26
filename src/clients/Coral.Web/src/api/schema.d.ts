@@ -7256,6 +7256,7 @@ export interface operations {
         parameters: {
             query?: {
                 seed?: number;
+                limit?: number;
             };
             header?: never;
             path: {

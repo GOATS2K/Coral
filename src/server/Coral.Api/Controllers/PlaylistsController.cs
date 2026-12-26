@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Coral.Dto;
 using Coral.Dto.Models;
@@ -118,10 +119,10 @@ public class PlaylistsController : ControllerBase
     [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<List<SimpleTrackDto>>> RecommendationsForPlaylist(Guid playlistId,
-        [FromQuery] int? seed = null)
+        [FromQuery] int? seed = null, [FromQuery, Range(1, 1000)] int limit = PlaylistRecommender.DefaultLimit)
     {
         if (!TryGetUserId(out var userId)) return InvalidClaims();
-        var tracks = await _playlists.GetRecommendations(userId, playlistId, seed);
+        var tracks = await _playlists.GetRecommendations(userId, playlistId, seed, limit);
         return tracks != null ? Ok(tracks) : Failure(PlaylistOutcome.NotFound);
     }
 

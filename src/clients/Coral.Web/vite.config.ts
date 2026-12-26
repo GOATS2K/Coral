@@ -67,6 +67,8 @@ function coralBuild(): Plugin {
 
 export default defineConfig({
   plugins: [react(), coralBuild()],
+  // The licenses of the packages in the build. The server image has them in /app/licenses (Dockerfile).
+  build: { license: { fileName: 'licenses.md' } },
   // Shown in development builds when the API can't be reached.
   define: { __CORAL_API__: JSON.stringify(api) },
   // /hubs: the playback hub (Play on), over WebSockets. In a kiruna box (KIRUNA=1) the renderer reaches the dev

@@ -392,7 +392,7 @@ function newNames(template: string, files: TagFile[], check?: NameCheck) {
     const to = asked === null ? from : check?.folders[asked] ?? asked
     const moves = to.normalize('NFC').toLowerCase() !== from.normalize('NFC').toLowerCase()
     const keeps = empty.length ? emptyLine(empty) : (differs || moves) && problem ? nameProblem[problem](name, asked) : null
-    return { f, now, stem, name, empty, keeps, asked, folder: keeps ? from : to, moves: !keeps && moves, changes: !keeps && (differs || moves) }
+    return { f, now, stem, name, differs, empty, keeps, asked, folder: keeps ? from : to, moves: !keeps && moves, changes: !keeps && (differs || moves) }
   })
   // Two files never get one name: Windows and macOS ignore case. Two tracks with one path are one file, or in two music folders
   const targets = [...new Map(list.filter((x) => !x.keeps).map((x) => [x.f.path, `${x.folder}/${x.name}`.normalize('NFC').toLowerCase()])).values()]
@@ -452,7 +452,7 @@ function RenamePane({ files, template, setTemplate, menu, setMenu, check, unsave
               {list.filter((x) => !moving.length || x.folder === folder).map((x) => (
                 <li key={fileKey(x.f)} className={x.changes ? '' : 'same'}>
               <span className="new">{x.keeps ? x.now : x.name}</span>
-              <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.now !== x.name ? `Now ${x.now}` : 'Same name')}</span>
+              <span className={x.keeps && !stuck ? 'from needs' : 'from'}>{stuck ? 'Keeps its name' : x.keeps ?? (x.differs ? `Now ${x.now}` : 'Same name')}</span>
             </li>
               ))}
             </Fragment>

@@ -462,7 +462,7 @@ public partial class TagEditorViewTests
         var id = Guid.NewGuid();
         foreach (var rename in new[] { false, true })
         {
-            var handler = new Recorder(rename ? """{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""" : "{\"problems\":{\"" + id + "\":\"Taken\"}}");
+            var handler = new Recorder(rename ? """{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""" : "{\"problems\":{\"" + id + "\":\"Taken\"},\"coverImages\":0,\"folders\":{}}");
             var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler);
             TrackNameDto[] names = [new() { TrackId = id, FileName = "01 - Tide.flac" }];
             if (rename) Assert.Equal(1, (await api.RenameFiles(names)).Saved);

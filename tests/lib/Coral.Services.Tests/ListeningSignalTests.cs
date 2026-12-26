@@ -24,7 +24,8 @@ public class ListeningSignalTests(DatabaseFixture fixture) : TransactionTestBase
     // Classify
 
     [Theory]
-    [InlineData(0, 200, PlayVerdict.Skipped)]
+    [InlineData(0, 200, PlayVerdict.Neutral)] // nothing was heard: the player couldn't play it
+    [InlineData(1, 200, PlayVerdict.Skipped)]
     [InlineData(29, 200, PlayVerdict.Skipped)]
     [InlineData(30, 200, PlayVerdict.Neutral)]
     [InlineData(99, 200, PlayVerdict.Neutral)]
@@ -39,9 +40,9 @@ public class ListeningSignalTests(DatabaseFixture fixture) : TransactionTestBase
     [Fact]
     public void Classify_APlayStillGoing_IsNoSkip()
     {
-        // Started 10 s ago, 200 s long: its app has not reported yet
-        Assert.Equal(PlayVerdict.Neutral, Classify(Play(0, 200, hoursAgo: 10.0 / 3600), Now));
-        Assert.Equal(PlayVerdict.Skipped, Classify(Play(0, 200, hoursAgo: 201.0 / 3600), Now));
+        // Started 10 s ago, 200 s long: its app reported 8 s so far
+        Assert.Equal(PlayVerdict.Neutral, Classify(Play(8, 200, hoursAgo: 10.0 / 3600), Now));
+        Assert.Equal(PlayVerdict.Skipped, Classify(Play(8, 200, hoursAgo: 201.0 / 3600), Now));
     }
 
     // Weights

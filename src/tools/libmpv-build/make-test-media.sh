@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 media=${1:-${OUT:-$here/output}/test-media}
 rm -rf "$media"
-mkdir -p "$media/hls"
+mkdir -p "$media/hls" "$media/linux"
 
 tone() {
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:duration=2:sample_rate=44100" -ac 2 "$@"
@@ -25,14 +25,19 @@ tone -c:a libopus -ar 48000 "$media/opus.opus"
 tone -c:a pcm_s16le "$media/pcm16.wav"
 tone -c:a pcm_s24le "$media/pcm24.wav"
 tone -c:a pcm_f32le "$media/float32.wav"
+tone -c:a g722 -ar 16000 -ac 1 "$media/g722.wav"
+tone -c:a g726 -b:a 32k -ar 8000 -ac 1 "$media/g726.wav"
 tone -c:a pcm_s16be "$media/pcm16.aiff"
 tone -c:a pcm_s24be "$media/pcm24.aif"
 tone -c:a wavpack "$media/wavpack.wv"
 tone -c:a wmav2 -b:a 128k "$media/wmav2.wma"
-# FFmpeg reads DSD and Monkey's Audio but can't write them: DSD64 silence as .dsf and .dff, and two files from
-# FFmpeg's own test suite in samples/ (README.md there): Monkey's Audio 13.26, and DST (compressed DSD) in a .dff.
+# FFmpeg reads DSD, Monkey's Audio and ATRAC3+ but can't write them: DSD64 silence as .dsf and .dff, and three files from
+# FFmpeg's own test suite in samples/ (README.md there): Monkey's Audio 13.26, DST (compressed DSD) in a .dff, and
+# ATRAC3+ in a WAV.
 python3 -I "$here/make-dsd.py" "$media"
-cp "$here/samples/ape.ape" "$here/samples/dst.dff" "$media/"
+cp "$here/samples/ape.ape" "$here/samples/dst.dff" "$here/samples/atrac3p.wav" "$media/"
+# In a folder of its own: only the Linux programs have zlib, which it needs.
+python3 -I "$here/make-cmov.py" "$media/alac.m4a" "$media/linux/cmov.m4a"
 # The server's lower streaming qualities: AAC in fragmented MP4 over HLS.
 tone -c:a aac -b:a 128k -f hls -hls_time 1 -hls_playlist_type vod -hls_segment_type fmp4 \
     -hls_segment_filename "$media/hls/seg%d.m4s" "$media/hls/index.m3u8"
@@ -51,4 +56,4 @@ openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" -
 # everything readable for whoever uploads or uses the folder next (the CI runner, verify.py).
 chmod -R a+rX "$media"
 
-ls -l "$media" "$media/hls" "$tls"
+ls -l "$media" "$media/hls" "$media/linux" "$tls"

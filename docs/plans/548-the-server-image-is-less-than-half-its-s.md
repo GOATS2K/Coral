@@ -103,7 +103,9 @@ all of them. In `/app/licenses`:
 - `ffmpeg/`: the LGPL, zlib's license and `BUILDINFO.txt`, from Part 1.
 - `dotnet/<package>/`: the license and notice files of each package in the publish, .NET's runtime included. Some packages
   (CliWrap, RestSharp, ATL) ship only a license name. They get that license's text, with the package's copyright line. A
-  package with neither stops the build. `PACKAGES.txt` lists where each package's source is.
+  package with neither stops the build. `PACKAGES.txt` lists where each package's source is. A package that carries
+  someone else's native library (DuckDB, ONNX Runtime, Skia, SQLite) also needs that library's own notice, and its source
+  is listed. A native library without them stops the build.
 - `web.md`: written by Vite's own `build.license`. I tried it: it lists all 10 packages. It leaves out the Inter font, so
   its license is copied beside it.
 - `SOURCES.txt`: where the sources of ffmpeg, zlib and Coral are, with commits, and of the Ubuntu packages, with versions.

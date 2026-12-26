@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
 using NSubstitute;
@@ -122,25 +123,69 @@ public class FileDragTests : IDisposable
         var ui = await Open();
         try
         {
+            var line = ui.Window.GetVisualDescendants().OfType<PlaylistView>().Single().FindControl<Border>("DropLine")!;
             var at = ui.At("Track 1");
             ui.Down(at);
             ui.Move(at + new Point(0, 40));
             await Pump(() => false, 100);
             Assert.Empty(_dragged);
-            ui.Move(Outside);
-            await Pump(() => _dragged.Count > 0);
-            ui.Up(Outside);
-            await Pump(() => false, 100);
+            Assert.True(line.IsVisible);
+            await DragOut(ui, at.WithX(-40)); // beside the list, where a gap is near
 
             Assert.Equal([PathOf("Track 1")], Assert.Single(_dragged));
             Assert.Null(ui.Shell.Player.Current);
-            Assert.False(ui.Window.GetVisualDescendants().OfType<PlaylistView>().Single().FindControl<Border>("DropLine")!.IsVisible);
+            Assert.False(line.IsVisible);
+
+            // The list isn't dragging any more: moving over it shows no line, and a click plays and moves nothing
+            var second = ui.At("Track 2");
+            ui.Window.MouseMove(second);
+            Assert.False(line.IsVisible);
+            ui.Click(second, RawInputModifiers.None);
+            await Pump(() => ui.Shell.Player.Current is not null);
+            Assert.Equal("Track 2", ui.Shell.Player.Current?.Track.Title);
             await _api.DidNotReceiveWithAnyArgs().MovePlaylistTrack(default, default, default, default);
         }
         finally
         {
             ui.Window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task AnUpNextRowGivesItsFileAndKeepsItsPlace()
+    {
+        var ui = await Open();
+        try
+        {
+            ui.Shell.Player.Play(_playlist.Tracks.Select(t => new QueueItem(t.Track, null)).ToList(), 0);
+            ui.Shell.NowPlayingOpen = true;
+            var panel = ui.Window.GetVisualDescendants().OfType<NowPlayingPanel>().Single();
+            Button? row = null;
+            await Pump(() => (row = panel.FindControl<ItemsControl>("UpNextRows")!.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("tr"))) is { IsEffectivelyVisible: true, Bounds.Width: > 0 });
+            var line = panel.FindControl<Border>("DropLine")!;
+            var at = row!.TranslatePoint(new Point(100, 20), ui.Window)!.Value;
+            ui.Down(at);
+            ui.Move(at + new Point(0, 10));
+            Assert.True(line.IsVisible);
+            await DragOut(ui, at.WithX(ui.Window.Width + 40));
+
+            Assert.Equal([PathOf("Track 2")], Assert.Single(_dragged));
+            Assert.False(line.IsVisible);
+            ui.Window.MouseMove(at);
+            Assert.False(line.IsVisible);
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+    }
+
+    /// <summary>Out of the window; the system's drag takes the button's release, so Coral never sees it.</summary>
+    private async Task DragOut(Ui ui, Point outside)
+    {
+        ui.Move(outside);
+        await Pump(() => _dragged.Count > 0);
+        await Pump(() => false, 100);
     }
 
     [AvaloniaFact]

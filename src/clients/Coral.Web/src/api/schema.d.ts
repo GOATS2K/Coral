@@ -1850,6 +1850,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The tracks with these ids, as they are now, in no order: a player shows its queue's new tags. An id the library doesn't have is left out. Every signed-in user. */
+        post: operations["ReadTracks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/ids": {
         parameters: {
             query?: never;
@@ -7922,6 +7939,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackPageDto"];
+                };
+            };
+        };
+    };
+    ReadTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackIdsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleTrackDto"][];
                 };
             };
         };

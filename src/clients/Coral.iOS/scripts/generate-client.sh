@@ -28,7 +28,9 @@ AlbumDto.discCount
 SimpleAlbumDto.trackCount
 SimpleAlbumDto.discCount
 MusicFolderDto.albumsWithoutName
+MusicFolderDto.removing
 MusicFolderDto.scanHeld
+PlaylistDto.gone
 ScanJobProgress.filesFound
 ScanJobProgress.phase
 ScanJobProgress.trigger

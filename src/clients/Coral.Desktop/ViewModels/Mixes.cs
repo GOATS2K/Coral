@@ -21,13 +21,16 @@ public sealed partial class ShellViewModel
     /// <summary>Longer tracks can get a tracklist: the server takes the others for tunes.</summary>
     private const int MinMixSeconds = 15 * 60;
 
-    private HashSet<Guid> _mixes = [];
+    private Dictionary<Guid, MixState> _mixes = [];
     private HashSet<Guid> _offered = [];
 
     /// <summary>A tracklist was made, changed or removed, or the offers changed.</summary>
     public event Action? MixesChanged;
 
     public bool IsOffered(Guid trackId) => _offered.Contains(trackId);
+
+    /// <summary>What Coral does with the track's tracklist; null when it has none.</summary>
+    public MixState? MixStateOf(Guid trackId) => _mixes.TryGetValue(trackId, out var state) ? state : null;
 
     /// <summary>After sign-in, and when the server tells of a change. A failure leaves what is known.</summary>
     public async Task LoadMixes()
@@ -36,7 +39,7 @@ public sealed partial class ShellViewModel
         try
         {
             var list = await api.Mixes();
-            _mixes = list.Mixes.Select(m => m.TrackId).ToHashSet();
+            _mixes = list.Mixes.ToDictionary(m => m.TrackId, m => m.State);
             _offered = list.Suggested.ToHashSet();
             MixesChanged?.Invoke();
         }
@@ -65,7 +68,7 @@ public sealed partial class ShellViewModel
     private async Task LoadPlayingMix(bool again = false)
     {
         var id = Player.Current?.Track.Id;
-        if (id is not { } trackId || !_mixes.Contains(trackId))
+        if (id is not { } trackId || !_mixes.ContainsKey(trackId))
         {
             Player.Mix = null;
             return;
@@ -99,8 +102,8 @@ public sealed partial class ShellViewModel
 
     /// <summary>A mix opens its tracklist. Another track too long to be one tune can get one.</summary>
     private MenuEntry? TracklistEntry(SimpleTrackDto t) =>
-        _mixes.Contains(t.Id) ? CurrentPage is MixPageViewModel page && page.Id == t.Id ? null : new("Go to tracklist", Icons.Playlists, () => OpenMix(t.Id))
-        : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Playlists, () => MakeTracklists([t.Id]).Forget()) { Greyed = Offline }
+        _mixes.ContainsKey(t.Id) ? CurrentPage is MixPageViewModel page && page.Id == t.Id ? null : new("Go to tracklist", Icons.Waveform, () => OpenMix(t.Id))
+        : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Sparkle, () => MakeTracklists([t.Id]).Forget()) { Greyed = Offline }
         : null;
 
     /// <summary>The mix's own page: the track's menu, then what to do with its tracklist.</summary>
@@ -701,9 +704,36 @@ public sealed partial class MixOfferViewModel(ShellViewModel shell, IReadOnlyLis
     private bool One => trackIds.Count == 1;
     public IReadOnlyList<Guid> TrackIds => trackIds;
     public string Title => One ? "This looks like a mix." : $"{trackIds.Count} tracks look like mixes.";
-    public string Detail => One ? "Coral can find the tracks in it." : "Coral can find the tracks in them.";
+    public string Detail => "Coral can detect the tracks if they are in your library.";
     public string Button => One ? "Make a tracklist" : "Make tracklists";
 
     [RelayCommand] private Task Make() => shell.MakeTracklists(trackIds);
     [RelayCommand] private Task Hide() => shell.HideOffer(trackIds);
+}
+
+/// <summary>In the offer's place on an album's page, while Coral makes the tracklists.</summary>
+/// <param name="State">The mix furthest on: Searching, else Waiting, else Learning.</param>
+public sealed record MixWorkViewModel(ShellViewModel Shell, Guid TrackId, int Count, MixState State)
+{
+    /// <summary>What Coral does for these tracks; null when it does nothing.</summary>
+    public static MixWorkViewModel? For(ShellViewModel shell, IEnumerable<Guid> trackIds)
+    {
+        var working = trackIds.Where(id => shell.MixStateOf(id) is MixState.Searching or MixState.Waiting or MixState.Learning).ToList();
+        if (working.Count == 0) return null;
+        var state = working.Max(id => shell.MixStateOf(id)!.Value);
+        return new(shell, working[0], working.Count, state);
+    }
+
+    private bool One => Count == 1;
+    public string Title => State switch
+    {
+        MixState.Learning => "Coral is still learning your library.",
+        MixState.Waiting => "Waiting for another mix to finish.",
+        _ => One ? "Finding the tracks in this mix." : $"Finding the tracks in {Count} mixes.",
+    };
+    public string Detail => (State == MixState.Searching ? "This can take a few minutes. " : "") + "Coral can only find tracks that are in your library.";
+    /// <summary>With several mixes, each track's menu has it.</summary>
+    public bool CanOpen => One;
+
+    public IRelayCommand OpenCommand => new RelayCommand(() => Shell.OpenMix(TrackId));
 }

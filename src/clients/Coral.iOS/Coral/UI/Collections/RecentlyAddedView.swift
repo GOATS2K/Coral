@@ -17,7 +17,7 @@ struct RecentlyAddedView: View {
                     ForEach(g.items) { a in AlbumCard(album: a, tinted: true) }
                 }
             }
-            if albums.isEmpty { LibraryStatus(section: .albums).padding(.top, 20) }
+            if albums.isEmpty { LibraryStatus(route: .albums).padding(.top, 20) }
         }
         .onAppear { lighting?.lightPage(app.api?.url(albums.first?.artworks?.medium), in: section) }
     }

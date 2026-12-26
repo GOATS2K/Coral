@@ -10,21 +10,27 @@ extension Components {
             internal var path: Swift.String
             /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/albumsWithoutName`.
             internal var albumsWithoutName: Components.Schemas.AlbumsWithoutName?
+            /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/combineWith`.
+            internal var combineWith: [Swift.String]?
             /// Creates a new `AddMusicFolderRequest`.
             ///
             /// - Parameters:
             ///   - path:
             ///   - albumsWithoutName:
+            ///   - combineWith:
             internal init(
                 path: Swift.String,
-                albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil
+                albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil,
+                combineWith: [Swift.String]? = nil
             ) {
                 self.path = path
                 self.albumsWithoutName = albumsWithoutName
+                self.combineWith = combineWith
             }
             internal enum CodingKeys: String, CodingKey {
                 case path
                 case albumsWithoutName
+                case combineWith
             }
         }
         /// - Remark: Generated from `#/components/schemas/AddPlaylistTracksRequest`.
@@ -810,6 +816,65 @@ extension Components {
                 case name
             }
         }
+        /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto`.
+        internal struct GonePlaylistTrackDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/trackId`.
+            internal var trackId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/position`.
+            internal var position: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/addedAt`.
+            internal var addedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/title`.
+            internal var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/artist`.
+            internal var artist: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/durationInSeconds`.
+            internal var durationInSeconds: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/GonePlaylistTrackDto/fileGone`.
+            internal var fileGone: Swift.Bool
+            /// Creates a new `GonePlaylistTrackDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - trackId:
+            ///   - position:
+            ///   - addedAt:
+            ///   - title:
+            ///   - artist:
+            ///   - durationInSeconds:
+            ///   - fileGone:
+            internal init(
+                id: Swift.String,
+                trackId: Swift.String,
+                position: Swift.Int32,
+                addedAt: Foundation.Date,
+                title: Swift.String,
+                artist: Swift.String,
+                durationInSeconds: Swift.Int32,
+                fileGone: Swift.Bool
+            ) {
+                self.id = id
+                self.trackId = trackId
+                self.position = position
+                self.addedAt = addedAt
+                self.title = title
+                self.artist = artist
+                self.durationInSeconds = durationInSeconds
+                self.fileGone = fileGone
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case trackId
+                case position
+                case addedAt
+                case title
+                case artist
+                case durationInSeconds
+                case fileGone
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/GpuOfferDto`.
         internal struct GpuOfferDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/GpuOfferDto/downloadBytes`.
@@ -1023,6 +1088,8 @@ extension Components {
             internal var albumsWithoutName: Components.Schemas.AlbumsWithoutName?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/scanHeld`.
             internal var scanHeld: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/MusicFolderDto/removing`.
+            internal var removing: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/gpuOffer`.
             internal var gpuOffer: Components.Schemas.GpuOfferDto?
             /// Creates a new `MusicFolderDto`.
@@ -1036,6 +1103,7 @@ extension Components {
             ///   - pendingScan:
             ///   - albumsWithoutName:
             ///   - scanHeld:
+            ///   - removing:
             ///   - gpuOffer:
             internal init(
                 id: Swift.String,
@@ -1046,6 +1114,7 @@ extension Components {
                 pendingScan: Components.Schemas.ScanJobProgress? = nil,
                 albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil,
                 scanHeld: Swift.Bool? = nil,
+                removing: Swift.Bool? = nil,
                 gpuOffer: Components.Schemas.GpuOfferDto? = nil
             ) {
                 self.id = id
@@ -1056,6 +1125,7 @@ extension Components {
                 self.pendingScan = pendingScan
                 self.albumsWithoutName = albumsWithoutName
                 self.scanHeld = scanHeld
+                self.removing = removing
                 self.gpuOffer = gpuOffer
             }
             internal enum CodingKeys: String, CodingKey {
@@ -1067,6 +1137,7 @@ extension Components {
                 case pendingScan
                 case albumsWithoutName
                 case scanHeld
+                case removing
                 case gpuOffer
             }
         }
@@ -1132,6 +1203,8 @@ extension Components {
             internal var updatedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/PlaylistDto/tracks`.
             internal var tracks: [Components.Schemas.PlaylistTrackDto]
+            /// - Remark: Generated from `#/components/schemas/PlaylistDto/gone`.
+            internal var gone: [Components.Schemas.GonePlaylistTrackDto]?
             /// Creates a new `PlaylistDto`.
             ///
             /// - Parameters:
@@ -1144,6 +1217,7 @@ extension Components {
             ///   - createdAt:
             ///   - updatedAt:
             ///   - tracks:
+            ///   - gone:
             internal init(
                 id: Swift.String,
                 name: Swift.String,
@@ -1153,7 +1227,8 @@ extension Components {
                 artworks: [Components.Schemas.ArtworkDto],
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
-                tracks: [Components.Schemas.PlaylistTrackDto]
+                tracks: [Components.Schemas.PlaylistTrackDto],
+                gone: [Components.Schemas.GonePlaylistTrackDto]? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -1164,6 +1239,7 @@ extension Components {
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
                 self.tracks = tracks
+                self.gone = gone
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1175,6 +1251,7 @@ extension Components {
                 case createdAt
                 case updatedAt
                 case tracks
+                case gone
             }
         }
         /// - Remark: Generated from `#/components/schemas/PlaylistSummaryDto`.
@@ -1366,6 +1443,11 @@ extension Components {
                 case accessToken
                 case refreshToken
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/ReleaseOrder`.
+        internal enum ReleaseOrder: String, Codable, Hashable, Sendable, CaseIterable {
+            case newest = "Newest"
+            case oldest = "Oldest"
         }
         /// - Remark: Generated from `#/components/schemas/RenameDeviceRequest`.
         internal struct RenameDeviceRequest: Codable, Hashable, Sendable {

@@ -19,7 +19,8 @@ enum ShotCases {
     /// Every case, and `<name>-largest` for the ones whose layout changes with the largest text.
     @MainActor static let all: [Case] = {
         let boards = LargeTextDesign.Board.Screen.allCases.map { s in Case(s.rawValue) { LargeTextDesign.Board(screen: s) } }
-        let others: Set = ["track-details", "track-details-estimated", "mini-player-playing", "up-next-after", "artists-a-z", "tracks-title", "playlist-page"]
+        let others: Set = ["track-details", "track-details-estimated", "mini-player-playing", "up-next-after", "artists-a-z", "tracks-title", "playlist-page",
+                           "downloads-page"]
         return cases + boards + (boards + cases.filter { others.contains($0.name) }).map(\.atLargest)
     }()
 

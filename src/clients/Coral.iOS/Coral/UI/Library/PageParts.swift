@@ -23,7 +23,7 @@ struct PageBar<Trailing: View>: View {
     /// leaves free, and at least 110pt.
     private var leadingWidth: CGFloat {
         guard title != nil else { return 30 + backWidth }
-        if chevronOnly { return 30 }
+        if chevronOnly { return 44 }
         return min(max(110, (barWidth - 16 - titleWidth) / 2 - 4), 30 + backWidth)
     }
 
@@ -60,6 +60,8 @@ struct PageBar<Trailing: View>: View {
                 Button { let stack = app.nav.stacks[section]!; if !stack.routes.isEmpty { stack.routes.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
+                            // Alone, it still has a 44pt wide target.
+                            .frame(width: chevronOnly ? 44 : 30, alignment: .leading)
                         if !chevronOnly { Text(back).font(.body).lineLimit(1) }
                     }
                     // Tracks, Recently played: the back label in the page's text colour.

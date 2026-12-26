@@ -172,6 +172,27 @@ public class AnalysisRequestsTests(DatabaseFixture fixture) : TransactionTestBas
     }
 
     [Fact]
+    public async Task Store_TakesTheFasterTempo_WhenTheArtistsOtherAlbumsAgree()
+    {
+        var db = TestDatabase;
+        db.LilSouljah.Genre = null;
+        // Three tracks by the same artist on an album of their own; the album of LilSouljah has no tags.
+        var otherAlbum = new Album { Name = "Another album", Artists = [], Tracks = [] };
+        foreach (var other in new[] { db.Zusterliefde, db.GimmeASec, db.OldTimesSake })
+        {
+            other.Album = otherAlbum;
+            other.Bpm = 175;
+            other.BpmSource = BpmSource.Tag;
+        }
+        await db.Context.SaveChangesAsync();
+
+        var analysis = Analysis(116.7) with { Bpm = new BpmEstimate(116.7, 0.5f, Faster: 175) };
+        await TrackAnalysisStore.SaveAsync(db.Context, db.LilSouljah.Id, analysis, NullLogger.Instance);
+
+        Assert.Equal(175, (await Reload(db.LilSouljah.Id)).Bpm);
+    }
+
+    [Fact]
     public async Task Store_NoTagsNearby_KeepsTheEstimate()
     {
         var db = TestDatabase;

@@ -79,6 +79,11 @@ on this track). Fix: the estimator also refines the tempo at 3/2 of the best one
 `BpmEstimate.Faster` when its autocorrelation score is at least 0.8 of the best one's. `LibraryTempo.Choose` writes that
 tempo when strictly more of the album's (or genre's) tags agree with it. With no tags nearby the estimate stays as it is.
 Only drum and bass and jungle then get their usual tempos (165 and 174) in place of tags (`LibraryTempo.UsualTempos`).
+The tags of the track's artists come between the album's and the genre's: a genre like "Electronic" says little, and some
+files have none. Measured on 26 December on 1184 tagged tracks (300 of them drum and bass or jungle): 1096 → 1119 within
+1 BPM (92.6 % → 94.5 %), 23 fixed, 0 broken. With every album's tags left out, artists before genre fixed 20 and broke 7,
+all 7 half or double.
+First measured, with the album's and genre's tags only:
 Measured on 797 tagged tracks of the user's library (leave one out): 709 → 726 within 1 BPM (89.0 % → 91.1 %), 17
 fixed (drum and bass and jungle at 2/3, techno 128 at 170.7), 0 broken. The same gate from 0.6 to 0.8 gave the same
 count. Also offering the 2/3 tempo broke trip hop, downtempo and house tracks, so it is left out.

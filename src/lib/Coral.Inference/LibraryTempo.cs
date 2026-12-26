@@ -4,13 +4,13 @@ namespace Coral.Inference;
 /// Picks how an estimated tempo is written, so it matches the BPM tags already in the library. A tempo can be read as
 /// it is, at half or at double, and DJ software tags a genre with one of them: drum and bass at 174 rather than 87,
 /// some hip hop at 184 rather than 92. The estimate is written as the reading that the most tagged tracks nearby
-/// share: the same album first, then the same genre. When the estimator also found a tempo at 3/2 of the estimate
+/// share: the same album first, then the same artists, then the same genre. When the estimator also found a tempo at 3/2 of the estimate
 /// (<see cref="BpmEstimate.Faster"/>), that tempo is written instead when more of those tags agree with it.
 /// </summary>
 public static class LibraryTempo
 {
-    /// <summary>Tagged tracks the album needs before it is used. With fewer, the genre's tags are used.</summary>
-    public const int MinAlbumTags = 3;
+    /// <summary>Tagged tracks the album, or else its artists, need before they are used. With fewer, the genre's tags are used.</summary>
+    public const int MinNearTags = 3;
 
     /// <summary>A tag counts for a reading when it is this close (relative).</summary>
     private const double Tolerance = 0.04;
@@ -24,15 +24,15 @@ public static class LibraryTempo
     private const double Lowest = 40, Highest = 250;
 
     /// <summary>
-    /// The reading of <paramref name="bpm"/> that the most of <paramref name="albumTags"/> (when there are at least
-    /// <see cref="MinAlbumTags"/>) or else of <paramref name="genreTags"/> are close to. Ties and no match keep
+    /// The reading of <paramref name="bpm"/> that the most of <paramref name="nearTags"/> (the album's or the artists', when there are at least
+    /// <see cref="MinNearTags"/>) or else of <paramref name="genreTags"/> are close to. Ties and no match keep
     /// <paramref name="bpm"/>, so a library with no tags gets the estimate as it is. The reading of
     /// <paramref name="faster"/> is taken only when strictly more tags are close to it.
     /// </summary>
-    public static double Choose(double bpm, IReadOnlyCollection<double> albumTags, IReadOnlyCollection<double> genreTags,
+    public static double Choose(double bpm, IReadOnlyCollection<double> nearTags, IReadOnlyCollection<double> genreTags,
         double? faster = null)
     {
-        var tags = albumTags.Count >= MinAlbumTags ? albumTags : genreTags;
+        var tags = nearTags.Count >= MinNearTags ? nearTags : genreTags;
         if (tags.Count == 0) return bpm;
 
         var estimate = BestReading(bpm, tags);

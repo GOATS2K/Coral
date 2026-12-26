@@ -23,10 +23,15 @@ of Add to playlist.
   Queue, Up next), and the player bar's title and cover. A picked row takes the whole pick, in list order. Another row
   takes itself. Mouse and pen; touch keeps press and hold.
 - **Mixes:** on the mix page and in the tracklist panel, a tune that is in the library drags as that track, a "Maybe" too
-  (as "Play this track" in its menu). While a mix plays, the player bar shows the tune of the moment, and that tune drags.
-- **These never drag:** a tune the library doesn't have ("ID - ID", or a name alone), in the list and in the player bar. A
+  (as "Play this track" in its menu). While a mix plays, the player bar's title and cover drag the mix itself, as the bar's
+  Add to playlist does. The title in the hand is the mix's.
+- **These never drag:** a tune the library doesn't have ("ID - ID", or a name alone). A
   greyed row whose track is gone. The rows in the "Choose track" and "Change track" dialogs. A press in a tune's time field.
 - **In the hand:** the cover and the title, or "4 tracks".
+- **Desktop, one drag for two places:** a playlist in Coral takes the tracks, another app takes the files (pull request 421).
+- **Desktop, rows that change places** (playlist rows, Up next and More like this in Now playing) still do inside their list.
+  Once the pointer is over the sidebar, wide or narrow, they can go to a playlist: the list drops its line and keeps its order,
+  and the cover and title show from there on.
 - **The playlist under the pointer:** an accent ring and the Tile fill.
 - **Can't take tracks:** Favourites and Recently played go to .4 during a drag. Every other playlist in the sidebar takes tracks.
 - **Offline:** the playlists go to .4 too, and none gets the ring. Over a playlist, the toast says why.
@@ -38,9 +43,10 @@ The look of all this is built and on this branch. Nothing starts a drag yet.
 
 ## Copy (before → after)
 
-No new words. These lines get a new place:
+No new words. These lines get a new place or time:
 
 - Desktop, offline, over a playlist: — → "You’re offline" / "You can change playlists when you’re back online."
+- Desktop, "Can’t find this file." / "Can’t find these files.": at the start of the drag → when the pointer leaves the window.
 - Web, offline, over a playlist: — → "Can’t reach the server."
 - Web, an add that fails (also from the menu): — → the server's message, for example "Playlist or track not found." With no
   answer from the server: — → "Couldn’t reach the server." Desktop does this today.
@@ -54,44 +60,57 @@ No new words. These lines get a new place:
 - `ui/Tracklist.tsx`: `noDrag` on tunes without a `track` (their row has a made-up track with the tune's id, which the server
   refuses), on a row while its time is edited, and on the dialog's rows. Greyed rows are `GoneRow`, which has no drag.
 - `pages/Queue.tsx`, `ui/NowPlaying.tsx`: `effectAllowed` becomes `copyMove`, else a playlist can't take the row.
-- `ui/Player.tsx`: the title and the cover, with the tune's track while a mix plays.
+- `ui/Player.tsx`: the title and the cover, with the playing track (the mix itself while a mix plays).
 - `ui/TrackDrag.tsx`: a playlist row takes the drop through `addTracksToPlaylist`.
 - `ui/Shell.tsx`: the Playlists icon opens the list. The sidebar's list scrolls near its edges. Checked: Chromium does
   that itself, Firefox doesn't.
 - `lib/menus.tsx`: the toast when an add fails, with the `APIError`'s message. The API client already puts the server's
   message there, or "Couldn’t reach the server." when nothing answers.
 
-## Desktop: Avalonia's DragDrop
+## Desktop: on top of pull request 421
 
-As the user asked: the later task adds the audio files to the same drag. This task puts no files in it.
+421 (branch `feat/drag-files-out`) drags tracks into other apps as files, with Avalonia's `DragDrop`. Its `Views/FileDrag.cs`
+becomes the one drag for both. The build starts once 421 is in main, or merges its branch into this one. The two merge
+without conflicts today.
 
-Checked in Avalonia 11.3.23's source, and with a throwaway test on the real main window and the `coral` server:
+421 already has these, so they are out of this task:
+
+- A plain press on a picked row keeps the pick until the button is up.
+- `TracksToDrag`: the picked tracks in list order, also rows of the Tracks page that are not loaded.
+- No drag from greyed rows or the Queue's handles.
+- The player bar gives the playing track, the mix itself while a mix plays.
+
+What changes in `Views/FileDrag.cs`:
+
+- **Start:** after 8px from track rows and the player bar, as now. Rows that change places start it outside the window, as
+  now, and new: as soon as the pointer is over the sidebar or the narrow sidebar.
+- **Data:** the files, and a marker that says these are Coral's tracks. The tracks stay in the shell. A playlist only takes a
+  drag with the marker, so files from other apps do nothing there.
+- **Without files:** today it only starts where Coral can show the files (`CanShowFiles`). It will start everywhere, for
+  example with a server on another machine. Then only playlists take the tracks.
+- **While the files are looked up:** the cover and title follow the pointer at once. Letting go on a playlist in that time
+  adds the tracks.
+- **A missing file:** the track can still go to a playlist. The toast shows when the pointer leaves the window.
+- **New rows:** the known tunes of a mix (`TuneRowViewModel`). Playlists and other apps both take that tune's track. A press
+  in the time field starts nothing.
+- **In the window:** `DragOver` moves the chip, finds the playlist, opens the narrow sidebar's list and scrolls a long list.
+  `Drop` adds.
+
+The rest:
+
+- `ViewModels/TrackDrag.cs`: the dragged tracks and the drop, through `AddToPlaylist`.
+- `Views/Controls/OfflineMarks.cs` (done): it no longer forces full opacity, so a style can grey a playlist.
+
+Checked before 421, in Avalonia 11.3.23's source and with a throwaway test on the real main window and the `coral` server:
 
 - Linux has no drop from other apps, but a drag inside the app works. Avalonia runs it itself there
   (`InProcessDragSource`), and the headless tests use the same code.
 - An album row dropped on a playlist reached it and played nothing. Escape gave no drop. A click still played.
 - A playlist row reached the sidebar and the playlist kept its order. A drag within the list still reordered.
 
-How:
-
-- `Views/TrackDrag.cs` (new), one for the window. It starts `DragDrop.DoDragDropAsync` after 4px on a row, the title or
-  the cover. The data is a marker; the tracks stay in the shell. `DragOver` moves the chip and finds the playlist.
-  `Drop` adds.
-- Rows that reorder (a playlist, Up next) keep Coral's pointer drag inside their list. Once the pointer is 20px left of
-  the list, `TrackDrag` takes over, and the list drops its line. The Queue's handles only reorder; the rest of a Queue
-  row drags to a playlist.
-- What a row gives: a `TrackRowViewModel` its track, a `TuneRowViewModel` its tune's track. With `Gone` set, or without a
-  library track, `TrackDrag` never starts, also when a greyed playlist row is pulled left of its list. That row still
-  reorders as now.
-- `Views/MainWindow.axaml.cs`: a plain press on a picked row clears the pick today, so a pick could never be dragged. It
-  will clear on release, unless a drag began. A press on any other row clears it as now.
-- `ViewModels/TrackDrag.cs`: the dragged tracks and the drop, through `AddToPlaylist`. The Tracks page loads picked rows
-  that have no data yet, as the pick's menu does.
-- `Views/Controls/OfflineMarks.cs` (done): it no longer forces full opacity, so a style can grey a playlist.
-
 ## Docs
 
-`docs/design/web/README.md`: a "Drag to a playlist" part with the rules above.
+`docs/design/web/README.md`: "Dragging into other apps" from 421 and the rules above ("Drag to a playlist") become one part.
 
 ## Tests
 
@@ -100,12 +119,15 @@ How:
   tune drags, a tune by name and "ID - ID" don't, the time field still takes the mouse. A failed add shows the server's
   message for a 404 and "Couldn’t reach the server." without an answer. A click, double click, Shift and Ctrl still do what they did. Run with it: `picking`, `playlist`, `toast`, `resizable-bars`, `tracks`,
   `search`, `mixes`.
-- Desktop, new `TrackDragTests`: the same cases, plus a reorder, a press on a picked row, and a greyed row that
-  reorders and never reaches another playlist. Run with it: `PickRows`,
-  `PlaylistReorder`, `Offline`, `ResizableBars`, `Tablet`, the mix and the Up next tests.
+- Desktop, 421's `FileDragTests` get: a drop on a playlist (one track, a pick in list order, the player bar, a mix's known
+  tune), Undo, Escape, letting go elsewhere, offline, the narrow sidebar, scrolling. A playlist row and an Up next row that
+  reach the sidebar, and a reorder that still works. A greyed row that reorders and never reaches another playlist. No files,
+  a slow file lookup, files from another app over a playlist, and a drag outside the window that still gives the files. Run
+  with them: `PickRows`, `PlaylistReorder`, `Offline`, `ResizableBars`, `Tablet`, the mix and the Up next tests.
 - `TrackDragViewTests` (on this branch) draws the desktop states with real music.
 - The pull request's checks run the whole suites.
-- By hand on real machines, before merge: a pen on Windows, and macOS. This box has neither.
+- By hand on real machines, before merge: files into another app and tracks to a playlist, on Windows and macOS, and a pen on
+  Windows. This box has neither.
 
 ## Open questions
 
@@ -117,8 +139,5 @@ How:
 
 ## Size
 
-About 345 lines of app code, without tests: web 130 (70 are on this branch), desktop 215 (90 are on this branch).
-
-## Next tasks
-
-- #555, or the one after 554: the same desktop drag gives other apps the audio files.
+About 325 lines of app code, without tests and without 421's own: web 130 (70 are on this branch), desktop 195 (90 are on
+this branch).

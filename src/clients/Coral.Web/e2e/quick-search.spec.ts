@@ -189,6 +189,27 @@ test.describe('desktop', () => {
     await expect(option(page, /^Salt Marsh Album/)).toBeVisible()
   })
 
+  test('tracks show key and BPM when they are on in Settings', async ({ page }) => {
+    await page.goto('/')
+    await open(page)
+    await field(page).pressSequentially('low tide')
+    const one = option(page, /Low Tide 1/)
+    await expect(one).toBeVisible()
+    await expect(panel(page).locator('.k, .bpm')).toHaveCount(0)
+    await page.evaluate(() => { localStorage.setItem('coral.showKey', 'true'); localStorage.setItem('coral.showBpm', 'true') })
+    await page.reload()
+    await open(page)
+    await field(page).pressSequentially('low tide')
+    await expect(one.locator('.k')).toHaveText('8A')
+    await expect(one.locator('.bpm')).toHaveText('174 BPM')
+    await expect(one).toHaveAttribute('aria-description', 'Key 8A. 174 BPM')
+    // The selection's "Play" doesn't move them.
+    const before = await one.locator('.k').boundingBox()
+    await one.hover()
+    await expect(one).toHaveAttribute('aria-selected', 'true')
+    expect(await one.locator('.k').boundingBox()).toEqual(before)
+  })
+
   test('the mouse selects and picks', async ({ page }) => {
     await page.goto('/')
     await open(page)

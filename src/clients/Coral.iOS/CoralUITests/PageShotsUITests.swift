@@ -82,7 +82,7 @@ final class PageShotsUITests: CoralUITestCase {
         signInForShots()
         setTheme(scheme)
         let sortItem = app.buttons["Downloaded only"].firstMatch
-        tapButton("Artists")
+        openLibrary("Artists")
         XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
         settledShot("\(tag)-artists")
         app.buttons["sort-artists"].firstMatch.tap()
@@ -90,7 +90,7 @@ final class PageShotsUITests: CoralUITestCase {
         settledShot("\(tag)-artists-sort")
         app.tap()
         XCTAssertTrue(sortItem.disappears(within: 5), "the sort menu stayed open")
-        tapButton("Albums")
+        openLibrary("Albums")
         XCTAssertTrue(app.buttons["sort-albums"].firstMatch.appears(within: 10), "Albums didn't open")
         settle()
         app.buttons["Grid"].firstMatch.tap(); settledShot("\(tag)-albums-grid")

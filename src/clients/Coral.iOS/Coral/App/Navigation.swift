@@ -44,12 +44,14 @@ final class Navigation {
     /// Each tab's navigation stack, search's too. The dictionary never changes, only the stacks in it.
     let stacks: [Section: TabPath] = Dictionary(uniqueKeysWithValues: Section.allCases.map { ($0, TabPath()) })
     init() {
-        // The Library tab opens where the user was, also after a new launch: Albums, Artists, Tracks, Mixes, Labels, Genres or Years.
+        // The Library tab opens where the user was, also after a new launch: Albums, Artists, Tracks, Labels, Genres or Years.
         let library = stacks[.library]!
         if let r = UserDefaults.standard.string(forKey: "libraryPage").flatMap(Route.init(remembered:)) { library.routes = [r] }
         library.kept = { UserDefaults.standard.set($0?.remembered, forKey: "libraryPage") }
     }
 
+    /// The visible tab is at its root or on a Library page: what's playing lights it.
+    var showsPlayingCover: Bool { path.last?.isLibraryPage ?? true }
     /// The navigation stack of the visible tab (for actions: a view that shows a stack reads its own tab's).
     var path: [Route] {
         get { stacks[tab]!.routes }
@@ -86,12 +88,19 @@ enum Route: Hashable {
     /// One of the user's playlists.
     case userPlaylist(String)
     // The Library tab's pages.
-    case albums, artists, mixes, labels, genres, years, compilations, downloaded
-    case label(String)
-    case genre(String)
-    case year(String)
+    case albums, artists, labels, genres, years, downloaded
+    /// A label, genre or year, or the compilations, with its name.
+    case group(GroupKey, String)
 
-    private static let rememberedPages: [String: Route] = ["albums": .albums, "artists": .artists, "tracks": .tracks, "mixes": .mixes, "labels": .labels, "genres": .genres, "years": .years]
+    /// A page of the Library tab in the tab's own colours, with no cover of its own.
+    var isLibraryPage: Bool {
+        switch self {
+        case .albums, .artists, .labels, .genres, .years, .downloaded, .group: true
+        default: false
+        }
+    }
+
+    private static let rememberedPages: [String: Route] = ["albums": .albums, "artists": .artists, "tracks": .tracks, "labels": .labels, "genres": .genres, "years": .years]
     /// The Library pages the tab reopens after a launch.
     init?(remembered: String) {
         guard let r = Self.rememberedPages[remembered] else { return nil }

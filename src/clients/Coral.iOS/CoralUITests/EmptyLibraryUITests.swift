@@ -16,10 +16,10 @@ final class EmptyLibraryUITests: CoralUITestCase {
         XCTAssertTrue(app.staticTexts["Add your music"].firstMatch.appears(within: 20), "Home doesn't say it is empty")
         XCTAssertFalse(app.staticTexts["Loading your library…"].firstMatch.exists)
         settledShot("empty-server-home")
-        tapButton("Artists")
+        openLibrary("Artists")
         XCTAssertTrue(app.staticTexts["No artists yet"].firstMatch.appears(within: 10))
         settledShot("empty-server-artists")
-        tapButton("Albums")
+        openLibrary("Albums")
         XCTAssertTrue(app.staticTexts["No albums yet"].firstMatch.appears(within: 10))
         settledShot("empty-server-albums")
 

@@ -5,11 +5,16 @@ import Observation
 /// `AppModel`.
 @MainActor @Observable
 final class Catalog {
-    private(set) var albums: [Album] = [] { didSet { albumOrder.update(albums: albums, played: listening.history.albumPlayed) } }
+    private(set) var albums: [Album] = [] { didSet {
+        albumOrder.update(albums: albums, played: listening.history.albumPlayed)
+        facets.update(albums: albums)
+    } }
     private(set) var albumsById: [String: Album] = [:]
     private(set) var artists: [LibraryArtist] = [] { didSet { artistIndex.update(artists: artists); listening.update(artists: artists) } }
     /// `artists` grouped by letter for the Artists tab, built once per change to the list.
     let artistIndex = ArtistIndex()
+    /// `albums` by label, genre and year.
+    let facets = LibraryFacets()
     /// `albums` in each Albums tab sort, built once per change.
     let albumOrder = AlbumOrder()
     /// What was played on this phone, and Home's lists from it.
@@ -27,8 +32,6 @@ final class Catalog {
     /// Bumped on sign out: a library load that ends after it writes nothing.
     @ObservationIgnored private(set) var libraryGeneration = 0
     private(set) var libraryError: String?
-    /// The server's list has arrived this launch, so an empty list means an empty library.
-    private(set) var answered = false
     @ObservationIgnored private(set) var loading = false
     #if DEBUG
     /// A preview or shot case set its own albums or artists: the saved ones don't replace them.
@@ -104,7 +107,6 @@ final class Catalog {
             }
             Log.library.info("library loaded, \(answer.albums.count, privacy: .public) albums, \(newList?.count ?? 0, privacy: .public) listed artists\(refresh.lists == nil ? ", unchanged" : "", privacy: .public)")
             if libraryError != nil { libraryError = nil }
-            if !answered { answered = true }
             return true
         } catch {
             guard generation == libraryGeneration else { return false }

@@ -5,15 +5,19 @@ struct LabelsPage: View {
     @Environment(AppModel.self) private var app
     @AppStorage("labelsByName") private var byName = false
     @State private var query = ""
+    /// The labels that match `query`; nil: no text, or its first answer isn't here yet.
+    @State private var found: [AlbumGroup]?
     @State private var sorting = false
     @State private var jump: LetterJump?
 
+    private struct Search: Equatable { let text: String; let byName: Bool; let labels: Int }
+
     var body: some View {
-        let l = app.facets.lists
-        let q = query.trimmingCharacters(in: .whitespaces)
+        let l = app.catalog.facets.lists
+        let text = query.trimmingCharacters(in: .whitespaces)
         let all = byName ? l.labelsByName : l.labels
-        let shown = q.isEmpty ? all : all.filter { $0.name.localizedStandardContains(q) }
-        let indexed = byName && q.isEmpty && all.count > 30
+        let shown = found ?? all
+        let indexed = byName && text.isEmpty && all.count > 30
         ScrollViewReader { proxy in
             LibraryShell(route: .labels, title: "Labels", trailing: {
                 SortButton(label: byName ? "Sort: name" : "Sort: most albums") { sorting = true }
@@ -21,23 +25,27 @@ struct LabelsPage: View {
             }) {
                 FindField(query: $query, prompt: "Find in labels").padding(.bottom, 8)
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(shown) { GroupRow(group: $0, route: .label($0.name)).id($0.name) }
+                    ForEach(shown) { GroupRow(group: $0).id($0.key) }
                 }
                 .padding(.trailing, indexed ? 14 : 0)
-                if shown.isEmpty, !q.isEmpty {
-                    Text("No label matches “\(q)”.").font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, 12)
-                } else if all.isEmpty {
-                    Text("No labels yet.").font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, 12)
+                if shown.isEmpty {
+                    Text(all.isEmpty ? "No labels yet." : "No label matches “\(text)”.")
+                        .font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, 12)
                 }
             }
             .overlay(alignment: .trailing) { if indexed { LetterIndex(letters: ArtistGroups.rail) { jump = $0 } } }
             .onChange(of: jump) { _, j in
+                // A letter with no labels goes to the next one that has some.
                 guard let j, let from = ArtistGroups.rail.firstIndex(of: j.letter) else { return }
-                let order = ArtistGroups.rail[from...]
-                if let target = order.lazy.compactMap({ letter in all.first { ArtistGroups.letter($0.name) == letter } }).first ?? all.last {
-                    proxy.scrollTo(target.name, anchor: .top)
+                if let target = ArtistGroups.rail[from...].lazy.compactMap({ l.firstLabel[$0] }).first ?? all.last?.key {
+                    proxy.scrollTo(target, anchor: .top)
                 }
             }
+        }
+        .task(id: Search(text: text, byName: byName, labels: all.count)) {
+            guard !text.isEmpty else { return found = nil }
+            let matches = await Task.detached(priority: .userInitiated) { all.filter { $0.name.localizedStandardContains(text) } }.value
+            if !Task.isCancelled { found = matches }
         }
     }
 }
@@ -46,15 +54,15 @@ struct LabelsPage: View {
 struct LabelPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    let key: GroupKey
     let name: String
     @AppStorage("libraryLayout") private var layout = "list"
     @State private var oldestFirst = false
     @State private var titleInBar = false
 
     var body: some View {
-        let label = app.facets.label(name)
-        let groups = LibraryFacets.byYear(label?.albums ?? [], oldestFirst: oldestFirst)
-        LibraryShell(route: .label(name), title: name, trailing: {
+        let label = app.catalog.facets.lists.group(key, name: name)
+        LibraryShell(route: .group(key, name), title: name, trailing: {
             HStack(spacing: 4) {
                 if !titleInBar { Button { oldestFirst.toggle() } label: {
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).frame(width: 44, height: 44)
@@ -66,11 +74,9 @@ struct LabelPage: View {
         }, titleInBar: $titleInBar) {
             if let label {
                 Text(line(label)).font(.subheadline).foregroundStyle(Theme.accessoryDim).monospacedDigit().padding(.top, -14)
-                PlayShuffle(name: name, play: { play(label, shuffled: false) }, shuffle: { play(label, shuffled: true) }, fill: true)
-                    .disabled(app.greyed(group: label)).opacity(app.greyed(group: label) ? 0.4 : 1)
-                    .padding(.top, 14)
+                GroupPlayButtons(group: label, oldestFirst: oldestFirst).padding(.top, 14)
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(groups) { g in
+                    ForEach(oldestFirst ? label.oldest : label.newest) { g in
                         Text(g.title).font(.title3.weight(.semibold)).monospacedDigit()
                             .padding(.top, 24).padding(.bottom, layout == "grid" ? 12 : 4).accessibilityAddTraits(.isHeader)
                         if layout == "grid" {
@@ -78,28 +84,23 @@ struct LabelPage: View {
                                 ForEach(g.albums) { a in AlbumCard(album: a, subtitle: subtitle(a), tinted: true) }
                             }
                         } else {
-                            ForEach(g.albums) { a in LabelReleaseRow(album: a, catalog: app.facets.lists.catalog[a.id]) }
+                            ForEach(g.albums) { a in LabelReleaseRow(album: a) }
                         }
                     }
                 }
-            } else {
-                Spinner(ring: Theme.track, head: Theme.dim).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
     }
 
     /// In the grid, "CRIT120 · Break": the number is first, so a long name can't push it off the card.
     private func subtitle(_ a: Album) -> String {
-        [app.facets.lists.catalog[a.id], a.artistLine].compactMap { $0 }.joined(separator: " · ")
+        [a.catalogNumber, a.artistLine].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func line(_ l: AlbumGroup) -> String {
-        let years = l.albums.map { Int($0.releaseYear) }.filter { $0 > 0 }
-        guard let a = years.min(), let b = years.max() else { return l.countText }
+        guard let a = l.oldest.first?.year, let b = l.newest.first?.year else { return l.countText }
         return "\(l.countText) · \(a == b ? String(a) : "\(a) to \(b)")"
     }
-
-    private func play(_ l: AlbumGroup, shuffled: Bool) { Task { await app.play(l.albums, shuffled: shuffled, from: name, player: player) } }
 }
 
 /// A label's release: cover, name, artist, and the catalogue number at the right edge of every row. At the
@@ -108,7 +109,6 @@ private struct LabelReleaseRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
     let album: Album
-    let catalog: String?
     var body: some View {
         let below = typeSize.isAccessibilitySize
         Button { app.nav.path.append(.album(album.id)) } label: {
@@ -126,37 +126,13 @@ private struct LabelReleaseRow: View {
             .overlay(alignment: .bottom) { Hairline() }
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel([album.name, album.artistLine, catalog.map { "catalogue number \($0)" }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([album.name, album.artistLine, album.catalogNumber.map { "catalogue number \($0)" }].compactMap { $0 }.joined(separator: ", "))
         .greyed(app.greyed(album: album.id))
     }
 
     @ViewBuilder private var number: some View {
-        if let catalog {
-            Text(catalog).font(.footnote).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1).fixedSize()
+        if let number = album.catalogNumber {
+            Text(number).font(.footnote).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1).fixedSize()
         }
-    }
-}
-
-extension AppModel {
-    /// Plays albums in the given order; shuffle takes 30 of them at random. (Design branch: the server will answer this
-    /// in one call.)
-    func play(_ albums: [Album], shuffled: Bool, from source: String, player: Player) async {
-        let offline = reachability.offline
-        let pick = Array((shuffled ? albums.shuffled() : albums).filter { !offline || downloads.hasAlbum($0.id) }.prefix(30))
-        var tracks: [Track] = []
-        if offline {
-            tracks = pick.flatMap { offlineLibrary.tracks(album: $0.id) }
-        } else if let api {
-            let details = await withTaskGroup(of: (Int, AlbumDetail?).self) { g in
-                for (i, a) in pick.enumerated() { g.addTask { (i, try? await api.run { try await $0.album(path: .init(albumId: a.id)).ok.body.json }) } }
-                var out: [(Int, AlbumDetail?)] = []
-                for await r in g { out.append(r) }
-                return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
-            }
-            tracks = details.flatMap { Track.albumOrder($0.tracks) }
-        }
-        guard !tracks.isEmpty else { return }
-        player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: source)
     }
 }

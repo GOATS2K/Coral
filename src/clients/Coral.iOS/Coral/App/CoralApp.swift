@@ -126,7 +126,6 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.queueNotice)
         }
-        .overlay(alignment: .bottom) { MixNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.facets.notice) }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
@@ -203,14 +202,11 @@ struct TabStackView: View {
                         case .userPlaylist(let id): UserPlaylistView(id: id)
                         case .albums: AlbumsLibraryPage()
                         case .artists: ArtistsLibraryPage()
-                        case .mixes: MixesPage()
                         case .labels: LabelsPage()
-                        case .label(let name): LabelPage(name: name)
                         case .genres: GenresPage()
-                        case .genre(let name): AlbumGroupPage(route: r, name: name)
                         case .years: YearsPage()
-                        case .year(let name): AlbumGroupPage(route: r, name: name)
-                        case .compilations: AlbumGroupPage(route: r, name: "Compilations")
+                        case .group(let key, let name):
+                            if case .label = key { LabelPage(key: key, name: name) } else { AlbumGroupPage(key: key, name: name) }
                         case .downloaded: DownloadedPage()
                         }
                     }
@@ -253,7 +249,7 @@ private struct LightingDriver: View {
     }
 
     var body: some View {
-        let source = Source(tab: app.nav.tab, atRoot: app.nav.stacks[app.nav.tab]!.routes.isEmpty, nowPlayingOpen: app.nav.nowPlayingOpen,
+        let source = Source(tab: app.nav.tab, atRoot: app.nav.showsPlayingCover, nowPlayingOpen: app.nav.nowPlayingOpen,
                             playing: app.api?.url(player.current?.artwork?.medium))
         Color.clear
             .onChange(of: source, initial: true) { _, s in
@@ -280,16 +276,14 @@ struct AppBackground: View {
     @Environment(AppModel.self) private var app
     private let section: Section?
     private let active: Bool
-    /// The Library tab has no cover glow: its pages are full of covers of their own.
-    private let glow: Bool
-    init(active: Bool, glow: Bool = true) { section = nil; self.active = active; self.glow = glow }
+    init(active: Bool) { section = nil; self.active = active }
     /// Behind a tab: it animates while the tab is selected and at its root (a page covers it with its own Wash).
-    init(section: Section) { self.section = section; active = false; glow = section != .library }
+    init(section: Section) { self.section = section; active = false }
     var body: some View {
         ZStack {
             Theme.ground
             DotGrid(paused: !(section.map { app.nav.tab == $0 && app.nav.stacks[$0]!.routes.isEmpty } ?? active) || app.nav.nowPlayingOpen)
-            if glow { CoverGlow() }
+            CoverGlow()
         }
         .ignoresSafeArea()
     }

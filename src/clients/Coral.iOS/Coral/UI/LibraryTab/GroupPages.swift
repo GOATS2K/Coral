@@ -4,7 +4,7 @@ struct GenresPage: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         LibraryShell(route: .genres, title: "Genres") {
-            LazyVStack(spacing: 0) { ForEach(app.facets.lists.genres) { GroupRow(group: $0, route: .genre($0.name)) } }
+            LazyVStack(spacing: 0) { ForEach(app.catalog.facets.lists.genres) { GroupRow(group: $0) } }
                 .padding(.top, -8)
         }
     }
@@ -15,13 +15,12 @@ struct YearsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        let decades = Dictionary(grouping: app.facets.lists.years) { (Int($0.name) ?? 0) / 10 * 10 }
         LibraryShell(route: .years, title: "Years") {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(decades.keys.sorted(by: >), id: \.self) { d in
-                    Text("\(String(d))s").font(.title3.weight(.semibold)).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
+                ForEach(app.catalog.facets.lists.decades) { d in
+                    Text("\(String(d.id))s").font(.title3.weight(.semibold)).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 16) {
-                        ForEach(decades[d]!) { YearCard(year: $0) }
+                        ForEach(d.years) { YearCard(year: $0) }
                     }
                     .padding(.bottom, 28)
                 }
@@ -34,7 +33,7 @@ private struct YearCard: View {
     @Environment(AppModel.self) private var app
     let year: AlbumGroup
     var body: some View {
-        Button { app.nav.path.append(.year(year.name)) } label: {
+        Button { app.nav.path.append(.group(year.key, year.name)) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Mosaic(artworks: year.artworks, size: .small)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -46,41 +45,43 @@ private struct YearCard: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("\(year.name), \(year.countText)")
-        .greyed(app.greyed(group: year))
+        .greyed(app.greyed(group: year.key))
     }
 }
 
 /// The albums of a genre or year, or the compilations: Play, Shuffle, then a grid or list.
 struct AlbumGroupPage: View {
     @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
     @AppStorage("libraryLayout") private var layout = "list"
-    let route: Route
+    let key: GroupKey
     let name: String
 
-    private var group: AlbumGroup? {
-        switch route {
-        case .genre(let n): app.facets.genre(n)
-        case .year(let n): app.facets.year(n)
-        case .compilations: AlbumGroup(name: name, albums: app.facets.lists.compilations, artworks: [])
-        default: nil
-        }
-    }
-
     var body: some View {
-        let g = group
-        LibraryShell(route: route, title: name, trailing: { LayoutSwitch() }) {
-            if let g {
+        LibraryShell(route: .group(key, name), title: name, trailing: { LayoutSwitch() }) {
+            if let g = app.catalog.facets.lists.group(key, name: name) {
                 Text(g.countText).font(.subheadline).monospacedDigit().foregroundStyle(Theme.accessoryDim).padding(.top, -14)
-                PlayShuffle(name: name, play: { play(g, shuffled: false) }, shuffle: { play(g, shuffled: true) }, fill: true)
-                    .disabled(app.greyed(group: g)).opacity(app.greyed(group: g) ? 0.4 : 1)
-                    .padding(.top, 14).padding(.bottom, layout == "grid" ? 20 : 8)
+                GroupPlayButtons(group: g).padding(.top, 14).padding(.bottom, layout == "grid" ? 20 : 8)
                 AlbumCollection(albums: g.albums, grid: layout == "grid")
             }
         }
     }
+}
 
-    private func play(_ g: AlbumGroup, shuffled: Bool) { Task { await app.play(g.albums, shuffled: shuffled, from: name, player: player) } }
+/// Play and Shuffle. A server before 2.4 has no call for them, so online they are left out there.
+struct GroupPlayButtons: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    let group: AlbumGroup
+    var oldestFirst = false
+    var body: some View {
+        if app.catalog.facets.lists.canPlay || app.reachability.offline {
+            let greyed = app.greyed(group: group.key)
+            PlayShuffle(name: group.name, context: .group(group.key),
+                        play: { app.groupPlay.start(group, oldestFirst: oldestFirst, shuffled: false, player: player) },
+                        shuffle: { app.groupPlay.start(group, shuffled: true, player: player) }, fill: true)
+                .disabled(greyed).opacity(greyed ? 0.4 : 1)
+        }
+    }
 }
 
 struct AlbumCollection: View {
@@ -118,77 +119,4 @@ struct DownloadedPage: View {
         }
     }
     private func settings() { app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true }
-}
-
-/// Long tracks: DJ mixes, live sets, radio shows.
-struct MixesPage: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
-    var body: some View {
-        let mixes = app.facets.mixes
-        LibraryShell(route: .mixes, title: "Mixes") {
-            if let mixes, !mixes.isEmpty {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(mixes.enumerated()), id: \.element.id) { i, t in
-                        MixRow(track: t) { if !app.explainGreyed(t) { player.shuffle = false; player.play(tracks: mixes, at: i, from: "Mixes") } }
-                            .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from Mixes") {
-                                withAnimation(Theme.ease) { app.facets.removeFromMixes(t) }
-                            })
-                    }
-                }
-                .padding(.top, -8)
-            } else if mixes != nil {
-                Text("Tracks of 30 minutes or more appear here.").font(.subheadline).foregroundStyle(Theme.accessoryDim)
-            } else {
-                Spinner().frame(maxWidth: .infinity).padding(.top, 30)
-            }
-        }
-        .task(id: app.library.source) {
-            await app.library.loadTracks()
-            await app.facets.update(tracks: app.library.tracks)
-        }
-    }
-}
-
-private struct MixRow: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
-    @Environment(Accent.self) private var accent
-    let track: Track
-    let action: () -> Void
-    var body: some View {
-        let playing = player.current?.track.id == track.id
-        let length = length(Int(track.durationInSeconds))
-        HStack(spacing: 4) {
-            Button(action: action) {
-                HStack(spacing: 12) {
-                    Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 8).frame(width: 64, height: 64)
-                        .overlay { if playing { ArtPlayingBars(radius: 8) } }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(track.title).font(.body).lineLimit(2).foregroundStyle(playing ? accent.playingText : Theme.fg)
-                        Text("\(track.artistLine) · \(length)").font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(RowStyle())
-            .accessibilityLabel("\(track.title), \(track.artistLine), \(length)")
-            Menu { TrackMenuItems(track: track) } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Theme.accessoryDim)
-                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .tint(Theme.fg).padding(.trailing, -12)
-            .accessibilityLabel("More options for \(track.title)")
-        }
-        .padding(.vertical, 8).frame(minHeight: 80)
-        .overlay(alignment: .bottom) { Hairline() }
-        .greyed(app.greyed(track: track.id))
-    }
-
-    private func length(_ s: Int) -> String {
-        let m = (s + 30) / 60
-        return m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min"
-    }
 }

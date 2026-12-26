@@ -234,7 +234,7 @@ struct HomePage: View {
         let albums = offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         LazyVStack(alignment: .leading, spacing: 28) {
             if app.catalog.albums.isEmpty {
-                if offline { OfflineEmpty() } else { LibraryStatus(section: .home) }
+                if offline { OfflineEmpty() } else { LibraryStatus() }
             } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
                     app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
@@ -355,13 +355,14 @@ private struct FavouriteArtists: View {
 /// again, or the empty page once the library is known to be empty.
 struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
-    let section: Section
+    /// The Albums or Artists page; nil: Home and the Library overview.
+    var route: Route? = nil
 
     var body: some View {
         let scan = app.firstScan.state.text()
         let error = app.catalog.libraryError ?? app.firstScan.error
         if app.firstScan.confirmedEmpty, scan == nil, error == nil, !app.reachability.offline {
-            EmptyLibrary(section: section)
+            EmptyLibrary(route: route)
         } else {
             status(scan: scan, error: error)
         }

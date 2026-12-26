@@ -228,11 +228,13 @@ public partial class TagEditService
         foreach (var track in tracks.Where(t => t.OwnGroupKey == oldKey))
             track.OwnGroupKey = newKey;
         var (inside, moved) = (from + Path.DirectorySeparatorChar, to + Path.DirectorySeparatorChar);
+        // With the new folder below the old one, a track there has moved. With it above, those in the old one are still there
+        var below = moved.StartsWith(inside, StringComparison.Ordinal);
         foreach (var album in tracks.Select(t => t.Album).DistinctBy(a => a.Id))
         {
             if (Moved(album.GroupKey) is not { } key
                 || await context.Tracks.AnyAsync(t => t.AlbumId == album.Id && t.AudioFile.FilePath != step.Path
-                    && t.AudioFile.FilePath.StartsWith(inside) && !t.AudioFile.FilePath.StartsWith(moved))
+                    && t.AudioFile.FilePath.StartsWith(inside) && !(below && t.AudioFile.FilePath.StartsWith(moved)))
                 || await context.Albums.AnyAsync(a => a.Id != album.Id && a.GroupKey == key && a.Name == album.Name
                     && a.ReleaseYear == album.ReleaseYear && a.DiscTotal == album.DiscTotal && a.TrackTotal == album.TrackTotal))
                 continue;
@@ -246,7 +248,7 @@ public partial class TagEditService
         foreach (var album in gone.Where(a => remembered.Any(t => a.TrackIds.Contains(t.Id))))
         {
             if (!await context.RememberedTracks.AnyAsync(t => album.TrackIds.Contains(t.Id) && t.FilePath != step.Path
-                    && t.FilePath.StartsWith(inside) && !t.FilePath.StartsWith(moved)))
+                    && t.FilePath.StartsWith(inside) && !(below && t.FilePath.StartsWith(moved))))
                 album.GroupKey = Moved(album.GroupKey);
         }
 

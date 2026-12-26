@@ -129,6 +129,59 @@ public partial class TagEditServiceTests
         Assert.False(Directory.Exists(At("Neptune - Discovery", "Inside")));
     }
 
+    /// <summary>To the folder above: the tracks that stay keep the album, until the last one leaves. What is remembered of it does too.</summary>
+    [SkippableFact]
+    public async Task PartOfAnAlbumWithoutAnArtistThatMovesOneFolderUp_LeavesTheAlbumWithTheRest()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            await Retag(folder, (t, _) => t.AlbumArtist = "");
+            File.Copy(Directory.GetFiles(folder, "02*.flac").First(), Path.Combine(folder, "03 - Third.flac"));
+            Directory.CreateDirectory(At("Neptune"));
+            Directory.Move(folder, At("Neptune", "Discovery"));
+        });
+        var album = await Favourite();
+        var before = await Capture();
+        var key = await AlbumKey(album);
+        var tracks = await Tracks();
+        foreach (var t in tracks)
+            TestDatabase.Context.RememberedTracks.Add(new RememberedTrack
+            {
+                Id = t.Id, FilePath = t.AudioFile.FilePath, FileSizeInBytes = t.AudioFile.FileSizeInBytes, Title = t.Title, Artist = "", Analysis = "{}", Plays = "[]", HiddenBy = "[]",
+            });
+        TestDatabase.Context.RememberedAlbums.Add(new RememberedAlbum { Id = Guid.NewGuid(), Name = "Discovery", GroupKey = key, TrackIds = tracks.Select(t => t.Id).ToList(), FavoritedBy = "[]" });
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+        async Task<string?> Remembered() => (await TestDatabase.Context.RememberedAlbums.AsNoTracking().SingleAsync()).GroupKey;
+
+        // Without the scan, which gives remembered tracks back
+        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System));
+        var noScan = new TagEditService(TestDatabase.Context, new TagWriter(Microsoft.Extensions.Logging.Abstractions.NullLogger<TagWriter>.Instance), _queue, _playing,
+            NSubstitute.Substitute.For<ILibraryRefresh>(), _undo, steps, NSubstitute.Substitute.For<Coral.Services.IArtworkService>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TagEditService>.Instance);
+        await Move(noScan, new Go(tracks[0].Id, NameOf(tracks[0]), "Neptune"));
+        Assert.Equal((key, key), (await AlbumKey(album), await Remembered()));
+        await noScan.Undo(_user, CancellationToken.None);
+        await Move(noScan, tracks.Select(t => new Go(t.Id, NameOf(t), "Neptune")).ToArray());
+        Assert.Equal((At("Neptune").ToLowerInvariant(), At("Neptune").ToLowerInvariant()), ((await AlbumKey(album))["dir:".Length..], (await Remembered())!["dir:".Length..]));
+        await noScan.Undo(_user, CancellationToken.None);
+        Assert.Equal((key, key), (await AlbumKey(album), await Remembered()));
+        await TestDatabase.Context.RememberedTracks.ExecuteDeleteAsync();
+        await TestDatabase.Context.RememberedAlbums.ExecuteDeleteAsync();
+
+        await Move(service, new Go(tracks[0].Id, NameOf(tracks[0]), "Neptune"));
+        await Rescan();
+
+        Assert.All((await Tracks()).Where(t => t.Id != tracks[0].Id), t => Assert.Equal(album, t.AlbumId));
+        Assert.NotEqual(album, (await TrackById(tracks[0].Id)).AlbumId);
+        Assert.True(await IsFavourite(album));
+        await Undo(service);
+        await Rescan();
+        Assert.Equal(album, await OneAlbum());
+        Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
+    }
+
     /// <summary>Two discs with different years are two albums by their tags, and one by their folder (AlbumJoins).</summary>
     [SkippableFact]
     public async Task AJoinedAlbumWithoutAnArtist_KeepsItsId()

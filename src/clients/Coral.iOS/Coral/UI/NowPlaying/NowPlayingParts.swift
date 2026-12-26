@@ -127,16 +127,20 @@ struct SeekBar: View {
     var body: some View {
         let d = max(player.duration, 1)
         let t = scrub ?? player.position
+        let tunes = player.playingMix
         VStack(spacing: 4) {
             GeometryReader { g in
                 let p = CGFloat(min(1, max(0, t / d)))
+                let gaps = tunes?.steps.map { Double($0.start) / d } ?? []
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.track).frame(height: 6)
+                    Capsule().fill(Theme.track).frame(height: 6).mask { TuneGaps(at: gaps) }
                     // A glow sweeps the track, under the fill, while loading or retrying.
                     if player.buffering || (player.error != nil && !player.canSkipError) {
                         BufferSweep(color: accent.coral.opacity(0.45)).frame(height: 6).clipShape(Capsule())
                     }
                     Capsule().fill(accent.coral).frame(width: max(6, g.size.width * p), height: 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .mask { TuneGaps(at: gaps) }
                     Circle().fill(accent.coral).frame(width: 16, height: 16)
                         .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
                         .scaleEffect(scrub != nil ? 1.4 : 1)
@@ -153,6 +157,11 @@ struct SeekBar: View {
             HStack {
                 Text(fmt(t))
                 Spacer()
+                // In a mix the tune under the finger.
+                if let scrub, let tune = tunes?.step(at: scrub).map({ tunes!.steps[$0] }) {
+                    Text(tune.name).lineLimit(1)
+                    Spacer()
+                }
                 // Remaining or the track's length: Settings › Appearance.
                 Text(app.settings.nowPlayingTime == .total ? fmt(d) : "-" + fmt(max(0, d - t)))
             }
@@ -164,6 +173,22 @@ struct SeekBar: View {
         .accessibilityAdjustableAction { dir in
             player.seek(to: max(0, min(d, player.position + (dir == .increment ? 15 : -15))))
         }
+    }
+}
+
+/// The seek bar in a mix: a 2pt gap where each tune begins. Whole outside a mix.
+struct TuneGaps: Shape {
+    /// The starts, 0 to 1.
+    let at: [Double]
+    func path(in r: CGRect) -> Path {
+        var path = Path(), x = r.minX
+        for start in at where start > 0 {
+            let gap = r.minX + r.width * start - 1
+            path.addRect(CGRect(x: x, y: r.minY, width: max(0, gap - x), height: r.height))
+            x = gap + 2
+        }
+        path.addRect(CGRect(x: x, y: r.minY, width: max(0, r.maxX - x), height: r.height))
+        return path
     }
 }
 

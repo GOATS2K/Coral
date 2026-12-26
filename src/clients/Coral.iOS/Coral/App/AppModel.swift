@@ -110,6 +110,7 @@ final class AppModel {
         case .artist(_, let name): name
         case .discography: "Discography"
         case .playlist: "Favourites"
+        case .mix(let id): player?.mix.mixes[id]?.track.title ?? "Tracklist"
         case .tracks: "Tracks"
         case .recentlyPlayed: "Recently played"
         case .recentlyAdded: "Recently added"

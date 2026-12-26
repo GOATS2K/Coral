@@ -201,6 +201,7 @@ struct TabStackView: View {
                         case .recentlyPlayed: RecentlyPlayedView()
                         case .recentlyAdded: RecentlyAddedView()
                         case .userPlaylist(let id): UserPlaylistView(id: id)
+                        case .mix(let id): MixPage(id: id)
                         case .albums: AlbumsLibraryPage()
                         case .artists: ArtistsLibraryPage()
                         case .labels: LabelsPage()

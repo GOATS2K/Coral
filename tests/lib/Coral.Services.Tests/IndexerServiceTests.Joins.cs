@@ -81,6 +81,48 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task ScanLibrary_ALooseFileWithoutTotals_JoinsItsAlbum_AndLeavesWhenItsTagsChange()
+    {
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var album = new List<string>();
+        for (var i = 1; i <= 3; i++)
+        {
+            var file = CopyTestFile(Path.Combine(library, "Lumen - Night Drive (2019)"), i, $"{i:00}.flac");
+            await TagRelease(file, "Night Drive", "Lumen", "Lumen", i, 2019);
+            var track = new ATL.Track(file) { TrackTotal = 3, DiscTotal = 1 };
+            await track.SaveAsync();
+            album.Add(file);
+        }
+        var other = CopyTestFile(Path.Combine(library, "Downloads"), 1, "other.flac");
+        await TagRelease(other, "Alpha", "Ana", "Ana", 1, 2011);
+        var libraryRow = LibraryAt(library);
+        await ScanLibrary(services, libraryRow);
+        var id = await AlbumIdOf(album[0]);
+
+        var loose = CopyTestFile(Path.Combine(library, "Downloads"), 3, "03 - Lumen.flac");
+        await TagRelease(loose, "Night Drive", "Lumen", "Lumen", 3, 2019);
+        await ScanLibrary(services, libraryRow);
+
+        // The album keeps its id, so favourites and downloads of it stay
+        Assert.Equal(id, await AlbumIdOf(loose));
+        Assert.Equal(id, await AlbumIdOf(album[0]));
+        Assert.NotEqual(id, await AlbumIdOf(other));
+        Assert.Equal(2, (await AlbumsOf(library)).Count);
+
+        await TagRelease(loose, "Night Drive", "Lumen", "Lumen", 3, 2020);
+        File.SetLastWriteTimeUtc(loose, DateTime.UtcNow.AddMinutes(1));
+        await ScanLibrary(services, libraryRow);
+
+        // Split again: the album has a new id, and its old one opens it
+        var after = await AlbumIdOf(album[0]);
+        Assert.Equal(after, await AlbumIdOf(album[2]));
+        Assert.NotEqual(after, await AlbumIdOf(loose));
+        Assert.Equal(after, (await TestDatabase.Context.AlbumRedirects.AsNoTracking().SingleAsync(r => r.FromAlbumId == id)).ToAlbumId);
+        await AssertNoOrphans();
+    }
+
+    [Fact]
     public async Task ScanLibrary_OneFolder_AnAlbumArtistPerTrack_IsOneVariousArtistsAlbum()
     {
         var services = CreateServices();

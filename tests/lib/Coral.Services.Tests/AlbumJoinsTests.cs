@@ -254,6 +254,60 @@ public class AlbumJoinsTests
         Assert.Equal(2010, join.Year);
     }
 
+    private static JoinTrack[] NightDrive(string folder, int? year = 2019, int? trackTotal = 9) =>
+        Enumerable.Range(1, 3).Select(i => T(At(folder, $"{i:00}.flac"), "Night Drive", "Lumen", i,
+            albumArtist: "Lumen", year: year, trackTotal: trackTotal)).ToArray();
+
+    private static JoinTrack Loose(int? year = 2019, int? trackTotal = null, string? albumArtist = "Lumen",
+        string folder = "Downloads") =>
+        T(At(folder, "03 - Lumen.flac"), "Night Drive", "Lumen", 3, albumArtist: albumArtist, year: year, trackTotal: trackTotal);
+
+    private static JoinTrack Other(string folder = "Downloads") => T(At(folder, "x.flac"), "Alpha", "Ana", 1, albumArtist: "Ana");
+
+    [Theory]
+    [InlineData(2019)]
+    [InlineData(null)]
+    public void LooseFile_WithoutTotals_JoinsItsAlbum(int? year)
+    {
+        var album = NightDrive("Lumen - Night Drive (2019)");
+        var file = Loose(year);
+
+        var join = Assert.Single(Plan([.. album, file, Other()]));
+
+        Assert.Equal(album.Append(file).Select(t => t.TrackId).Order(), join.TrackIds.Order());
+        Assert.StartsWith("join:loose:", join.GroupKey);
+        Assert.Equal(2019, join.Year);
+        Assert.Equal(9, join.TrackTotal);
+        Assert.Equal("Lumen", join.AlbumArtistTag);
+    }
+
+    [Fact]
+    public void LooseFile_OfAnotherReleaseOrArtist_StaysApart()
+    {
+        var album = NightDrive("Lumen - Night Drive (2019)");
+
+        Assert.Empty(Plan([.. album, Loose(year: 2020), Other()]));
+        Assert.Empty(Plan([.. album, Loose(trackTotal: 4), Other()]));
+        Assert.Empty(Plan([.. album, Loose(albumArtist: "Bo"), Other()]));
+        Assert.Empty(Plan([.. album, Loose(albumArtist: null), Other()]));
+    }
+
+    [Fact]
+    public void LooseFile_ThatFitsTwoEditions_StaysApart()
+    {
+        Assert.Empty(Plan([.. NightDrive("Night Drive"), .. NightDrive("Night Drive (Deluxe)", trackTotal: 14), Loose(), Other()]));
+    }
+
+    [Fact]
+    public void ACopyOfTheAlbumInItsOwnFolder_StaysApart()
+    {
+        var album = NightDrive("Lumen - Night Drive (2019)");
+
+        Assert.Empty(Plan([.. album, .. NightDrive("Old player", trackTotal: null)]));
+        // Also with another album's file in the folder, when the folder is named after the album
+        Assert.Empty(Plan([.. album, .. NightDrive("Night Drive MP3", trackTotal: null), Other("Night Drive MP3")]));
+    }
+
     [Fact]
     public void Plan_DoesNotDependOnTheOrder()
     {

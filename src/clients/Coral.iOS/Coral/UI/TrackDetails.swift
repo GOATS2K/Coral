@@ -7,12 +7,13 @@ import SwiftUI
 
 // MARK: Track details
 
-/// The Track details sheet, from every track menu and Now playing's More options: the track, Key and BPM, then
-/// Mood.
+/// The Track details sheet, from every track menu and Now playing's More options: the track, Key and BPM, Mood, then
+/// File.
 struct TrackDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let track: Track
     let artwork: URL?
+    var file: [FileRow] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,6 +50,15 @@ struct TrackDetailsSheet: View {
                             }
                         }
                     }
+                    if !file.isEmpty {
+                        SettingsSection("File") {
+                            SettingsCard {
+                                ForEach(file, id: \.label) { r in
+                                    DetailRow(title: r.label, value: r.value, below: r.below, last: r == file.last)
+                                }
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
             }
@@ -73,22 +83,41 @@ struct TrackDetailsSheet: View {
     }
 }
 
-/// A 52pt row: the label, then the value in the value colour with monospaced digits.
+/// A 52pt row: the label, then the value in the value colour with monospaced digits. A long value (`below`), or
+/// one that doesn't fit beside the label, goes under it and wraps, so all of it shows.
 private struct DetailRow: View {
     let title: String
     let value: String
+    var below = false
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.body)
-                Spacer(minLength: 8)
-                Text(value).font(.body).monospacedDigit().foregroundStyle(SettingsColor.value).lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                if !below {
+                    HStack {
+                        Text(title)
+                        Spacer(minLength: 8)
+                        valueText
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    valueText
+                }
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .font(.body)
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 16) }
         }
+    }
+
+    /// "zxx" (no language) stops iOS from adding hyphens that aren't in the filename where a line breaks.
+    private var valueText: some View {
+        Text(value).monospacedDigit().foregroundStyle(SettingsColor.value)
+            .typesettingLanguage(.init(languageCode: .init("zxx")))
     }
 }
 
@@ -131,6 +160,7 @@ enum TrackDetailsDesign {
         let title: String
         let screen: Screen
         var track: Track = TrackDetailsDesign.full
+        var file: [FileRow] = []
         var scheme = ColorScheme.dark
     }
 
@@ -153,6 +183,20 @@ enum TrackDetailsDesign {
     /// No key, no BPM, no mood: not analysed yet.
     static let bare = track("Untitled Sketch")
 
+    /// A FLAC file: what comes with the track, then what the server adds. The folder is for admins.
+    static let format = [FileRow(label: "Format", value: "FLAC · Lossless"), FileRow(label: "Bitrate", value: "847 kbps"),
+                         FileRow(label: "Sample rate", value: "44.1kHz"), FileRow(label: "Bit depth", value: "16-bit"),
+                         FileRow(label: "Channels", value: "Stereo")]
+    static let user = format + [FileRow(label: "Size", value: "18 MB"), FileRow(label: "Audio MD5", value: "C894CA45C00960F537DC31FADA12B486", below: true),
+                                FileRow(label: "Filename", value: "01 - Lenzman - Open Water.flac", below: true)]
+    static let admin = user + [FileRow(label: "Folder", value: "/music/2019 - Night Signals", below: true)]
+    /// A filename as long as the longest in the test library, and no Audio MD5.
+    static let longName = [FileRow(label: "Format", value: "AAC · Lossy"), FileRow(label: "Bitrate", value: "139 kbps"),
+                           FileRow(label: "Sample rate", value: "44.1kHz"), FileRow(label: "Channels", value: "Stereo"),
+                           FileRow(label: "Size", value: "5.4 MB"),
+                           FileRow(label: "Filename", value: "01 - Lenzman - Open Water (feat. Riya, Total Science & Fox) [The Vanguard Project Extended Remix].m4a", below: true),
+                           FileRow(label: "Folder", value: "/music/2019 - Night Signals", below: true)]
+
     static let cases: [Case] = [
         Case(title: "details-dark", screen: .details),
         Case(title: "details-light", screen: .details, scheme: .light),
@@ -167,6 +211,7 @@ enum TrackDetailsDesign {
         Case(title: "nowplaying-estimated-dark", screen: .nowPlaying(menu: nil), track: estimated),
         Case(title: "nowplaying-no-key-dark", screen: .nowPlaying(menu: nil), track: track("Glasshouse", bpm: 128, bpmSource: .tag)),
         Case(title: "nowplaying-light", screen: .nowPlaying(menu: nil), scheme: .light),
+        Case(title: "details-file-dark", screen: .details, file: admin),
     ]
 
     /// The view for the launch argument, or nil without it.
@@ -189,7 +234,7 @@ enum TrackDetailsDesign {
             switch c.screen {
             case .details:
                 Theme.ground.ignoresSafeArea()
-                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil) }
+                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil, file: c.file) }
             case .nowPlaying(let menu):
                 NowPlayingDesign(track: c.track)
                     .overlay { if let menu { MoreOptionsDesign(trackDetails: menu) } }
@@ -319,6 +364,7 @@ enum TrackDetailsDesign {
 #Preview("Estimated") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[2]) }
 #Preview("No BPM, no mood") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[4]) }
 #Preview("Not analysed") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[5]) }
+#Preview("File") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[13]) }
 #Preview("More options") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[8]) }
 #Preview("More options light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[9]) }
 #endif

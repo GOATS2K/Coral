@@ -28,8 +28,8 @@ public class HistoryController : ControllerBase
     [EndpointSummary("Log that the current user played a track.")]
     [EndpointDescription(
         "Call once when a track starts playing. Stores the play in the user's history and, when playedAt is "
-        + "omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. "
-        + "Plays sent later (e.g. synced after being offline) are only stored. "
+        + "omitted or within the last 5 minutes, shows it as now playing at Last.fm. "
+        + "Plays with a listened time are sent to Last.fm once they count, also when logged later (e.g. after being offline). "
         + "Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; "
         + "such a play starts at 0 listened seconds. The same id again changes nothing (204). "
         + "409 if another user's play has the id. "

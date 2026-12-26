@@ -29,6 +29,7 @@
 		<ProjectReference Include="..\..\..\src\server\Coral.Api\Coral.Api.csproj" />
 		<Using Include="Xunit" />
 		<Compile Include="..\Coral.Desktop.Tests\ErrorNetCheck.cs" Link="ErrorNetCheck.cs" />
+		<Compile Include="..\..\lib\Coral.Api.Tests\FakeLastFm.cs" Link="FakeLastFm.cs" />
 	</ItemGroup>
 
 	<Target Name="CopyTestData" AfterTargets="AfterBuild">

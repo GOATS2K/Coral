@@ -159,8 +159,6 @@ public partial class TagEditService(
         Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".m4a" or ".mp4" or ".aac" => OnlyInCoral("M4A"),
-            ".wav" => OnlyInCoral("WAV"),
-            ".aif" or ".aiff" => OnlyInCoral("AIFF"),
             _ => FormatReason,
         };
 

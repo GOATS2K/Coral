@@ -13,7 +13,7 @@ Coral is a self-hosted music streaming platform with:
 ### Repository layout
 - `src/server`: Coral.Api
 - `src/lib`: Coral.Dto, Coral.Services, Coral.Inference, Coral.Database, Coral.Database.Models, Coral.Configuration, Coral.Encoders, Coral.Events, Coral.BulkExtensions
-- `src/plugins`: Coral.PluginBase, Coral.PluginHost, Coral.Plugin.LastFM
+- `src/plugins`: Coral.PluginBase, Coral.PluginHost
 - `src/clients`: Coral.Web, Coral.iOS, Coral.Desktop
 - `src/tools`: Coral.Cli, libmpv-build
 - `tests`: mirrors `src` (`tests/lib`, `tests/clients`); `tests/Content` holds the shared test media
@@ -138,10 +138,13 @@ Write and run a test (`src/clients/Coral.Web/e2e/`, `playwright.config.ts`):
 - **PlaybackService** (src/lib/Coral.Services/PlaybackService.cs): Manages playback sessions and HLS playlist generation
 - **EncoderFactory** (src/lib/Coral.Encoders/EncoderFactory.cs): Platform-aware encoder instantiation for audio conversion
 
+**Last.fm** (`src/lib/Coral.Services/LastFm`, `Workers/ScrobbleWorker.cs`): each user connects an account, and one worker sends the plays
+that count, once each (`TrackPlay.Scrobble`). Releases are built with Coral's key; `LastFm` in config.json wins. Without a key Last.fm is off
+and Settings hides it. Tests use `FakeLastFm`: never call the real one.
+
 **Plugin System**:
 - `Coral.PluginBase`: Plugin interfaces (IPlugin, IPluginService, IHostServiceProxy)
 - `Coral.PluginHost`: Plugin loading and lifecycle management
-- `Coral.Plugin.LastFM`: Example plugin for Last.fm integration
 - Plugins can register services and controllers dynamically at runtime
 
 **Events System**:

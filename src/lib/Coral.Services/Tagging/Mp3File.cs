@@ -87,9 +87,9 @@ internal sealed class Mp3File : ITagFormat
 
     private const int V1Size = 128;
 
-    private static int Synchsafe(ReadOnlySpan<byte> b) => (b[0] << 21) | (b[1] << 14) | (b[2] << 7) | b[3];
+    internal static int Synchsafe(ReadOnlySpan<byte> b) => (b[0] << 21) | (b[1] << 14) | (b[2] << 7) | b[3];
 
-    private static void WriteSynchsafe(Span<byte> b, int value)
+    internal static void WriteSynchsafe(Span<byte> b, int value)
     {
         b[0] = (byte)((value >> 21) & 0x7F);
         b[1] = (byte)((value >> 14) & 0x7F);
@@ -594,7 +594,7 @@ internal sealed class Mp3File : ITagFormat
         return tag;
     }
 
-    private static void CopyRange(Stream source, Stream target, long start, long end)
+    internal static void CopyRange(Stream source, Stream target, long start, long end)
     {
         source.Position = start;
         var buffer = new byte[81920];

@@ -18,8 +18,13 @@ plays, favourites, playlists and analysis.
 
 ## Formats
 
-`Coral.Services/Tagging` writes FLAC, MP3 (ID3v2.2, 2.3 and 2.4, each kept as found) and Ogg Vorbis and Opus. M4A, WAV,
-AIFF and the others can only be saved in Coral.
+`Coral.Services/Tagging` writes FLAC, MP3 (ID3v2.2, 2.3 and 2.4, each kept as found) and Ogg Vorbis and Opus, WAV
+and AIFF. M4A and the others can only be saved in Coral.
+
+**WAV and AIFF** (`ChunkFile`) keep an ID3 tag in a chunk of its own, which `Mp3File` reads and writes. The older text tags
+get the same values: INFO in a WAV (added when it is missing, because Rekordbox reads only that), NAME, AUTH and ANNO in an
+AIFF. With two ID3 chunks the last one counts, as for ATL, and both are written. Every other chunk stays byte for byte. A
+file with bytes that belong to no chunk is refused: a tag can hide behind them.
 
 **Why Coral writes these itself and not with ATL:** changing only the title through ATL 7.22 turned ID3v2.2 and 2.3 into
 2.4, dropped Serato's GEOB frames from a 2.2 file and cut binary PRIV frames at their first zero byte. Coral's writers
@@ -71,8 +76,11 @@ they show (`TagEditService.Names.cs`). A name with `/`, or with another file typ
   - `Directory.Move` moves the file: it only ever renames. `File.Move` copies to another drive, and a stop leaves half a file.
   - A folder is away, never gone, when its music folder is missing, when a link in it leads nowhere, or when it is empty while
     Coral has tracks in it. Coral makes no folder there. After a crash the file is looked for first, and the folder after.
-  - The album's cover image goes along as a step without a track, when all music of its folder goes to one album folder.
-    Folders left empty go. Every other file stays.
+  - Everything else in an album's folder goes along, each file as a step without a track, when all music of the folder goes to
+    one album folder. Else it stays. Folders left empty go. A link stays. The files of a music folder itself stay.
+  - The folder above two folders of an album ("Part 01", "Part 02") counts only when it alone is named after the album.
+  - When the new album folder gets no cover of its own, the first one from the folders with music goes there.
+  - Ableton's file (`tune.flac.asd`) is a step right after its tune's, and always has the tune's name.
   - An album without an album artist has its folder in its key, so the key changes with the last of its tracks.
   - What Coral remembers of a file (`TrackMemory`) changes with the file. A change that waits for its drive gets a record of
     its own when the music folder is removed (`TagUndoStore.SetAside`), and goes back when the folder is added again.

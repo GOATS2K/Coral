@@ -319,8 +319,10 @@ public partial class TagEditService
                 ? step.Renames ? await UndoRename(userId, operation, step, roots)
                 : step.Image ? await UndoImage(userId, operation, step) : await UndoSwap(userId, operation, step, cancellationToken)
                 : new TagWriteResult(TagWriteOutcome.ChangedSince);
-            // The cover image is no file of the user's: only one that stays is named
-            if (result.Ok && step is { Renames: true, TrackId: null })
+            if (step is { Renames: true, TrackId: null } && StaysUnsaid(step.Path, result))
+                step.State = TagStepState.Done;
+            // The count is the music: of the other files only one that stays is named
+            if (step is { Renames: true, TrackId: null, State: TagStepState.Done })
                 continue;
             var name = Path.GetFileName(step.Path);
             results.Add(new FileResultDto(step.TrackId ?? Guid.Empty, name, result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,

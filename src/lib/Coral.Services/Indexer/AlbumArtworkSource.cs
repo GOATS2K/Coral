@@ -29,6 +29,8 @@ public static class AlbumArtworkSource
     public static IEnumerable<Track> WithPicture(IEnumerable<Track> tracksInAlbumOrder) =>
         tracksInAlbumOrder.Where(t => Picture(t) != null);
 
+    public static bool IsImage(string path) => ImageExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
     /// <summary>The folder's album image, if any: cover, folder, front or album first, then the rest by name.</summary>
     public static string? FolderImage(string? directory)
     {
@@ -36,7 +38,7 @@ public static class AlbumArtworkSource
             return null;
 
         return Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
-            .Where(f => ImageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Where(IsImage)
             .OrderBy(f => Rank(Path.GetFileNameWithoutExtension(f)))
             .ThenBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault();

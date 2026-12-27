@@ -257,6 +257,45 @@ public class TrackDragTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task TheOpenPlaylistTakesTracksBetweenItsRowsAndAtTheEndElsewhere()
+    {
+        var places = new List<int?>();
+        _api.AddToPlaylist(_open.Id, Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>(), Arg.Do<int?>(places.Add)).Returns(_open);
+        using var ui = await Open();
+        ui.Shell.Player.Play([new QueueItem(_tracks[4], null)], 0);
+        await Pump(() => ui.Window.GetVisualDescendants().OfType<Button>().Any(b => b is { Name: "TitleButton", IsEffectivelyVisible: true, Bounds.Width: > 0 }));
+        var view = ui.Window.GetVisualDescendants().OfType<PlaylistView>().Single();
+        var line = view.FindControl<Border>("DropLine")!;
+
+        // Above the middle of the second row
+        ui.Press(ui.Find(b => b.Name == "TitleButton"));
+        await ui.Jump(new Point(700, 300));
+        await ui.Move(ui.At(ui.Row("Track 2"), 200) - new Point(0, 10));
+        Assert.True(line.IsVisible);
+        Assert.Equal(ui.Row("Track 2").TranslatePoint(default, view)!.Value.Y, line.TranslatePoint(new Point(0, 1), view)!.Value.Y, 1.0);
+        await ui.LetGo();
+        Assert.False(line.IsVisible);
+        Assert.Equal("Added to Set", ui.Shell.Toast?.Text);
+
+        // A suggestion over the page's title goes to the end, after the greyed row
+        ui.Press(ui.Row("Track 3"), 200);
+        await ui.Move(view.TranslatePoint(new Point(500, 60), ui.Window)!.Value);
+        Assert.True(line.IsVisible);
+        await ui.LetGo();
+        Assert.Equal([1, 3], places);
+
+        // Out to the sidebar and back: its own row isn't added again
+        ui.Press(ui.Row("Track 1"), 200);
+        await ui.Move(ui.At(ui.Pinned("List 1")));
+        await ui.Move(ui.At(ui.Row("Track 2"), 200));
+        Assert.Equal("Track 1", ui.Shell.Dragged?.Text);
+        Assert.False(line.IsVisible);
+        await ui.LetGo();
+        Assert.Equal(2, places.Count);
+        ui.NothingInTheHand();
+    }
+
+    [AvaloniaFact]
     public async Task TheAlbumPagesCoverStartsNothing()
     {
         var album = Guid.NewGuid();

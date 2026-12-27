@@ -556,12 +556,12 @@ public sealed partial class ShellViewModel
     internal static IReadOnlyList<SimpleTrackDto> SortedAlbumTracks(AlbumDto a) =>
         a.Tracks.AlbumOrder();
 
-    private async Task AddToPlaylist(Guid playlistId, string name, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks) => await Guarded(async () =>
+    private async Task AddToPlaylist(Guid playlistId, string name, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks, int? position = null) => await Guarded(async () =>
     {
         var list = await tracks();
         if (list.Count == 0) return;
         var before = (await Api!.Playlist(playlistId)).Tracks.Select(t => t.Id).ToHashSet();
-        var after = await Api!.AddToPlaylist(playlistId, list.Select(t => t.Id).ToList());
+        var after = await Api!.AddToPlaylist(playlistId, list.Select(t => t.Id).ToList(), position: position);
         var added = after.Tracks.Where(t => !before.Contains(t.Id)).Select(t => t.Id).ToList();
         await LoadSidebar();
         RefreshPlaylistPage(playlistId);

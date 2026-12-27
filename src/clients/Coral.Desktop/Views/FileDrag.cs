@@ -11,7 +11,7 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// Dragging tracks, one drag for two places: a playlist in the sidebar takes the tracks, another app (Ableton Live, Explorer)
+/// Dragging tracks, one drag for two places: a playlist (in the sidebar, or the open one's page) takes the tracks, another app (Ableton Live, Explorer)
 /// takes the music files on this computer, as from Explorer. From track rows (all picked ones, when the row is picked), a
 /// mix's known tunes and the player bar's track. Rows that change places by dragging still do in their list; they go along
 /// once the pointer is over the sidebar or out of the window.
@@ -31,6 +31,7 @@ public sealed class FileDrag
     private readonly Canvas _layer;
     private readonly Border _chip;
     private readonly Button _railItem;
+    private readonly ScrollViewer _scroller;
     /// <summary>Scrolls a long list while the pointer stays near its edge: a still pointer sends nothing on Linux.</summary>
     private readonly DispatcherTimer _edgeScroll = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
@@ -44,6 +45,9 @@ public sealed class FileDrag
     private string? _missing;
     /// <summary>The sidebar row under the pointer: a playlist, Favourites or Recently played.</summary>
     private Button? _over;
+    /// <summary>The open playlist's page under the pointer, and the place in its list.</summary>
+    private PlaylistView? _page;
+    private int _place;
     /// <summary>The pointer left a control and is over no other one yet.</summary>
     private bool _left;
 
@@ -54,6 +58,7 @@ public sealed class FileDrag
         _layer = window.FindControl<Canvas>("DragLayer")!;
         _chip = window.FindControl<Border>("DragChip")!;
         _railItem = window.FindControl<Button>("RailPlaylistsItem")!;
+        _scroller = window.FindControl<ScrollViewer>("Scroller")!;
         _edgeScroll.Tick += (_, _) => ScrollNearEdge();
         window.AddHandler(InputElement.PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.PointerMovedEvent, OnMove, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -130,11 +135,10 @@ public sealed class FileDrag
     {
         _pressed = null;
         if (!_looking || Shell is not { Dragged: { } dragged } shell) return;
-        var row = _over;
+        e.Handled = true;
+        Drop(shell, dragged);
         End(shell);
         e.Pointer.Capture(null);
-        e.Handled = true;
-        if (row is not null) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
     }
 
     /// <summary>Escape while the files are looked up. Later the system's drag takes it.</summary>
@@ -197,6 +201,7 @@ public sealed class FileDrag
         _window.ClearValue(DragDrop.AllowDropProperty);
         _edgeScroll.Stop();
         Light(null);
+        OverPage(null);
         shell.RailPlaylistsOpen = false;
         shell.Dragged = null;
     }
@@ -216,7 +221,7 @@ public sealed class FileDrag
         _left = false;
         Follow(e.GetPosition(_layer));
         // The system only sends a drop where an effect is allowed, so also Favourites allows it, to say no
-        e.DragEffects = _over is null || shell.Offline ? DragDropEffects.None : DragDropEffects.Copy;
+        e.DragEffects = _over is null && _page is null || shell.Offline ? DragDropEffects.None : DragDropEffects.Copy;
     }
 
     /// <summary>
@@ -232,6 +237,7 @@ public sealed class FileDrag
             if (!_left || Shell is not { Dragged: not null } shell) return;
             _chip.Opacity = 0;
             Light(null);
+            OverPage(null);
             SayMissing(shell);
         }, DispatcherPriority.Background);
     }
@@ -240,19 +246,35 @@ public sealed class FileDrag
     {
         if (Shell is not { Dragged: { } dragged } shell || !e.DataTransfer.Contains(Marker)) return;
         Follow(e.GetPosition(_layer));
-        if (_over is { } row) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
+        Drop(shell, dragged);
     }
 
-    /// <summary>The chip goes along inside the window, and the row under the pointer lights.</summary>
+    private void Drop(ShellViewModel shell, DraggedTracks dragged)
+    {
+        if (_over is { } row) shell.DropOn(row.DataContext as SidebarPlaylist, dragged);
+        else if (_page is not null) shell.DropOnPage(_place, dragged);
+    }
+
+    /// <summary>The chip goes along inside the window, and the row under the pointer lights, or the line shows the place in the open playlist.</summary>
     private void Follow(Point at)
     {
         _at = at;
         _chip.Opacity = Inside(at) ? 1 : 0;
         Canvas.SetLeft(_chip, at.X + 12);
         Canvas.SetTop(_chip, at.Y + 12);
-        var button = Under()?.FindAncestorOfType<Button>(includeSelf: true);
+        var under = Under();
+        var button = under?.FindAncestorOfType<Button>(includeSelf: true);
         if (button == _railItem) Shell!.RailPlaylistsOpen = true;
         Light(button?.Classes.Contains("pl") == true ? button : null);
+        var onPage = _over is null && under is not null && _scroller.IsVisualAncestorOf(under) && Shell is { Dragged: { } dragged } shell && shell.PageTakes(dragged);
+        OverPage(onPage ? _scroller.GetVisualDescendants().OfType<PlaylistView>().FirstOrDefault() : null);
+        if (_page is { } page && page.FindControl<ItemsControl>("Rows") is { } rows && _layer.TranslatePoint(at, rows) is { } place) _place = page.ShowDrop(place.Y);
+    }
+
+    private void OverPage(PlaylistView? page)
+    {
+        if (page != _page) _page?.HideDrop();
+        _page = page;
     }
 
     private bool Inside(Point at) => new Rect(_layer.Bounds.Size).Contains(at);
@@ -269,10 +291,10 @@ public sealed class FileDrag
         else if (row.DataContext is SidebarPlaylist playlist) playlist.IsDropTarget = true;
     }
 
-    /// <summary>Near the top or bottom of the playlists they scroll (faster the nearer the edge), and another row comes under the pointer.</summary>
+    /// <summary>Near the top or bottom of the playlists, or of the open one's page, they scroll (faster the nearer the edge), and another row comes under the pointer.</summary>
     private void ScrollNearEdge()
     {
-        if (_over?.FindAncestorOfType<ScrollViewer>() is not { } list || _layer.TranslatePoint(_at, list) is not { Y: var y }) return;
+        if ((_page is not null ? _scroller : _over?.FindAncestorOfType<ScrollViewer>()) is not { } list || _layer.TranslatePoint(_at, list) is not { Y: var y }) return;
         var h = list.Bounds.Height;
         var step = y < Edge ? -(Edge - y) / 4 : y > h - Edge ? (y - (h - Edge)) / 4 : 0;
         var to = Math.Clamp(list.Offset.Y + step, 0, Math.Max(0, list.Extent.Height - list.Viewport.Height));

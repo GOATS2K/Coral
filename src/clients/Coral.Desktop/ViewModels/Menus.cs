@@ -528,8 +528,8 @@ public sealed partial class ShellViewModel
                 if (tracks.Count > 0) Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Album, a.Id));
                 break;
             case PlaylistTarget p:
-                var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
-                if (list.Count > 0) Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id), p.Id);
+                var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => QueueItem.Of(t, p.Id)).ToList();
+                if (list.Count > 0) Player.Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id));
                 break;
             case TrackTarget t:
                 Play([t.Track], 0, null);

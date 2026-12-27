@@ -50,3 +50,11 @@ test('Remove from Mixes, with Undo', async ({ page }) => {
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
   await expect(titles(page)).toHaveCount(3)
 })
+
+test('the spinner turns while Coral looks', async ({ page, server }) => {
+  server.mix = mixOf([], { state: 'Searching' })
+  await page.goto(`/mixes/${mixTrack.id}`)
+  const spinner = page.locator('.spinner').first()
+  await expect(spinner).toBeVisible()
+  expect(await spinner.evaluate((el) => el.getAnimations().map((a) => a.playState))).toEqual(['running'])
+})

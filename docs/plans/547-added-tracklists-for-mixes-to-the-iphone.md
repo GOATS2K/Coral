@@ -43,6 +43,7 @@ branch has it. The pictures were taken on the merged code. The client is generat
 - Each loaded mix is saved in the app's database, one row per mix. Sign out clears them. A failed load keeps the saved one.
 - The phone has no connection to the library hub. While Coral looks, the open page asks again every 2 seconds (`Poll`).
   It also asks `GET /api/mixes`: the found count and the percent are only there.
+  It stops when the page isn't on screen: Coral in the background, another tab, the player or Settings over it.
 - An older server answers 404: no tracklists, and the app is as today.
 - It takes the place of the design's file (`CORAL_DEBUG_MIX`, `loadDesign`) and of `confirmed`. The design's own types give
   way to the generated ones.

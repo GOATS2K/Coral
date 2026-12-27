@@ -85,6 +85,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
 - **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
+- **Mixes row:** under Artists, with the waveform glyph. It opens the Mixes page. Without the sidebar, the Playlists page has a Mixes tile beside its Tracks tile.
 - Active nav row: the Tile fill (`.08` dark, `rgba(17,24,33,.07)` light) with brand text (`#FF8A7F` dark, `#7C403C` light). Hover is the Row hover fill.
 - **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists. A lit pinned row has the Tile fill, and its name keeps the text colour.
 - While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph).
@@ -726,6 +727,7 @@ The Discography page is gone: its old address opens the artist page.
 - **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. On phones the pills scroll sideways. Desktop keeps the sort and the switch in the top bar, and the pills above the types. Once the pills scroll under the top bar, a 56px pill bar (the ground and a hairline) with the same pills stays under it, and the small bar goes under the pill bar.
 - **A pick keeps the bar in place:** a pill, See all, the sort or the view while the bar is stuck scrolls the page so the bar stays where it is, over the start of the new list.
 - **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order. Pills: All, then one per type the artist has, segment pill style. A type with no releases gets no pill and no section. Compilations the artist is on go under Appears in, mini albums under EPs. Fewer than 2 types: no pills. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release. A picked type shows only its releases, without a heading. The active pill again does nothing.
+- **Mixes** come last, with a pill: the artist's tracks that are in Mixes, as the Mixes page's rows (list) or as covers with the length under the title (grid). The sort orders them too. A release with nothing but mixes shows only there; it stays on the Albums page. A cover opens the tracklist, or the album without one.
 - **List (the default):** one line per release, then all its tracks. Releases and types are 72 apart (phones 48).
   - The line: the 128px cover (phones 88), r8. Beside it, 20 apart: the title, 28/36 700 (phones 20/26), its top at the cover's top edge; under it the line, 13/18 secondary, "2015 · 26 tracks · 2 h 12 min". At the cover's bottom edge, the icons: Play (a 36px glass circle), Shuffle, heart and ···, 36px each, secondary, 4 apart. A hairline 16 below the cover.
   - Phones leave out the icons and show a 44px glass Play circle at the right of the line, under the thumb. A tap on the cover or title opens the album.
@@ -775,7 +777,7 @@ The Discography page is gone: its old address opens the artist page.
 
 ### Playlists
 
-- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile.
+- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile, and a Mixes tile after it.
 - Tile: 80 tall, padding 0 16, gap 16, r12, the Pill fill with the glass pill edge. A 48px icon tile (r8), the name 17/22 600, a 13px secondary line, and a chevron in the secondary colour at the right.
   - Favourites: a `#FF6B5E` tile with a white heart. Line: "86 tracks · 14 albums · 9 artists".
   - Recently played: a Tile-fill tile, no second line.
@@ -817,6 +819,14 @@ The Discography page is gone: its old address opens the artist page.
 - Rows are numbered by their position in the queue and listed in queue order. On a Various Artists album each row shows the track's own artist.
 - **Clear** empties Up next only. The page then shows the playing track and the Up next empty line.
 - Once the last track ends with autoplay off, the player bar stays, paused on that track.
+
+### Mixes
+
+The tracks the server counts as mixes: 30 minutes or longer, and what the user added.
+- The h1 and "363 mixes" (13, as on Tracks). Then "Find in mixes" (title, artist and album) at the left, and the pills All and With a tracklist at the right (phones: under the field).
+- **Sort:** Recently added (the default), Longest, Title, Artist. Recently added is the album's date, as on Albums.
+- **Rows:** the 52px cover row. After the artist: "38 of 41 tracks known", which opens the tracklist, "Finding the tracks" while Coral looks, or "Make a tracklist". A long artist is cut, never what follows it.
+- **Track menus** have Remove from Mixes for a track in Mixes, and Add to Mixes for another one over 15 minutes. The toast has Undo.
 
 ### Mix page
 

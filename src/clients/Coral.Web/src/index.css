@@ -258,6 +258,9 @@ i.split .yr { flex: none; white-space: pre; }
 /* Playlist More like this: 48 above (the track list's margin), the + circle that turns ✓ once added. */
 .recs .h2 { align-items: center; }
 .recs .tracks { margin-bottom: 0; }
+/* Show more: a link as See all, with room around it to click. */
+.showmore { padding: 8px 0; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); }
+.showmore:hover { text-decoration: underline; }
 .recs .showmore { margin-top: 8px; }
 .tr .rec-add { width: 32px; height: 32px; color: var(--text); }
 .tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }

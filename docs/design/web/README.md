@@ -400,7 +400,7 @@ A right column on mouse layouts, 360px until its edge is dragged (see Bar widths
   - Rows use the Queue row menu: Remove from queue, Go to album, and Play next moves the item.
 - **More like this** (17/22) with the ∞ autoplay toggle and its tracks. The header has 16 above and 4 below, padding 0 12. The ∞ toggle is 32px.
   - A clicked track plays from More like this and never joins the queue.
-  - 10 rows, then the "Show more" pill (+10, up to 90). It is the playlist page's Show more pill.
+  - 10 rows, then the "Show more" link (+10, up to 90). It is the playlist page's Show more.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
 - **Empty lines** (15/20 secondary, padding 4 12, at the rows' left edge):
   - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
@@ -538,7 +538,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Segment pills** (search scopes, Favourites, the artist page's types): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
 - **Segmented control** (Appearance): a group with padding 2, gap 2, full radius, the Pill fill. Each segment is 30 tall, padding 0 12, full radius, 13/600. The selected one uses the Selected segment colours.
 - **Grid/list switch:** a group with padding 2, gap 2, full radius, the Row hover fill. Each button is 32px. The selected one has the Pill fill with the glass pill edge and a text-colour glyph. The other has a secondary glyph. The sort button is 36px with the glyph in the text colour.
-- **Show more:** a 40px pill in the Pill fill with the glass pill edge, padding 0 24, 15/600, left-aligned, 8 under the rows.
+- **Show more:** a link as See all (15/20, 600, text colour; on the web underlined on hover), left-aligned, 8 under the rows, with 8 above and below the text to click.
 
 ### Cover tile (no cover and loading)
 
@@ -770,7 +770,7 @@ The Discography page is gone: its old address opens the artist page.
   - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
   - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
-  - 10 rows, then the Show more pill (+50, until every track that fits the playlist is there).
+  - 10 rows, then the Show more link (+50, until every track that fits the playlist is there).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 - **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile (r8, the Tile fill, the note glyph in the secondary colour, 16 from the field) sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
 - **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic (36px quarters), the field prefilled and all of it selected, and Save.

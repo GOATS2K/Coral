@@ -756,7 +756,7 @@ The Discography page is gone: its old address opens the artist page.
   - Keyboard: Alt+↑ and Alt+↓ move the focused row one place. Focus stays on it. The row's description ends with "Move: Alt+Up or Alt+Down."
   - The new order shows at once, then saves. The move names the entry, so a track that is there twice moves the right copy. A failed save puts back the server's order, with the toast "Couldn’t move <title>".
   - Offline (desktop): the glyph shows at .4. A drag or Alt+↑/↓ moves nothing and shows "You’re offline" / "You can change playlists when you’re back online."
-  - The queue keeps its order. More like this rows never reorder.
+  - Desktop: the queue follows the new order when it was started from this playlist. Web: the queue keeps its order. More like this rows never reorder.
 - **A track that is gone** (its music folder was removed or its drive is unplugged), here and in Favourites: its row stays in its place at .4, with the empty cover tile, the title, the artist and the length. The tooltip, a tap and a click on desktop say "The music folder this track belongs to is gone.", or "This track’s file is gone." when only its file is.
   - It never plays: Play, Shuffle and Next take the other tracks. It can’t be picked. Its menu has "Remove from playlist" alone, in Favourites "Remove from favourites".
   - The details line counts every row. With only such rows Play and Shuffle are off, the header has the note tile and the coral wash, and More like this is hidden.

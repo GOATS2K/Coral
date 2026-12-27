@@ -27,8 +27,10 @@ public static class EmbeddingModel
     /// <summary>Size of one embedding: the model's 1280-dim flatten layer (Essentia output PartitionedCall:1).</summary>
     public const int Dimensions = 1280;
 
-    /// <summary>Patches per model call. As fast as 64 on CPU, with far less activation memory.</summary>
-    public const int BatchSize = 16;
+    /// <summary>
+    /// Patches per model call on the CPU. As fast as 16, and four calls at once need 74 MB instead of 290 MB.
+    /// </summary>
+    public const int BatchSize = 4;
 
     public const int PatchSize = PatchFrames * Bands;
 }

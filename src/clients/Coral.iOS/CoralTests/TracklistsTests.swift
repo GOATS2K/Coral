@@ -101,6 +101,17 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertNil(app.nav.queueNotice)
     }
 
+    /// "Three" is as an imported line: known by name only, with no matches.
+    func testAMaybeWithoutMatchesIsConfirmedFromThePlayer() async throws {
+        await tracklists.load(id)
+        playMix(at: 200)
+        XCTAssertEqual(player.showing?.maybe, true)
+        tracklists.confirm(try XCTUnwrap(player.showing?.confirms), in: id)
+        XCTAssertEqual(player.showing?.maybe, false)
+        await eventually("saved") { self.server.tracklists[0].revision == 2 }
+        XCTAssertFalse(server.tracklists[0].tunes[2].maybe)
+    }
+
     func testATracklistThatChangedLoadsAgain() async {
         await tracklists.load(id)
         mix.revision = 7

@@ -69,6 +69,18 @@ final class MixTracklistTests: XCTestCase {
         XCTAssertNil(NowShowing(id, whole: [id], in: mix).favourite)
     }
 
+    @MainActor func testWhichMaybeATapConfirms() {
+        let mix = QueueItem(track: RemoteFixture.track(1), artwork: nil), a = MixDesign.track("a", "A"), b = MixDesign.track("b", "B")
+        func confirms(_ tune: MixTune, over: [MixTune] = []) -> String? { NowShowing(tune, over: over, whole: [tune] + over, in: mix).confirms }
+        let imported = MixDesign.tune(0, "One", by: "Anile", maybe: true)
+        XCTAssertEqual(confirms(imported), imported.id, "an imported line: no matches")
+        let single = MixDesign.tune(0, track: a, maybe: true, matches: [a])
+        XCTAssertEqual(confirms(single), single.id)
+        XCTAssertNil(confirms(MixDesign.tune(0, track: a, maybe: true, matches: [a, b])), "several to choose from")
+        XCTAssertNil(confirms(imported, over: [single]), "two in doubt")
+        XCTAssertNil(confirms(MixDesign.tune(0, "One")), "no doubt")
+    }
+
     func testATuneNobodyKnows() {
         XCTAssertEqual(list.steps.last?.name, "ID - ID")
         XCTAssertEqual(list.steps.last?.unknown, true)

@@ -31,8 +31,7 @@ final class PlayOnUITests: CoralUITestCase {
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Open now playing"].appears(within: 20), "nothing played")
-        app.buttons["Open now playing"].tap()
-        XCTAssertTrue(app.buttons["np-play"].appears(within: 10))
+        openNowPlaying()
 
         // The Play on sheet: this iPhone (ticked), then saturn.
         app.buttons["Play on"].tap()
@@ -94,10 +93,6 @@ final class PlayOnUITests: CoralUITestCase {
         fake("problem none")
         XCTAssertTrue(banner("Couldn’t play this on saturn").appears(within: 10), "no whole-request problem banner")
         shot("play-on-problem")
-        // A pull down closes the card.
-        let card = banner("Couldn’t play this on saturn").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        card.press(forDuration: 0.05, thenDragTo: card.withOffset(CGVector(dx: 0, dy: 120)))
-        XCTAssertTrue(banner("Couldn’t play this on saturn").disappears(within: 5), "a pull down didn't close the card")
         fake("quit")
         XCTAssertTrue(banner("saturn went offline").appears(within: 40), "no went offline banner")
         shot("play-on-went-offline")
@@ -113,5 +108,15 @@ final class PlayOnUITests: CoralUITestCase {
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].appears(within: 5), "no alone line")
         shot("play-on-alone")
+        app.closePlayOn()
+
+        // Went offline again, after saturn came back and played: a pull down closes the card.
+        fake("play")
+        XCTAssertTrue(pill.appears(within: 10), "no saturn pill after saturn played")
+        fake("quit")
+        XCTAssertTrue(banner("saturn went offline").appears(within: 40), "no second went offline banner")
+        let card = banner("saturn went offline").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        card.press(forDuration: 0.05, thenDragTo: card.withOffset(CGVector(dx: 0, dy: 120)))
+        XCTAssertTrue(banner("saturn went offline").disappears(within: 5), "a pull down didn't close the card")
     }
 }

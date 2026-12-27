@@ -21,6 +21,11 @@ public partial class ArtistView : UserControl
     private readonly Control _pills;
     private readonly Control _heading;
     private ArtistPageViewModel? _page;
+    private readonly HashSet<ReleaseSlot> _slots = [];
+
+    /// <summary>The releases on the page, so a scroll needn't search the whole page for them.</summary>
+    internal void Add(ReleaseSlot slot) => _slots.Add(slot);
+    internal void Remove(ReleaseSlot slot) => _slots.Remove(slot);
 
     public ArtistView()
     {
@@ -79,7 +84,7 @@ public partial class ArtistView : UserControl
         // The small bar goes under the pill bar.
         var under = top + (pills ? _pillBar.Height : 0);
         ReleaseTracksViewModel? current = null;
-        foreach (var block in this.GetVisualDescendants().OfType<ReleaseTracksView>())
+        foreach (var block in _slots.Select(s => s.Drawn).OfType<ReleaseTracksView>())
         {
             if (block.DataContext is not ReleaseTracksViewModel release || block.FindControl<Border>("Line") is not { } line) continue;
             var lineBottom = line.TranslatePoint(new Point(0, line.Bounds.Height), _scroller)?.Y;

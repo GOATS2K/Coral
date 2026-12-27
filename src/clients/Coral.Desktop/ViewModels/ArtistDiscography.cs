@@ -67,9 +67,9 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     /// <summary>What follows the names in the line: " · 2015 · 26 tracks · 2 h 12 min", or the whole line without names.</summary>
     public string LineRest => HasLinks && Details.Length > 0 ? $" · {Details}" : Details;
     [ObservableProperty] private bool _favorited;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PendingHeight))] private IReadOnlyList<TrackRowViewModel> _rows = [];
-    /// <summary>Before the tracks load: the height of their rows and disc headings, so the page keeps its length.</summary>
-    public double PendingHeight => Rows.Count > 0 ? 0 : TracksHeight(_release.TrackCount ?? 0, _release.DiscCount ?? 1);
+    [ObservableProperty] private IReadOnlyList<TrackRowViewModel> _rows = [];
+    /// <summary>The height of all the rows and disc headings, also before the tracks load, so the page keeps its length.</summary>
+    public double TracksHeightNow => Rows.Count > 0 ? TracksHeight(Rows.Count, Rows.Count(r => r.HasDiscHeader)) : TracksHeight(_release.TrackCount ?? 0, _release.DiscCount ?? 1);
     /// <summary>Why the tracks didn't load, with Try again; null while they load or once they are there.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasFailed))] private string? _failed;
     public bool HasFailed => Failed is not null;

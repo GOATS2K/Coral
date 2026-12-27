@@ -144,6 +144,30 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertEqual(player.playingFrom, "Summer Mix")
     }
 
+    /// The search ends while the mix plays and its page is closed.
+    func testThePlayingMixGetsItsTracklistWhenTheSearchEnds() async {
+        let found = mix!
+        mix.state = .searching; mix.tunes = []
+        server.setTracklists([mix])
+        await tracklists.loadList()
+        playMix()
+        await eventually("loaded") { self.tracklists.mixes[self.id] != nil }
+        XCTAssertNil(player.playingMix)
+        let follow = Task { await tracklists.followPlaying(id, every: .milliseconds(20)) }
+        let calls = server.calls.count
+        await eventually("asks while Coral looks") { self.server.calls.count > calls + 2 }
+        XCTAssertNil(player.playingMix)
+        server.setTracklists([found])
+        await eventually("the tunes") { self.player.showing?.heading == "One" }
+        XCTAssertEqual(player.publishedNowPlaying?.title, "One")
+        await follow.value
+        let after = server.calls.count
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(server.calls.count, after, "asks no more")
+        player.next()
+        XCTAssertEqual(player.showing?.heading, "Two")
+    }
+
     func testTheLockScreenShowsTheTune() async {
         await tracklists.load(id)
         playMix()

@@ -96,6 +96,8 @@ RUN mkdir -p /config /data /music && chown 1000:1000 /config /data && touch /.do
 VOLUME ["/config", "/data"]
 ENV ASPNETCORE_URLS=http://+:5000
 ENV DOTNET_RUNNING_IN_CONTAINER=true
+# Fewer memory pools in Linux's malloc: it gives back the memory that sound analysis has finished with
+ENV MALLOC_ARENA_MAX=2
 ENV ASPNETCORE_ENVIRONMENT=Production
 # With `docker run --gpus all` the NVIDIA container toolkit mounts the driver's CUDA library (libcuda.so.1). Coral then
 # finds the GPU and offers the GPU files (Settings › Sound analysis › GPU), which it downloads into /data.

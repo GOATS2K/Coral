@@ -121,7 +121,8 @@ struct NowShowing: Equatable {
     var unknown = false
     /// The artists the line opens.
     var artists: [TrackArtist] = []
-    /// The one Maybe a tap on the pill confirms: it has a single match, and no other tune is in doubt.
+    /// The one Maybe a tap on the pill confirms: there are no several matches to choose from (an imported line has none),
+    /// and no other tune is in doubt.
     var confirms: String?
 
     /// In a mix "Artist · Mix title".
@@ -151,7 +152,7 @@ struct NowShowing: Equatable {
         coverName = covered?.name ?? mix.track.album.name
         let doubts = all.filter { $0.maybe && !$0.unknown }
         maybe = !doubts.isEmpty; unknown = all.allSatisfy(\.unknown)
-        if doubts.count == 1, doubts[0].matches.count == 1 { confirms = doubts[0].id }
+        if doubts.count == 1, doubts[0].matches.count <= 1 { confirms = doubts[0].id }
         var seen: Set<String> = []
         artists = all.flatMap { $0.track?.artists ?? [] }.filter { seen.insert($0.id).inserted }
     }

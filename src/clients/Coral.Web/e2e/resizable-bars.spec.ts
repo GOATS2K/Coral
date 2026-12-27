@@ -218,7 +218,7 @@ test.describe('on a desktop', () => {
   test('the narrow sidebar has Settings, a search field on Search and Tracks on Playlists', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('coral.sideWidth', '76'))
     await page.goto('/playlists')
-    await expect(page.locator('.lib-tile.tracks-tile')).toBeVisible()
+    await expect(page.locator('.lib-tile.narrow-tile[href="/tracks"]')).toBeVisible()
     const rail = page.locator('.rail')
     await rail.getByRole('link', { name: 'Search' }).click()
     await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveCount(1)

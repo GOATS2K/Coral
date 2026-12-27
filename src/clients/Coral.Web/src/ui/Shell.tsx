@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { usePlaylists } from '../api/queries'
 import { userAtom } from '../state/atoms'
@@ -40,7 +40,7 @@ export function Sidebar() {
         ))}
       </div>
       <div className="side-sep" />
-      <div className="side-list" onDragOver={scrollNearEdge}>
+      <div className="side-list" onDragOver={(e) => scrollNearEdge(e)}>
         <PinnedRow to="/favourites"><span className="pl-icon fav"><I.Heart filled size={16} /></span><span className="ell">Favourites</span></PinnedRow>
         <PinnedRow to="/recent"><span className="pl-icon"><I.Clock /></span><span className="ell">Recently played</span></PinnedRow>
         {playlists.map((p) => (
@@ -103,9 +103,11 @@ export type WashKind = 'none' | 'plain' | 'cover'
  * Queue), the dot grid, and the top bar that frosts once content scrolls under it.
  * restoreScroll: where a new title starts (back to a page that remembers its place); else the top.
  */
-export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle, restoreScroll }: {
+export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle, restoreScroll, drop }: {
   title?: string; wash?: WashKind; washHeight?: number; coverUrl?: string; style?: CSSProperties; actions?: ReactNode; children: ReactNode; narrowTitle?: string
   restoreScroll?: number
+  /** What takes tracks dragged onto the page (an open playlist). */
+  drop?: HTMLAttributes<HTMLDivElement>
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [scrolled, setScrolled] = useState(false)
@@ -140,7 +142,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
     return () => ro.disconnect()
   }, [wash])
   return (
-    <div ref={ref} className={`page${wash !== 'none' ? ' on-wash' : ''}`} style={{ ...style, '--wash-h': `${washHeight}px` } as CSSProperties}>
+    <div ref={ref} {...drop} className={`page${wash !== 'none' ? ' on-wash' : ''}`} style={{ ...style, '--wash-h': `${washHeight}px` } as CSSProperties}>
       {wash !== 'none' && (
         <div className="wash-clip" aria-hidden="true">
           <div className="wash" />

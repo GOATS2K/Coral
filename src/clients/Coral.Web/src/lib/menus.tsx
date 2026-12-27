@@ -57,15 +57,16 @@ function addFailed(e: unknown) {
 }
 
 /**
- * Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
+ * Adds at the end, or from the place `at` on, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
  * `onUndo`. True once the server has them.
  */
-export async function addTracksToPlaylist(playlistId: string, name: string, tracks: Track[], onUndo?: () => void) {
+export async function addTracksToPlaylist(playlistId: string, name: string, tracks: Track[], onUndo?: () => void, at?: number) {
   if (!tracks.length) return false
   try {
-    const p = await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds: tracks.map((t) => t.id) } }))
-    // The server appends: this add's entries are the last ones, by position.
-    const added = [...p.tracks].sort((a, b) => a.position - b.position).slice(-tracks.length).map((x) => x.id)
+    const p = await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds: tracks.map((t) => t.id), position: at } }))
+    // Without a place the server appends: this add's entries are the last ones, by position.
+    const byPosition = [...p.tracks].sort((a, b) => a.position - b.position)
+    const added = (at === undefined ? byPosition.slice(-tracks.length) : byPosition.filter((x) => x.position >= at && x.position < at + tracks.length)).map((x) => x.id)
     void playlistChanged()
     showToast({
       text: `Added to ${name}`, artwork: artworkOf(tracks[0]),

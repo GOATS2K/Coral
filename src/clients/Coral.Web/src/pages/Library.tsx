@@ -26,6 +26,7 @@ import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/L
 import { Page } from '../ui/Shell'
 import { clearPick, PickList } from '../lib/picking'
 import { GoneRow, type GoneTrack } from '../ui/GoneRow'
+import { DropLine, usePlaylistDrop } from '../ui/TrackDrag'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
@@ -50,8 +51,9 @@ function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone
   if (menuForGone) gone.forEach((g, i) => rows.splice(positions.filter((p) => p < g.position).length + i, 0, <GoneRow key={g.id} track={g} menu={() => menuForGone(g)} />))
   return (
     <PickList.Provider value={tracks}>
-    <div role="list" className="tracks">
+    <div role="list" className={`tracks${context.kind === 'playlist' ? ' own-rows' : ''}`}>
       {rows}
+      {context.kind === 'playlist' && <DropLine count={rows.length} />}
     </div>
     </PickList.Provider>
   )
@@ -67,6 +69,7 @@ export function Playlist() {
   const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
+  const drop = usePlaylistDrop({ id, name: p?.name ?? '' })
   if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
   const entries = [...p.tracks].sort((a, b) => a.position - b.position)
   const tracks = entries.map((x) => x.track)
@@ -75,7 +78,7 @@ export function Playlist() {
   const here = context?.kind === 'playlist' && context.id === p.id
   if (!tracks.length && !gone.length) return <EmptyPlaylist p={p} />
   return (
-    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
+    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style} drop={drop}>
       <div className="hero top">
         {tracks.length ? <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div> : <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>}
         <div className="meta">
@@ -192,8 +195,9 @@ function addMusic() {
 /** An empty playlist: the note tile on the coral wash, + Add music, and the ··· circle. */
 function EmptyPlaylist({ p }: { p: Playlist }) {
   const style = useCoverStyle(undefined)
+  const drop = usePlaylistDrop(p)
   return (
-    <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style}>
+    <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style} drop={drop}>
       <div className="hero top">
         <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>
         <div className="meta">

@@ -229,7 +229,7 @@ public class PlaylistReorderTests
             await Pump(() => ui.Player.Current is not null);
             Assert.Equal("Track 3", ui.Player.Current?.Track.Title);
 
-            // A More like this row doesn't drag.
+            // A More like this row moves no row: the line shows where it would be added (TrackDragTests), and in the sidebar nothing takes it.
             var rec = view.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("tr") && !Rows(view).Contains(b));
             var at = Centre(rec, window);
             window.MouseDown(at, MouseButton.Right);
@@ -237,8 +237,11 @@ public class PlaylistReorderTests
             window.MouseDown(at, MouseButton.Left);
             window.MouseMove(Centre(Rows(view)[0], window), RawInputModifiers.LeftMouseButton);
             await Pump(() => false, TimeSpan.FromMilliseconds(100));
+            Assert.True(line.IsVisible);
+            window.MouseMove(new Point(100, 60), RawInputModifiers.LeftMouseButton);
+            await Pump(() => false, TimeSpan.FromMilliseconds(100));
             Assert.False(line.IsVisible);
-            window.MouseUp(Centre(Rows(view)[0], window), MouseButton.Left);
+            window.MouseUp(new Point(100, 60), MouseButton.Left);
             await page.Saved;
             Assert.Equal(["Track 2", "Track 3", "Track 1", "Track 4", "Track 5"], Titles(page));
             Assert.Single(server.Moves);

@@ -251,7 +251,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   1. Play next (`text.line.first.and.arrowtriangle.forward`), Add to queue
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
-  2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
+  2. Go to album, Go to tracklist (`waveform`, a mix that has one), then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
      submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
   3. Track details (`pianokeys`), in its own group. It opens the Track details sheet. Under it Remove from Mixes
      (`minus.circle`) for a track in Mixes, or Add to Mixes (`plus.circle`) for another one over 15 minutes.
@@ -451,6 +451,20 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
   saturn again." with Downloads and Try again pills.
 
+### Mix page
+- As the album page: the cover, the title, ♡, the artist, "Mix · 1 h · 29 of 34 tracks known · 5 maybe" (a Maybe is never
+  counted as known), Play and the download circle. No Shuffle. It opens from "Go to tracklist" in a track menu and from the
+  player's bar.
+- Then the tune rows, each with the track menu when the tune is in the library. A Maybe's menu starts with "This is right".
+  A tap plays the mix from there.
+- **While Coral looks**, a glass card (radius 16) above the rows has the ring, a line (subheadline semibold) and a second one in
+  dim: "12 tracks found so far." / "45% of the mix searched.". A search that failed has `exclamationmark.circle` and Try again.
+- **Nothing found**: one "ID - ID" row, and "Coral found no tracks from your library." under it.
+- **The tracklist isn't on the phone yet**: the ring, the page error or the offline notice of the album page, under Play. When
+  the mix itself is on the phone: "The tracklist opens when Coral can reach saturn again."
+- Offline, a mix that isn't on the phone keeps its rows, greyed. "Maybe?" says "You’re offline" / "You can change tracklists
+  when you’re back online."
+
 ### Playlist page
 - As the album page, with the mosaic cover and "Playlist · 15 tracks · 1 h 4 min". Rows are artwork rows with a
   40pt cover.
@@ -515,6 +529,21 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Scrolled: a frosted compact bar with the cover, title and artist, a flat 44pt pause, and a 3pt progress line under
   it.
 - Offline: More like this is hidden.
+
+- **A mix with a tracklist**: the title, artist, cover and ♡ are those of the tune playing now. The bar's title is the mix's
+  name, and it opens the mix's page.
+  - The seek bar has a 2pt gap where each tune begins. Next, Previous and a swipe on the cover go from tune to tune; after
+    the last tune the queue moves on.
+  - "Maybe?" stands before the artist when Coral isn't sure: a pill (radius 4, the track token, caption2 semibold). A tap
+    says that the tune is right. With several matches it reads "Maybe" and takes no tap.
+  - "ID - ID" is a tune nobody knows, in the secondary colour, with the mix's cover and no ♡.
+  - A tune played over the one before ("w/", only when the server says so): "Artist · w/ Artist – Title" under the title.
+  - "Tracklist" takes the place of More like this. It starts one tune before the playing one, with "Show earlier" above. What
+    has played is at .5. Up next is left out when nothing follows the mix.
+  - The mini player and the scrolled bar show "Artist · Mix".
+- **Tune row** (here and on the mix's page): 64pt, the start time (footnote, monospaced digits; "w/" for a tune over the one
+  before), a 44pt cover (radius 8), the title (body) over the artist (subheadline). The playing one has the bars and the accent.
+  At the accessibility sizes the title goes under the time and the cover.
 
 ### Queue
 - Opened from "See all" on Up next. The queue's mosaic heads the list and scrolls away. Then a frosted 91pt bar
@@ -633,6 +662,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The page has a warm glow from the top over the ground, with the dot grid.
 
 ### Lock screen, Control Center and CarPlay
+- In a mix with a tracklist they show the tune playing now: its title, artist and cover, with the mix's name as the album. For
+  "ID - ID" they show the mix. Next and Previous go from tune to tune.
 - The system Now Playing controls show the cover, title and artist. A cover with no art uses a #2A3039 to #1A1F26
   gradient with music notes at 36% of the width in #9AA3AE.
 - Headphones out pauses. No message.

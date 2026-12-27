@@ -49,28 +49,30 @@ struct MixTuneRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Text(tune.over ? "w/" : fmt(Double(tune.start))).font(.footnote).monospacedDigit()
-                    .foregroundStyle(accent.secondary).lineLimit(1).fixedSize()
-                    .frame(minWidth: 38, alignment: .leading)
-                let cover = app.api?.url(tune.track?.album.artworks?.small)
-                Group {
-                    // The bars alone, not over the no-cover tile's note.
-                    if cover == nil, playing { Color.clear } else { Cover(url: cover, radius: 8) }
+            LargeTextStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Text(tune.over ? "w/" : fmt(Double(tune.start))).font(.footnote).monospacedDigit()
+                        .foregroundStyle(accent.secondary).lineLimit(1).fixedSize()
+                        .frame(minWidth: 38, alignment: .leading)
+                    let cover = app.api?.url(tune.track?.album.artworks?.small)
+                    Group {
+                        // The bars alone, not over the no-cover tile's note.
+                        if cover == nil, playing { Color.clear } else { Cover(url: cover, radius: 8) }
+                    }
+                    .frame(width: 44, height: 44)
+                    .overlay { if playing { ArtPlayingBars(radius: 8) } }
                 }
-                .frame(width: 44, height: 44)
-                .overlay { if playing { ArtPlayingBars(radius: 8) } }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(tune.name).font(.body.weight(playing ? .semibold : .regular)).lineLimit(1)
+                    Text(tune.name).font(.body.weight(playing ? .semibold : .regular)).oneLine()
                         .foregroundStyle(playing ? accent.playingText : tune.unknown || tune.maybe ? accent.secondary : Theme.fg)
                     if !tune.artistLine.isEmpty {
-                        HStack(spacing: 6) {
+                        LargeTextStack(spacing: 6) {
                             if tune.maybe { MaybePill() }
-                            Text(tune.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
+                            Text(tune.artistLine).font(.subheadline).foregroundStyle(accent.secondary).oneLine()
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             .opacity(played ? 0.5 : 1)
             .padding(.vertical, 6).frame(minHeight: line ? 64 : 56)

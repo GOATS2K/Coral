@@ -34,16 +34,17 @@ enum MixDesign {
     struct Board: View {
         @State private var player = Player()
         var body: some View {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(spacing: 0) {
-                    ForEach(Array(tunes.enumerated()), id: \.element.id) { i, tune in
-                        MixTuneRow(tune: tune, playing: i == 3, played: false, line: i != 1) {}
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(tunes.enumerated()), id: \.element.id) { i, tune in
+                            MixTuneRow(tune: tune, playing: i == 3, played: false, line: i != 1) {}
+                        }
                     }
+                    ForEach(Array(mixes.enumerated()), id: \.offset) { _, mix in MixCard(mix, progress: nil) {} }
                 }
-                ForEach(Array(mixes.enumerated()), id: \.offset) { _, mix in MixCard(mix, progress: nil) {} }
+                .padding(16)
             }
-            .padding(16)
-            .frame(maxHeight: .infinity, alignment: .top)
             .background(Theme.ground)
             .environment(player)
         }

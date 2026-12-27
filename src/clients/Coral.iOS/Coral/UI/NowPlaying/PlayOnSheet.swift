@@ -42,7 +42,6 @@ struct PlayOnSheet: View {
     @Environment(Accent.self) private var accent
     @Environment(RemoteControl.self) private var remote
     @Environment(\.colorScheme) private var scheme
-    @State private var height: CGFloat = 340
 
     private var light: Bool { scheme == .light }
     private var ink: Color { light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)) }
@@ -50,6 +49,10 @@ struct PlayOnSheet: View {
     private var hairline: Color { light ? Color(UIColor(hex: 0x111821)).opacity(0.056) : Color.white.opacity(0.08) }
 
     var body: some View {
+        FittedSheet(opening: 340) { list } bottom: {}
+    }
+
+    private var list: some View {
         VStack(spacing: 0) {
             Text("Play on").font(.headline).frame(maxWidth: .infinity).padding(.top, 22).padding(.bottom, 14)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("play-on-title")
@@ -70,28 +73,23 @@ struct PlayOnSheet: View {
             hairline.frame(height: 1)
             HStack(spacing: 12) {
                 Image(systemName: "airplay.video").font(.system(size: 17)).frame(width: 20)
-                Text("AirPlay & Bluetooth").font(.callout).lineLimit(1)
+                Text("AirPlay & Bluetooth").font(.callout).oneLine()
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
             }
-            .padding(.horizontal, 16).frame(height: 46)
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46)
             // The system draws the list: an invisible route picker takes the tap.
             .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
         }
         .foregroundStyle(ink)
-        .fixedSize(horizontal: false, vertical: true)
-        // The sheet is as tall as its list.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + 8 }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(height)])
-        .presentationDragIndicator(.visible)
+        .padding(.bottom, 8)
     }
 
     private func deviceRow(_ row: RemoteControl.Row) -> some View {
         Button { remote.playOn(row.id) } label: {
             HStack(spacing: 12) {
                 Image(systemName: deviceSymbol(row.kind)).font(.system(size: 17)).frame(width: 20)
-                Text(row.name).font(.callout).lineLimit(1)
+                Text(row.name).font(.callout).oneLine().multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 if row.connecting {
                     Spinner(ring: accent.pageCoral.opacity(0.25), head: accent.pageCoral, diameter: 13.3, line: 2)
@@ -101,7 +99,7 @@ struct PlayOnSheet: View {
                     Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(accent.pageCoral)
                 }
             }
-            .padding(.horizontal, 16).frame(height: 46).contentShape(Rectangle())
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46).contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(row.active ? .isSelected : [])

@@ -10,6 +10,7 @@ struct PageBar<Trailing: View>: View {
     @Environment(\.tabSection) private var section
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     let back: String
     let title: String?
     let frosted: Bool
@@ -22,8 +23,12 @@ struct PageBar<Trailing: View>: View {
     /// leaves free, and at least 110pt.
     private var leadingWidth: CGFloat {
         guard title != nil else { return 30 + backWidth }
+        if chevronOnly { return 44 }
         return min(max(110, (barWidth - 16 - titleWidth) / 2 - 4), 30 + backWidth)
     }
+
+    /// At the accessibility sizes the bar has room for the title only.
+    private var chevronOnly: Bool { title != nil && typeSize.isAccessibilitySize }
 
     init(back: String, title: String?, frosted: Bool, @ViewBuilder menu: () -> some View) where Trailing == AnyView {
         self.back = back; self.title = title; self.frosted = frosted
@@ -55,7 +60,9 @@ struct PageBar<Trailing: View>: View {
                 Button { let stack = app.nav.stacks[section]!; if !stack.routes.isEmpty { stack.routes.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
-                        Text(back).font(.body).lineLimit(1)
+                            // Alone, it still has a 44pt wide target.
+                            .frame(width: chevronOnly ? 44 : 30, alignment: .leading)
+                        if !chevronOnly { Text(back).font(.body).lineLimit(1) }
                     }
                     // Tracks, Recently played: the back label in the page's text colour.
                     .foregroundStyle(Theme.fg)
@@ -70,7 +77,7 @@ struct PageBar<Trailing: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to \(back)")
                 Spacer(minLength: 0)
-                trailing.foregroundStyle(Theme.fg)
+                HStack(spacing: 0) { trailing }.foregroundStyle(Theme.fg)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
             }
         }
@@ -141,12 +148,11 @@ struct PlayShuffle: View {
     let shuffle: () -> Void
     /// Two equal pills across the page.
     var fill = false
-    /// Shuffle under Play, where large text leaves no room beside it.
-    var stacked = false
+    /// Shuffle under Play. Nil: at the accessibility sizes.
+    var stacked: Bool?
     var body: some View {
         let light = scheme == .light
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: fill ? 12 : 8))
-        layout {
+        LargeTextStack(spacing: fill ? 12 : 8, stacked: stacked) {
             // A More like this pick or autoplay isn't this page's playback any more.
             let here = context != nil && player.context == context && player.current != nil && player.current?.auto != true
             let pause = here && !player.paused

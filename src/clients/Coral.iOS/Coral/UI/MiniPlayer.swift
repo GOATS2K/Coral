@@ -30,6 +30,7 @@ struct MiniPlayer: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityShowsLargeContentViewer { Text(item?.track.title ?? "") }
             .accessibilityLabel(remote.playingOn.map { "\(item?.track.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
             if player.buffering, !player.paused, !failed {
                 Button { player.toggle() } label: {
@@ -43,6 +44,8 @@ struct MiniPlayer: View {
             }
             IconButton(symbol: "forward.end.fill", size: 20, box: 40, label: "Next track") { player.next() }
         }
+        // iOS gives the bar one height: the text stops growing where two lines fill it.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.leading, 14).padding(.trailing, 10)
         .frame(maxHeight: .infinity)
         .overlay(alignment: .top) { MiniProgress(failed: failed) }

@@ -85,6 +85,21 @@ All text is SF Pro through Dynamic Type. Sizes below are at the default size.
   "EP · 2022" and "Main Artist · 2023".
 - One line for titles in rows and cards. Notices and footnotes wrap.
 
+### Larger Text
+
+At the accessibility text sizes (AX1 to AX5), on an iPhone SE too, everything can be read and reached (`Coral/UI/LargeText.swift`):
+- What stands beside each other goes under each other: a row's value under its title, a button under its text, Shuffle
+  under Play, a sheet's title under its buttons.
+- A Settings row with an icon has the icon and the chevron on a line of their own, and the title across the row. Words stay
+  whole. "Hidden from recommendations" stops growing at AX3.
+- Text wraps. A row has a minimum height, never a fixed one.
+- A menu or sheet higher than the screen scrolls. It is never higher than its content, so a tap below it closes it. The
+  download sheet's button stays in view, and so do the buttons of New playlist and Add folder above the keyboard.
+- With a title in the page bar, back is only its chevron, in a 44pt target.
+- These keep a fixed size, because their place does: the account circle's initial (15pt), the A to Z letters (11pt), the mini
+  player's text (it stops at xxLarge). Touch and hold shows the circle and the mini player's title large.
+- Shoot a changed screen with the largest text: `<name>-largest` in `ShotCases`, with `CORAL_SHOT_SIZE=375x667`.
+
 ## Colour
 
 Every colour follows light and dark on its own. Values are hex, or white/ink with an opacity. "Ink" is #111821.
@@ -253,7 +268,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Album menu**: Add to queue, Download (Stop download while it downloads, Remove download when it is on the phone),
   then "Go to <artist name>". A compilation has no Go to.
 - **Playlist menu**: Edit, Add to queue, Delete playlist.
-- **Sort menus** (Artists, Albums, Playlists): a 250pt glass menu under the button, 44pt rows with a check on the
+- **Sort menus** (Artists, Albums, Playlists): a 250pt glass menu under the button (as wide as the page at the accessibility sizes), rows of at least 44pt with a check on the
   current one, over the page dimmed by rgba(4,6,9,.25) (a faint ink scrim on light). Albums: Recently added (default),
   Title, Artist, Year, Recently played. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
   is a checkbox in its own section above the sort options. While it is on, the sort button is a filled accent

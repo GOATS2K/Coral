@@ -15,30 +15,33 @@ struct AddFolderSheet: View {
     var body: some View {
         let ok = !path.trimmingCharacters(in: .whitespaces).isEmpty && !saving
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            SheetBar(title: "Add folder", margin: 0) {
                 Button("Cancel") { dismiss() }.font(.body).foregroundStyle(Theme.fg)
-                Spacer()
+            } trailing: {
                 Button("Add") { submit() }.font(.headline).foregroundStyle(ok ? SheetInk2.create : NewPlaylistInk.disabled).disabled(!ok)
             }
-            .overlay { SheetTitle(text: "Add folder") }
-            .frame(height: 44).padding(.top, 12)
-            // The placeholder shows the answer's shape, in the New playlist placeholder colours.
-            TextField("", text: $path, prompt: Text("/path/to/music").foregroundStyle(NewPlaylistInk.placeholder))
-                .accessibilityLabel("Folder on the server")
-                .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
-                .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
-                .tint(FolderField.caret)
-                .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FolderField.fill))
-                // A failed path: a 1.5pt edge in the error colour.
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
-                .padding(.top, 20)
-            Text(failed.map { "Coral can’t find \($0) on the server. Check the path and that the server can read it." } ?? "The folder’s path on the server")
-                .font(.footnote).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16).padding(.top, 8)
-            Spacer()
+            // As New playlist: the buttons stay and the rest scrolls.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // The placeholder shows the answer's shape, in the New playlist placeholder colours.
+                    TextField("", text: $path, prompt: Text("/path/to/music").foregroundStyle(NewPlaylistInk.placeholder))
+                        .accessibilityLabel("Folder on the server")
+                        .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .focused($focused).submitLabel(.done).onSubmit { if ok { submit() } }
+                        .tint(FolderField.caret)
+                        .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FolderField.fill))
+                        // A failed path: a 1.5pt edge in the error colour.
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(failed == nil ? FolderField.edge : FolderField.error, lineWidth: failed == nil ? 1 : 1.5))
+                        .padding(.top, 20)
+                    Text(failed.map { "Coral can’t find \($0) on the server. Check the path and that the server can read it." } ?? "The folder’s path on the server")
+                        .font(.footnote).foregroundStyle(failed == nil ? SheetInk2.secondary : FolderField.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 16).padding(.top, 8)
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.horizontal, 16)
         .presentationDetents([.large])

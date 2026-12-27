@@ -36,7 +36,7 @@ enum Fade {
 
 /// The title and artist a SwapFade shows.
 struct Swap: Equatable {
-    let id: UUID?
+    let id: String?
     let title: String
     /// The artist, and in a mix the mix.
     let line: String
@@ -46,7 +46,7 @@ struct Swap: Equatable {
     let headingUnknown: Bool
     let maybe: Bool
     let unknown: Bool
-    let confirms: UUID?
+    let confirms: String?
 
     init(_ s: NowShowing?) {
         id = s?.id; title = s?.title ?? ""; line = s?.line ?? ""; heading = s?.heading ?? ""
@@ -59,7 +59,6 @@ struct Swap: Equatable {
 struct MaybePill: View {
     /// A tap confirms the tune: "Maybe?".
     var confirm: (() -> Void)?
-    var matches = 1
 
     var body: some View {
         if let confirm {
@@ -72,7 +71,7 @@ struct MaybePill: View {
     }
 
     private var pill: some View {
-        Text(confirm != nil ? "Maybe?" : matches > 1 ? "Maybe · \(matches) matches" : "Maybe").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
+        Text(confirm == nil ? "Maybe" : "Maybe?").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.track))
             .fixedSize()

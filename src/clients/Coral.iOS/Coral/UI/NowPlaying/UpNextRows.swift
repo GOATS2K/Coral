@@ -177,7 +177,7 @@ struct LoadingRing: View {
 struct ProgressLine: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
-    var shownId: UUID? = nil
+    var shownId: String?
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {

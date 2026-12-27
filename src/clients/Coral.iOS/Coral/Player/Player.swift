@@ -31,7 +31,7 @@ final class Player {
     var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false); updateNowPlaying() } } }
     var waitingFrom = 0.0
     func wait(from p: Double) { waitingFrom = p; waiting = true }
-    var position: Double = 0 { didSet { mix.follow(current?.track.id, at: position) } }
+    var position: Double = 0 { didSet { followMix() } }
     /// The tracklist of the playing mix.
     let mix = MixPlayback()
     var duration: Double = 0
@@ -121,6 +121,12 @@ final class Player {
     /// What was last asked for: play (a track tap, Play) or pause. A load, its retry and the skip after a track that
     /// can't play follow it, so Pause holds while a track loads.
     @ObservationIgnored var wantsPlay = false
+    /// Where the load under way starts, until mpv has the file. A seek before that moves it.
+    @ObservationIgnored var startsAt: Double?
+    /// The start mpv was given with the link.
+    @ObservationIgnored var givenStart = 0.0
+    /// The track being loaded was taken over from another device, which logged its play.
+    @ObservationIgnored var takenOver = false
     /// The server's link for a track. Tests set a fake.
     @ObservationIgnored var fetchLink: (Track) async throws -> URL? = { _ in nil }
     /// The wait before a track is tried again when the server can't be reached. Tests make it short.
@@ -187,6 +193,7 @@ final class Player {
         mpv.onEvent = { [weak self] in self?.handle($0) }
         playSink = { [weak self] in self?.app.flatMap { app in app.api.map { APIPlaySink(api: $0, unsent: app.unsent) } } }
         fetchLink = { [weak self] in try await self?.serverLink($0) }
+        mix.find = { [weak self] in self?.app?.tracklists.playing($0) }
         let mpv = mpv
         equalizer.apply = { mpv.setAudioFilter($0) }
         mpv.setAudioFilter(equalizer.filter)
@@ -226,12 +233,16 @@ final class Player {
 
     // MARK: Public controls
 
-    func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
+    /// `position`: where the first track starts (a tune of a mix).
+    func play(_ items: [QueueItem], at start: Int = 0, position: Double = 0, from source: String, context: PlaybackContext? = nil) {
         guard !items.isEmpty else { return }
         let start = items.indices.contains(start) ? start : 0
         starts += 1
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
-                           context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
+                           context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) {
+            if position > 0 { seek(to: position) }
+            return
+        }
         playedAt = Date()
         similarRun = false
         queue = items
@@ -243,7 +254,7 @@ final class Player {
             unshuffled = items.map(\.id)
             queue = [items[start]] + (items[..<start] + items[(start + 1)...]).shuffled()
         }
-        load(shuffle ? 0 : start)
+        load(shuffle ? 0 : start, at: position)
         reseed()
     }
 
@@ -256,7 +267,7 @@ final class Player {
 
     /// `seedPlaylist`: the tracks are suggestions for that playlist. A radio's tracks were recommended from its first
     /// track; their plays are sent with it as the seed.
-    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil,
+    func play(tracks: [Track], at start: Int = 0, position: Double = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil,
               seedPlaylist: String? = nil) {
         var tracks = tracks, start = start
         // Offline: only what's downloaded can play.
@@ -277,7 +288,7 @@ final class Player {
             if let radioSeed, radioSeed != t.id { item.seedTrackId = radioSeed }
             item.seedPlaylistId = seedPlaylist
             return item
-        }, at: start, from: source, context: context)
+        }, at: start, position: position, from: source, context: context)
     }
 
     /// Track radio: the track, then up to 50 similar tracks (never two from one album in a row), from the server.
@@ -475,7 +486,7 @@ final class Player {
         if !p {
             playedAt = Date()
             let loading = buffering && error == nil
-            if !loading, idle || linking { return load(i) }
+            if !loading, idle || linking { return load(i, at: startsAt ?? 0, takenOver: takenOver) }
         }
         // No sound yet: mpv may have no change to report.
         if linking || waiting { paused = p }
@@ -510,9 +521,14 @@ final class Player {
         defer { changed?(false) }
         play?.jumped()
         wait(from: seconds)
+        // mpv has no file yet (or none any more): the load starts there.
+        if startsAt != nil || idle { startsAt = seconds } else { seekMPV(to: seconds) }
+        updateNowPlaying()
+    }
+
+    func seekMPV(to seconds: Double) {
         mpv.expect(from: seconds)
         mpv.command(["seek", String(seconds), "absolute"])
-        updateNowPlaying()
     }
 
     /// When the playing track last changed.

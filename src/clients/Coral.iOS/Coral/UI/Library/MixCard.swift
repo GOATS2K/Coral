@@ -46,21 +46,21 @@ struct MixCard: View {
 
 extension MixCard {
     /// What Coral does with the mix. Nil when there is nothing to say.
-    init?(_ mix: Mix, again: @escaping () -> Void) {
+    init?(_ mix: Mix, progress: Components.Schemas.MixProgressDto?, again: @escaping () -> Void) {
         if let problem = mix.problem { self.init(icon: .symbol("exclamationmark.circle"), title: problem); return }
         switch mix.state {
-        case .ready: return nil
+        case .ready, .notAMix, .removed, .marked: return nil
         case .searching:
-            if let p = mix.progress {
-                self.init(icon: .spinner, title: "\(plural(p.found, "track")) found so far.", text: "\(p.percent)% of the mix searched.")
+            if let p = progress {
+                self.init(icon: .spinner, title: "\(plural(Int(p.found), "track")) found so far.", text: "\(p.percent)% of the mix searched.")
             } else {
                 self.init(icon: .spinner, title: "Finding the tracks in this mix.", text: "This can take a few minutes.")
             }
         case .waiting: self.init(icon: .spinner, title: "Waiting for another mix to finish.")
         case .learning:
             let l = mix.learning
-            let left = l?.secondsLeft.map { " About \(durationText($0)) left." } ?? ""
-            self.init(icon: .spinner, title: "Coral is still learning your library.", text: l.map { "\($0.done.formatted()) of \(plural($0.total, "track")).\(left)" } ?? "")
+            let left = l?.secondsLeft.map { " About \(durationText(Int($0))) left." } ?? ""
+            self.init(icon: .spinner, title: "Coral is still learning your library.", text: l.map { "\($0.done.formatted()) of \(plural(Int($0.total), "track")).\(left)" } ?? "")
         case .failed: self.init(icon: .symbol("exclamationmark.circle"), title: "Coral can’t read this file.", action: ("Try again", again))
         case .searchFailed: self.init(icon: .symbol("exclamationmark.circle"), title: "Couldn’t look for the tracks.", action: ("Try again", again))
         }

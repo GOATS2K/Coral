@@ -90,6 +90,8 @@ final class Mixes {
                 done(app, answer.more)
                 // The server knows an added track's place.
                 if isMix { await load() } else { show(list?.filter { !ids.contains($0.id) }) }
+                // A tracklist goes and comes with its mix.
+                await app.tracklists.loadList()
             } catch {
                 guard app.api === api else { return }
                 Log.library.error("mixes change failed: \(error.localizedDescription, privacy: .public)")

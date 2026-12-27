@@ -564,6 +564,23 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(l.mixes)
     }
 
+    func testTracklistsComeBackAfterARelaunchUntilSignOut() async {
+        let s = store()
+        let mix = MixDesign.mix(tunes: MixDesign.tunes)
+        s.send(.tracklist(mix))
+        s.send(.tracklist(MixDesign.mix(of: MixDesign.track("other", "Other"))))
+        s.send(.removeTracklist("other"))
+        let again = await relaunch(s)
+        let app = AppModel(store: again)
+        await app.catalog.restoring?.value
+        XCTAssertEqual(app.tracklists.mixes, [mix.track.id: mix])
+        XCTAssertEqual(app.tracklists.track(mix.track.id)?.title, "Summer Mix")
+        app.forgetLibrary()
+        XCTAssertTrue(app.tracklists.mixes.isEmpty)
+        let l = await again.load()
+        XCTAssertTrue(l.tracklists.isEmpty)
+    }
+
     func testAFailedArtistListKeepsTheLastOne() async {
         let app = AppModel(store: nil)
         let artists = [Self.artist("ar1", name: "Burial", releases: 3)]

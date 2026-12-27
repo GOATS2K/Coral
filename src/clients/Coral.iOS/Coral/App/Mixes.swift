@@ -5,8 +5,9 @@ import SwiftUI
 @MainActor @Observable
 final class Mixes {
     /// Nil: not loaded yet, or an older server without Mixes.
-    private(set) var list: [Track]? { didSet { ids = Set((list ?? []).map(\.id)) } }
-    @ObservationIgnored private var ids: Set<String> = []
+    private(set) var list: [Track]? { didSet { byId = Dictionary((list ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) } }
+    /// The list by id, made once when it changes: pages look a mix up in it.
+    private(set) var byId: [String: Track] = [:]
     /// Why the last load failed.
     private(set) var error: String?
     @ObservationIgnored weak var app: AppModel?
@@ -19,7 +20,7 @@ final class Mixes {
     /// What a track menu offers: true "Remove from Mixes", false "Add to Mixes" (the server takes tracks over 15 minutes).
     func has(_ track: Track) -> Bool? {
         guard list != nil else { return nil }
-        return ids.contains(track.id) ? true : track.durationInSeconds > 15 * 60 ? false : nil
+        return byId[track.id] != nil ? true : track.durationInSeconds > 15 * 60 ? false : nil
     }
 
     /// The launch's saved list.

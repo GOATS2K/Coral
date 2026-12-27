@@ -124,7 +124,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
               ))}
             </div>
             {recs.length > n && n < 90 && (
-              <button className="pill text showmore" onClick={() => setShown({ id: track.id, n: n + 10 })}>Show more</button>
+              <button className="link showmore" onClick={() => setShown({ id: track.id, n: n + 10 })}>Show more</button>
             )}
           </>
         ) : null}

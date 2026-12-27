@@ -107,7 +107,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Button Classes="plain pill text" HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding ShowMoreCommand}" IsVisible="{Binding CanShowMore}">Show more</Button>
+      <Button Classes="plain seeAll" HorizontalAlignment="Left" Padding="4,8" Margin="-4,8,0,0" Command="{Binding ShowMoreCommand}" IsVisible="{Binding CanShowMore}">Show more</Button>
     </StackPanel>
   </StackPanel>
 </UserControl>

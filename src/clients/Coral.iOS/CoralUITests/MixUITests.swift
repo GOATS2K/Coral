@@ -23,13 +23,39 @@ final class MixUITests: CoralUITestCase {
         throw XCTSkip("Needs a mix with a tracklist.")
     }
 
+    private func openTracklist(_ title: String) {
+        tapWhenReady(app.buttons["More options for \(title)"].firstMatch, "the mix's menu")
+        tapWhenReady(app.buttons["Go to tracklist"].firstMatch, "Go to tracklist")
+    }
+
+    /// The mix is removed on its own page: the page closes, and Undo brings the mix and its tracklist back.
+    func testAMixIsRemovedOnItsPage() throws {
+        let mix = try mix()
+        signIn()
+        tapButton("Library")
+        tapWhenReady(app.buttons["library-mixes"].firstMatch, "Mixes")
+        openTracklist(mix.title)
+        let tune = button("\(mix.tunes[0].name), ")
+        XCTAssertTrue(tune.appears(within: 20), "the page doesn't list the tunes")
+        tapWhenReady(app.buttons["More options"].firstMatch, "the page's menu")
+        // The menu fits here, and a swipe would close it.
+        tapWhenReady(app.buttons["Remove from Mixes"].firstMatch, "Remove from Mixes")
+        let undo = app.buttons["Undo"].firstMatch, row = app.buttons["More options for \(mix.title)"].firstMatch
+        XCTAssertTrue(undo.appears(within: 10), "no notice")
+        XCTAssertTrue(waitUntil { self.trackMenus.firstMatch.isHittable && !row.exists }, "the page didn't close onto Mixes")
+        settledShot("mix-removed")
+        tapWhenReady(undo, "Undo")
+        XCTAssertTrue(row.appears(within: 10), "Undo didn't bring the mix back")
+        openTracklist(mix.title)
+        XCTAssertTrue(tune.appears(within: 20), "its tracklist didn't come back")
+    }
+
     func testATuneOfAMix() throws {
         let mix = try mix()
         signIn()
         tapButton("Library")
         tapWhenReady(app.buttons["library-mixes"].firstMatch, "Mixes")
-        tapWhenReady(app.buttons["More options for \(mix.title)"].firstMatch, "the mix's menu")
-        tapWhenReady(app.buttons["Go to tracklist"].firstMatch, "Go to tracklist")
+        openTracklist(mix.title)
         let row = { (i: Int) in self.button("\(mix.tunes[i].name), ") }
         XCTAssertTrue(row(1).appears(within: 20), "the page doesn't list the tunes")
         // The mix isn't playing: a tap starts it at the tune.

@@ -641,10 +641,10 @@ public sealed partial class Player : ObservableObject
     /// <summary>The queue without the autoplay track lined up after the playing one.</summary>
     private List<QueueItem> WithoutPendingAuto() => _queue.Where((q, k) => !q.Auto || k <= Index).ToList();
 
-    /// <summary>These entries, without those that left the queue. From another device the same id can be there twice.</summary>
+    /// <summary>These entries, without those that left the queue. From another device an id can be in the list twice.</summary>
     private List<QueueItem> ItemsOf(IReadOnlyList<Guid> ids)
     {
-        var items = _queue.DistinctBy(q => q.Id).ToDictionary(q => q.Id);
+        var items = _queue.ToDictionary(q => q.Id);
         return ids.Distinct().Where(items.ContainsKey).Select(id => items[id]).ToList();
     }
 

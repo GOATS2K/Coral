@@ -771,8 +771,8 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     /// <summary>Plays tracks with each one's album cover.</summary>
-    public void Play(IReadOnlyList<SimpleTrackDto> tracks, int start, PlaybackContext? context, Guid? playlist = null) =>
-        Player.Play(tracks, t => null, start, context, playlist);
+    public void Play(IReadOnlyList<SimpleTrackDto> tracks, int start, PlaybackContext? context) =>
+        Player.Play(tracks, t => null, start, context);
 
     /// <summary>The queue holds at most this many tracks of a long list (Tracks, Search) from the clicked row on.</summary>
     public const int QueueMax = 500;

@@ -18,7 +18,19 @@ public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool A
 {
     /// <summary>The entry's id (the hub's itemId): new for every entry, or the one another device gave it.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
+
+    /// <summary>
+    /// The entry of <see cref="Playlist"/> it was played from: tells two copies of a track apart when the playlist is
+    /// reordered. It stays on this computer (the hub's queue item has no field for it).
+    /// </summary>
+    public Guid? PlaylistEntry { get; init; }
+
+    public static QueueItem Of(PlaylistTrackDto entry, Guid playlist) => new(entry.Track, null, Playlist: playlist) { PlaylistEntry = entry.Id };
 }
+
+/// <summary>The order of the queue's entries at one moment, without lined-up autoplay (<see cref="Player.PutBack"/>).</summary>
+/// <param name="Unshuffled">The order for "shuffle off"; null with shuffle off.</param>
+public sealed record QueueOrder(IReadOnlyList<Guid> Items, IReadOnlyList<Guid>? Unshuffled);
 
 /// <summary>A whole player state, to show another device's playback or to carry on with it here.</summary>
 /// <param name="Position">Seconds into the current entry.</param>
@@ -405,8 +417,8 @@ public sealed partial class Player : ObservableObject
     }
 
     public void Play(IEnumerable<SimpleTrackDto> tracks, Func<SimpleTrackDto, ArtworkDto?> artwork, int start = 0,
-        PlaybackContext? context = null, Guid? playlist = null) =>
-        Play(tracks.Select(t => new QueueItem(t, artwork(t), Playlist: playlist)).ToList(), start, context);
+        PlaybackContext? context = null) =>
+        Play(tracks.Select(t => new QueueItem(t, artwork(t))).ToList(), start, context);
 
     /// <summary>Plays the tracks in a random order (Shuffle pills): shuffle on, a random first track.</summary>
     public void ShufflePlay(IReadOnlyList<QueueItem> items, PlaybackContext? context = null)
@@ -589,6 +601,69 @@ public sealed partial class Player : ObservableObject
             mine.RemoveAt(from);
             mine.Insert(to, item);
             for (var k = 0; k < slots.Count; k++) q[slots[k]] = mine[k];
+        });
+        Reseed();
+    }
+
+    /// <summary>
+    /// The playlist was reordered: its tracks in this queue take the new order (<see cref="PlaylistOrder.Arrange"/>), and
+    /// the playing track plays on. With shuffle on only the order for "shuffle off" changes. Another device's queue stays.
+    /// </summary>
+    /// <param name="before">The playlist's entries before the move.</param>
+    /// <param name="after">The same entries in their new order.</param>
+    /// <returns>The queue's order until now, for <see cref="PutBack"/>; null when nothing here is from this playlist.</returns>
+    public QueueOrder? FollowPlaylist(Guid playlist, IReadOnlyList<PlaylistTrackDto> before, IReadOnlyList<PlaylistTrackDto> after)
+    {
+        if (Remote is not null || _queue.All(q => q.Playlist != playlist)) return null;
+        var order = Order();
+        var items = PlaylistOrder.Match(UnshuffledOrder is null ? WithoutPendingAuto() : ItemsOf(_unshuffled), playlist, before);
+        // The entries just matched stay known for the next move
+        var matched = items.ToDictionary(q => q.Id);
+        for (var i = 0; i < _queue.Count; i++) _queue[i] = matched.GetValueOrDefault(_queue[i].Id, _queue[i]);
+        Take(PlaylistOrder.Arrange(items, Current?.Id, playlist, after));
+        return order;
+    }
+
+    /// <summary>
+    /// The exact order from before a move that wasn't saved. False, with nothing changed, when the queue has other
+    /// entries by now or shuffle was switched.
+    /// </summary>
+    public bool PutBack(QueueOrder order)
+    {
+        var now = Order();
+        if (Remote is not null || now.Unshuffled is null != order.Unshuffled is null || !now.Items.ToHashSet().SetEquals(order.Items)) return false;
+        Take(ItemsOf(order.Unshuffled ?? order.Items));
+        return true;
+    }
+
+    private QueueOrder Order() => new(WithoutPendingAuto().Select(q => q.Id).ToList(), UnshuffledOrder?.ToList());
+
+    /// <summary>The queue without the autoplay track lined up after the playing one.</summary>
+    private List<QueueItem> WithoutPendingAuto() => _queue.Where((q, k) => !q.Auto || k <= Index).ToList();
+
+    /// <summary>These entries, without those that left the queue. From another device the same id can be there twice.</summary>
+    private List<QueueItem> ItemsOf(IReadOnlyList<Guid> ids)
+    {
+        var items = _queue.DistinctBy(q => q.Id).ToDictionary(q => q.Id);
+        return ids.Distinct().Where(items.ContainsKey).Select(id => items[id]).ToList();
+    }
+
+    /// <summary>The queue's entries in this order; with shuffle on, the order for "shuffle off".</summary>
+    private void Take(List<QueueItem> items)
+    {
+        var ids = items.Select(q => q.Id).ToList();
+        if (UnshuffledOrder is { } unshuffled)
+        {
+            if (ids.SequenceEqual(unshuffled)) return;
+            _unshuffled = ids;
+            Changed(); // other devices get the new order
+            return;
+        }
+        if (ids.SequenceEqual(Order().Items)) return;
+        EditQueue(q =>
+        {
+            q.Clear();
+            q.AddRange(items);
         });
         Reseed();
     }
@@ -813,7 +888,7 @@ public sealed partial class Player : ObservableObject
             if (!held) _engine.SetPause(false);
             // The engine reports pause only when it changes; after a failed track it may already be unpaused.
             Paused = held;
-            _loaded = [i];
+            _loaded = [Index ?? i]; // a queue edit may have moved the track while its link was on the way
             AppendNext(gen);
         }
     }

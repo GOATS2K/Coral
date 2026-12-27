@@ -1,13 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useAtom, useAtomValue } from 'jotai'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { api, art, get, type Track } from '../api/client'
-import { keys } from '../api/queries'
+import { art, type Track } from '../api/client'
 import { trackArtwork } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { trackMenu } from '../lib/menus'
-import { useMix, useMixes } from '../lib/mixes'
+import { makeTracklists, sortMixes, useMix, useMixes, useMixTracks } from '../lib/mixes'
 import { PickList } from '../lib/picking'
 import { useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
@@ -21,18 +19,12 @@ import { Page } from '../ui/Shell'
 import { LoadError, RowsSkeleton } from '../ui/States'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 
-/** Every track in Mixes, longest first. */
-export const useMixTracks = () => useQuery({
-  queryKey: [...keys.mixes, 'tracks'],
-  queryFn: () => get(api.GET('/api/mixes/tracks', { params: { query: { limit: 600 } } })),
-})
-
 const useWithTracklist = () => {
   const list = useMixes()
   return useMemo(() => new Set(list?.mixes.map((m) => m.trackId)), [list])
 }
 
-/** "38 of 41 tracks known", a link to the tracklist. */
+/** "38 of 41 tracks known": opens the tracklist. */
 function Known({ id }: { id: string }) {
   const mix = useMix(id).data
   if (!mix) return <Link to={`/mixes/${id}`}>Tracklist</Link>
@@ -48,7 +40,8 @@ export function MixRows({ mixes }: { mixes: Track[] }) {
       <div role="list" className="mix-rows">
         {mixes.map((t) => (
           <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} menu={() => trackMenu(t)} onPlay={() => engine.playTracks([t], 0, null)}
-            subtitle={<><TrackSubtitle track={t} />{listed.has(t.id) && <> · <Known id={t.id} /></>}</>} />
+            subtitle={<><TrackSubtitle track={t} />{' · '}{listed.has(t.id) ? <Known id={t.id} />
+              : <button className="make" onClick={() => void makeTracklists([t])}>Make a tracklist</button>}</>} />
         ))}
       </div>
     </PickList.Provider>
@@ -71,8 +64,7 @@ export function MixCard({ mix }: { mix: Track }) {
   )
 }
 
-const sorts = [{ value: 'length', label: 'Longest' }, { value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }]
-const byText = (a = '', b = '') => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
+const sorts = [{ value: 'added', label: 'Recently added' }, { value: 'length', label: 'Longest' }, { value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }]
 
 export function Mixes() {
   const all = useMixTracks()
@@ -82,16 +74,15 @@ export function Mixes() {
   const listed = useWithTracklist()
   const mixes = useMemo(() => {
     const q = find.trim().toLowerCase()
-    const shown = (all.data?.tracks ?? []).filter((t) => (!only || listed.has(t.id)) &&
+    const shown = (all.data ?? []).filter((t) => (!only || listed.has(t.id)) &&
       (!q || [t.title, t.album.name, ...t.artists.map((a) => a.name)].some((x) => x.toLowerCase().includes(q))))
-    return sort === 'title' ? shown.sort((a, b) => byText(a.title, b.title))
-      : sort === 'artist' ? shown.sort((a, b) => byText(a.artists[0]?.name, b.artists[0]?.name) || byText(a.title, b.title)) : shown
+    return sortMixes(shown, sort)
   }, [all.data, sort, find, only, listed])
   const { shown, sentinel } = useWindowed(mixes, `${sort}|${find}|${only}`)
   return (
     <Page title="Mixes" actions={<SortMenu options={sorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title" style={{ marginBottom: 4 }}>Mixes</h1>
-      {all.data && <p className="count num">{all.data.total === 1 ? '1 mix' : `${all.data.total} mixes`}</p>}
+      {all.data && <p className="count num">{all.data.length === 1 ? '1 mix' : `${all.data.length} mixes`}</p>}
       <div className="tab-row">
         <label className="search-field find">
           <I.Search />

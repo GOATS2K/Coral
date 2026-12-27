@@ -138,7 +138,6 @@ struct PageSectionHeader: View {
 
 /// Play in the accent, Shuffle in glass; 44pt pills, 17pt semibold.
 struct PlayShuffle: View {
-    @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @Environment(Player.self) private var player
     let name: String
@@ -156,18 +155,7 @@ struct PlayShuffle: View {
             // A More like this pick or autoplay isn't this page's playback any more.
             let here = context != nil && player.context == context && player.current != nil && player.current?.auto != true
             let pause = here && !player.paused
-            Button { here ? player.toggle() : play() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: pause ? "pause.fill" : "play.fill").font(.footnote)
-                    Text(pause ? "Pause" : "Play").lineLimit(1).minimumScaleFactor(0.7)
-                }
-                    .frame(maxWidth: fill ? .infinity : nil)
-                    .foregroundStyle(light ? Color.white : Theme.onCoral)
-                    .modifier(PagePill())
-                    .background(Capsule().fill(accent.pageCoral).shadow(color: accent.pageCoralGlow, radius: 9, y: 6))
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("\(pause ? "Pause" : "Play") \(name)")
+            PlayPill(name: name, pause: pause, fill: fill) { here ? player.toggle() : play() }
             Button(action: shuffle) {
                 HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle").lineLimit(1).minimumScaleFactor(0.7) }
                     .frame(maxWidth: fill ? .infinity : nil)
@@ -179,6 +167,30 @@ struct PlayShuffle: View {
             .buttonStyle(PressStyle())
             .accessibilityLabel("Shuffle \(name)")
         }
+    }
+}
+
+/// Play (or Pause) in the accent.
+struct PlayPill: View {
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    let name: String
+    let pause: Bool
+    var fill = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: pause ? "pause.fill" : "play.fill").font(.footnote)
+                Text(pause ? "Pause" : "Play").lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: fill ? .infinity : nil)
+            .foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+            .modifier(PagePill())
+            .background(Capsule().fill(accent.pageCoral).shadow(color: accent.pageCoralGlow, radius: 9, y: 6))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("\(pause ? "Pause" : "Play") \(name)")
     }
 }
 

@@ -17,12 +17,13 @@ struct NowPlayingInfo: Equatable {
     /// Nil when nothing is loaded: the info is cleared. `waiting`: after a load or seek, until the position moves.
     /// `device`: another device plays (Play on); the lock screen and Control Center show only the title and the artist
     /// line, so its name follows the artist: "GZA · Studio Mac".
-    static func make(item: QueueItem?, duration: Double, position: Double, paused: Bool, buffering: Bool,
+    /// `tune`: the one a mix plays. The mix's name goes where the album is.
+    static func make(item: QueueItem?, tune: MixTune? = nil, duration: Double, position: Double, paused: Bool, buffering: Bool,
                      waiting: Bool = false, device: String? = nil) -> NowPlayingInfo? {
         guard let item else { return nil }
-        let artist = item.track.artistLine
+        let artist = tune?.artistLine ?? item.track.artistLine
         let line = device.map { artist.isEmpty ? $0 : "\(artist) · \($0)" } ?? artist
-        return NowPlayingInfo(title: item.track.title, artist: line, album: item.track.album.name,
+        return NowPlayingInfo(title: tune?.name ?? item.track.title, artist: line, album: tune == nil ? item.track.album.name : item.track.title,
                               duration: duration, elapsed: position, rate: paused || buffering || waiting ? 0 : 1, playing: !paused)
     }
 

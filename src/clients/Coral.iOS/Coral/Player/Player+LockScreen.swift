@@ -41,7 +41,7 @@ extension Player {
 
     /// What the lock screen shows now (the info without artwork). Tests read it.
     var nowPlaying: NowPlayingInfo? {
-        NowPlayingInfo.make(item: current, duration: duration, position: position, paused: paused, buffering: buffering,
+        NowPlayingInfo.make(item: current, tune: lockScreenTune, duration: duration, position: position, paused: paused, buffering: buffering,
                             waiting: waiting, device: isRemote ? mirroredDevice : nil)
     }
 
@@ -83,11 +83,12 @@ extension Player {
     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
     /// gets the no-cover tile.
     func loadArtwork(_ item: QueueItem) {
-        guard let url = ImageStore.fullSize(item.artwork, api: app?.api, offline: app?.reachability.offline ?? false) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
-        let id = item.id
+        let art = lockScreenTune == nil ? item.artwork : showing?.artwork
+        guard let url = ImageStore.fullSize(art, api: app?.api, offline: app?.reachability.offline ?? false) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
+        let id = item.id, tune = lockScreenTune?.id
         Task {
             let img = await ImageStore.shared.image(url)
-            guard current?.id == id else { return }
+            guard current?.id == id, lockScreenTune?.id == tune else { return }
             artworkImage = img ?? NoCoverArt.image
             updateNowPlaying()
         }

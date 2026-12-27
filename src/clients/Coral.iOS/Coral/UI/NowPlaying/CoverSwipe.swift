@@ -9,7 +9,7 @@ import SwiftUI
 /// is left to the pull to close. Each cover is keyed by its queue item, so the one that slid in stays put as it
 /// becomes the playing one. The offset lives here, so a drag frame redraws only the covers.
 struct CoverSwipe: View {
-    struct Slot: Equatable { let id: UUID; let url: URL? }
+    struct Slot: Equatable { let id: String; let url: URL? }
     let width: CGFloat
     let current: Slot?
     let previous: Slot?

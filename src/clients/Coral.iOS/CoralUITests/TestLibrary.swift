@@ -174,7 +174,7 @@ enum TestLibrary {
         let refresh: String
     }
 
-    private static func get(_ path: String, _ env: [String: String]) throws -> Any {
+    static func get(_ path: String, _ env: [String: String]) throws -> Any {
         guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s) else { throw XCTSkip(needsServer) }
         var request = URLRequest(url: server.appending(path: String(path.dropFirst())))
         guard let token = sessionToken(env) else { throw XCTSkip(needsServer) }

@@ -23,12 +23,14 @@ After a reorder, the tracks below the playing one in the playlist come next, at 
 
 - **Which queue**: one started from this playlist (`context`), on this iPhone. In it, only tracks played from the
   playlist move. Any other queue is left alone.
-- **After the playing track** come the playlist's tracks that now stand below it. Tracks that now stand above it go
+- **A track of the playlist is playing**: after it come the playlist's tracks that now stand below it. Tracks that now stand above it go
   before it. So a played track dragged below the playing one plays again.
 - **Tracks you added**: Play next tracks stay right after the playing track. Added tracks at the end stay at the end.
   One in between keeps its distance from the playing track.
-- **A track you added, or a More like this track, is playing**: the place in the playlist is that of the last playlist
-  track before it in the queue.
+- **A track you added, or a More like this track, is playing**: the playlist's tracks still to come take the new order
+  among themselves. Played ones stay played, wherever they are dragged. So with 1, 2, 3 and the added X playing after 1,
+  dragging 1 to the end leaves 2 and 3 next. After the playlist has ended, a reorder queues nothing again. #560 plans the
+  same for desktop.
 - **Shuffle on**: the queue stays. Only the order that comes back when shuffle goes off changes.
 - **The same track twice**: each queue item knows its playlist entry, so the right copy moves. Items that came from
   another device (Play on) have no entry. They are paired with the entries in order.
@@ -41,7 +43,8 @@ After a reorder, the tracks below the playing one in the playlist come next, at 
 1. `QueueItem` gets `entry: String?`, the playlist entry it was played from. The playlist page passes the entry ids, and
    the offline filter in `play(tracks:)` keeps them matched to the tracks. It stays on this iPhone.
 2. New `PlaylistQueueOrder` (plain functions, no player): pairs items with entries, and gives the new order from the
-   items, the playing one and the entries. The shuffled queue's saved order goes through the same function.
+   items, the playing one and the entries. When the playing item is not from the playlist, it only sorts the playlist's
+   items after it, in the places they have. The shuffled queue's saved order goes through the same function.
 3. New `Player` extension in the same file, `follow(playlist:from:to:)`, and a restore for a failed save. They use
    `editQueue`, which keeps the playing item and its position and only replaces what mpv plays next. An unchanged order
    touches nothing. Autoplay lines up again after it, and Play on gets the new order through the usual report.
@@ -69,7 +72,10 @@ No new UI and no new copy.
 Unit tests, no server:
 
 - Order: a move below the playing track, above it, across it, and of the playing track itself.
-- Play next, Add to queue and in-between tracks keep their place. An added or More like this track is playing.
+- Play next, Add to queue and in-between tracks keep their place.
+- An added track plays after 1 of 1, 2, 3: dragging 1 to the end leaves 2, 3 next, and dragging 3 above 2 gives 3, 2.
+  More like this plays after the playlist has ended: dragging the last track to the top changes nothing in the queue.
+  The same with shuffle on, for the order that comes back.
 - A track that is in the playlist twice: each copy, with entry ids and without. An offline start that skipped tracks.
 - Shuffle on: the queue is the same, and shuffle off gives the new order.
 - Another playlist, an album, a radio and a mirrored queue do not change.

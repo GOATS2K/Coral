@@ -357,6 +357,12 @@ i.split .yr { flex: none; white-space: pre; }
 .top-result i { font-style: normal; font-size: 13px; color: var(--secondary); }
 
 /* MARK: Playlists */
+/* A long artist gives way, never what the row offers after it. */
+.mix-rows .tr .t > i { display: flex; }
+.mix-rows .tr .t > i > :not(.ell) { flex: none; }
+.mix-rows .tr .sep { margin: 0 4px; }
+.mix-rows .tr .make { font: inherit; color: inherit; }
+.mix-rows .tr .make:hover { text-decoration: underline; }
 .lib-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 48px; }
 .lib-tile { display: flex; align-items: center; gap: 16px; height: 80px; padding: 0 16px; border-radius: 12px; background: var(--pill); box-shadow: var(--pill-edge); }
 .lib-tile:hover { text-decoration: none; filter: brightness(1.08); }
@@ -366,7 +372,7 @@ i.split .yr { flex: none; white-space: pre; }
 .lib-tile i { display: block; font-style: normal; font-size: 13px; color: var(--wash-secondary); }
 .lib-tile .chev { margin-left: auto; color: var(--secondary); }
 /* With the wide sidebar Tracks is a sidebar row, so its card goes. */
-@media (min-width: 1024px) { .app:not([data-rail]) .lib-tile.tracks-tile { display: none; } }
+@media (min-width: 1024px) { .app:not([data-rail]) .lib-tile.narrow-tile { display: none; } }
 
 /* MARK: states */
 .status { padding: 24px 0; color: var(--secondary); font-size: 15px; }
@@ -939,6 +945,7 @@ div.art-tile { container-type: inline-size; }
 .card-button:disabled { cursor: default; }
 .card-button:disabled > .label { opacity: .4; }
 .card-button:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+.spinner { animation: spin .8s linear infinite; }
 .spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* Card keyboard focus (shared with desktop): a 2px ring around the artwork only, offset 2,

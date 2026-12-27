@@ -24,6 +24,14 @@ enum MixDesign {
         tune(415),
         tune(498, "Last Goodbye", by: "Break", maybe: true),
     ]
+    /// Longer than an hour: the times get wider in the middle of the list.
+    static let longTunes = [
+        tune(0, "Shape Of The Sun", by: "Anile"),
+        tune(3420, "Clarendon", by: "Breakage"),
+        tune(3510, "Even If", by: "Calibre", over: true),
+        tune(3660),
+        tune(3915, "Last Goodbye", by: "Break", maybe: true),
+    ]
     static let mixes = [
         mix(.waiting),
         mix(.failed),
@@ -32,13 +40,14 @@ enum MixDesign {
     ]
 
     struct Board: View {
+        var tunes = MixDesign.tunes
         @State private var player = Player()
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(spacing: 0) {
                         ForEach(Array(tunes.enumerated()), id: \.element.id) { i, tune in
-                            MixTuneRow(tune: tune, playing: i == 3, played: false, line: i != 1) {}
+                            MixTuneRow(tune: tune, playing: i == 3, played: false, line: i != 1, lastStart: tunes.last?.start ?? 0) {}
                         }
                     }
                     ForEach(Array(mixes.enumerated()), id: \.offset) { _, mix in MixCard(mix, progress: nil) {} }
@@ -52,4 +61,5 @@ enum MixDesign {
 }
 
 #Preview("Mix, lines and cards") { MixDesign.Board().environment(AppModel()).environment(Accent()) }
+#Preview("Mix over an hour") { MixDesign.Board(tunes: MixDesign.longTunes).environment(AppModel()).environment(Accent()) }
 #endif

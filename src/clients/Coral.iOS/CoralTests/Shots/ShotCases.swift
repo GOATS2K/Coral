@@ -107,6 +107,8 @@ enum ShotCases {
         Case("empty-home-largest") { EmptyLibraryDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("empty-home-user-largest") { EmptyLibraryDesign.Board(role: .user).dynamicTypeSize(.accessibility5) },
         Case("mix-states") { MixDesign.Board() },
+        Case("mix-over-an-hour") { MixDesign.Board(tunes: MixDesign.longTunes) },
+        Case("mix-over-an-hour-largest") { MixDesign.Board(tunes: MixDesign.longTunes).dynamicTypeSize(.accessibility5) },
         Case("mix-states-largest") { MixDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("album-day") { AlbumPageDesign.Board(c: .day) },
         Case("album-month") { AlbumPageDesign.Board(c: .month) },

@@ -5,15 +5,26 @@ import SwiftUI
 /// Each case is shot in light and dark, so a case should not set its own colour scheme.
 enum ShotCases {
     struct Case {
-        let name: String
+        private(set) var name: String
         let view: @MainActor () -> AnyView
+        /// Shot with the largest text.
+        private(set) var largest = false
         init(_ name: String, _ view: @escaping @MainActor @Sendable () -> some View) {
             self.name = name
             self.view = { AnyView(view()) }
         }
+        var atLargest: Case { var c = self; c.name += "-largest"; c.largest = true; return c }
     }
 
-    @MainActor static let all: [Case] = [
+    /// Every case, and `<name>-largest` for the ones whose layout changes with the largest text.
+    @MainActor static let all: [Case] = {
+        let boards = LargeTextDesign.Board.Screen.allCases.map { s in Case(s.rawValue) { LargeTextDesign.Board(screen: s) } }
+        let others: Set = ["track-details", "track-details-estimated", "mini-player-playing", "up-next-after", "artists-a-z", "tracks-title", "playlist-page",
+                           "downloads-page"]
+        return cases + boards + (boards + cases.filter { others.contains($0.name) }).map(\.atLargest)
+    }()
+
+    @MainActor private static let cases: [Case] = [
         Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
@@ -74,6 +85,9 @@ enum ShotCases {
         Case("library") { LibraryDesign.Board() },
         Case("library-largest") { LibraryDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("library-older-server") { LibraryDesign.Board(olderServer: true) },
+        Case("library-mixes") { LibraryDesign.Board(.mixes) },
+        Case("library-mixes-none") { LibraryDesign.Board(.mixes, mixes: []) },
+        Case("library-mixes-largest") { LibraryDesign.Board(.mixes).dynamicTypeSize(.accessibility5) },
         Case("library-labels") { LibraryDesign.Board(.labels) },
         Case("library-label") { LibraryDesign.Board(LibraryDesign.label) },
         Case("library-label-largest") { LibraryDesign.Board(LibraryDesign.label).dynamicTypeSize(.accessibility5) },

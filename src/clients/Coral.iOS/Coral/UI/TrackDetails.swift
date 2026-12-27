@@ -17,8 +17,7 @@ struct TrackDetailsSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
+            SheetBar(title: "Track details", margin: 10) {} trailing: {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg)
                         .frame(width: 30, height: 30)
@@ -28,8 +27,6 @@ struct TrackDetailsSheet: View {
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("Close")
             }
-            .overlay { SheetTitle(text: "Track details") }
-            .frame(height: 44).padding(.horizontal, 10).padding(.top, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     head
@@ -83,8 +80,8 @@ struct TrackDetailsSheet: View {
     }
 }
 
-/// A 52pt row: the label, then the value in the value colour with monospaced digits. A long value (`below`), or
-/// one that doesn't fit beside the label, goes under it and wraps, so all of it shows.
+/// A 52pt row: the label, then the value in the value colour with monospaced digits. A long value (`below`) goes
+/// under the label at every text size and wraps, so all of it shows.
 private struct DetailRow: View {
     let title: String
     let value: String
@@ -92,31 +89,24 @@ private struct DetailRow: View {
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                if !below {
-                    HStack {
-                        Text(title)
-                        Spacer(minLength: 8)
-                        valueText
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    valueText
-                }
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if below {
+                VStack(alignment: .leading, spacing: 2) { label; valueText }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                LargeTextRow { label } trailing: { valueText.oneLine() }
             }
-            .font(.body)
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 16) }
         }
     }
 
+    private var label: some View { Text(title).font(.body) }
+
     /// "zxx" (no language) stops iOS from adding hyphens that aren't in the filename where a line breaks.
     private var valueText: some View {
-        Text(value).monospacedDigit().foregroundStyle(SettingsColor.value)
+        Text(value).font(.body).monospacedDigit().foregroundStyle(SettingsColor.value)
             .typesettingLanguage(.init(languageCode: .init("zxx")))
     }
 }
@@ -128,9 +118,9 @@ private struct MoodRow: View {
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            LargeTextRow(spacing: 12) {
                 Text(score.label).font(.body)
-                Spacer(minLength: 8)
+            } trailing: { HStack(spacing: 12) {
                 Capsule().fill(Theme.track).frame(width: 96, height: 6)
                     .overlay(alignment: .leading) {
                         Capsule().fill(accent.coral).frame(width: max(6, 96 * CGFloat(score.percent) / 100), height: 6)
@@ -139,7 +129,7 @@ private struct MoodRow: View {
                     .accessibilityHidden(true)
                 Text("\(score.percent)%").font(.body).monospacedDigit().foregroundStyle(SettingsColor.value)
                     .frame(minWidth: 44, alignment: .trailing)
-            }
+            } }
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(score.label)

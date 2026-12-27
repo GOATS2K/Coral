@@ -13,6 +13,9 @@ struct QueueItem: Identifiable, Hashable {
     var auto = false
     /// The user playlist it was played from: plays are logged against it.
     var playlist: String? = nil
+    /// The playlist's entry it was played from, so the right copy moves when a track is there twice. Stays on this
+    /// iPhone: an item from another device has none until the playlist is reordered (PlaylistQueueOrder).
+    var entry: String? = nil
     /// The track it was recommended from (a More like this tap, autoplay or a radio), sent with its play.
     var seedTrackId: String? = nil
     /// The playlist it was suggested for (playlist recommendations), sent with its play. Stays on this iPhone.

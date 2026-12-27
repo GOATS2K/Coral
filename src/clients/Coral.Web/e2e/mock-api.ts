@@ -514,7 +514,7 @@ export class MockServer {
   removedMix: S['MixDto'] | null = null
   offerHidden = false
   /** The Mixes page, longest first. */
-  mixes: S['TrackDto'][] = [mixTrack]
+  mixes: S['TrackDto'][] = []
   /** The saves of tracklists, in order. */
   saves: S['MixTunesUpdateDto'][] = []
   private add(re: RegExp) {

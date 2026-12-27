@@ -22,7 +22,8 @@ import { Page } from '../ui/Shell'
 import { PickList } from '../lib/picking'
 import { TrackRow } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
-import { MixCard, MixRows, useMixTracks } from './Mixes'
+import { MixCard, MixRows } from './Mixes'
+import { sortMixes, useMixTracks } from '../lib/mixes'
 
 const sorts = [{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'title', label: 'Title' }]
 
@@ -104,7 +105,7 @@ function ArtistPage({ place }: { place: string }) {
   const [filter, setFilterNow] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
   const near = useNearReleases()
-  const allMixes = useMixTracks().data?.tracks
+  const allMixes = useMixTracks().data
   // The release with the focus stays drawn wherever the page scrolls (its box has the same height), so the keys go
   // on scrolling from it, as in Search (#471).
   const [focused, setFocused] = useState<string | null>(null)
@@ -154,7 +155,7 @@ function ArtistPage({ place }: { place: string }) {
     : (await Promise.all(shown().map((r) => albumTracks(r.id).catch(() => [] as Track[])))).flat()
   const play = async (shuffle: boolean) => engine.playTracks(await tracksToPlay(), 0, { kind: 'artist', id: a.id }, shuffle)
   const mostPlayed: Track[] = most.data ?? []
-  const mixes = (allMixes ?? []).filter((t) => t.artists.some((x) => x.id === a.id))
+  const mixes = sortMixes((allMixes ?? []).filter((t) => t.artists.some((x) => x.id === a.id)), sort)
   const mixesIn = (r: SimpleAlbum) => mixes.filter((t) => t.album.id === r.id).length
   // A release that holds nothing but mixes shows under Mixes only
   const groups = releaseGroups(a).map((g) => ({ ...g, list: g.list.filter((r) => !mixesIn(r) || mixesIn(r) < r.trackCount) })).filter((g) => g.list.length)

@@ -199,6 +199,13 @@ function mixRoutes(server: MockServer): Routes {
   return [
     ['GET', new RegExp(`^/api/albums/${mixAlbum.id}$`), () => ({ json: mixAlbum })],
     ['GET', /^\/api\/mixes$/, () => ({ json: { mixes: server.mix ? [{ trackId: mixTrack.id, state: server.mix.state }] : [], suggested: server.mix || server.offerHidden ? [] : [mixTrack.id], inMixes: server.offerHidden && !server.mix ? [] : [mixTrack.id] } satisfies S['MixListDto'] })],
+    ['PUT', /^\/api\/mixes\/tracks$/, (_, body) => {
+      const { trackIds, isMix } = body as S['MixMarkDto']
+      server.mixes = isMix ? [...server.mixes, mixTrack] : server.mixes.filter((t) => !trackIds.includes(t.id))
+      server.offerHidden = !isMix
+      return { json: { changed: trackIds, more: [] } satisfies S['MixMarkedDto'] }
+    }],
+    ['GET', /^\/api\/mixes\/tracks$/, () => ({ json: { total: server.mixes.length, tracks: server.mixes } satisfies S['MixPageDto'] })],
     ['GET', /^\/api\/mixes\/([^/]+)$/, () => server.mix ? { json: server.mix } : { status: 404 }],
     ['POST', /^\/api\/mixes$/, () => { server.mix = server.removedMix ?? mixOf([], { state: 'Searching' }); return { status: 202 } }],
     ['POST', /^\/api\/mixes\/([^/]+)\/find$/, () => { server.mix = { ...server.mix!, state: 'Searching' }; return { status: 202 } }],
@@ -506,6 +513,8 @@ export class MockServer {
   mix: S['MixDto'] | null = null
   removedMix: S['MixDto'] | null = null
   offerHidden = false
+  /** The Mixes page, longest first. */
+  mixes: S['TrackDto'][] = [mixTrack]
   /** The saves of tracklists, in order. */
   saves: S['MixTunesUpdateDto'][] = []
   private add(re: RegExp) {

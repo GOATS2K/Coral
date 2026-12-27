@@ -9,6 +9,7 @@ import { foundMixesAtom, foundText, knownTunes, maybeTunes, playingMixAtom, type
 import { Waveform } from '../ui/icons'
 import { useServer } from './hooks'
 import { go } from './nav'
+import { byRelease } from './releaseOrder'
 
 /** Longer tracks can get a tracklist: the server takes the others for tunes. */
 const minDuration = 15 * 60
@@ -19,6 +20,29 @@ const loadMix = async (id: string) => get(api.GET('/api/mixes/{trackId}', path(i
 
 /** The mixes and the offers: loaded once after sign-in, and again when the server tells of a change. */
 export const useMixes = () => useQuery({ queryKey: keys.mixes, queryFn: loadMixes }).data
+
+/** Every track in Mixes, longest first. */
+export const useMixTracks = () => useQuery({
+  queryKey: [...keys.mixes, 'tracks'],
+  queryFn: async () => {
+    const all: Schemas['TrackDto'][] = []
+    for (;;) {
+      const page = await get(api.GET('/api/mixes/tracks', { params: { query: { offset: all.length, limit: 600 } } }))
+      all.push(...page.tracks)
+      if (!page.tracks.length || all.length >= page.total) return all
+    }
+  },
+})
+
+const byText = (a = '', b = '') => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
+/** Sorts of the Mixes page and of a discography. 'length' is the server's order. */
+export function sortMixes(mixes: Schemas['TrackDto'][], sort: string) {
+  if (sort === 'length') return mixes
+  return [...mixes].sort(sort === 'title' ? (a, b) => byText(a.title, b.title)
+    : sort === 'artist' ? (a, b) => byText(a.artists[0]?.name, b.artists[0]?.name) || byText(a.title, b.title)
+      : sort === 'newest' || sort === 'oldest' ? (a, b) => byRelease(sort === 'newest')(a.album, b.album)
+        : (a, b) => b.album.createdAt.localeCompare(a.album.createdAt))
+}
 
 export function useMix(id: string) {
   const learning = useQuery<Mix>({ queryKey: keys.mix(id), queryFn: () => loadMix(id), enabled: false }).data?.state === 'Learning'
@@ -71,6 +95,7 @@ export const hideFound = (ids: string[]) => getDefaultStore().set(foundMixesAtom
 
 export const hasTracklist = (t: Track) =>
   !!queryClient.getQueryData<Schemas['MixListDto']>(keys.mixes)?.mixes.some((m) => m.trackId === t.id)
+export const inMixes = (t: Track) => !!queryClient.getQueryData<Schemas['MixListDto']>(keys.mixes)?.inMixes.includes(t.id)
 export const canHaveTracklist = (t: Track) => t.durationInSeconds > minDuration
 
 const failed = (text: string) => (e: unknown) => {
@@ -78,6 +103,15 @@ const failed = (text: string) => (e: unknown) => {
   showToast({ text })
 }
 const saveFailed = failed('Couldn’t save the tracklist. Try again.')
+
+/** Puts a track in Mixes or takes it out, with Undo. Its tracklist stays stored. */
+export async function markMix(t: Track, isMix: boolean, undo = false) {
+  try {
+    await get(api.PUT('/api/mixes/tracks', { body: { trackIds: [t.id], isMix } }))
+    void mixesChanged(t.id)
+    if (!undo) showToast({ text: isMix ? 'Added to Mixes' : 'Removed from Mixes', undo: () => void markMix(t, !isMix, true) })
+  } catch (e) { failed('Can’t change Mixes. Try again.')(e) }
+}
 
 /** Coral looks for the tunes. One mix opens its page, where the work shows. */
 export async function makeTracklists(tracks: Track[]) {

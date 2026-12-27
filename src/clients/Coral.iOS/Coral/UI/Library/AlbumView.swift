@@ -94,7 +94,7 @@ struct AlbumView: View {
                 // Under each other when large text leaves no room for one row.
                 ViewThatFits(in: .horizontal) {
                     HStack {
-                        playShuffle(album)
+                        playShuffle(album, stacked: false)
                         Spacer(minLength: 8)
                         downloadCircle(album)
                     }
@@ -122,7 +122,7 @@ struct AlbumView: View {
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
 
-    private func playShuffle(_ album: Album, stacked: Bool = false) -> some View {
+    private func playShuffle(_ album: Album, stacked: Bool) -> some View {
         // Offline and not downloaded: nothing of it to play until the server is back.
         PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) }, stacked: stacked)
             .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)

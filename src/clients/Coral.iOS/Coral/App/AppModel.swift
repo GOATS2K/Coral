@@ -39,6 +39,7 @@ final class AppModel {
     func design(artists: [LibraryArtist]) { catalog.design(artists: artists) }
     func design(albums: [Album]) { catalog.design(albums: albums) }
     func design(role: Components.Schemas.UserRole) { self.role = role }
+    func design(username: String) { self.username = username }
     #endif
 
     /// What is on screen: the tab, the stacks, and the sheets and notices over everything.

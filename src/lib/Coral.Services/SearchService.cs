@@ -1,5 +1,6 @@
 ﻿using Coral.Database;
 using Coral.Database.Models;
+using Coral.Dto.Mapping;
 using Coral.Dto.Models;
 using Coral.Services.Helpers;
 using Coral.Services.Models;
@@ -285,28 +286,7 @@ namespace Coral.Services
             var albums = await _context.Albums
                 .AsNoTracking()
                 .Where(a => ids.Contains(a.Id))
-                .Select(a => new SimpleAlbumDto
-                {
-                    Id = a.Id,
-                    Name = a.Name,
-                    ReleaseYear = a.ReleaseYear ?? 0,
-                    ReleaseDate = a.ReleaseDate,
-                    Type = a.Type,
-                    CreatedAt = a.CreatedAt,
-                    Favorited = a.Favorites.Any(),
-                    Artists = a.ArtistLinks
-                        .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
-                        .OrderBy(l => l.AppearanceOrder)
-                        .Select(l => new SimpleArtistDto { Id = l.ArtistWithRole.Artist.Id, Name = l.ArtistWithRole.Artist.Name })
-                        .ToList(),
-                    Artworks = a.Artwork != null ? new ArtworkDto
-                    {
-                        Small = "/api/artwork/" + a.Artwork.Id + "?size=Small",
-                        Medium = "/api/artwork/" + a.Artwork.Id + "?size=Medium",
-                        Original = "/api/artwork/" + a.Artwork.Id + "?size=Original",
-                        Colors = a.Artwork.Colors
-                    } : null
-                })
+                .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _albumMappingHelper.MapAlbums(albums);
             return albums.OrderBy(a => ids.IndexOf(a.Id)).ToList();
@@ -322,60 +302,7 @@ namespace Coral.Services
             var tracks = await _context.Tracks
                 .AsNoTracking()
                 .Where(t => ids.Contains(t.Id))
-                .Select(t => new TrackDto
-                {
-                    Id = t.Id,
-                    Title = t.Title,
-                    DurationInSeconds = t.DurationInSeconds,
-                    Comment = t.Comment,
-                    TrackNumber = t.TrackNumber ?? 0,
-                    DiscNumber = t.DiscNumber ?? 0,
-                    SortIndex = t.SortIndex,
-                    Favorited = false, // Set via MapFavoritedToTracks
-                    Artists = t.ArtistLinks
-                        .OrderBy(l => l.AppearanceOrder)
-                        .Select(l => new ArtistWithRoleDto
-                        {
-                            Id = l.ArtistWithRole.Artist.Id,
-                            Name = l.ArtistWithRole.Artist.Name,
-                            Role = l.ArtistWithRole.Role
-                        }).ToList(),
-                    Album = new SimpleAlbumDto
-                    {
-                        Id = t.Album.Id,
-                        Name = t.Album.Name,
-                        ReleaseYear = t.Album.ReleaseYear ?? 0,
-                        ReleaseDate = t.Album.ReleaseDate,
-                        Type = t.Album.Type,
-                        CreatedAt = t.Album.CreatedAt,
-                        Favorited = t.Album.Favorites.Any(),
-                        Artists = t.Album.ArtistLinks
-                            .Where(l => l.ArtistWithRole.Role == ArtistRole.Main)
-                            .OrderBy(l => l.AppearanceOrder)
-                            .Select(l => new SimpleArtistDto { Id = l.ArtistWithRole.Artist.Id, Name = l.ArtistWithRole.Artist.Name })
-                            .ToList(),
-                        Artworks = t.Album.Artwork != null ? new ArtworkDto
-                        {
-                            Small = "/api/artwork/" + t.Album.Artwork.Id + "?size=Small",
-                            Medium = "/api/artwork/" + t.Album.Artwork.Id + "?size=Medium",
-                            Original = "/api/artwork/" + t.Album.Artwork.Id + "?size=Original",
-                            Colors = t.Album.Artwork.Colors
-                        } : null
-                    },
-                    Genre = t.Genre != null ? new GenreDto { Id = t.Genre.Id, Name = t.Genre.Name } : null,
-                    Genres = t.GenreLinks
-                        .OrderBy(l => l.AppearanceOrder)
-                        .Select(l => new GenreDto { Id = l.Genre.Id, Name = l.Genre.Name })
-                        .ToList(),
-                    Format = new AudioFormatDto
-                    {
-                        Codec = t.AudioFile.Codec,
-                        BitDepth = t.AudioFile.AudioMetadata.BitDepth,
-                        SampleRate = (int)t.AudioFile.AudioMetadata.SampleRate,
-                        Bitrate = t.AudioFile.AudioMetadata.Bitrate,
-                        Channels = t.AudioFile.AudioMetadata.Channels,
-                    }
-                })
+                .ProjectToTrackDto()
                 .ToListAsync();
             await _albumMappingHelper.MapAlbums(tracks.Select(t => t.Album));
             // the database returns them in its own order: put them back in bm25 order

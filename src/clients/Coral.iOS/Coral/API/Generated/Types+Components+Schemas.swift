@@ -2525,6 +2525,41 @@ extension Components {
                 case energy
             }
         }
+        /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto`.
+        internal struct TrackFileInfoDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/fileName`.
+            internal var fileName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/sizeInBytes`.
+            internal var sizeInBytes: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/audioMd5`.
+            internal var audioMd5: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/folder`.
+            internal var folder: Swift.String?
+            /// Creates a new `TrackFileInfoDto`.
+            ///
+            /// - Parameters:
+            ///   - fileName:
+            ///   - sizeInBytes:
+            ///   - audioMd5:
+            ///   - folder:
+            internal init(
+                fileName: Swift.String,
+                sizeInBytes: Swift.Int64,
+                audioMd5: Swift.String? = nil,
+                folder: Swift.String? = nil
+            ) {
+                self.fileName = fileName
+                self.sizeInBytes = sizeInBytes
+                self.audioMd5 = audioMd5
+                self.folder = folder
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case fileName
+                case sizeInBytes
+                case audioMd5
+                case folder
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/TrackKeyDto`.
         internal struct TrackKeyDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/TrackKeyDto/camelot`.

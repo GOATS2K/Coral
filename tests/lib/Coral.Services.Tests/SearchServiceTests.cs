@@ -1,3 +1,4 @@
+using Coral.Database.Models;
 using Coral.Services.Helpers;
 using Coral.TestProviders;
 using NSubstitute;
@@ -57,6 +58,30 @@ namespace Coral.Services.Tests
             // assert
             var album = result.Data.Albums.Single();
             Assert.Equal(TestDatabase.ALittleWhileLonger.Id, album.Id);
+        }
+
+        /// <summary>Quick search shows them, and Track details opened from a search.</summary>
+        [Fact]
+        public async Task Search_TracksHaveKeyBpmAndMood()
+        {
+            var track = await TestDatabase.Context.Tracks.FindAsync(TestDatabase.Starlight.Id);
+            track!.MusicalKey = "8A";
+            track.MusicalKeySource = MusicalKeySource.Tag;
+            track.Bpm = 174;
+            track.BpmSource = BpmSource.Tag;
+            (track.MoodAggressive, track.MoodRelaxed, track.MoodHappy) = (0.1f, 0.9f, 0.5f);
+            (track.Valence, track.Energy) = (4, 6);
+            await TestDatabase.Context.SaveChangesAsync();
+
+            var result = await SearchService.Search("starlight");
+
+            var found = Assert.Single(result.Data.Tracks);
+            Assert.Equal("8A", found.Key?.Camelot);
+            Assert.Equal(174, found.Bpm);
+            Assert.Equal(BpmSource.Tag, found.BpmSource);
+            Assert.Equal(0.9f, found.Mood?.Relaxed);
+            Assert.Equal(4, found.Valence);
+            Assert.Equal(6, found.Energy);
         }
     }
 }

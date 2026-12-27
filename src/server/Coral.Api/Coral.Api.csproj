@@ -48,7 +48,7 @@
 	</ItemGroup>
 
 	<!-- A release zip (Packaging/package.sh sets CoralBundlePrograms): Coral's own ffmpeg and ffprobe next to
-	     Coral.Api. Off for every other build: Coral.Desktop imports the same file itself, and Docker uses Ubuntu's. -->
+	     Coral.Api. Off for every other build: Coral.Desktop imports the same file itself, and the Dockerfile copies them. -->
 	<Import Project="..\..\tools\libmpv-build\Programs.targets" Condition="'$(CoralBundlePrograms)' == 'true'" />
 	
 	<Target Name="PublishRunWebpack" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipFrontendBuild)' != 'true'">

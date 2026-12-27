@@ -99,7 +99,7 @@ struct LetterIndex: View {
         if letters.count > 1 {
             VStack(spacing: 0) {
                 ForEach(letters, id: \.self) { l in
-                    Text(l).font(.caption2.weight(.semibold)).foregroundStyle(accent.coral).frame(width: 20, height: row)
+                    Text(l).font(.system(size: 11, weight: .semibold)).foregroundStyle(accent.coral).frame(width: 20, height: row)
                 }
             }
             .padding(.vertical, 6)
@@ -241,7 +241,7 @@ struct LayoutSwitch: View {
     }
 }
 
-/// Sort menu: a 250pt glass menu under the header, 44pt rows with a check on the current one, over the page
+/// Sort menu: a 250pt glass menu under the header (as wide as the page at the accessibility sizes), 44pt rows with a check on the current one, over the page
 /// dimmed by rgba(4,6,9,.25). Tapping outside closes it.
 struct SortMenu<Value: Hashable>: View {
     let title: String
@@ -253,6 +253,7 @@ struct SortMenu<Value: Hashable>: View {
     /// "Downloaded only", a checkbox in its own section above the sort options.
     var downloadedOnly: Binding<Bool>? = nil
     @State private var shown = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack(alignment: trailing ? .topTrailing : .topLeading) {
@@ -262,17 +263,17 @@ struct SortMenu<Value: Hashable>: View {
                 .onTapGesture { close() }
                 .accessibilityLabel("Close menu")
                 .accessibilityAddTraits(.isButton)
-            VStack(spacing: 0) {
+            FittedScroll { VStack(spacing: 0) {
                 if let downloadedOnly {
                     Button { downloadedOnly.wrappedValue.toggle(); close() } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
                                 .frame(width: 18).opacity(downloadedOnly.wrappedValue ? 1 : 0)
-                            Text("Downloaded only").font(.body)
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)).frame(width: 18)
+                            Text("Downloaded only").font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                            // Left out at the accessibility sizes: the words need its room.
+                            if !typeSize.isAccessibilitySize { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)).frame(width: 18) }
                         }
-                        .padding(.horizontal, 16).frame(height: 44)
+                        .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
@@ -286,26 +287,26 @@ struct SortMenu<Value: Hashable>: View {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark").font(.system(size: 15, weight: .bold))
                                 .frame(width: 18).opacity(selection == o.0 ? 1 : 0)
-                            Text(o.1).font(.body)
-                            Spacer(minLength: 0)
+                            Text(o.1).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 16).frame(height: 44)
+                        .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 44)
                         .contentShape(Rectangle())
                         .overlay(alignment: .bottom) { if i < options.count - 1 { Self.separator.frame(height: 0.5) } }
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(selection == o.0 ? .isSelected : [])
                 }
-            }
+            } }
+            .multilineTextAlignment(.leading)
             .foregroundStyle(Theme.fg)
-            .frame(width: 250)
+            .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 250)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Self.fill)))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.18) : UIColor(white: 0, alpha: 0.45) }), radius: 20, y: 12)
             .scaleEffect(shown ? 1 : 0.9, anchor: trailing ? .topTrailing : .topLeading)
             .opacity(shown ? 1 : 0)
-            .padding(trailing ? .trailing : .leading, 16).padding(.top, 92)
+            .padding(.horizontal, 16).padding(.top, 92).padding(.bottom, 34)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(title)
         }

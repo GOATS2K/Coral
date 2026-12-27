@@ -124,6 +124,28 @@ public class EmbeddingServiceTests : IAsyncLifetime
         Assert.Equal(twins.Order(), all[seed].Select(t => t.TrackId));
     }
 
+    [Fact]
+    public async Task ManySearchesAtOnce_StayWithinDuckDbsMemory()
+    {
+        // As a playlist and the tracks the user skips through. Before they took turns, some failed with "Out of Memory"
+        using (var connection = new DuckDB.NET.Data.DuckDBConnection($"Data Source={_databasePath};memory_limit={EmbeddingService.MemoryLimit}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO track_embeddings
+                SELECT uuid(), list_transform(range(1280), x -> (1 + random() * 2 + i * 0)::FLOAT)::FLOAT[1280], now() FROM range(8192) t(i)
+                """;
+            command.ExecuteNonQuery();
+        }
+        var service = new EmbeddingService(NullLogger<EmbeddingService>.Instance, _databasePath) { Slices = 4 };
+        var seeds = (await service.GetAllTrackIdsWithEmbeddingsAsync()).Take(20).ToList();
+
+        var found = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => service.GetSimilarTracksForTracksAsync(seeds))));
+
+        Assert.All(found, f => Assert.All(f.Values, similar => Assert.NotEmpty(similar)));
+    }
+
     private static Coral.Inference.ChromaFingerprint Fingerprint(byte value, int version = Coral.Inference.Chroma.Version) =>
         new(Enumerable.Repeat(value, 12 * 800).ToArray(), version);
 

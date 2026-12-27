@@ -5,15 +5,18 @@
 #   build.sh win-x64                  in the Dockerfile.windows container, cross-compiled with MinGW-w64
 #   build.sh linux-x64 | linux-arm64  in the Dockerfile.linux container, on a machine of that architecture
 #   build.sh osx-arm64 | osx-x64      on a Mac with Xcode, meson, ninja, pkg-config (and nasm for osx-x64)
+#   build.sh linux-x64 programs       only the ffmpeg and ffprobe programs, no libmpv (the repo's Dockerfile)
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/versions.sh"
 
-rid=${1:?Usage: build.sh win-x64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64}
+rid=${1:?Usage: build.sh win-x64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64 [programs]}
+only=${2:-}
 work=${WORK:-$here/work}
 src=$work/src
 prefix=$work/prefix-$rid
+zlib_prefix=$work/zlib-$rid
 out=${OUT:-$here/output}/$rid
 cross=$work/cross-$rid.txt
 jobs=$(getconf _NPROCESSORS_ONLN)
@@ -106,8 +109,8 @@ strip = 'strip'"
         # --enable-version3: the Linux library is LGPLv3, the others LGPLv2.1+. --enable-pic because the static
         # libraries end up in a shared one.
         ffmpeg_platform=(--target-os=linux --enable-pthreads --enable-pic --enable-mbedtls --enable-version3)
-        # No TLS in the programs, so they stay LGPLv2.1+.
-        programs_platform=(--target-os=linux --enable-pthreads)
+        # No TLS in the programs, so they stay LGPLv2.1+. zlib (build_zlib) reads M4A files with a compressed index.
+        programs_platform=(--target-os=linux --enable-pthreads --enable-zlib --pkg-config=pkg-config)
         exe=""
         # PulseAudio also covers PipeWire desktops (pipewire-pulse); 22.04's PipeWire is older than mpv supports.
         mpv_platform=(-Dalsa=enabled -Dpulse=enabled)
@@ -184,6 +187,18 @@ meson_dep() {
     echo "::endgroup::"
 }
 
+# Fails when a decoder of audio-decoders.txt is not in FFmpeg's configuration. configure itself ignores a name it doesn't
+# know when another name in the list matches.
+# $1: FFmpeg's build directory
+check_decoders() {
+    local missing
+    missing=$(LC_ALL=C comm -23 <(tr ',' '\n' <<<"$decoders" | LC_ALL=C sort) \
+        <(sed -n 's/^#define CONFIG_\(.*\)_DECODER 1$/\1/p' "$1/config_components.h" | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort))
+    [ -z "$missing" ] && return 0
+    echo "FFmpeg's configure left out these decoders of audio-decoders.txt:" $missing >&2
+    exit 1
+}
+
 build_ffmpeg() {
     local args=(
         --prefix="$prefix" --arch="$arch" --enable-cross-compile --cc="$cc" --cxx="$cxx"
@@ -209,6 +224,7 @@ build_ffmpeg() {
         echo "FFmpeg doesn't know one of the components listed in build.sh or audio-decoders.txt." >&2
         exit 1
     fi
+    check_decoders "$build"
     make -C "$build" -j"$jobs" install
     printf '%s\n' "$config" >"$stamp"
     echo "::endgroup::"
@@ -236,15 +252,25 @@ build_programs() {
         echo "::group::ffmpeg programs"
         rm -rf "$build"
         mkdir -p "$build"
-        (cd "$build" && "$src/ffmpeg/configure" "${args[@]}" | tee configure.out)
+        # Only the zlib built here: the toolchain has a shared one, which the programs must not need.
+        (cd "$build" && PKG_CONFIG_LIBDIR=$zlib_prefix/lib/pkgconfig "$src/ffmpeg/configure" "${args[@]}" | tee configure.out)
         if grep -q "did not match anything" "$build/configure.out"; then
             echo "FFmpeg doesn't know one of the program components listed in build.sh." >&2
             exit 1
         fi
+        check_decoders "$build"
         make -C "$build" -j"$jobs" "ffmpeg$exe" "ffprobe$exe"
         printf '%s\n' "$config" >"$stamp"
         echo "::endgroup::"
     fi
+}
+
+# Static, in a prefix of its own: only the programs use it.
+build_zlib() {
+    [ -f "$zlib_prefix/lib/libz.a" ] && return 0
+    echo "::group::zlib"
+    (cd "$src/zlib" && CFLAGS="-Os" ./configure --static --prefix="$zlib_prefix" && make -j"$jobs" install)
+    echo "::endgroup::"
 }
 
 build_mbedtls() {
@@ -410,9 +436,13 @@ package_programs() {
     cp "$src/ffmpeg/COPYING.LGPLv2.1" "$dir/licenses/ffmpeg-LGPL.txt"
     cp "$src/ffmpeg/LICENSE.md" "$dir/licenses/ffmpeg-LICENSE.md"
     cp "$src/ffmpeg/CREDITS" "$dir/licenses/ffmpeg-CREDITS.txt"
+    if [ "$cross_system" = linux ]; then cp "$src/zlib/LICENSE" "$dir/licenses/zlib.txt"; fi
     {
         echo "Coral's ffmpeg and ffprobe for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf '%-11s %s %s %s\n' ffmpeg "$(git -C "$src/ffmpeg" describe --tags --always)" "$(git -C "$src/ffmpeg" rev-parse HEAD)" "$FFMPEG_REPO"
+        if [ "$cross_system" = linux ]; then
+            printf '%-11s %s %s %s\n' zlib "$(git -C "$src/zlib" describe --tags --always)" "$(git -C "$src/zlib" rev-parse HEAD)" "$ZLIB_REPO"
+        fi
         echo "decoders:  $(tr ',' '\n' <<<"$decoders" | wc -l | tr -d ' ') audio decoders, see audio-decoders.txt"
         echo "encoders:  $program_encoders"
         echo "demuxers:  all but $streaming_demuxers"
@@ -479,8 +509,18 @@ package() {
     package_programs
 }
 
-fetch mpv "$MPV_REPO" "$MPV_TAG"
 fetch ffmpeg "$FFMPEG_REPO" "$FFMPEG_TAG"
+if [ "$cross_system" = linux ]; then
+    fetch zlib "$ZLIB_REPO" "$ZLIB_TAG"
+    build_zlib
+fi
+if [ "$only" = programs ]; then
+    build_programs
+    package_programs
+    exit 0
+fi
+
+fetch mpv "$MPV_REPO" "$MPV_TAG"
 fetch libplacebo "$LIBPLACEBO_REPO" "$LIBPLACEBO_TAG"
 fetch libass "$LIBASS_REPO" "$LIBASS_TAG"
 fetch freetype "$FREETYPE_REPO" "$FREETYPE_TAG"

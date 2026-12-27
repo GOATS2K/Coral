@@ -6,6 +6,8 @@ import XCTest
 /// Shoots the views in `ShotCases` in light and dark and saves them as PNGs. Skipped unless CORAL_SHOTS is set.
 /// - CORAL_SHOTS: the folder for the PNGs (`<name>-light.png`, `<name>-dark.png`).
 /// - CORAL_SHOT: the case names to shoot, separated by commas. All cases without it.
+/// - CORAL_SHOT_SIZE: the window, "375x667" for an iPhone SE. The simulator's screen without it. The status bar's
+///   height is added, because the window keeps the simulator's.
 /// Each view gets its own UIWindow on the app's scene, with the app's environment and fake data.
 @MainActor
 final class ViewShots: XCTestCase {
@@ -37,6 +39,10 @@ final class ViewShots: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = style
         window.windowLevel = .alert + 1
+        if c.largest { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        if let size = ProcessInfo.processInfo.environment["CORAL_SHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 {
+            window.frame = CGRect(x: 0, y: 0, width: size[0], height: size[1] + scene.keyWindow!.safeAreaInsets.top - 20)
+        }
         window.rootViewController = UIHostingController(rootView: root)
         window.makeKeyAndVisible()
         defer {

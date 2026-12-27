@@ -17,9 +17,7 @@ struct AddMusicSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Spacer(); Button("Done") { dismiss() }.font(.headline).foregroundStyle(SheetInk2.create) }
-                .overlay { SheetTitle(text: "Add to \(name)") }
-                .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
+            SheetBar(title: "Add to \(name)") {} trailing: { Button("Done") { dismiss() }.font(.headline).foregroundStyle(SheetInk2.create) }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(SheetInk2.secondary)
                 TextField("", text: $query, prompt: Text("Artists, albums, tracks").foregroundStyle(SheetInk2.secondary))

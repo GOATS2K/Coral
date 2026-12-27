@@ -9,3 +9,5 @@
 .vscode/
 *.md
 !CLAUDE.md
+src/tools/libmpv-build/output
+src/tools/libmpv-build/work

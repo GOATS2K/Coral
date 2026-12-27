@@ -1,4 +1,4 @@
-"""Checks one unpacked server zip on a runner with no .NET and no ffmpeg on PATH.
+"""Checks one unpacked server zip, or the server in the Docker image (check-image.sh), with no .NET and no ffmpeg on PATH.
 
     python3 -I check-server.py <server folder> <tests/Content> <test media> [--analysis run|unavailable]
                             [--lastfm yes|no]
@@ -78,14 +78,20 @@ def check_commands(folder, media, work):
     ffmpeg, ffprobe = folder / f"ffmpeg{EXE}", folder / f"ffprobe{EXE}"
     aac = "aac_at" if MACOS else "aac"  # AudioToolboxAac on macOS, FfmpegAac elsewhere
     files = sorted(p for p in media.iterdir() if p.is_file())
+    if sys.platform == "linux":
+        files += sorted((media / "linux").iterdir())  # what only the Linux programs read
     if not files:
         raise CheckFailed(f"{media} has no test media.")
     hls = ["-f", "hls", "-hls_time", "5", "-hls_playlist_type", "event"]
     fmp4 = hls + ["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4"]
     ts = hls + ["-hls_segment_type", "mpegts"]
 
+    # Coral.Configuration's FfmpegInput.AudioFilesOnly
+    whitelist = ["-format_whitelist", "flac,mp3,wav,aiff,mov,ogg,wv,ape,asf,dsf,iff,matroska,aac,w64"]
+
     def probe(path):
-        info = json.loads(run([ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", path]))
+        info = json.loads(run([ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams",
+                               *whitelist, path]))
         audio = [s for s in info.get("streams", []) if s.get("codec_type") == "audio"]
         if not audio:
             raise CheckFailed(f"ffprobe found no audio in {path.name}.")
@@ -93,8 +99,8 @@ def check_commands(folder, media, work):
 
     def encode(source, out, codec_args, extra):
         out.parent.mkdir(parents=True, exist_ok=True)
-        run([ffmpeg, "-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", *codec_args, *extra,
-             out.name], cwd=out.parent, what=f"ffmpeg ({' '.join(codec_args)}) on {source.name}")
+        run([ffmpeg, "-hide_banner", "-loglevel", "error", *whitelist, "-i", source, "-map", "0:a:0", *codec_args,
+             *extra, out.name], cwd=out.parent, what=f"ffmpeg ({' '.join(codec_args)}) on {source.name}")
         if not out.exists() or out.stat().st_size == 0:
             raise CheckFailed(f"ffmpeg wrote no {out.name} for {source.name}.")
         return out
@@ -103,7 +109,7 @@ def check_commands(folder, media, work):
         codec = normalize(probe(source))
         out = work / "commands" / source.name.replace(".", "-")
         # Sound analysis (AudioDecoder): 32-bit float WAV on stdout.
-        wav = run([ffmpeg, "-v", "error", "-nostdin", "-threads", "1", "-i", source, "-map", "0:a:0",
+        wav = run([ffmpeg, "-v", "error", "-nostdin", "-threads", "1", *whitelist, "-i", source, "-map", "0:a:0",
                    "-af", "aformat=sample_fmts=flt:channel_layouts=mono|stereo", "-c:a", "pcm_f32le", "-f", "wav", "-"],
                   what=f"the analysis decode of {source.name}")
         if wav[:4] != b"RIFF" or len(wav) < 1000:

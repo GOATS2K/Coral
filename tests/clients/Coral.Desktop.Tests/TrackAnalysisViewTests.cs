@@ -33,7 +33,7 @@ public class TrackAnalysisViewTests
         {
             TrackNumber = 1, Key = new TrackKeyDto { Camelot = "8A", Name = "A minor", Source = MusicalKeySource.Tag },
             Bpm = 174, BpmSource = BpmSource.Tag, Mood = new TrackMoodDto { Aggressive = 0.18, Relaxed = 0.64, Happy = 0.41 },
-            Valence = 5.8, Energy = 6.6,
+            Valence = 5.8, Energy = 6.6, Format = new AudioFormatDto { Codec = "flac", Bitrate = 935, SampleRate = 44100, BitDepth = 16, Channels = 2 },
         },
         Make.Track("Zusterliefde", AlbumId, "Lenzman") with
         {
@@ -75,6 +75,11 @@ public class TrackAnalysisViewTests
         {
             Id = AlbumId, Name = "Earth Sounds", ReleaseYear = 2024, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false, Genres = [],
             Artists = [], Tracks = tracks,
+        });
+        api.TrackFileInfo(tracks[0].Id, Arg.Any<CancellationToken>()).Returns(new TrackFileInfoDto
+        {
+            FileName = "01 - Lenzman - Lil Souljah (feat. Slay).flac", SizeInBytes = 32_400_000, AudioMd5 = "9f2c4be1d07a6e35c8b1f4a29d3e7705",
+            Folder = @"D:\Music\Lenzman - Earth Sounds (2024) [WEB FLAC]",
         });
         var playlist = Guid.NewGuid();
         api.Playlist(playlist, Arg.Any<CancellationToken>()).Returns(new PlaylistDto
@@ -161,7 +166,11 @@ public class TrackAnalysisViewTests
                 Assert.Contains("Track details", texts);
                 Assert.Equal(shot.Name == "none", texts.Contains("Not analysed yet."));
                 Assert.Equal(shot.Name == "estimated", texts.Contains("≈ Estimated by Coral."));
+                Assert.Equal(shot.Name == "full", texts.Contains("01 - Lenzman - Lil Souljah (feat. Slay).flac"));
                 Snap(window, $"details-{shot.Name}-{theme}");
+                window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Mood").FindAncestorOfType<ScrollViewer>()!.ScrollToEnd();
+                await Pump(() => false, TimeSpan.FromMilliseconds(200));
+                Snap(window, $"details-{shot.Name}-file-{theme}");
                 shell.CloseModalCommand.Execute(null);
             }
         }

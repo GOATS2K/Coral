@@ -5,18 +5,35 @@ import SwiftUI
 /// Each case is shot in light and dark, so a case should not set its own colour scheme.
 enum ShotCases {
     struct Case {
-        let name: String
+        private(set) var name: String
         let view: @MainActor () -> AnyView
+        /// Shot with the largest text.
+        private(set) var largest = false
         init(_ name: String, _ view: @escaping @MainActor @Sendable () -> some View) {
             self.name = name
             self.view = { AnyView(view()) }
         }
+        var atLargest: Case { var c = self; c.name += "-largest"; c.largest = true; return c }
     }
 
-    @MainActor static let all: [Case] = [
+    /// Every case, and `<name>-largest` for the ones whose layout changes with the largest text.
+    @MainActor static let all: [Case] = {
+        let boards = LargeTextDesign.Board.Screen.allCases.map { s in Case(s.rawValue) { LargeTextDesign.Board(screen: s) } }
+        let others: Set = ["track-details", "track-details-estimated", "mini-player-playing", "up-next-after", "artists-a-z", "tracks-title", "playlist-page",
+                           "downloads-page"]
+        return cases + boards + (boards + cases.filter { others.contains($0.name) }).map(\.atLargest)
+    }()
+
+    @MainActor private static let cases: [Case] = [
         Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
+        Case("track-details-file-admin") { file(TrackDetailsDesign.admin) },
+        Case("track-details-file-user") { file(TrackDetailsDesign.user) },
+        Case("track-details-file-long-name") { file(TrackDetailsDesign.longName, of: TrackDetailsDesign.aac) },
+        Case("track-details-file-offline") { file(nil) },
+        Case("track-details-file-large-text") { file(TrackDetailsDesign.longName, of: TrackDetailsDesign.aac, size: .accessibility5) },
+        Case("track-details-file-large-text-no-spaces") { file(TrackDetailsDesign.noSpaces, size: .accessibility5) },
         Case("wash") { WashDesign.Board() },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
         Case("up-next-before") { UpNextDesign.Board(c: .before) },
@@ -97,6 +114,11 @@ enum ShotCases {
         Case("album-large") { AlbumPageDesign.Board(c: .large) },
         Case("album-largest") { AlbumPageDesign.Board(c: .largest) },
     ]
+
+    /// Track details scrolled to its end, with this answer from the server.
+    static func file(_ info: Components.Schemas.TrackFileInfoDto?, of track: Track = TrackDetailsDesign.full, size: DynamicTypeSize = .large) -> some View {
+        sheet(TrackDetailsSheet(track: track, artwork: nil, info: info).defaultScrollAnchor(.bottom).dynamicTypeSize(size))
+    }
 
     /// Shows `content` as a sheet over the app's ground colour.
     static func sheet(_ content: some View) -> some View {

@@ -12,13 +12,8 @@ struct PlaybackPage: View {
                     .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             }
             SettingsCard {
-                HStack(spacing: 8) {
-                    Text("Load ahead").font(.body)
-                    Spacer(minLength: 8)
-                    Text(plural(app.settings.loadAhead, "track")).font(.body).monospacedDigit()
-                    PlusMinus(label: "Tracks to load ahead", value: $settings.loadAhead, range: AppSettings.loadAheadRange)
-                }
-                .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
+                SettingsStepperRow(title: "Load ahead", text: plural(app.settings.loadAhead, "track"), label: "Tracks to load ahead",
+                                   value: $settings.loadAhead, range: AppSettings.loadAheadRange)
             } footer: { "How many upcoming tracks Coral downloads before they play. More helps on a weak connection." }
             SettingsSection("Streaming quality") {
                 SettingsCard {

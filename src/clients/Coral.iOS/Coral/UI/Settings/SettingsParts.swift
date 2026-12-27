@@ -86,6 +86,8 @@ struct SettingsLink<Destination: View>: View {
     let title: String
     var value: String? = nil
     var last = false
+    /// The title stops growing here: "recommendations" at the largest size is wider than an iPhone SE.
+    var largest = DynamicTypeSize.accessibility5
     /// Set while offline for a row that needs the server: drawn at .4, and a tap
     /// calls this instead of opening the page.
     var offline: (() -> Void)? = nil
@@ -100,32 +102,60 @@ struct SettingsLink<Destination: View>: View {
                 NavigationLink { destination() } label: { row }
                     .buttonStyle(RowStyle())
             }
-            if !last { SettingsSeparator(inset: icon == nil ? 16 : 58) }
+            if !last { SettingsSeparator(inset: icon == nil || size.isAccessibilitySize ? 16 : 58) }
+        }
+    }
+
+    @ViewBuilder private var iconTile: some View {
+        if let icon {
+            Image(systemName: icon).font(.subheadline).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .frame(width: min(tile, 44), height: min(tile, 44))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
         }
     }
 
     private var row: some View {
         HStack(spacing: 12) {
-            if let icon {
-                Image(systemName: icon).font(.subheadline).frame(width: tile, height: tile)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
-            }
-            // Larger Text (HIG): at accessibility sizes the value goes under the title.
+            // Larger Text (HIG): at accessibility sizes the title has the whole width, under the icon and the chevron,
+            // and the value goes under it.
             if size.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body)
+                    if icon != nil { HStack { iconTile; Spacer(); Chevron() }.padding(.bottom, 4) }
+                    Text(title).font(.body).dynamicTypeSize(...largest)
                     if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value) }
                 }
-                Spacer(minLength: 8)
+                .multilineTextAlignment(.leading)
+                if icon == nil { Spacer(minLength: 8) }
             } else {
+                iconTile
                 // A long title (Hidden from recommendations next to its count) wraps rather than cuts off (HIG).
                 Text(title).font(.body).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if let value { Text(value).font(.body).foregroundStyle(SettingsColor.value).lineLimit(1).fixedSize() }
             }
-            Chevron()
+            if icon == nil || !size.isAccessibilitySize { Chevron() }
         }
         .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
+    }
+}
+
+/// A number with − and +; under its title at the accessibility sizes.
+struct SettingsStepperRow: View {
+    let title: String
+    let text: String
+    let label: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var body: some View {
+        LargeTextRow {
+            Text(title).font(.body)
+        } trailing: {
+            HStack(spacing: 8) {
+                Text(text).font(.body).monospacedDigit().fixedSize()
+                PlusMinus(label: label, value: $value, range: range)
+            }
+        }
+        .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
     }
 }
 

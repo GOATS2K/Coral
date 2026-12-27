@@ -42,7 +42,7 @@ struct OfflineInfo: View {
         if app.nav.offlineInfo {
             ZStack(alignment: .topLeading) {
                 Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { close() }.accessibilityHidden(true)
-                card.padding(.top, 50).padding(.horizontal, 10)
+                FittedScroll { card }.padding(.top, 50).padding(.horizontal, 10)
             }
             .transition(.opacity)
             .onChange(of: app.reachability.offline) { _, off in if !off { close() } }
@@ -51,10 +51,10 @@ struct OfflineInfo: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline)
+            Label("Can’t reach \(app.serverHost)", systemImage: "icloud.slash").font(.headline).fixedSize(horizontal: false, vertical: true)
             Text("Only downloaded music plays until Coral reaches the server.")
                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            LargeTextStack {
                 // Downloads opens the downloads page itself.
                 Button { close(); app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true } label: { pill("Downloads") }
                 Button {
@@ -189,7 +189,7 @@ struct NotDownloaded: View {
             Text("\(opens ?? "This \(noun) isn’t downloaded. It") opens when Coral can reach \(app.serverHost) again.")
                 .font(.subheadline).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            LargeTextStack {
                 PillButton(title: "Downloads") { app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true }
                 PillButton(title: trying ? "Trying…" : "Try again") {
                     trying = true
@@ -352,34 +352,48 @@ struct RemoteBannerView: View {
     @Environment(RemoteControl.self) private var remote
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack { card }.animation(Theme.ease, value: remote.banner)
     }
 
+    /// The glyph, the text and Play here; under each other at the accessibility sizes.
+    private func message(_ b: RemoteBanner, _ light: Bool) -> some View {
+        LargeTextStack(spacing: 12) {
+            Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                if let d = b.detail {
+                    Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            if let action = b.action {
+                Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
+                    Text(action).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.onCoral)
+                        .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 34)
+                        .background(Capsule().fill(accent.coral))
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+        }
+    }
+
     @ViewBuilder private var card: some View {
         let light = scheme == .light
         if let b = remote.banner {
-            HStack(spacing: 12) {
-                Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if let d = b.detail {
-                        Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
+            Group {
+                // Only at the accessibility sizes: at the others the scroll view takes the pull down that closes the card.
+                if typeSize.isAccessibilitySize {
+                    ViewThatFits(in: .vertical) {
+                        message(b, light)
+                        ScrollView { message(b, light) }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-                if let action = b.action {
-                    Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
-                        Text(action).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.onCoral)
-                            .padding(.horizontal, 14).frame(height: 34)
-                            .background(Capsule().fill(accent.coral))
-                    }
-                    .buttonStyle(.plain)
-                    .fixedSize()
-                }
+                } else { message(b, light) }
             }
             .foregroundStyle(light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)))
             .padding(.horizontal, 14).padding(.vertical, 12)

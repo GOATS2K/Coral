@@ -28,7 +28,7 @@ public class TagWriterTests : IDisposable
         Directory.Delete(_directory, recursive: true);
     }
 
-    public static TheoryData<string> Formats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4", "wav", "aiff" };
+    public static TheoryData<string> Formats => new() { "flac", "ogg", "opus", "mp3-2", "mp3-3", "mp3-4", "wav", "aiff", "aac", "alac" };
 
     private async Task<string> Make(string format) => format switch
     {
@@ -40,6 +40,8 @@ public class TagWriterTests : IDisposable
         "mp3-4" => await TagFixtures.Mp3(_directory, 4),
         "wav" => await TagFixtures.Tagged(_directory, aiff: false, bits: 24),
         "aiff" => await TagFixtures.Tagged(_directory, aiff: true, bits: 16),
+        "aac" => await TagFixtures.Mp4(_directory, new()),
+        "alac" => await TagFixtures.Mp4(_directory, new("first", Codec: "alac")),
         _ => throw new ArgumentException(format),
     };
 
@@ -247,6 +249,37 @@ public class TagWriterTests : IDisposable
             Assert.Equal(track, tags["track"]);
             Assert.Equal(total, tags.GetValueOrDefault("tracktotal"));
         }
+    }
+
+    [SkippableTheory]
+    [InlineData("mp3-3")]
+    [InlineData("aac")]
+    public async Task Write_ATotalWithoutANumber_IsKept(string format)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = await Make(format);
+
+        var result = await Write(path, Changes(("track", null)));
+
+        Assert.True(result.Ok, result.Detail);
+        Assert.Null(TagWriter.Read(path)!["track"]);
+        Assert.Equal("12", TagWriter.Read(path)!["tracktotal"]);
+    }
+
+    [SkippableTheory]
+    [InlineData("flac", "01")]
+    [InlineData("mp3-3", "01")]
+    [InlineData("aac", "1")]
+    public async Task Write_ANumberWithAZero_IsAsTheFormatStoresIt(string format, string stored)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = await Make(format);
+
+        var result = await Write(path, Changes(("track", "01")));
+
+        Assert.True(result.Ok, result.Detail);
+        Assert.Equal(stored, TagWriter.Read(path)!["track"]);
+        Assert.Equal(1, Coral.Services.Indexer.AtlFile.Read(path).TrackNumber);
     }
 
     [SkippableFact]
@@ -505,7 +538,7 @@ public class TagWriterTests : IDisposable
     public async Task Write_M4aFile_IsLeftOut()
     {
         Ffmpeg.SkipUnlessInstalled();
-        var path = await TagFixtures.M4a(_directory);
+        var path = await TagFixtures.Wma(_directory);
 
         var result = await Write(path, Changes(("title", "Sun Song")));
 

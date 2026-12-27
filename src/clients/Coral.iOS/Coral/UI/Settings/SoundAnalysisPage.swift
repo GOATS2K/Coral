@@ -15,13 +15,8 @@ struct SoundAnalysisPage: View {
             if let status {
                 SoundAnalysisProgress(status: status)
                 SettingsCard {
-                    HStack(spacing: 8) {
-                        Text("Tracks at once").font(.body)
-                        Spacer(minLength: 8)
-                        Text("\(concurrency)").font(.body).monospacedDigit()
-                        PlusMinus(label: "Tracks analysed at once", value: $concurrency, range: 1...max(1, Int(status.cpuCores)))
-                    }
-                    .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
+                    SettingsStepperRow(title: "Tracks at once", text: "\(concurrency)", label: "Tracks analysed at once",
+                                       value: $concurrency, range: 1...max(1, Int(status.cpuCores)))
                 } footer: {
                     "More is faster. It uses more of the server’s processor. The server has \(plural(Int(status.cpuCores), "core"))."
                 }

@@ -9,3 +9,5 @@ FRIBIDI_REPO=https://github.com/fribidi/fribidi.git;            FRIBIDI_TAG=v1.0
 HARFBUZZ_REPO=https://github.com/harfbuzz/harfbuzz.git;         HARFBUZZ_TAG=14.2.0
 # Linux only: TLS for https (Windows and macOS use the OS's own). The 3.6 branch is mbedTLS's long-term support.
 MBEDTLS_REPO=https://github.com/Mbed-TLS/mbedtls.git;           MBEDTLS_TAG=v3.6.8
+# Linux programs only: M4A files with a compressed index (macOS and Windows builds have no zlib).
+ZLIB_REPO=https://github.com/madler/zlib.git;                   ZLIB_TAG=v1.3.2

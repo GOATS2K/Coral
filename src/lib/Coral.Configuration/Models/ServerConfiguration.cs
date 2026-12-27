@@ -48,14 +48,19 @@ public class InferenceSettings
     /// Default: <see cref="DefaultConcurrentInstances"/> for this machine. Only new installs get it: a value already
     /// in the configuration file stays as it is.
     /// </summary>
-    public int MaxConcurrentInstances { get; set; } = DefaultConcurrentInstances(Environment.ProcessorCount);
+    public int MaxConcurrentInstances { get; set; } =
+        DefaultConcurrentInstances(Environment.ProcessorCount, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
 
     /// <summary>
-    /// Half the logical processors, at least 1. Measured on a
+    /// Half the logical processors, but no more than one per 512 MB of memory, and at least 1. Measured on a
     /// 10-core, 20-thread CPU: 10 at once analysed a track every 321 ms, 91 % of the best rate (292 ms at 14; 20 at
     /// once was no faster), against 601 ms at 4; the other half is left for playback, transcoding and ffmpeg.
     /// </summary>
-    public static int DefaultConcurrentInstances(int processorCount) => Math.Max(1, processorCount / 2);
+    /// <param name="memoryBytes">The computer's memory. In a container with a memory limit, .NET gives 75 % of the limit.</param>
+    public static int DefaultConcurrentInstances(int processorCount, long memoryBytes) =>
+        (int)Math.Max(1, Math.Min(processorCount / 2, memoryBytes / MemoryPerInstance));
+
+    private const long MemoryPerInstance = 512L * 1024 * 1024;
 
     /// <summary>
     /// ONNX Runtime's CPU memory arena. On, each concurrent analysis keeps the largest allocation it ever made

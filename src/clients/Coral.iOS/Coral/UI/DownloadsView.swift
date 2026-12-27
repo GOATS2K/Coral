@@ -23,11 +23,18 @@ struct DownloadSheet: View {
     private let album: Album?
 
     var body: some View {
+        let height: CGFloat = showsAAC ? 352 : 306
+        FittedSheet(opening: height, minimum: height) { choices } bottom: { downloadButton }
+            // One card, which iOS floats 8pt from the screen's edges, with the grabber.
+            .presentationBackground(SheetColor.card)
+    }
+
+    private var choices: some View {
         VStack(spacing: 0) {
-            Text(title).font(.title3.weight(.bold)).lineLimit(1).padding(.horizontal, 20)
+            Text(title).font(.title3.weight(.bold)).oneLine().multilineTextAlignment(.center).padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
             Text([tracks.map { plural($0.count, "track") }, DownloadFormat.freeBytes.map { "\(byteSize($0)) free" }].compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 4)
+                .font(.subheadline).foregroundStyle(accent.secondary).multilineTextAlignment(.center).padding(.top, 4)
             VStack(spacing: 8) {
                 option("original", title: "Original quality", detail: tracks.flatMap(DownloadFormat.line), size: tracks.map { byteSize(DownloadFormat.originalBytes($0)) })
                 if showsAAC {
@@ -46,25 +53,24 @@ struct DownloadSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10).padding(.horizontal, 4)
             }
-            Button {
-                if let album, let tracks { app.downloads.download(album: album, tracks: tracks, quality: choice) } else { start(choice) }
-                dismiss()
-            } label: {
-                HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
-                    .font(.headline).foregroundStyle(Theme.onCoral)
-                    .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 50)
-                    .background(Capsule().fill(accent.coral))
-            }
-            .buttonStyle(PressStyle())
-            .padding(.top, 16)
-            .accessibilityLabel("Download \(title)")
-            .accessibilityIdentifier("download-confirm")
         }
+        .padding(.horizontal, 16).padding(.top, 16)
+    }
+
+    private var downloadButton: some View {
+        Button {
+            if let album, let tracks { app.downloads.download(album: album, tracks: tracks, quality: choice) } else { start(choice) }
+            dismiss()
+        } label: {
+            HStack(spacing: 8) { Image(systemName: "arrow.down.to.line").font(.system(size: 16, weight: .semibold)); Text("Download") }
+                .font(.headline).foregroundStyle(Theme.onCoral)
+                .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 50)
+                .background(Capsule().fill(accent.coral))
+        }
+        .buttonStyle(PressStyle())
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
-        // One card, which iOS floats 8pt from the screen's edges, with the grabber.
-        .presentationDetents([.height(showsAAC ? 352 : 306)])
-        .presentationBackground(SheetColor.card)
-        .presentationDragIndicator(.visible)
+        .accessibilityLabel("Download \(title)")
+        .accessibilityIdentifier("download-confirm")
     }
 
     private var showsAAC: Bool { tracks.map(DownloadFormat.hasLossless) ?? true }
@@ -72,12 +78,12 @@ struct DownloadSheet: View {
     private func option(_ value: String, title: String, detail: String?, size: String?) -> some View {
         let on = choice == value
         return Button { choice = value } label: {
-            HStack(spacing: 12) {
+            LargeTextRow(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.headline)
                     if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary) }
                 }
-                Spacer(minLength: 8)
+            } trailing: {
                 if let size { Text(size).font(.body).monospacedDigit() }
             }
             .foregroundStyle(Theme.fg)
@@ -209,7 +215,7 @@ struct DownloadsPage: View {
                         let value = Text(app.settings.downloadQuality == .ask ? "Ask" : app.settings.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
                         // Larger Text (HIG): the value goes under the title at accessibility sizes, as in Settings.
                         if typeSize.isAccessibilitySize {
-                            VStack(alignment: .leading, spacing: 2) { Text("New downloads").font(.body).foregroundStyle(Theme.fg); value }
+                            VStack(alignment: .leading, spacing: 2) { Text("New downloads").font(.body).foregroundStyle(Theme.fg).multilineTextAlignment(.leading); value }
                             Spacer(minLength: 8)
                         } else {
                             Text("New downloads").font(.body).foregroundStyle(Theme.fg)
@@ -313,7 +319,7 @@ struct DownloadsPage: View {
             art(i)
             let size = Text(byteSize(app.downloads.size(i))).font(.subheadline).monospacedDigit().foregroundStyle(SettingsColor.value)
             VStack(alignment: .leading, spacing: 1) {
-                Text(i.title).font(.body).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                Text(i.title).font(.body).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
                 Text("\(i.kind) · \(plural(i.entries.count, "track"))").font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                 // Larger Text: the size drops below the title instead of squeezing it.
                 if typeSize.isAccessibilitySize { size }

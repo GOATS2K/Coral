@@ -160,12 +160,14 @@ private struct AccountAvatar: View {
     var body: some View {
         Button { app.nav.accountOpen = true } label: {
             Text(String(app.username.prefix(1)).uppercased())
-                .font(.subheadline.weight(.semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                // A fixed size, as the circle: a growing letter covers it.
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                 .frame(width: 32, height: 32).background(Circle().fill(accent.coral))
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(IconButtonStyle())
         .accessibilityLabel("Account")
+        .accessibilityShowsLargeContentViewer { Label("Account", systemImage: "person.crop.circle") }
     }
 }
 

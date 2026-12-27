@@ -791,6 +791,8 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     /// <summary>A block came near the window: its tracks load once. A failure shows on the block, with Try again.</summary>
     internal async Task LoadBlock(ReleaseTracksViewModel block)
     {
+        // Asked for at every scroll: the tracks are there, and the player's changes reach them on their own
+        if (block.Rows.Count > 0) return;
         try { await block.Load(); PlayerChanged(); }
         catch (Exception e) { Guard.Log($"release {block.Title}", e); }
     }

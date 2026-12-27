@@ -11,9 +11,11 @@ import SwiftUI
 /// File.
 struct TrackDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     let track: Track
     let artwork: URL?
-    var file: [FileRow] = []
+    /// The size, MD5, filename and folder: asked for when the sheet opens. Nil offline and when the server can't answer.
+    @State var info: Components.Schemas.TrackFileInfoDto?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,6 +49,7 @@ struct TrackDetailsSheet: View {
                             }
                         }
                     }
+                    let file = TrackFile.rows(track.format, info)
                     if !file.isEmpty {
                         SettingsSection("File") {
                             SettingsCard {
@@ -61,6 +64,14 @@ struct TrackDetailsSheet: View {
             }
         }
         .foregroundStyle(Theme.fg)
+        .task {
+            guard info == nil, !app.reachability.offline, let api = app.api else { return }
+            do {
+                info = try await api.run { try await $0.trackFileInfo(path: .init(trackId: track.id)).ok.body.json }
+            } catch {
+                if !Task.isCancelled { Log.library.warning("track file info: \(error.localizedDescription, privacy: .public)") }
+            }
+        }
         .presentationDetents([.large])
         .presentationBackground(SheetColor.card)
         .presentationDragIndicator(.visible)
@@ -89,12 +100,14 @@ private struct DetailRow: View {
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            if below {
-                VStack(alignment: .leading, spacing: 2) { label; valueText }
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                LargeTextRow { label } trailing: { valueText.oneLine() }
+            Group {
+                if below {
+                    VStack(alignment: .leading, spacing: 2) { label; valueText }
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    LargeTextRow { label } trailing: { valueText.oneLine() }
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
@@ -150,15 +163,16 @@ enum TrackDetailsDesign {
         let title: String
         let screen: Screen
         var track: Track = TrackDetailsDesign.full
-        var file: [FileRow] = []
+        var info: Components.Schemas.TrackFileInfoDto?
         var scheme = ColorScheme.dark
     }
 
     static func track(_ title: String, key: Components.Schemas.TrackKeyDto? = nil, bpm: Double? = nil, bpmSource: Components.Schemas.BpmSource? = nil,
-                      mood: Components.Schemas.TrackMoodDto? = nil, valence: Float? = nil, energy: Float? = nil) -> Track {
+                      mood: Components.Schemas.TrackMoodDto? = nil, valence: Float? = nil, energy: Float? = nil,
+                      format: Components.Schemas.AudioFormatDto = flac) -> Track {
         Track(id: "t1", title: title, durationInSeconds: 300, trackNumber: 1, discNumber: 1, sortIndex: 0,
               album: .init(id: "a1", name: "Night Signals"), artists: [.init(id: "r1", name: "Lenzman", favorited: false, role: .main)],
-              genres: [], favorited: false, format: .init(sampleRate: 44100, bitrate: 1000),
+              genres: [], favorited: false, format: format,
               key: key, mood: mood, bpm: bpm, bpmSource: bpmSource, valence: valence, energy: energy)
     }
 
@@ -173,19 +187,19 @@ enum TrackDetailsDesign {
     /// No key, no BPM, no mood: not analysed yet.
     static let bare = track("Untitled Sketch")
 
-    /// A FLAC file: what comes with the track, then what the server adds. The folder is for admins.
-    static let format = [FileRow(label: "Format", value: "FLAC · Lossless"), FileRow(label: "Bitrate", value: "847 kbps"),
-                         FileRow(label: "Sample rate", value: "44.1kHz"), FileRow(label: "Bit depth", value: "16-bit"),
-                         FileRow(label: "Channels", value: "Stereo")]
-    static let user = format + [FileRow(label: "Size", value: "18 MB"), FileRow(label: "Audio MD5", value: "C894CA45C00960F537DC31FADA12B486", below: true),
-                                FileRow(label: "Filename", value: "01 - Lenzman - Open Water.flac", below: true)]
-    static let admin = user + [FileRow(label: "Folder", value: "/music/2019 - Night Signals", below: true)]
-    /// A filename as long as the longest in the test library, and no Audio MD5.
-    static let longName = [FileRow(label: "Format", value: "AAC · Lossy"), FileRow(label: "Bitrate", value: "139 kbps"),
-                           FileRow(label: "Sample rate", value: "44.1kHz"), FileRow(label: "Channels", value: "Stereo"),
-                           FileRow(label: "Size", value: "5.4 MB"),
-                           FileRow(label: "Filename", value: "01 - Lenzman - Open Water (feat. Riya, Total Science & Fox) [The Vanguard Project Extended Remix].m4a", below: true),
-                           FileRow(label: "Folder", value: "/music/2019 - Night Signals", below: true)]
+    static let flac = Components.Schemas.AudioFormatDto(codec: "flac", bitDepth: 16, sampleRate: 44100, bitrate: 847, channels: 2)
+    /// What the server adds for a FLAC file. The folder is for admins.
+    static let user = Components.Schemas.TrackFileInfoDto(fileName: "01 - Lenzman - Open Water.flac", sizeInBytes: 18_105_402,
+                                                          audioMd5: "C894CA45C00960F537DC31FADA12B486")
+    static let admin = Components.Schemas.TrackFileInfoDto(fileName: user.fileName, sizeInBytes: user.sizeInBytes, audioMd5: user.audioMd5,
+                                                           folder: "/music/2019 - Night Signals")
+    /// An AAC file with a filename as long as the longest in the test library.
+    static let aac = track("Open Water", format: .init(codec: "aac", sampleRate: 44100, bitrate: 139, channels: 2))
+    static let longName = Components.Schemas.TrackFileInfoDto(
+        fileName: "01 - Lenzman - Open Water (feat. Riya, Total Science & Fox) [The Vanguard Project Extended Remix].m4a",
+        sizeInBytes: 5_379_946, folder: "/music/2019 - Night Signals")
+    static let noSpaces = Components.Schemas.TrackFileInfoDto(fileName: "01_lenzman_open_water_extended_international_remix.flac",
+                                                              sizeInBytes: 18_105_402, audioMd5: "C894CA45C00960F537DC31FADA12B486")
 
     static let cases: [Case] = [
         Case(title: "details-dark", screen: .details),
@@ -201,7 +215,7 @@ enum TrackDetailsDesign {
         Case(title: "nowplaying-estimated-dark", screen: .nowPlaying(menu: nil), track: estimated),
         Case(title: "nowplaying-no-key-dark", screen: .nowPlaying(menu: nil), track: track("Glasshouse", bpm: 128, bpmSource: .tag)),
         Case(title: "nowplaying-light", screen: .nowPlaying(menu: nil), scheme: .light),
-        Case(title: "details-file-dark", screen: .details, file: admin),
+        Case(title: "details-file-dark", screen: .details, info: admin),
     ]
 
     /// The view for the launch argument, or nil without it.
@@ -224,7 +238,7 @@ enum TrackDetailsDesign {
             switch c.screen {
             case .details:
                 Theme.ground.ignoresSafeArea()
-                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil, file: c.file) }
+                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil, info: c.info) }
             case .nowPlaying(let menu):
                 NowPlayingDesign(track: c.track)
                     .overlay { if let menu { MoreOptionsDesign(trackDetails: menu) } }

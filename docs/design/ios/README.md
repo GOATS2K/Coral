@@ -294,8 +294,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   ("8A · A minor"), and "BPM" ("174"), in monospaced digits. "Unknown" when the track has none. An estimated value
   starts with "≈" and the card's footer reads "≈ Estimated by Coral.". Then "Mood": a card with Aggressive, Relaxed,
   Happy, Valence and Energy (only the ones the track has), each with a 96 × 6pt meter (track token, accent fill) and
-  the percent. Valence and energy show their place on the 1 to 9 scale. No mood at all: "Not analysed yet.". Key,
-  BPM and mood show only here: rows, the mini player and Now playing leave them out. iOS has no key notation setting.
+  the percent. Valence and energy show their place on the 1 to 9 scale. No mood at all: "Not analysed yet.". Then
+  "File": a card with Format ("FLAC · Lossless"), Bitrate, Sample rate, Bit depth, Channels, Size, Audio MD5 (FLAC),
+  Filename and Folder (admins). Audio MD5, Filename and Folder go under their label and wrap, with no added hyphens. A
+  value Coral doesn't know has no row. Offline, or without an answer, the card ends at Channels. Key, BPM, mood and the
+  file show only here: rows, the mini player and Now playing leave them out. iOS has no key notation setting.
 - **Rename this iPhone**: a large title, one field with a clear button, the hint "Your other devices show this
   name in Play on.", and a full-width accent Save. An empty name goes back to the device's own name. A failure reads
   "Couldn’t rename this iPhone. Try again." under the field.

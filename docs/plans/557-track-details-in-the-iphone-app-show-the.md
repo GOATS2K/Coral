@@ -24,14 +24,14 @@ track and opened Track details from its menu.
 
 Done with this plan (the design, with fake rows):
 
-- `TrackDetails.swift`: the File section. A row's value goes under its label when it does not fit beside it. Audio MD5,
-  Filename and Folder are always under the label and wrap, as on the web. Key and BPM use the same row, so they are also
-  whole at large text sizes.
+- `TrackDetails.swift`: the File section. Audio MD5, Filename and Folder are always under the label and wrap, as on the
+  web. The other rows use main's `LargeTextRow` (#513), which puts the value under the label at the accessibility sizes.
 - `FileRow` in `TrackAnalysis.swift`, a "File" `#Preview`, and shot cases.
 
 After approval:
 
-- Run `scripts/generate-client.sh` for `trackFileInfo`. No server change.
+- Merge main: #513 changed this sheet's bar and rows. Its bar also brings back the title at the largest text size.
+- Add `TrackFileInfo` to `openapi-generator-config.yaml` and run `scripts/generate-client.sh`. No server change.
 - `Coral/App/TrackFile.swift` (new): the rows from the track's `format` and the server's answer, with the rules of the
   web's `audioFormat.ts`. The lossless list is the one in `DownloadFormat`. `FileRow` moves here.
 - `TrackDetailsSheet` asks for the file info in `.task`, so closing the sheet cancels it. Offline it does not ask. A
@@ -58,7 +58,7 @@ All of it is the web app's.
 
 ## Files
 
-- `Coral/API/Generated/*` (by the script)
+- `openapi/openapi-generator-config.yaml`, `Coral/API/Generated/*` (by the script)
 - `Coral/App/TrackFile.swift` (new), `Coral/App/TrackAnalysis.swift`
 - `Coral/UI/TrackDetails.swift`
 - `CoralTests/TrackFileTests.swift` (new), `CoralTests/Shots/ShotCases.swift`
@@ -81,12 +81,7 @@ About 15 minutes.
 
 ## Open questions
 
-None that stop the work. Assumed: the values can't be selected or copied. On the web they can.
-
-## Next tasks
-
-- At the largest text size the title of this sheet is missing. `SheetTitle`'s side space grows with the text until no
-  room is left. Other sheets use it too.
+None. Assumed: the values can't be selected or copied. On the web they can.
 
 ## Size
 

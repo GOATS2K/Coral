@@ -357,6 +357,12 @@ i.split .yr { flex: none; white-space: pre; }
 .top-result i { font-style: normal; font-size: 13px; color: var(--secondary); }
 
 /* MARK: Playlists */
+/* A long artist gives way, never what the row offers after it. */
+.mix-rows .tr .t > i { display: flex; }
+.mix-rows .tr .t > i > :not(.ell) { flex: none; }
+.mix-rows .tr .sep { margin: 0 4px; }
+.mix-rows .tr .make { font: inherit; color: inherit; }
+.mix-rows .tr .make:hover { text-decoration: underline; }
 .lib-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 48px; }
 .lib-tile { display: flex; align-items: center; gap: 16px; height: 80px; padding: 0 16px; border-radius: 12px; background: var(--pill); box-shadow: var(--pill-edge); }
 .lib-tile:hover { text-decoration: none; filter: brightness(1.08); }

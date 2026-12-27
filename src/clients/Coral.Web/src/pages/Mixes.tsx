@@ -40,7 +40,7 @@ export function MixRows({ mixes }: { mixes: Track[] }) {
       <div role="list" className="mix-rows">
         {mixes.map((t) => (
           <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} menu={() => trackMenu(t)} onPlay={() => engine.playTracks([t], 0, null)}
-            subtitle={<><TrackSubtitle track={t} />{' · '}{listed.has(t.id) ? <Known id={t.id} />
+            subtitle={<><span className="ell"><TrackSubtitle track={t} /></span><span className="sep">·</span>{listed.has(t.id) ? <Known id={t.id} />
               : <button className="make" onClick={() => void makeTracklists([t])}>Make a tracklist</button>}</>} />
         ))}
       </div>

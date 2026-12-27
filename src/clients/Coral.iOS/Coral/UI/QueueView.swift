@@ -179,7 +179,7 @@ struct QueueView: View {
             Text(total > 0 ? "\(plural(mine.count, "track")) · \(durationText(total))" : plural(mine.count, "track"))
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
                 .accessibilityLabel(total > 0 ? "\(plural(mine.count, "track")), \(durationText(total, spoken: true))" : plural(mine.count, "track"))
-            HStack(spacing: 8) {
+            LargeTextStack {
                 // The queue is always the playing context, so the pill shows Pause while playing
                 // and Play while paused, which resumes in place rather than restarting from the top.
                 let pause = player.current != nil && !player.paused
@@ -202,7 +202,7 @@ struct QueueView: View {
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Shuffle the queue")
                 Button { withAnimation(Theme.ease) { player.clearQueue() } } label: {
-                    Text("Clear").font(.headline).padding(.horizontal, 18).frame(height: 44)
+                    Text("Clear").font(.headline).padding(.horizontal, 18).padding(.vertical, 6).frame(minHeight: 44)
                         .background(Capsule().fill(PagePill.glass(light)))
                         .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
                 }

@@ -7,6 +7,7 @@ struct QueueRow: View {
     @Environment(Accent.self) private var accent
     @Environment(Player.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .footnote) private var numberWidth: CGFloat = 20
     let number: Int
     let title: String
     let subtitle: String?
@@ -52,9 +53,9 @@ struct QueueRow: View {
     private func content(_ state: Int) -> some View {
         HStack(spacing: 14) {
             Group {
-                if state == 2 { EqBars(paused: player.paused) } else { Text("\(number)").font(.footnote).foregroundStyle(accent.secondary) }
+                if state == 2 { EqBars(paused: player.paused) } else { Text("\(number)").font(.footnote).foregroundStyle(accent.secondary).fixedSize() }
             }
-            .frame(width: 20, alignment: .trailing)
+            .frame(width: numberWidth, alignment: .trailing)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.callout.weight(state == 2 ? .semibold : .regular)).lineLimit(1)
                 if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1) }

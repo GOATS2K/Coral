@@ -7,6 +7,7 @@ struct MoreOptionsMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var open: Bool
     let onEqualizer: () -> Void
 
@@ -28,7 +29,7 @@ struct MoreOptionsMenu: View {
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close options")
                 .padding(.trailing, -8)
                 if let t = item?.track {
-                    VStack(spacing: 0) {
+                    FittedScroll { VStack(spacing: 0) {
                         // The same items, order and glyphs as the track menu, less what Now playing has elsewhere
                         // (Play next; the heart is in the title row).
                         row("text.line.last.and.arrowtriangle.forward", "Add to queue") {
@@ -80,7 +81,7 @@ struct MoreOptionsMenu: View {
                                 }
                             }
                         }
-                    }
+                    } }
                     .frame(width: 300)
                     .background {
                         RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
@@ -93,7 +94,7 @@ struct MoreOptionsMenu: View {
                     .accessibilityLabel("Track options")
                 }
             }
-            .padding(.trailing, 16)
+            .padding(.trailing, 16).padding(.bottom, 8)
             .foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))
             .environment(\.colorScheme, .dark)
         }
@@ -110,9 +111,14 @@ struct MoreOptionsMenu: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 icon.font(.system(size: 17)).frame(width: 20)
-                Text(label).font(.callout).lineLimit(1).layoutPriority(1)
-                Spacer(minLength: 8)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1).frame(maxWidth: 180, alignment: .trailing) }
+                LargeTextRow(spacing: 12) {
+                    Text(label).font(.callout).oneLine().layoutPriority(1)
+                } trailing: {
+                    if let detail {
+                        Text(detail).font(.subheadline).foregroundStyle(accent.secondary).oneLine()
+                            .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 180, alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 6).frame(minHeight: 46)

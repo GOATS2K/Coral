@@ -10,6 +10,26 @@ struct SheetTitle: View {
     }
 }
 
+/// A sheet's buttons with its title between them, or under them at the accessibility sizes.
+struct SheetBar<Leading: View, Trailing: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    let title: String
+    var margin: CGFloat = 16
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack { leading; Spacer(); trailing }
+                .overlay { if !size.isAccessibilitySize { SheetTitle(text: title) } }
+                .frame(minHeight: 44)
+            if size.isAccessibilitySize {
+                Text(title).font(.headline).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            }
+        }
+        .padding(.horizontal, margin).padding(.top, 12)
+    }
+}
+
 /// New playlist's placeholder and disabled colours, dark and light.
 enum NewPlaylistInk {
     private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? light : dark }) }

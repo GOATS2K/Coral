@@ -152,6 +152,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/history/albums/most-played`.
     /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
     func mostPlayedAlbums(_ input: Operations.MostPlayedAlbums.Input) async throws -> Operations.MostPlayedAlbums.Output
+    /// The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes.
+    ///
+    /// - Remark: HTTP `GET /api/mixes`.
+    /// - Remark: Generated from `#/paths//api/mixes/get(Mixes)`.
+    func mixes(_ input: Operations.Mixes.Input) async throws -> Operations.Mixes.Output
     /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
     ///
     /// - Remark: HTTP `GET /api/mixes/tracks`.
@@ -162,6 +167,21 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /api/mixes/tracks`.
     /// - Remark: Generated from `#/paths//api/mixes/tracks/put(MarkMixes)`.
     func markMixes(_ input: Operations.MarkMixes.Input) async throws -> Operations.MarkMixes.Output
+    /// A mix with its tracklist.
+    ///
+    /// - Remark: HTTP `GET /api/mixes/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/get(Mix)`.
+    func mix(_ input: Operations.Mix.Input) async throws -> Operations.Mix.Output
+    /// Looks for the tunes again. The lines a user set stay as they are.
+    ///
+    /// - Remark: HTTP `POST /api/mixes/{trackId}/find`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/find/post(FindTracksAgain)`.
+    func findTracksAgain(_ input: Operations.FindTracksAgain.Input) async throws -> Operations.FindTracksAgain.Output
+    /// Saves the whole tracklist: every edit, an import, and Undo. 409 when it changed since the revision sent.
+    ///
+    /// - Remark: HTTP `PUT /api/mixes/{trackId}/tunes`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/tunes/put(SaveTunes)`.
+    func saveTunes(_ input: Operations.SaveTunes.Input) async throws -> Operations.SaveTunes.Output
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -673,6 +693,13 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes.
+    ///
+    /// - Remark: HTTP `GET /api/mixes`.
+    /// - Remark: Generated from `#/paths//api/mixes/get(Mixes)`.
+    internal func mixes(headers: Operations.Mixes.Input.Headers = .init()) async throws -> Operations.Mixes.Output {
+        try await mixes(Operations.Mixes.Input(headers: headers))
+    }
     /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
     ///
     /// - Remark: HTTP `GET /api/mixes/tracks`.
@@ -695,6 +722,47 @@ extension APIProtocol {
         body: Operations.MarkMixes.Input.Body
     ) async throws -> Operations.MarkMixes.Output {
         try await markMixes(Operations.MarkMixes.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// A mix with its tracklist.
+    ///
+    /// - Remark: HTTP `GET /api/mixes/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/get(Mix)`.
+    internal func mix(
+        path: Operations.Mix.Input.Path,
+        headers: Operations.Mix.Input.Headers = .init()
+    ) async throws -> Operations.Mix.Output {
+        try await mix(Operations.Mix.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Looks for the tunes again. The lines a user set stay as they are.
+    ///
+    /// - Remark: HTTP `POST /api/mixes/{trackId}/find`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/find/post(FindTracksAgain)`.
+    internal func findTracksAgain(
+        path: Operations.FindTracksAgain.Input.Path,
+        headers: Operations.FindTracksAgain.Input.Headers = .init()
+    ) async throws -> Operations.FindTracksAgain.Output {
+        try await findTracksAgain(Operations.FindTracksAgain.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Saves the whole tracklist: every edit, an import, and Undo. 409 when it changed since the revision sent.
+    ///
+    /// - Remark: HTTP `PUT /api/mixes/{trackId}/tunes`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/tunes/put(SaveTunes)`.
+    internal func saveTunes(
+        path: Operations.SaveTunes.Input.Path,
+        headers: Operations.SaveTunes.Input.Headers = .init(),
+        body: Operations.SaveTunes.Input.Body
+    ) async throws -> Operations.SaveTunes.Output {
+        try await saveTunes(Operations.SaveTunes.Input(
+            path: path,
             headers: headers,
             body: body
         ))

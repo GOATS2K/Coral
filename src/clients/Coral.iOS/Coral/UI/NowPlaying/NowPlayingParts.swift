@@ -35,7 +35,48 @@ enum Fade {
 }
 
 /// The title and artist a SwapFade shows.
-struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
+struct Swap: Equatable {
+    let id: String?
+    let title: String
+    /// The artist, and in a mix the mix.
+    let line: String
+    /// The full player's title and the line under it.
+    let heading: String
+    let detail: String
+    let headingUnknown: Bool
+    let maybe: Bool
+    let unknown: Bool
+    let confirms: String?
+
+    init(_ s: NowShowing?) {
+        id = s?.id; title = s?.title ?? ""; line = s?.line ?? ""; heading = s?.heading ?? ""
+        detail = s?.detail ?? ""; headingUnknown = s?.headingUnknown ?? false
+        maybe = s?.maybe ?? false; unknown = s?.unknown ?? false; confirms = s?.confirms
+    }
+}
+
+/// Before the artist when Coral isn't sure of a mix's tune.
+struct MaybePill: View {
+    /// A tap confirms the tune: "Maybe?".
+    var confirm: (() -> Void)?
+
+    var body: some View {
+        if let confirm {
+            Button(action: confirm) { pill.padding(.vertical, 14).contentShape(Rectangle()) }
+                .buttonStyle(.plain).padding(.vertical, -14)
+                .accessibilityLabel("Maybe. Confirm this track")
+        } else {
+            pill
+        }
+    }
+
+    private var pill: some View {
+        Text(confirm == nil ? "Maybe" : "Maybe?").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.track))
+            .fixedSize()
+    }
+}
 
 /// The cover's Wash behind everything: its colour running down into the ground, the blurred cover laid over it
 /// at overlay blend, and the dot grid at .35.
@@ -89,13 +130,16 @@ struct SeekBar: View {
         VStack(spacing: 4) {
             GeometryReader { g in
                 let p = CGFloat(min(1, max(0, t / d)))
+                let gaps = player.playingMix?.steps.map { Double($0.start) / d } ?? []
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.track).frame(height: 6)
+                    Capsule().fill(Theme.track).frame(height: 6).mask { TuneGaps(at: gaps) }
                     // A glow sweeps the track, under the fill, while loading or retrying.
                     if player.buffering || (player.error != nil && !player.canSkipError) {
                         BufferSweep(color: accent.coral.opacity(0.45)).frame(height: 6).clipShape(Capsule())
                     }
                     Capsule().fill(accent.coral).frame(width: max(6, g.size.width * p), height: 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .mask { TuneGaps(at: gaps) }
                     Circle().fill(accent.coral).frame(width: 16, height: 16)
                         .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
                         .scaleEffect(scrub != nil ? 1.4 : 1)
@@ -123,6 +167,22 @@ struct SeekBar: View {
         .accessibilityAdjustableAction { dir in
             player.seek(to: max(0, min(d, player.position + (dir == .increment ? 15 : -15))))
         }
+    }
+}
+
+/// The seek bar in a mix: a 2pt gap where each tune begins. Whole outside a mix.
+struct TuneGaps: Shape {
+    /// The starts, 0 to 1.
+    let at: [Double]
+    func path(in r: CGRect) -> Path {
+        var path = Path(), x = r.minX
+        for start in at where start > 0 {
+            let gap = r.minX + r.width * start - 1
+            path.addRect(CGRect(x: x, y: r.minY, width: max(0, gap - x), height: r.height))
+            x = gap + 2
+        }
+        path.addRect(CGRect(x: x, y: r.minY, width: max(0, r.maxX - x), height: r.height))
+        return path
     }
 }
 

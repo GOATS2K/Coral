@@ -39,6 +39,8 @@ extension Player {
         let artworkChanged = current?.artwork != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].artwork : nil }
         generation += 1
         loaded = []
+        startsAt = nil
+        let tunes = mix.tunes
         queue = s.items
         unshuffled = s.unshuffled
         index = s.index.flatMap { queue.indices.contains($0) ? $0 : nil }
@@ -53,7 +55,7 @@ extension Player {
         autoplay = s.autoplay
         context = s.context
         source = s.source
-        if trackChanged || artworkChanged, let item = current { loadArtwork(item) } else { updateNowPlaying() }
+        if trackChanged || artworkChanged || tunes != mix.tunes, let item = current { loadArtwork(item) } else { updateNowPlaying() }
         if queueChanged { reseed() }
     }
 
@@ -77,7 +79,7 @@ extension Player {
         mirroring = false
         mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
         if let i = s.index, queue.indices.contains(i) {
-            load(i, at: s.position, play: s.playing)
+            load(i, at: s.position, play: s.playing, takenOver: true)
         } else {
             index = nil
             paused = true

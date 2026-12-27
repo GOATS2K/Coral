@@ -1070,6 +1070,117 @@ extension Components {
                 case refreshToken
             }
         }
+        /// - Remark: Generated from `#/components/schemas/MixDto`.
+        internal struct MixDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixDto/track`.
+            internal var track: Components.Schemas.TrackDto
+            /// - Remark: Generated from `#/components/schemas/MixDto/state`.
+            internal var state: Components.Schemas.MixState
+            /// - Remark: Generated from `#/components/schemas/MixDto/revision`.
+            internal var revision: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixDto/edited`.
+            internal var edited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixDto/tunes`.
+            internal var tunes: [Components.Schemas.MixTuneDto]
+            /// - Remark: Generated from `#/components/schemas/MixDto/learning`.
+            internal var learning: Components.Schemas.MixLearningDto?
+            /// - Remark: Generated from `#/components/schemas/MixDto/problem`.
+            internal var problem: Swift.String?
+            /// Creates a new `MixDto`.
+            ///
+            /// - Parameters:
+            ///   - track:
+            ///   - state:
+            ///   - revision:
+            ///   - edited:
+            ///   - tunes:
+            ///   - learning:
+            ///   - problem:
+            internal init(
+                track: Components.Schemas.TrackDto,
+                state: Components.Schemas.MixState,
+                revision: Swift.Int32,
+                edited: Swift.Bool,
+                tunes: [Components.Schemas.MixTuneDto],
+                learning: Components.Schemas.MixLearningDto? = nil,
+                problem: Swift.String? = nil
+            ) {
+                self.track = track
+                self.state = state
+                self.revision = revision
+                self.edited = edited
+                self.tunes = tunes
+                self.learning = learning
+                self.problem = problem
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case track
+                case state
+                case revision
+                case edited
+                case tunes
+                case learning
+                case problem
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixLearningDto`.
+        internal struct MixLearningDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixLearningDto/done`.
+            internal var done: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixLearningDto/total`.
+            internal var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixLearningDto/secondsLeft`.
+            internal var secondsLeft: Swift.Int32?
+            /// Creates a new `MixLearningDto`.
+            ///
+            /// - Parameters:
+            ///   - done:
+            ///   - total:
+            ///   - secondsLeft:
+            internal init(
+                done: Swift.Int32,
+                total: Swift.Int32,
+                secondsLeft: Swift.Int32? = nil
+            ) {
+                self.done = done
+                self.total = total
+                self.secondsLeft = secondsLeft
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case done
+                case total
+                case secondsLeft
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixListDto`.
+        internal struct MixListDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixListDto/mixes`.
+            internal var mixes: [Components.Schemas.MixSummaryDto]
+            /// - Remark: Generated from `#/components/schemas/MixListDto/suggested`.
+            internal var suggested: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/MixListDto/inMixes`.
+            internal var inMixes: [Swift.String]
+            /// Creates a new `MixListDto`.
+            ///
+            /// - Parameters:
+            ///   - mixes:
+            ///   - suggested:
+            ///   - inMixes:
+            internal init(
+                mixes: [Components.Schemas.MixSummaryDto],
+                suggested: [Swift.String],
+                inMixes: [Swift.String]
+            ) {
+                self.mixes = mixes
+                self.suggested = suggested
+                self.inMixes = inMixes
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case mixes
+                case suggested
+                case inMixes
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/MixMarkDto`.
         internal struct MixMarkDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/MixMarkDto/trackIds`.
@@ -1137,6 +1248,241 @@ extension Components {
             internal enum CodingKeys: String, CodingKey {
                 case total
                 case tracks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixProgressDto`.
+        internal struct MixProgressDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixProgressDto/percent`.
+            internal var percent: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixProgressDto/found`.
+            internal var found: Swift.Int32
+            /// Creates a new `MixProgressDto`.
+            ///
+            /// - Parameters:
+            ///   - percent:
+            ///   - found:
+            internal init(
+                percent: Swift.Int32,
+                found: Swift.Int32
+            ) {
+                self.percent = percent
+                self.found = found
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case percent
+                case found
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixState`.
+        internal enum MixState: String, Codable, Hashable, Sendable, CaseIterable {
+            case notAMix = "NotAMix"
+            case learning = "Learning"
+            case waiting = "Waiting"
+            case searching = "Searching"
+            case ready = "Ready"
+            case failed = "Failed"
+            case searchFailed = "SearchFailed"
+            case removed = "Removed"
+            case marked = "Marked"
+        }
+        /// - Remark: Generated from `#/components/schemas/MixSummaryDto`.
+        internal struct MixSummaryDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixSummaryDto/trackId`.
+            internal var trackId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MixSummaryDto/state`.
+            internal var state: Components.Schemas.MixState
+            /// - Remark: Generated from `#/components/schemas/MixSummaryDto/progress`.
+            internal var progress: Components.Schemas.MixProgressDto?
+            /// Creates a new `MixSummaryDto`.
+            ///
+            /// - Parameters:
+            ///   - trackId:
+            ///   - state:
+            ///   - progress:
+            internal init(
+                trackId: Swift.String,
+                state: Components.Schemas.MixState,
+                progress: Components.Schemas.MixProgressDto? = nil
+            ) {
+                self.trackId = trackId
+                self.state = state
+                self.progress = progress
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case trackId
+                case state
+                case progress
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixTuneDto`.
+        internal struct MixTuneDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/start`.
+            internal var start: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/end`.
+            internal var end: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/track`.
+            internal var track: Components.Schemas.TrackDto?
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/artist`.
+            internal var artist: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/title`.
+            internal var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/maybe`.
+            internal var maybe: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/over`.
+            internal var over: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/byUser`.
+            internal var byUser: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTuneDto/matches`.
+            internal var matches: [Components.Schemas.TrackDto]
+            /// Creates a new `MixTuneDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - start:
+            ///   - end:
+            ///   - track:
+            ///   - artist:
+            ///   - title:
+            ///   - maybe:
+            ///   - over:
+            ///   - byUser:
+            ///   - matches:
+            internal init(
+                id: Swift.String,
+                start: Swift.Int32,
+                end: Swift.Int32,
+                track: Components.Schemas.TrackDto? = nil,
+                artist: Swift.String? = nil,
+                title: Swift.String? = nil,
+                maybe: Swift.Bool,
+                over: Swift.Bool,
+                byUser: Swift.Bool,
+                matches: [Components.Schemas.TrackDto]
+            ) {
+                self.id = id
+                self.start = start
+                self.end = end
+                self.track = track
+                self.artist = artist
+                self.title = title
+                self.maybe = maybe
+                self.over = over
+                self.byUser = byUser
+                self.matches = matches
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case start
+                case end
+                case track
+                case artist
+                case title
+                case maybe
+                case over
+                case byUser
+                case matches
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto`.
+        internal struct MixTuneUpdateDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/id`.
+            internal var id: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/start`.
+            internal var start: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/trackId`.
+            internal var trackId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/artist`.
+            internal var artist: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/title`.
+            internal var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/maybe`.
+            internal var maybe: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/over`.
+            internal var over: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/byUser`.
+            internal var byUser: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTuneUpdateDto/matches`.
+            internal var matches: [Swift.String]
+            /// Creates a new `MixTuneUpdateDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - start:
+            ///   - trackId:
+            ///   - artist:
+            ///   - title:
+            ///   - maybe:
+            ///   - over:
+            ///   - byUser:
+            ///   - matches:
+            internal init(
+                id: Swift.String? = nil,
+                start: Swift.Int32,
+                trackId: Swift.String? = nil,
+                artist: Swift.String? = nil,
+                title: Swift.String? = nil,
+                maybe: Swift.Bool,
+                over: Swift.Bool,
+                byUser: Swift.Bool,
+                matches: [Swift.String]
+            ) {
+                self.id = id
+                self.start = start
+                self.trackId = trackId
+                self.artist = artist
+                self.title = title
+                self.maybe = maybe
+                self.over = over
+                self.byUser = byUser
+                self.matches = matches
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case start
+                case trackId
+                case artist
+                case title
+                case maybe
+                case over
+                case byUser
+                case matches
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixTunesUpdateDto`.
+        internal struct MixTunesUpdateDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixTunesUpdateDto/revision`.
+            internal var revision: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixTunesUpdateDto/undo`.
+            internal var undo: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTunesUpdateDto/edited`.
+            internal var edited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/MixTunesUpdateDto/tunes`.
+            internal var tunes: [Components.Schemas.MixTuneUpdateDto]
+            /// Creates a new `MixTunesUpdateDto`.
+            ///
+            /// - Parameters:
+            ///   - revision:
+            ///   - undo:
+            ///   - edited:
+            ///   - tunes:
+            internal init(
+                revision: Swift.Int32,
+                undo: Swift.Bool,
+                edited: Swift.Bool,
+                tunes: [Components.Schemas.MixTuneUpdateDto]
+            ) {
+                self.revision = revision
+                self.undo = undo
+                self.edited = edited
+                self.tunes = tunes
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case revision
+                case undo
+                case edited
+                case tunes
             }
         }
         /// - Remark: Generated from `#/components/schemas/MusicFolderDto`.

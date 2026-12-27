@@ -54,6 +54,15 @@ jobs:
         with:
           # A pull request's merge commit and its parents, for the changed files.
           fetch-depth: 2
+      # A build without the key has no Last.fm and doesn't fail, so a release stops here. Only yes or no: never the key.
+      - name: Check for the Last.fm key
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          LASTFM: ${{ secrets.LASTFM_API_KEY != '' && secrets.LASTFM_SHARED_SECRET != '' && 'yes' || 'no' }}
+        run: |
+          if [ "$LASTFM" = yes ]; then exit 0; fi
+          echo "::error::LASTFM_API_KEY or LASTFM_SHARED_SECRET is missing from the repository's secrets."
+          exit 1
       # The VERSION file sets the version of the server, Desktop and the web app. A tag must match it, with an optional
       # pre-release suffix.
       - name: Read VERSION and check the tag

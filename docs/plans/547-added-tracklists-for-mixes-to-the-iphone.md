@@ -60,6 +60,8 @@ branch has it. The pictures were taken on the merged code. The client is generat
 - A tune's ··· is the track menu, with "This is right" first for a Maybe. A tune with no track in the library has no ···.
 - States: Coral looks, waits, learns the library, can't read the file, or found nothing. Try again calls `/find`.
 - It opens from a track's menu ("Go to tracklist") and from the mix's name at the top of the full player.
+- "Remove from Mixes" on the page closes it, and the notice with Undo stays. When the tracklist goes or comes back on the
+  server while the page is open, the page loads it again.
 - Offline: the saved tracklist. If the mix isn't on the phone, the rows are greyed and a tap says why.
 - **The tracklist isn't on the phone yet** (pictures 18 to 20). The parts are the album page's. The cover, the title and Play
   stay usable: the mix's track comes from the Mixes list.
@@ -161,7 +163,7 @@ No change to the server.
     loaded file, two seeks in a row (the last one wins), a seek while the server is gone and it comes back
     (by the retry, and by Play), and PlayTracks then Seek from another device. Each plays from the right time. A plain start still begins at 0:00.
 - **UI** (`MixUITests`, new): from a track's menu open the page, tap a tune, read it in the mini and full player, Next,
-  Previous, open the page from the player. It skips with no tracklist on the server.
+  Previous, open the page from the player. Remove the mix on its page, Undo, and open its tracklist again. It skips with no tracklist on the server.
 - **The code that uses what I change:** `LibraryUITests` and the album shot cases (`CoverPage`), `PlaybackUITests`,
   `PlayOnUITests`, `LibraryStoreTests`, `NavigationLightingTests`. PR checks run the rest.
 - **As a user, about 15 minutes** on the simulator with a real mix: play from a tune, skip, scrub, the lock screen, confirm a

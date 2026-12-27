@@ -462,6 +462,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Nothing found**: one "ID - ID" row, and "Coral found no tracks from your library." under it.
 - **The tracklist isn't on the phone yet**: the ring, the page error or the offline notice of the album page, under Play. When
   the mix itself is on the phone: "The tracklist opens when Coral can reach saturn again."
+- "Remove from Mixes" closes the page. The notice with Undo stays.
 - Offline, a mix that isn't on the phone keeps its rows, greyed. "Maybe?" says "You’re offline" / "You can change tracklists
   when you’re back online."
 

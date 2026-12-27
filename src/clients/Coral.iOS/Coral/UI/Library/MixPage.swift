@@ -31,7 +31,10 @@ struct MixPage: View {
         } menu: {
             if let track { TrackMenuItems(track: track) }
         }
-        .task(id: "\(reload) \(onScreen)") {
+        // Removed from Mixes: the page goes too. Its notice, with Undo, stays.
+        .onChange(of: track == nil) { _, gone in if gone { app.nav.stacks[section]!.routes.removeAll { $0 == .mix(id) } } }
+        // Also when its tracklist went or came back on the server.
+        .task(id: "\(reload) \(onScreen) \(app.tracklists.has(id))") {
             guard onScreen else { return }
             await app.tracklists.load(id)
             // While Coral looks, the page follows it. The list has the count and the percent.

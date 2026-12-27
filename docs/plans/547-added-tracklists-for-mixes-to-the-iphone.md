@@ -148,13 +148,13 @@ No change to the server.
   - `MixTracklistTests` (from the design): steps, doubles, the heart, a tune nobody knows.
   - `TracklistsTests` (new, on the fake server of the Tracks tests): load, 404, a failed load keeps the saved one, saved and
     gone after sign out, confirm, 409, a failed save goes back, offline sends nothing, a late answer after sign out.
-  - `NowPlayingInfoTests`, `LockScreenCommandTests`, `PlayerNowPlayingTests`: a tune, "ID - ID", the change of tune, Next.
+    Also what the player and the lock screen show of it: a tune, "ID - ID", the change of tune, Next, and Next in a mix on
+    another device, which sends a Seek.
   - `PlayReportTests`: a mix started from a tune logs one play, of the mix. Next in it logs no other. A track taken over
     from another device logs none, also after a retry.
   - `PauseWhileLoadingTests` (real mpv, a link the test holds back): a seek before the link, a seek between the link and the
     loaded file, two seeks in a row (the last one wins), a seek while the server is gone and it comes back
     (by the retry, and by Play), and PlayTracks then Seek from another device. Each plays from the right time. A plain start still begins at 0:00.
-  - `HubMessageTests`: Next in a mix on another device sends a Seek.
 - **UI** (`MixUITests`, new): from a track's menu open the page, tap a tune, read it in the mini and full player, Next,
   Previous, open the page from the player. It skips with no tracklist on the server.
 - **The code that uses what I change:** `LibraryUITests` and the album shot cases (`CoverPage`), `PlaybackUITests`,

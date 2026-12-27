@@ -17,8 +17,8 @@ const nav = [
   { to: '/playlists', label: 'Playlists', Icon: I.Playlists },
 ]
 
-/** The sidebar also has Tracks, between Albums and Playlists. The rail and the tab bar are full: Playlists keeps its Tracks card there. */
-const sideNav = [...nav.slice(0, 3), { to: '/tracks', label: 'Tracks', Icon: I.Tracks }, ...nav.slice(3)]
+/** The sidebar also has Mixes, under Artists, and Tracks, between Albums and Playlists. The rail and the tab bar are full: Playlists keeps its Tracks card there. */
+const sideNav = [...nav.slice(0, 2), { to: '/mixes', label: 'Mixes', Icon: I.Waveform }, nav[2], { to: '/tracks', label: 'Tracks', Icon: I.Tracks }, ...nav.slice(3)]
 
 export function Sidebar() {
   const user = useAtomValue(userAtom)

@@ -35,7 +35,8 @@ export function Playlists() {
       <div className="lib-tiles">
         <Tile to="/favourites" icon={<span className="pl-icon fav" style={{ color: '#fff' }}><I.Heart filled size={22} /></span>} title="Favourites" detail={favDetail} />
         <Tile to="/recent" icon={<span className="pl-icon"><I.Clock size={22} /></span>} title="Recently played" />
-        <Tile to="/tracks" className="tracks-tile" icon={<span className="pl-icon"><I.Note size={22} /></span>} title="Tracks" />
+        <Tile to="/tracks" className="narrow-tile" icon={<span className="pl-icon"><I.Note size={22} /></span>} title="Tracks" />
+        <Tile to="/mixes" className="narrow-tile" icon={<span className="pl-icon"><I.Waveform size={22} /></span>} title="Mixes" />
       </div>
       <Section title="Your playlists">
         {playlists.length ? (

@@ -8,7 +8,7 @@ import { albumsAtom, indexAtom, queueAtom, userAtom, type QueueItem } from '../s
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog, openTrackDetails } from '../state/dialog'
 import { showToast } from '../state/toast'
-import { canHaveTracklist, findAgain, hasTracklist, makeTracklists, removeTracklist } from './mixes'
+import { canHaveTracklist, findAgain, hasTracklist, inMixes, makeTracklists, markMix, removeTracklist } from './mixes'
 import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { trackArtwork } from './albums'
@@ -161,7 +161,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       !opts.mixPage && tracklistItem(t),
     ]),
   ]
-  groups.push(compact([trackDetailsItem(t), editTagsItem([t]), analyseTrackItem(t)]))
+  groups.push(compact([trackDetailsItem(t), editTagsItem([t]), analyseTrackItem(t), !opts.mixPage && mixesItem(t)]))
   groups.push([recommendItem(t)])
   if (opts.mixPage) {
     groups.push([
@@ -194,6 +194,11 @@ export function goneMenu(t: GoneTrack, playlistId?: string): MenuSpec {
 function tracklistItem(t: Track): MenuItem | false {
   if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Waveform />, onSelect: () => go(`/mixes/${t.id}`) }
   return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Sparkle />, onSelect: () => void makeTracklists([t]) }
+}
+
+function mixesItem(t: Track): MenuItem | false {
+  if (inMixes(t)) return { label: 'Remove from Mixes', icon: <I.Minus />, onSelect: () => void markMix(t, false) }
+  return canHaveTracklist(t) && { label: 'Add to Mixes', icon: <I.Plus />, onSelect: () => void markMix(t, true) }
 }
 
 /** Hide the track from recommendations, or recommend it again when it is hidden. */

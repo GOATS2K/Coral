@@ -767,13 +767,14 @@ public class DownloadTests : IDisposable
         }));
         var page = new PlaylistsPageViewModel(_shell);
         await page.EnsureLoaded();
-        Assert.Equal(["Favourites", "Recently played", "Tracks"], page.Library.Select(c => c.Title));
+        Assert.Equal(["Favourites", "Recently played", "Tracks", "Mixes"], page.Library.Select(c => c.Title));
         Assert.All(page.Library, c => Assert.False(c.Dimmed));
 
         _shell.Offline = true;
         Assert.False(page.Library[0].Dimmed);
         Assert.True(page.Library[1].Dimmed);
         Assert.True(page.Library[2].Dimmed);
+        Assert.True(page.Library[3].Dimmed);
         page.Library[2].OpenCommand.Execute(null);
         Assert.Equal("Nothing here is downloaded", _shell.Toast?.Text);
     }

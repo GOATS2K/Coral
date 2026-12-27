@@ -5,7 +5,7 @@ using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
-public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed, Search, Tracks }
+public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed, Search, Tracks, Mixes }
 
 /// <summary>A row of the top bar's sort menu: a label, ticked when it's the current order.</summary>
 public sealed partial class SortChoice(string label, bool selected, Action pick)

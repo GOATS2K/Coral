@@ -18,8 +18,8 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
     public bool HasYear => Year is not null;
     /// <summary>What its ··· and right-click menu is about; null has no menu.</summary>
     public MenuTarget? Target { get; set; }
-    /// <summary>Album and playlist cards show the play circle and ··· on hover.</summary>
-    public bool HasHoverActions => Target is AlbumTarget or PlaylistTarget;
+    /// <summary>Album, playlist and mix cards show the play circle and ··· on hover.</summary>
+    public bool HasHoverActions => Target is AlbumTarget or PlaylistTarget or TrackTarget;
     /// <summary>The covers the card's play circle takes its colour from.</summary>
     public IReadOnlyList<Uri> ColourSources => Mosaic is { Count: > 0 } m ? m : Cover is { } c ? [c] : [];
 
@@ -87,6 +87,8 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     /// <summary>The artist page's rows: the track's artists as links, when they are not the page's artist alone.</summary>
     public IReadOnlyList<ArtistLink> SubtitleLinks { get; set; } = [];
     public bool HasSubtitleLinks => SubtitleLinks.Count > 0;
+    /// <summary>A mix's row: its tracklist, or making one, after the artist.</summary>
+    [ObservableProperty] private ArtistLink? _mixLink;
     public Uri? Cover { get; private set; }
     public bool HasCover => Cover is not null;
     /// <summary>Empty for a Tracks row whose page hasn't loaded.</summary>
@@ -116,6 +118,7 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
         Index = next.Index;
         Subtitle = next.Subtitle;
         SubtitleLinks = next.SubtitleLinks;
+        MixLink = next.MixLink;
         Cover = next.Cover;
         Number = next.Number;
         DiscHeader = next.DiscHeader;

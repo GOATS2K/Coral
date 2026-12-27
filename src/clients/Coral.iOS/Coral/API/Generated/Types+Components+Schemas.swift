@@ -1070,6 +1070,75 @@ extension Components {
                 case refreshToken
             }
         }
+        /// - Remark: Generated from `#/components/schemas/MixMarkDto`.
+        internal struct MixMarkDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixMarkDto/trackIds`.
+            internal var trackIds: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/MixMarkDto/isMix`.
+            internal var isMix: Swift.Bool
+            /// Creates a new `MixMarkDto`.
+            ///
+            /// - Parameters:
+            ///   - trackIds:
+            ///   - isMix:
+            internal init(
+                trackIds: [Swift.String],
+                isMix: Swift.Bool
+            ) {
+                self.trackIds = trackIds
+                self.isMix = isMix
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case trackIds
+                case isMix
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixMarkedDto`.
+        internal struct MixMarkedDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixMarkedDto/changed`.
+            internal var changed: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/MixMarkedDto/more`.
+            internal var more: [Swift.String]
+            /// Creates a new `MixMarkedDto`.
+            ///
+            /// - Parameters:
+            ///   - changed:
+            ///   - more:
+            internal init(
+                changed: [Swift.String],
+                more: [Swift.String]
+            ) {
+                self.changed = changed
+                self.more = more
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case changed
+                case more
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/MixPageDto`.
+        internal struct MixPageDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MixPageDto/total`.
+            internal var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/MixPageDto/tracks`.
+            internal var tracks: [Components.Schemas.TrackDto]
+            /// Creates a new `MixPageDto`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - tracks:
+            internal init(
+                total: Swift.Int32,
+                tracks: [Components.Schemas.TrackDto]
+            ) {
+                self.total = total
+                self.tracks = tracks
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case total
+                case tracks
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/MusicFolderDto`.
         internal struct MusicFolderDto: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/id`.
@@ -2454,6 +2523,41 @@ extension Components {
                 case bpmSource
                 case valence
                 case energy
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto`.
+        internal struct TrackFileInfoDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/fileName`.
+            internal var fileName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/sizeInBytes`.
+            internal var sizeInBytes: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/audioMd5`.
+            internal var audioMd5: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TrackFileInfoDto/folder`.
+            internal var folder: Swift.String?
+            /// Creates a new `TrackFileInfoDto`.
+            ///
+            /// - Parameters:
+            ///   - fileName:
+            ///   - sizeInBytes:
+            ///   - audioMd5:
+            ///   - folder:
+            internal init(
+                fileName: Swift.String,
+                sizeInBytes: Swift.Int64,
+                audioMd5: Swift.String? = nil,
+                folder: Swift.String? = nil
+            ) {
+                self.fileName = fileName
+                self.sizeInBytes = sizeInBytes
+                self.audioMd5 = audioMd5
+                self.folder = folder
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case fileName
+                case sizeInBytes
+                case audioMd5
+                case folder
             }
         }
         /// - Remark: Generated from `#/components/schemas/TrackKeyDto`.

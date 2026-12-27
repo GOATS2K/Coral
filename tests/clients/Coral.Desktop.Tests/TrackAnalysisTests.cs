@@ -37,6 +37,35 @@ public class TrackAnalysisTests
     private static List<string> Labels(IReadOnlyList<MenuEntry> menu) => menu.Select(m => m.IsSeparator ? "—" : m.Label).ToList();
 
     [Fact]
+    public async Task TrackDetails_ShowTheFormatAtOnce_AndTheRestWhenTheServerAnswers()
+    {
+        var shell = Start();
+        var track = Bare with { Format = new AudioFormatDto { Codec = "opus", Bitrate = 1411, SampleRate = 22050, Channels = 1 } };
+        var answer = new TaskCompletionSource<TrackFileInfoDto>();
+        _api.TrackFileInfo(track.Id, Arg.Any<CancellationToken>()).Returns(answer.Task);
+        shell.ShowTrackDetails(track);
+        var details = Assert.IsType<TrackDetailsDialog>(shell.Modal);
+        DetailRow[] format = [new("Format", "Opus · Lossy"), new("Bitrate", "1,411 kbps"), new("Sample rate", "22.05kHz"), new("Channels", "Mono")];
+        Assert.Equal(format, details.FileRows);
+        Assert.Empty(details.FileNames);
+
+        answer.SetResult(new TrackFileInfoDto { FileName = "a.opus", SizeInBytes = 3_240_000 });
+        for (var i = 0; i < 100 && details.File is null; i++) await Task.Delay(10);
+        Assert.Equal([.. format, new DetailRow("Size", "3.2 MB")], details.FileRows);
+        // No MD5, and no folder for a user who is no admin
+        Assert.Equal([new DetailRow("Filename", "a.opus")], details.FileNames);
+    }
+
+    [Fact]
+    public void TrackDetails_WithNothingKnownOfTheFile_HaveNoFileList()
+    {
+        _api.TrackFileInfo(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<TrackFileInfoDto>(new HttpRequestException("gone")));
+        var shell = Start();
+        shell.ShowTrackDetails(Bare with { Format = new AudioFormatDto { Bitrate = 0, SampleRate = 0 } });
+        Assert.False(Assert.IsType<TrackDetailsDialog>(shell.Modal).HasFile);
+    }
+
+    [Fact]
     public void TheSettingsStartOffWithCamelot()
     {
         var info = Start().TrackInfo;
@@ -175,7 +204,7 @@ public class TrackAnalysisTests
         Assert.Equal(percent, MusicalKey.ScalePercent(value));
 
     [Fact]
-    public async Task TrackDetailsIsInTheTrackAndPlayerMenusAndOpensWithoutARequest()
+    public async Task TrackDetailsIsInTheTrackAndPlayerMenusAndAsksOnlyForTheFile()
     {
         var shell = Start();
         await shell.LoadSidebar(); // signs in as an admin, so Analyse again shows
@@ -196,8 +225,9 @@ public class TrackAnalysisTests
         Assert.Same(t, d.Track);
         // The notation at the time it opened orders the key.
         Assert.Equal("A minor · 8A", d.Rows[0].Value);
-        // No request: no API call that returns a Task (Resolve only builds the cover's URL).
-        Assert.DoesNotContain(_api.ReceivedCalls(), c => typeof(Task).IsAssignableFrom(c.GetMethodInfo().ReturnType));
+        // Of the calls that return a Task (Resolve only builds the cover's URL)
+        Assert.Equal([nameof(ICoralApi.TrackFileInfo)], _api.ReceivedCalls().Select(c => c.GetMethodInfo())
+            .Where(m => typeof(Task).IsAssignableFrom(m.ReturnType)).Select(m => m.Name));
     }
 
     [Fact]

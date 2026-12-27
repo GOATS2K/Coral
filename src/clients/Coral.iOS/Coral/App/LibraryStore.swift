@@ -41,6 +41,8 @@ final class LibraryStore: Sendable {
         case hidden(Set<String>)
         /// One track was hidden, or is recommended again.
         case hide(String, Bool)
+        /// The tracks in Mixes (nil: none are saved).
+        case mixes([Track]?)
         /// Sign out: the hidden tracks go.
         case clearHidden
     }
@@ -66,6 +68,8 @@ final class LibraryStore: Sendable {
         var pinned: Set<String> = []
         /// The tracks hidden from recommendations.
         var hidden: Set<String> = []
+        /// nil when no list was saved.
+        var mixes: [Track]?
     }
 
     /// For tests: what the writes did.
@@ -220,6 +224,7 @@ final class LibraryOwner {
             position INTEGER NOT NULL, entry BLOB NOT NULL, PRIMARY KEY (playlist_id, entry_id));
         CREATE TABLE IF NOT EXISTS pinned_cover (path TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS hidden_track (track_id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS library_mix (track_id TEXT PRIMARY KEY, position INTEGER NOT NULL, track BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS library_value (key TEXT PRIMARY KEY, value BLOB NOT NULL);
         INSERT OR IGNORE INTO store_version (store, version) VALUES ('library', 1);
         """
@@ -274,6 +279,9 @@ final class LibraryOwner {
             }
             l.pinned = Set(try db.query("SELECT path FROM pinned_cover") { $0.text(0) ?? "" })
             l.hidden = try hidden(db)
+            if try value("mixes_saved", db) != nil {
+                l.mixes = try db.query("SELECT track FROM library_mix ORDER BY position") { s in s.blob(0).flatMap { SavedJSON.decode(Track.self, from: $0) } }.compactMap { $0 }
+            }
         } catch {
             log.error("load failed: \(String(describing: error), privacy: .public)")
         }
@@ -393,6 +401,10 @@ final class LibraryOwner {
             try db.run("INSERT OR IGNORE INTO hidden_track (track_id) VALUES (?)", .text(id))
         case .hide(let id, false):
             try db.run("DELETE FROM hidden_track WHERE track_id = ?", .text(id))
+        case .mixes(let list):
+            try sync((list ?? []).enumerated().map { (id: $0.element.id, position: $0.offset, blob: try encoder.encode($0.element)) },
+                     table: "library_mix", key: "track_id", column: "track", db)
+            try setValue("mixes_saved", list.map { _ in Data([1]) }, db)
         case .clearHidden:
             try db.exec("DELETE FROM hidden_track")
         case .clearPlaylists:

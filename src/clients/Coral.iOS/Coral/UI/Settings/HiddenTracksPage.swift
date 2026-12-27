@@ -9,6 +9,8 @@ struct HiddenTracksPage: View {
     @State private var items: [ExcludedTrack]?
     @State private var failed = false
 
+    init(items: [ExcludedTrack]? = nil) { _items = State(initialValue: items) }
+
     var body: some View {
         // A title this long reads inline (as iOS Settings' long titles do) rather than cut off as a large title.
         SettingsPage(largeTitle: false) {
@@ -57,22 +59,25 @@ struct HiddenTracksPage: View {
 private struct HiddenTrackRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
+    @Environment(\.dynamicTypeSize) private var typeSize
     let entry: ExcludedTrack
     var last = false
 
     var body: some View {
         let t = entry.track
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Cover(url: app.api?.url((entry.artworks ?? app.catalog.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(t.title).font(.body).lineLimit(1)
-                    Text(t.artistLine).font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+            LargeTextStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Cover(url: app.api?.url((entry.artworks ?? app.catalog.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(t.title).font(.body).lineLimit(1)
+                        Text(t.artistLine).font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
                 PillButton(title: "Recommend again") { app.recommendations.recommendAgain(t, player: player) }
-                    .fixedSize()
+                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                     .opacity(app.reachability.offline ? 0.4 : 1)
                     .accessibilityLabel("Recommend \(t.title) again")
             }

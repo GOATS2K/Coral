@@ -11,6 +11,7 @@ using Coral.Services.LastFm;
 using Coral.TestProviders;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -43,7 +44,11 @@ public class ScrobbleWorkerTests(DatabaseFixture fixture) : TransactionTestBase(
         public void Dispose() { }
     }
 
-    private CoralDbContext NewContext() => new(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite(TestDatabase.Context.Database.GetDbConnection()).Options);
+    /// <summary>Set for a started worker: each context then opens its own connection, as two threads can't use one.</summary>
+    private string? _shared;
+
+    private CoralDbContext NewContext() => new(new DbContextOptionsBuilder<CoralDbContext>()
+        .UseSqlite(_shared == null ? TestDatabase.Context.Database.GetDbConnection() : new SqliteConnection(_shared)).Options);
 
     /// <summary>The worker's work, once. A new worker is what a restart leaves.</summary>
     private Task Run(bool restarted = false)
@@ -508,6 +513,10 @@ public class ScrobbleWorkerTests(DatabaseFixture fixture) : TransactionTestBase(
     public async Task TheWorker_WakesForAPlay_AndStops()
     {
         var user = await Connected("alice");
+        _shared = $"Data Source=scrobbles-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        using var open = new SqliteConnection(_shared); // the database lives as long as this
+        open.Open();
+        ((SqliteConnection)TestDatabase.Context.Database.GetDbConnection()).BackupDatabase(open);
         await _worker!.StartAsync(default);
         await Task.Delay(100);
         await Play(user, TestDatabase.Believe, Now);

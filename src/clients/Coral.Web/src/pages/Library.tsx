@@ -180,7 +180,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
         })}
       </div>
       </PickList.Provider>
-      {list.length > n && <button className="pill text showmore" onClick={() => setN(n + recsMore)}>Show more</button>}
+      {list.length > n && <button className="link showmore" onClick={() => setN(n + recsMore)}>Show more</button>}
     </section>
   )
 }

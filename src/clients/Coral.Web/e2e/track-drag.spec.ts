@@ -235,3 +235,40 @@ test('a mix: known tunes go, the others don’t, and the time field takes the mo
   await expect(field).toBeFocused()
   expect(sent).toHaveLength(1)
 })
+
+test('the open playlist takes tracks between its rows, and at the end elsewhere on the page', { tag: '@firefox' }, async ({ page }) => {
+  await page.goto(`/albums/${lowTide.id}`)
+  await row(page, 2).dblclick()
+  const player = page.getByRole('region', { name: 'Player' })
+  await player.getByRole('button', { name: 'Pause' }).click()
+  await night(page).click()
+  const own = page.locator('.own-rows .tr')
+  await expect(own).toHaveCount(1)
+  const line = page.locator('.drop-line')
+
+  // Above the first row's middle: before it
+  await drag(page, player.locator('.title'), own.first())
+  const b = (await own.first().boundingBox())!
+  await page.mouse.move(b.x + 200, b.y + 8, { steps: 3 })
+  await expect(line).toHaveAttribute('style', 'top: 0%;')
+  await page.mouse.up()
+  await expect(own).toHaveCount(2)
+  await expect(own.first()).toHaveAccessibleName('Low Tide 2')
+  await expect(line).toHaveCount(0)
+  await expect(status(page)).toContainText('Added to Night Drive')
+  await status(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(own).toHaveCount(1)
+  await expect(own.first()).toHaveAccessibleName('Low Tide 1')
+
+  // Over the title: at the end
+  await drag(page, player.locator('.title'), page.locator('.hero h1'))
+  await expect(line).toHaveAttribute('style', 'top: 100%;')
+  await page.mouse.up()
+  await expect(own.nth(1)).toHaveAccessibleName('Low Tide 2')
+
+  // Its own rows aren't added again
+  await drag(page, own.nth(1), own.first())
+  await expect(line).toHaveCount(0)
+  await page.mouse.up()
+  await expect(own).toHaveCount(2)
+})

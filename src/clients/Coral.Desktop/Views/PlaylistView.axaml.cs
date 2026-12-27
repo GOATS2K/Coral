@@ -144,6 +144,24 @@ public partial class PlaylistView : UserControl
         _edgeScroll.Stop();
     }
 
+    /// <summary>Tracks from elsewhere are over the page (<see cref="FileDrag"/>): the line marks where they go. Away from the list that is its end.</summary>
+    internal int ShowDrop(double y)
+    {
+        UpdateSlot(y);
+        if (_slot is { } slot) return slot;
+        var count = Vm?.Tracks.Count ?? 0;
+        ShowLine(_rows.Bounds.Height);
+        return count;
+    }
+
+    internal void HideDrop() => _line.IsVisible = false;
+
+    private void ShowLine(double y)
+    {
+        _line.Margin = new Thickness(12, Math.Max(0, y - 1), 12, 0);
+        _line.IsVisible = Vm is { Tracks.Count: > 0 };
+    }
+
     /// <summary>The gap the pointer is nearest (row midpoints), or none when it's above or below the list.</summary>
     private void UpdateSlot(double y)
     {
@@ -169,8 +187,7 @@ public partial class PlaylistView : UserControl
             }
         }
         _slot = slot;
-        _line.Margin = new Thickness(12, Math.Max(0, lineY - 1), 12, 0);
-        _line.IsVisible = true;
+        ShowLine(lineY);
     }
 
     /// <summary>While dragging near the top or bottom of the page, it scrolls (faster the nearer the edge).</summary>

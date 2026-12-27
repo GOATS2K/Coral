@@ -287,8 +287,10 @@ function playlistRoutes(): Routes {
     ['GET', /^\/api\/playlists\/([^/]+)$/, (m) => found(m[1]) ? { json: p } : { status: 404 }],
     ['POST', /^\/api\/playlists\/([^/]+)\/tracks$/, (m, body) => {
       if (!found(m[1])) return { status: 404 }
-      const { trackIds } = body as S['AddPlaylistTracksRequest']
-      p.tracks.push(...trackIds.map((id, i) => entry(id, p.tracks.length + i)))
+      const { trackIds, position } = body as S['AddPlaylistTracksRequest']
+      const at = position ?? p.tracks.length
+      p.tracks.splice(at, 0, ...trackIds.map((id) => entry(id, at)))
+      p.tracks.forEach((t, i) => { t.position = i })
       return { json: settle(p) }
     }],
     ['DELETE', /^\/api\/playlists\/([^/]+)\/tracks\/([^/]+)$/, (m) => {

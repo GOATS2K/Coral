@@ -80,6 +80,10 @@ public interface ICoralApi
     /// <summary>"Don’t recommend this track".</summary>
     Task ExcludeTrack(Guid trackId, CancellationToken ct = default);
     Task<MixListDto> Mixes(CancellationToken ct = default);
+    /// <summary>Every track in Mixes, longest first.</summary>
+    Task<IReadOnlyList<TrackDto>> MixTracks(CancellationToken ct = default);
+    /// <summary>Puts tracks in Mixes or takes them out. Their tracklists stay stored.</summary>
+    Task MarkMixes(IReadOnlyList<Guid> trackIds, bool isMix, CancellationToken ct = default);
     Task<MixDto> Mix(Guid trackId, CancellationToken ct = default);
     Task MakeTracklists(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     Task FindTracksAgain(Guid trackId, CancellationToken ct = default);
@@ -523,6 +527,23 @@ public sealed class CoralApi : ICoralApi
         Send(() => new HttpRequestMessage(HttpMethod.Put, $"api/recommendations/excluded-tracks/{trackId}"), ct);
 
     public Task<MixListDto> Mixes(CancellationToken ct = default) => Get<MixListDto>("api/mixes", ct);
+
+    public async Task<IReadOnlyList<TrackDto>> MixTracks(CancellationToken ct = default)
+    {
+        List<TrackDto> all = [];
+        while (true)
+        {
+            var page = await Get<MixPageDto>($"api/mixes/tracks?offset={all.Count}&limit=600", ct);
+            all.AddRange(page.Tracks);
+            if (page.Tracks.Count == 0 || all.Count >= page.Total) return all;
+        }
+    }
+
+    public Task MarkMixes(IReadOnlyList<Guid> trackIds, bool isMix, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Put, "api/mixes/tracks")
+        {
+            Content = JsonContent.Create(new MixMarkDto { TrackIds = trackIds, IsMix = isMix }, options: Json),
+        }, ct);
 
     public Task<MixDto> Mix(Guid trackId, CancellationToken ct = default) => Get<MixDto>($"api/mixes/{trackId}", ct);
 

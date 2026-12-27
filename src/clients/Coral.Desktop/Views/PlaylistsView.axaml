@@ -8,14 +8,14 @@
              x:DataType="vm:PlaylistsPageViewModel">
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Playlists" Margin="0,0,0,24" />
-    <!-- Favourites / Recently played / Tracks: 80px tiles. Tracks only with the rail: the sidebar has its row. -->
-    <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,48">
+    <!-- Favourites / Recently played / Tracks / Mixes: 80px tiles, 16 apart. Tracks and Mixes only with the rail: the sidebar has their rows. -->
+    <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,32">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:LibraryCard">
-          <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+          <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,16" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
           <Button.IsVisible>
             <MultiBinding Converter="{x:Static BoolConverters.Or}">

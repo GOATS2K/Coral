@@ -825,13 +825,13 @@ The Discography page is gone: its old address opens the artist page.
 The tracks the server counts as mixes: 30 minutes or longer, and what the user added.
 - The h1 and "363 mixes" (13, as on Tracks). Then "Find in mixes" (title, artist and album) at the left, and the pills All and With a tracklist at the right (phones: under the field).
 - **Sort:** Recently added (the default), Longest, Title, Artist. Recently added is the album's date, as on Albums.
-- **Rows:** the 52px cover row. After the artist: "38 of 41 tracks known", which opens the tracklist, "Finding the tracks" while Coral looks, or "Make a tracklist". A long artist is cut, never what follows it.
+- **Rows:** the 52px cover row. After the artist: "38 of 41 tracks known", which opens the tracklist, "Finding the tracks" while Coral looks, "No tracks found", or "Make a tracklist". A long artist is cut, never what follows it.
 - **Track menus** have Remove from Mixes for a track in Mixes, and Add to Mixes for another one over 15 minutes. The toast has Undo.
 
 ### Mix page
 
 A long track can have a tracklist. Its page is like the album page: `/mixes/<track>` on the web.
-- **Header:** the cover, the title and the artist as on an album. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
+- **Header:** the cover, the title and the artist as on an album; the artist opens the artist page. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
 - **Rows:** the 52px row with the start time first (64 wide, 13px secondary, tabular), a 40px cover, the title and artist, then key and BPM when they are on. A click on the time edits it: Enter saves, Esc leaves, the arrows move it by a second, with Shift by ten.
   - "ID - ID" stands for a tune nobody knows, in the secondary colour, with no cover.
   - "w/" stands in place of the time for a tune played over the one before.

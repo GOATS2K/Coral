@@ -58,3 +58,10 @@ test('the spinner turns while Coral looks', async ({ page, server }) => {
   await expect(spinner).toBeVisible()
   expect(await spinner.evaluate((el) => el.getAnimations().map((a) => a.playState))).toEqual(['running'])
 })
+
+test('the artist in the mix’s header opens the artist', async ({ page, server }) => {
+  server.mix = mixOf([tune(0, { track: tuneTracks[0] })])
+  await page.goto(`/mixes/${mixTrack.id}`)
+  await page.locator('.meta .by').getByRole('link', { name: mixTrack.artists[0].name }).click()
+  await expect(page).toHaveURL(`/artists/${mixTrack.artists[0].id}`)
+})

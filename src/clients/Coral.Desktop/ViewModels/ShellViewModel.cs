@@ -634,6 +634,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand] private void GoAlbums() => Navigate(new AlbumsPageViewModel(this));
     [RelayCommand] private void GoFavourites() => Navigate(new FavouritesPageViewModel(this));
     [RelayCommand] private void GoRecentlyPlayed() => Navigate(new RecentlyPlayedPageViewModel(this));
+    [RelayCommand] private void GoMixes() => Navigate(new MixesPageViewModel(this));
     [RelayCommand] private void GoTracks() => Navigate(new TracksPageViewModel(this));
     [RelayCommand] private void OpenSidebarPlaylist(SidebarPlaylist p) => OpenPlaylist(p.Playlist.Id, p.Name);
     public void OpenPlaylist(Guid id, string name) => Navigate(new PlaylistPageViewModel(this, id, name));

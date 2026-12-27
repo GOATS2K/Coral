@@ -17,7 +17,7 @@
         <Grid Classes="headText" RowDefinitions="Auto,*,Auto">
           <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
             <TextBlock Classes="hero" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" />
-            <TextBlock Text="{Binding ArtistLine}" FontSize="17" LineHeight="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Name="ArtistLink" Classes="link" Text="{Binding ArtistLine}" HorizontalAlignment="Left" FontSize="17" LineHeight="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" LineHeight="18" />
           </StackPanel>
           <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">

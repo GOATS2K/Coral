@@ -25,6 +25,14 @@ public sealed partial class ShellViewModel
     /// <summary>What the searches found that ended while the app ran, until the user has seen it.</summary>
     private readonly Dictionary<Guid, MixFound> _found = [];
     private HashSet<Guid> _offered = [];
+    /// <summary>The tracks in Mixes; null until the first answer.</summary>
+    private HashSet<Guid>? _inMixes;
+    private Task<IReadOnlyList<TrackDto>>? _mixTracks;
+    private int _mixTracksVersion;
+    /// <summary>How many tunes each tracklist has, for the rows that show it.</summary>
+    private readonly Dictionary<Guid, MixFound> _counts = [];
+    private readonly HashSet<Guid> _toCount = [];
+    private bool _counting;
 
     /// <summary>A tracklist was made, changed or removed, or the offers changed.</summary>
     public event Action? MixesChanged;
@@ -39,6 +47,61 @@ public sealed partial class ShellViewModel
 
     public MixFound? MixFoundIn(Guid trackId) => _found.GetValueOrDefault(trackId);
 
+    /// <summary>Every track in Mixes, loaded once and again when the library or Mixes changed.</summary>
+    internal Task<IReadOnlyList<TrackDto>> MixTracks()
+    {
+        if (_mixTracks is { IsFaulted: false, IsCanceled: false } known && _mixTracksVersion == LibraryVersion) return known;
+        _mixTracksVersion = LibraryVersion;
+        return _mixTracks = Api!.MixTracks();
+    }
+
+    /// <summary>After a mix's artist: its tracklist, or making one.</summary>
+    internal ArtistLink MixLink(SimpleTrackDto t)
+    {
+        var before = t.ArtistLine().Length > 0 ? " · " : "";
+        return _mixes.ContainsKey(t.Id) ? new(TracklistText(t.Id), before, () => OpenMix(t.Id))
+            : new("Make a tracklist", before, () => MakeTracklists([t.Id]).Forget());
+    }
+
+    private string TracklistText(Guid trackId)
+    {
+        var state = MixStateOf(trackId);
+        if (state is MixState.Searching or MixState.Waiting or MixState.Learning) return "Finding the tracks";
+        if (_counts.TryGetValue(trackId, out var count))
+            return count.Total == 0 ? "No tracks found" : $"{count.Known} of {ModelExtensions.Count(count.Total, "track")} known";
+        if (state == MixState.Ready && _toCount.Add(trackId)) CountTunes().Forget();
+        return "Tracklist";
+    }
+
+    /// <summary>One tracklist after another; each shows on its row when it comes.</summary>
+    private async Task CountTunes()
+    {
+        if (_counting || Api is not { } api) return;
+        _counting = true;
+        try
+        {
+            // The rows that asked are still being made
+            await Task.Yield();
+            while (_toCount.Count > 0)
+            {
+                var id = _toCount.First();
+                var mix = await api.Mix(id);
+                _toCount.Remove(id);
+                _counts[id] = MixFound.Of(mix);
+                MixesChanged?.Invoke();
+            }
+        }
+        catch (CoralApiException e)
+        {
+            _toCount.Clear();
+            Console.Error.WriteLine($"[Coral] tracklist counts: {e.Message}");
+        }
+        finally
+        {
+            _counting = false;
+        }
+    }
+
     /// <summary>After sign-in, and when the server tells of a change. A failure leaves what is known.</summary>
     public async Task LoadMixes()
     {
@@ -49,6 +112,8 @@ public sealed partial class ShellViewModel
             var ended = list.Mixes.Where(m => m.State == MixState.Ready && MixStateOf(m.TrackId) == MixState.Searching).Select(m => m.TrackId).ToList();
             _mixes = list.Mixes.ToDictionary(m => m.TrackId);
             _offered = list.Suggested.ToHashSet();
+            var moved = _inMixes?.SetEquals(list.InMixes) == false;
+            _inMixes = list.InMixes.ToHashSet();
             foreach (var id in _found.Keys.Where(id => MixStateOf(id) != MixState.Ready).ToList()) _found.Remove(id);
             try
             {
@@ -58,6 +123,8 @@ public sealed partial class ShellViewModel
             {
                 MixesChanged?.Invoke();
             }
+            // The Mixes page and the artist pages list other tracks now
+            if (moved) LibraryChanged();
         }
         catch (CoralApiException e)
         {
@@ -96,12 +163,17 @@ public sealed partial class ShellViewModel
         _mixes = [];
         _found.Clear();
         _offered = [];
+        _inMixes = null;
+        _mixTracks = null;
+        _counts.Clear();
+        _toCount.Clear();
         _saved = null;
         Player.Mix = null;
     }
 
     internal async Task MixChanged(Guid trackId)
     {
+        _counts.Remove(trackId);
         await LoadMixes();
         if (Player.Mix?.Track.Id == trackId) await LoadPlayingMix(again: true);
         if (CurrentPage is MixPageViewModel page && page.Id == trackId) await page.Refresh();
@@ -153,6 +225,12 @@ public sealed partial class ShellViewModel
         : t.DurationInSeconds > MinMixSeconds ? new("Make a tracklist", Icons.Sparkle, () => MakeTracklists([t.Id]).Forget()) { Greyed = Offline }
         : null;
 
+    /// <summary>What the server doesn't count as a mix can be added, over 15 minutes.</summary>
+    private MenuEntry? MixesEntry(SimpleTrackDto t) =>
+        _inMixes?.Contains(t.Id) == true ? new("Remove from Mixes", Icons.Minimize, () => MarkMix(t, false).Forget()) { Greyed = Offline }
+        : t.DurationInSeconds > MinMixSeconds ? new("Add to Mixes", Icons.Plus, () => MarkMix(t, true).Forget()) { Greyed = Offline }
+        : null;
+
     /// <summary>The mix's own page: the track's menu, then what to do with its tracklist.</summary>
     private IReadOnlyList<MenuEntry> MixMenu(MixDto mix) =>
     [
@@ -163,6 +241,14 @@ public sealed partial class ShellViewModel
     ];
 
     // MARK: Changes
+
+    /// <summary>Puts a track in Mixes or takes it out, with Undo. Its tracklist stays stored.</summary>
+    private Task MarkMix(SimpleTrackDto t, bool isMix, bool undo = false) => Guarded(async () =>
+    {
+        await Api!.MarkMixes([t.Id], isMix);
+        await LoadMixes();
+        if (!undo) ShowToast(new ToastViewModel(AlbumArt(t.Album.Id), isMix ? "Added to Mixes" : "Removed from Mixes", () => MarkMix(t, !isMix, undo: true)));
+    }, failed: "Can’t change Mixes. Try again.");
 
     /// <summary>Coral looks for the tunes. One mix opens its page, where the work shows.</summary>
     public Task MakeTracklists(IReadOnlyList<Guid> trackIds) => Guarded(async () =>
@@ -305,7 +391,7 @@ public sealed partial class MixPageViewModel : PageViewModel
 
     public override bool HasSkeleton => true;
     public override bool ShowsLibrary => true;
-    public override NavSection Section => NavSection.Albums;
+    public override NavSection Section => NavSection.Mixes;
     public override Uri? LightingCover => Mix is { } m ? Shell.AlbumArt(m.Track.Album.Id, "Medium") : null;
     public override string Heading => "Tracklist";
 
@@ -393,6 +479,16 @@ public sealed partial class MixPageViewModel : PageViewModel
     {
         if (Playing) Shell.Player.Toggle();
         else if (Mix is { } mix) Shell.PlayMix(mix, 0);
+    }
+
+    /// <summary>The artist line, as on an album: one artist opens, more can be chosen from.</summary>
+    [RelayCommand]
+    private void OpenArtist()
+    {
+        if (Mix is not { } mix) return;
+        var main = mix.Track.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
+        Shell.ChooseArtist((main.Count > 0 ? main : mix.Track.Artists)
+            .Select(a => new SimpleArtistDto { Id = a.Id, Name = a.Name, Favorited = a.Favorited }).Where(a => !a.IsVariousArtists()).ToList());
     }
 
     [RelayCommand] private void FindAgain() => Shell.FindAgain(Id).Forget();

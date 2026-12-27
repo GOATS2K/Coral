@@ -165,6 +165,7 @@ public sealed partial class ShellViewModel
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
         if (EditTagsEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t]), null, AlbumArt(t.Album.Id, "Original")) is { } edit) menu.Add(edit);
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseTrack(t).Forget()));
+        if (MixesEntry(t) is { } mixes) menu.Add(mixes);
         menu.Add(RecommendEntry(t));
         if (inQueue)
         {
@@ -530,14 +531,18 @@ public sealed partial class ShellViewModel
                 var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
                 if (list.Count > 0) Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id), p.Id);
                 break;
+            case TrackTarget t:
+                Play([t.Track], 0, null);
+                break;
         }
     });
 
-    /// <summary>Whether playback started from this album or playlist (its card's play circle then shows pause).</summary>
-    public bool IsPlayingFrom(MenuTarget? target) => Player.Context is { } c && target switch
+    /// <summary>Whether playback started from this album or playlist, or the mix plays (its card's play circle then shows pause).</summary>
+    public bool IsPlayingFrom(MenuTarget? target) => target switch
     {
-        AlbumTarget a => c.Kind == PlaybackContextKind.Album && c.Id == a.Id,
-        PlaylistTarget p => c.Kind == PlaybackContextKind.Playlist && c.Id == p.Id,
+        AlbumTarget a => Player.Context is { Kind: PlaybackContextKind.Album } c && c.Id == a.Id,
+        PlaylistTarget p => Player.Context is { Kind: PlaybackContextKind.Playlist } c && c.Id == p.Id,
+        TrackTarget t => Player.Current?.Track.Id == t.Track.Id,
         _ => false,
     };
 

@@ -1,6 +1,19 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { andList } from '../lib/format'
 import * as I from './icons'
+
+/** The artist line of a header: one artist is a link, more open the chooser. */
+export function ArtistsLine({ artists }: { artists: { id: string; name: string }[] }) {
+  const [open, setOpen] = useState(false)
+  if (artists.length < 2) return <span className="by">{artists.map((a) => <Link key={a.id} to={`/artists/${a.id}`}>{a.name}</Link>)}</span>
+  return (
+    <>
+      <button className="by link" aria-haspopup="dialog" onClick={() => setOpen(true)}>{andList(artists.map((a) => a.name))}</button>
+      {open && <ArtistChooser artists={artists} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
 
 /**
  * Album artist chooser: a centred 400px dialog listing the album's artists. A native modal <dialog>, so

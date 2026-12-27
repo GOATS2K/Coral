@@ -38,7 +38,7 @@ final class Tracklists {
     func has(_ id: String) -> Bool { listed[id] != nil || mixes[id] != nil }
 
     /// The mix itself, also before its tracklist is there: it is a track in Mixes.
-    func track(_ id: String) -> Track? { mixes[id].map { Track($0.track) } ?? app?.mixes.list?.first { $0.id == id } }
+    func track(_ id: String) -> Track? { mixes[id].map { Track($0.track) } ?? app?.mixes.byId[id] }
 
     /// The launch's saved tracklists. One loaded since stays.
     func apply(saved: [String: Mix]) {

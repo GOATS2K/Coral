@@ -40,6 +40,16 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertFalse(tracklists.has(id))
     }
 
+    /// The mix shows on its page before its tracklist is there, and goes when it is removed from Mixes.
+    func testTheMixItselfComesFromMixes() async {
+        XCTAssertNil(tracklists.track(id))
+        app.mixes.design([Track(mix.track)])
+        XCTAssertEqual(tracklists.track(id)?.title, "Summer Mix")
+        XCTAssertNil(tracklists.track("other"))
+        app.mixes.design([])
+        XCTAssertNil(tracklists.track(id))
+    }
+
     func testAnOlderServerHasNone() async {
         await tracklists.load(id)
         server.refuse("Mixes", 404)

@@ -544,7 +544,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   - The mini player and the scrolled bar show "Artist · Mix".
 - **Tune row** (here and on the mix's page): 64pt, the start time (footnote, monospaced digits; "w/" for a tune over the one
   before), a 44pt cover (radius 8), the title (body) over the artist (subheadline). The playing one has the bars and the accent.
-  At the accessibility sizes the title goes under the time and the cover.
+  In one mix every row's time column is as wide as the mix's longest time ("1:05:15"), so the covers, titles and hairlines
+  line up. At the accessibility sizes the title goes under the time and the cover.
 
 ### Queue
 - Opened from "See all" on Up next. The queue's mosaic heads the list and scrolls away. Then a frosted 91pt bar

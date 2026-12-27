@@ -91,13 +91,13 @@ struct MixPage: View {
     }
 
     private func rows(_ mix: Mix) -> some View {
-        let lines = MixTracklist(trackId: id, tunes: mix.tunes).lines
+        let list = MixTracklist(trackId: id, tunes: mix.tunes), lines = list.lines
         let playing = player.playingMix?.trackId == id ? Set(player.mix.tunes.map(\.id)) : []
         return LazyVStack(spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, tune in
                 let doubled = i + 1 < lines.count && lines[i + 1].over
                 HStack(spacing: 4) {
-                    MixTuneRow(tune: tune, playing: playing.contains(tune.id), played: false, line: !doubled) {
+                    MixTuneRow(tune: tune, playing: playing.contains(tune.id), played: false, line: !doubled, lastStart: list.lastStart) {
                         if let track, !app.explainGreyed(track) { play(track, from: Double(tune.start)) }
                     }
                     if let track = tune.track { menu(tune, Track(track)) }

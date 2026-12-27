@@ -19,6 +19,8 @@ struct MixTracklist: Equatable {
     let steps: [MixTune]
     /// Every line in order, each "w/" line after the one it plays over.
     let lines: [MixTune]
+    /// The start of the last line: the longest time the list shows.
+    var lastStart: Int32 { lines.last?.start ?? 0 }
     private var overs: [MixTune] { lines.filter(\.over) }
 
     /// Nil without lines.

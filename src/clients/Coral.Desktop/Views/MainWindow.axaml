@@ -24,6 +24,7 @@
     <DataTemplate DataType="vm:PlaylistPageViewModel"><v:PlaylistView /></DataTemplate>
     <DataTemplate DataType="vm:FavouritesPageViewModel"><v:FavouritesView /></DataTemplate>
     <DataTemplate DataType="vm:RecentlyPlayedPageViewModel"><v:RecentlyPlayedView /></DataTemplate>
+    <DataTemplate DataType="vm:MixesPageViewModel"><v:MixesView /></DataTemplate>
     <DataTemplate DataType="vm:TracksPageViewModel"><v:TracksView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistsPageViewModel"><v:ArtistsView /></DataTemplate>
     <DataTemplate DataType="vm:AlbumsPageViewModel"><v:AlbumsView /></DataTemplate>
@@ -89,6 +90,9 @@
               </Button>
               <Button AutomationProperties.Name="Artists" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Person}" /><TextBlock Text="Artists" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button AutomationProperties.Name="Mixes" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Mixes}}" Command="{Binding GoMixesCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Waveform}" /><TextBlock Text="Mixes" VerticalAlignment="Center" /></StackPanel>
               </Button>
               <Button AutomationProperties.Name="Albums" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" VerticalAlignment="Center" /></StackPanel>

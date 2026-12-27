@@ -28,7 +28,8 @@ const useWithTracklist = () => {
 function Known({ id }: { id: string }) {
   const mix = useMix(id).data
   if (!mix) return <Link to={`/mixes/${id}`}>Tracklist</Link>
-  const text = mix.state === 'Ready' ? `${knownTunes(mix.tunes)} of ${plural(mix.tunes.length, 'track')} known` : 'Finding the tracks'
+  const text = ['Searching', 'Waiting', 'Learning'].includes(mix.state) ? 'Finding the tracks'
+    : mix.state !== 'Ready' ? 'Tracklist' : !mix.tunes.length ? 'No tracks found' : `${knownTunes(mix.tunes)} of ${plural(mix.tunes.length, 'track')} known`
   return <Link to={`/mixes/${id}`} onClick={(e) => e.stopPropagation()}>{text}</Link>
 }
 

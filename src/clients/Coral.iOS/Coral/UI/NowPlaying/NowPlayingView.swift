@@ -339,7 +339,7 @@ struct NowPlayingView: View {
                         .accessibilityIdentifier("np-title")
                         HStack(spacing: 6) {
                             if v.maybe {
-                                MaybePill(confirm: v.confirms.map { id in { withAnimation(Theme.ease) { player.mix.confirm(id) } } })
+                                MaybePill(confirm: v.confirms.map { id in { withAnimation(Theme.ease) { if let mix = player.playingMix { app.tracklists.confirm(id, in: mix.trackId) } } } })
                             }
                             // The mix's name is at the top. "ID - ID" has no artist: the empty line keeps the controls still.
                             artistLink(Text(v.detail.isEmpty ? " " : v.detail).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), showing?.artists ?? [])

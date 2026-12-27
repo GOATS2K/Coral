@@ -3,8 +3,8 @@ import XCTest
 
 final class MixTracklistTests: XCTestCase {
     private let list = MixTracklist(trackId: "mix", tunes: [
-        MixTune(start: 0, title: "One"), MixTune(start: 100, title: "Two"),
-        MixTune(start: 130, title: "Over Two", over: true), MixTune(start: 200),
+        MixDesign.tune(0, "One"), MixDesign.tune(100, "Two"),
+        MixDesign.tune(130, "Over Two", over: true), MixDesign.tune(200),
     ])
 
     func testNextGoesFromTuneToTuneAndSkipsTunesPlayedOver() {
@@ -33,17 +33,6 @@ final class MixTracklistTests: XCTestCase {
         XCTAssertEqual(list.tunes(at: 205).map(\.name), ["ID - ID"])
     }
 
-    @MainActor func testAConfirmedMaybeStaysConfirmed() {
-        let mix = MixPlayback()
-        let tune = MixTune(start: 0, title: "One", maybe: true)
-        mix.tracklists["m"] = MixTracklist(trackId: "m", tunes: [tune])
-        mix.follow("m", at: 1)
-        XCTAssertEqual(mix.tunes.first?.maybe, true)
-        mix.confirm(tune.id)
-        mix.follow("m", at: 2)
-        XCTAssertEqual(mix.tunes.first?.maybe, false)
-    }
-
     func testLinesKeepADoubleTogether() {
         XCTAssertEqual(list.lines.map(\.name), ["One", "Two", "Over Two", "ID - ID"])
         XCTAssertEqual(list.stepStart(before: 3), 1, "the whole double, not only its second tune")
@@ -51,25 +40,22 @@ final class MixTracklistTests: XCTestCase {
         XCTAssertEqual(list.stepStart(before: 0), 0)
     }
 
-    @MainActor private func tune(_ start: Int, _ title: String, by artist: String, over: Bool = false, liked: Bool = false) -> MixTune {
-        var track = RemoteFixture.track(1)
-        track.id = "t-\(title)"; track.title = title; track.album = .init(id: "a-\(title)", name: title); track.favorited = liked
-        return MixTune(start: start, track: track, artist: artist, over: over)
+    private func tune(_ start: Int32, _ title: String, by artist: String, over: Bool = false, liked: Bool = false, cover: String? = nil) -> MixTune {
+        let art = cover.map { Artwork(small: $0, medium: $0, original: $0, colors: []) }
+        return MixDesign.tune(start, by: artist, track: MixDesign.track("t-\(title)", title, artwork: art, favorited: liked), over: over)
     }
 
     @MainActor func testADoubleInTheFullPlayer() {
         let mix = QueueItem(track: RemoteFixture.track(1), artwork: nil)
-        let first = MixTune(start: 0, artist: "Anile", title: "First"), second = tune(10, "Second", by: "x", over: true)
-        let named = MixTune(start: 10, artist: "Breakage", title: "Second", over: true)
-        let s = NowShowing(first, over: [named], whole: [first, named], in: mix) { _ in nil }
+        let first = MixDesign.tune(0, "First", by: "Anile")
+        let named = MixDesign.tune(10, "Second", by: "Breakage", over: true)
+        let s = NowShowing(first, over: [named], whole: [first, named], in: mix)
         XCTAssertEqual(s.heading, "First")
         XCTAssertEqual(s.detail, "Anile · w/ Breakage – Second")
         XCTAssertEqual(s.title, "First w/ Second", "the small bars keep one line")
         XCTAssertNil(s.favourite, "the first tune isn't in the library: nothing to like")
         // The second tune's cover, already before that tune starts.
-        var asked: [String] = []
-        _ = NowShowing(first, whole: [first, second], in: mix) { asked.append($0); return nil }
-        XCTAssertEqual(asked, ["a-Second"])
+        XCTAssertEqual(NowShowing(first, whole: [first, tune(10, "Second", by: "x", over: true, cover: "second")], in: mix).artwork?.small, "second")
         XCTAssertEqual(list.whole(list.steps[1]).map(\.name), ["Two", "Over Two"])
         XCTAssertEqual(list.whole(list.steps[0]).map(\.name), ["One"])
     }
@@ -77,10 +63,10 @@ final class MixTracklistTests: XCTestCase {
     @MainActor func testTheHeartIsTheTunesNotTheMixs() {
         let mix = QueueItem(track: RemoteFixture.track(1), artwork: nil)
         let liked = tune(0, "Liked", by: "x", liked: true), over = tune(5, "Over", by: "x", over: true)
-        XCTAssertEqual(NowShowing(liked, over: [over], whole: [liked, over], in: mix) { _ in nil }.favourite, .init(id: "t-Liked", server: true))
+        XCTAssertEqual(NowShowing(liked, over: [over], whole: [liked, over], in: mix).favourite, .init(id: "t-Liked", server: true))
         XCTAssertEqual(NowShowing(mix).favourite?.id, mix.track.id, "outside a mix the track's")
-        let id = MixTune(start: 0)
-        XCTAssertNil(NowShowing(id, whole: [id], in: mix) { _ in nil }.favourite)
+        let id = MixDesign.tune(0)
+        XCTAssertNil(NowShowing(id, whole: [id], in: mix).favourite)
     }
 
     func testATuneNobodyKnows() {

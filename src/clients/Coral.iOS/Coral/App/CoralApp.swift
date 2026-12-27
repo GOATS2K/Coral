@@ -44,7 +44,6 @@ struct CoralApp: App {
             .onAppear {
                 player.app = app; remote.app = app; app.reachability.remote = remote; app.remote = remote; app.player = player
                 #if DEBUG
-                player.mix.loadDesign()
                 UITestProbe.install(player)
                 let args = CommandLine.arguments
                 if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") || args.contains("-uitest-live-stale") {

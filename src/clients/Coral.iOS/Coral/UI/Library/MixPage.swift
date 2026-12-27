@@ -8,11 +8,12 @@ struct MixPage: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let id: String
-    @State private var choosing: MixTune?
+    /// Try again asks the server once more.
+    @State private var reload = 0
 
-    private var mix: Mix? { player.mix.mixes[id] }
+    private var mix: Mix? { app.tracklists.mixes[id] }
     /// The mix itself is a track like any other: it shows and plays also without its tracklist.
-    private var track: Track? { mix?.track ?? app.mixes.list?.first { $0.id == id } }
+    private var track: Track? { app.tracklists.track(id) }
     private var artwork: Artwork? { track.flatMap { app.catalog.artwork($0.album.id) } }
 
     var body: some View {
@@ -23,7 +24,16 @@ struct MixPage: View {
         } menu: {
             if let track { TrackMenuItems(track: track) }
         }
-        .sheet(item: $choosing) { ChooseTrackSheet(tune: $0) }
+        .task(id: "\(reload) \(app.reachability.offline)") {
+            guard !app.reachability.offline else { return }
+            await app.tracklists.load(id)
+            // While Coral looks, the page follows it. The list has the count and the percent.
+            while !Task.isCancelled, mix?.working == true {
+                await app.tracklists.loadList()
+                try? await Task.sleep(for: Poll.busyEvery)
+                await app.tracklists.load(id)
+            }
+        }
         .onAppear { lighting?.lightPage(app.api?.url(artwork?.medium), in: section) }
     }
 
@@ -53,16 +63,16 @@ struct MixPage: View {
             }
             .padding(.top, 16)
             if let mix {
-                if let card = MixCard(mix, again: {}) { card.padding(.top, 20) }
+                if let card = MixCard(mix, progress: app.tracklists.listed[id]?.progress, again: { Task { await app.tracklists.findAgain(id); reload += 1 } }) { card.padding(.top, 20) }
                 if !mix.tunes.isEmpty { rows(mix).padding(.top, 16) }
                 if mix.state == .ready, mix.known + mix.maybe == 0 {
                     Text("Coral found no tracks from your library.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 16)
                 }
             } else if app.reachability.offline {
                 // The mix can be on the phone without its tracklist.
-                NotDownloaded(noun: "mix", opens: app.greyed(track: id) ? nil : "The tracklist") {}.padding(.top, 20)
-            } else if let error = player.mix.errors[id] {
-                PageError(message: error) {}.padding(.top, 20)
+                NotDownloaded(noun: "mix", opens: app.greyed(track: id) ? nil : "The tracklist") { reload += 1 }.padding(.top, 20)
+            } else if let error = app.tracklists.errors[id] {
+                PageError(message: error) { reload += 1 }.padding(.top, 20)
             } else {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
@@ -77,10 +87,10 @@ struct MixPage: View {
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, tune in
                 let doubled = i + 1 < lines.count && lines[i + 1].over
                 HStack(spacing: 4) {
-                    MixTuneRow(tune: player.mix.checked(tune), playing: playing.contains(tune.id), played: false, line: !doubled, countMatches: true) {
-                        if !app.explainGreyed(mix.track) { play(mix.track, from: Double(tune.start)) }
+                    MixTuneRow(tune: tune, playing: playing.contains(tune.id), played: false, line: !doubled) {
+                        if let track, !app.explainGreyed(track) { play(track, from: Double(tune.start)) }
                     }
-                    if tune.track != nil || tune.matches.count > 1 { menu(tune) }
+                    if let track = tune.track { menu(tune, Track(track)) }
                 }
                 .greyed(app.greyed(track: id))
             }
@@ -88,16 +98,13 @@ struct MixPage: View {
         .overlay(alignment: .top) { Theme.line.frame(height: 1) }
     }
 
-    private func menu(_ tune: MixTune) -> some View {
+    private func menu(_ tune: MixTune, _ track: Track) -> some View {
         Menu {
-            if player.mix.checked(tune).maybe {
-                Button { withAnimation(Theme.ease) { player.mix.confirm(tune.id) } } label: { Label("This is right", systemImage: "checkmark") }
+            if tune.maybe {
+                Button { withAnimation(Theme.ease) { app.tracklists.confirm(tune.id, in: id) } } label: { Label("This is right", systemImage: "checkmark") }
+                Divider()
             }
-            if tune.matches.count > 1 {
-                Button { choosing = tune } label: { Label("Choose track", systemImage: "list.bullet") }
-            }
-            Divider()
-            if let track = tune.track { TrackMenuItems(track: track) }
+            TrackMenuItems(track: track)
         } label: {
             Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -107,7 +114,7 @@ struct MixPage: View {
     }
 
     private func play(_ track: Track, from start: Double) {
-        if player.current?.track.id != id { player.play(tracks: [track], from: track.title) }
+        guard player.current?.track.id == id else { return player.play(tracks: [track], position: start, from: track.title) }
         player.seek(to: start)
         player.setPaused(false)
     }

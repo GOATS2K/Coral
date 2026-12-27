@@ -27,7 +27,7 @@ struct MixTracklistSection: View {
             }
             ForEach(Array(list.lines.enumerated().dropFirst(from)), id: \.element.id) { i, tune in
                 let doubled = i + 1 < list.lines.count && list.lines[i + 1].over
-                MixTuneRow(tune: player.mix.checked(tune), playing: playing.contains(tune.id), played: i < now, line: !doubled) {
+                MixTuneRow(tune: tune, playing: playing.contains(tune.id), played: i < now, line: !doubled) {
                     player.seek(to: Double(tune.start))
                     player.setPaused(false)
                 }
@@ -45,8 +45,6 @@ struct MixTuneRow: View {
     let played: Bool
     /// The hairline under it: not between the tunes of a double.
     let line: Bool
-    /// "Maybe · 3 matches" on the mix's page, where the menu has Choose track.
-    var countMatches = false
     let action: () -> Void
 
     var body: some View {
@@ -55,7 +53,7 @@ struct MixTuneRow: View {
                 Text(tune.over ? "w/" : fmt(Double(tune.start))).font(.footnote).monospacedDigit()
                     .foregroundStyle(accent.secondary).lineLimit(1).fixedSize()
                     .frame(minWidth: 38, alignment: .leading)
-                let cover = tune.track.flatMap { app.api?.url(app.catalog.artwork($0.album.id)?.small) }
+                let cover = app.api?.url(tune.track?.album.artworks?.small)
                 Group {
                     // The bars alone, not over the no-cover tile's note.
                     if cover == nil, playing { Color.clear } else { Cover(url: cover, radius: 8) }
@@ -67,7 +65,7 @@ struct MixTuneRow: View {
                         .foregroundStyle(playing ? accent.playingText : tune.unknown || tune.maybe ? accent.secondary : Theme.fg)
                     if !tune.artistLine.isEmpty {
                         HStack(spacing: 6) {
-                            if tune.maybe { MaybePill(matches: countMatches ? tune.matches.count : 1) }
+                            if tune.maybe { MaybePill() }
                             Text(tune.artistLine).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
                         }
                     }

@@ -1,45 +1,15 @@
 import Foundation
 
-/// One line of a mix's tracklist (the server's `MixTuneDto`). No title: "ID - ID".
-struct MixTune: Decodable, Equatable, Identifiable {
-    var id = UUID()
-    /// In seconds from the start of the mix.
-    let start: Int
-    /// The library's track, when the tune is in the library.
-    var track: Track?
-    var artist: String?
-    var title: String?
-    /// Coral isn't sure.
-    var maybe = false
-    /// Played over the tune before it ("w/"): no step of its own.
-    var over = false
-    /// The tracks it can be. A Maybe with one can be confirmed in the player.
-    var matches: [Track] = []
+/// One line of a mix's tracklist. No title: "ID - ID".
+typealias MixTune = Components.Schemas.MixTuneDto
 
+extension MixTune: Identifiable {}
+
+extension MixTune {
     /// Nobody knows it.
     var unknown: Bool { track == nil && title == nil }
     var name: String { track?.title ?? title ?? "ID - ID" }
     var artistLine: String { track.map { ArtistRef.line($0.artists) } ?? artist ?? "" }
-}
-
-/// A mix and what Coral does with it (the server's `MixDto`).
-struct Mix: Decodable {
-    enum State: String, Decodable { case learning = "Learning", waiting = "Waiting", searching = "Searching", ready = "Ready", failed = "Failed", searchFailed = "SearchFailed" }
-    struct Learning: Decodable { let done: Int; let total: Int; let secondsLeft: Int? }
-    struct Progress: Decodable { let percent: Int; let found: Int }
-    let track: Track
-    var state = State.ready
-    var tunes: [MixTune] = []
-    /// While Learning: how far Coral is with the library.
-    var learning: Learning?
-    /// While Searching (the server sends it in `GET /api/mixes`).
-    var progress: Progress?
-    /// Why the server can't search now.
-    var problem: String?
-
-    /// The tunes with a name that Coral is sure of. A Maybe is never counted as known.
-    var known: Int { tunes.count { !$0.unknown && !$0.maybe } }
-    var maybe: Int { tunes.count { !$0.unknown && $0.maybe } }
 }
 
 /// A mix's tracklist, and where Next and Previous go in it.
@@ -50,6 +20,12 @@ struct MixTracklist: Equatable {
     /// Every line in order, each "w/" line after the one it plays over.
     let lines: [MixTune]
     private var overs: [MixTune] { lines.filter(\.over) }
+
+    /// Nil without lines.
+    init?(_ mix: Mix) {
+        guard !mix.tunes.isEmpty else { return nil }
+        self.init(trackId: mix.track.id, tunes: mix.tunes)
+    }
 
     init(trackId: String, tunes: [MixTune]) {
         self.trackId = trackId
@@ -94,62 +70,33 @@ struct MixTracklist: Equatable {
 /// when the next one begins, so the views that show it redraw only then.
 @MainActor @Observable
 final class MixPlayback {
-    var tracklists: [String: MixTracklist] = [:]
-    /// The mixes by their track's id, for their pages.
-    var mixes: [String: Mix] = [:]
-    /// Why a tracklist couldn't load, by its mix.
-    var errors: [String: String] = [:]
-    /// The long tracks Coral takes for a mix: their albums offer a tracklist.
-    var suggested: Set<String> = []
-    /// The mixes whose search ended while the app was open, until the user has seen it.
-    var found: Set<String> = []
+    /// Gives a track's tracklist when the track starts (`Tracklists.playing`).
+    @ObservationIgnored var find: (String) -> MixTracklist? = { _ in nil }
+    @ObservationIgnored private var trackId: String?
     private(set) var tracklist: MixTracklist?
     /// The step playing, then the tunes played over it.
     private(set) var tunes: [MixTune] = []
 
-    func follow(_ trackId: String?, at position: Double) {
-        let list = trackId.flatMap { tracklists[$0] }
-        let now = (list?.tunes(at: position) ?? []).map(checked)
-        if list != tracklist { tracklist = list }
-        if now != tunes { tunes = now }
-    }
-
-    /// Design: a tapped Maybe is right. Kept until the app closes; the server isn't told yet.
-    private var confirmed: Set<UUID> = []
-    func confirm(_ id: UUID) {
-        confirmed.insert(id)
-        tunes = tunes.map(checked)
-    }
-
-    func checked(_ tune: MixTune) -> MixTune {
-        var tune = tune
-        if confirmed.contains(tune.id) { tune.maybe = false }
-        return tune
-    }
-
-    #if DEBUG
-    /// Design runs: CORAL_DEBUG_MIX is a file with a list of `MixDto`, until the app reads it from the server.
-    func loadDesign() {
-        let ids = { (name: String) in Set((ProcessInfo.processInfo.environment[name] ?? "").split(separator: ",").map(String.init)) }
-        for id in ids("CORAL_DEBUG_MIX_ERROR") { errors[id] = APIError.unreachable.localizedDescription }
-        suggested = ids("CORAL_DEBUG_MIX_OFFER"); found = ids("CORAL_DEBUG_MIX_FOUND")
-        guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MIX"] else { return }
-        do {
-            for mix in try JSONDecoder().decode([Mix].self, from: Data(contentsOf: URL(filePath: path))) {
-                mixes[mix.track.id] = mix
-                if !mix.tunes.isEmpty { tracklists[mix.track.id] = MixTracklist(trackId: mix.track.id, tunes: mix.tunes) }
-            }
-        } catch {
-            Log.player.error("design tracklist: \(error, privacy: .public)")
+    /// True when the tunes of the moment changed.
+    func follow(_ id: String?, at position: Double) -> Bool {
+        if id != trackId {
+            trackId = id
+            tracklist = id.flatMap(find)
         }
+        let now = tracklist?.tunes(at: position) ?? []
+        guard now != tunes else { return false }
+        tunes = now
+        return true
     }
-    #endif
+
+    /// The tracklist loaded or changed while its track plays.
+    func replace(_ id: String, with list: MixTracklist?) { if id == trackId, list != tracklist { tracklist = list } }
 }
 
 /// What the player shows as playing: the track, or in a mix the tune of the moment.
 struct NowShowing: Equatable {
     /// The queue item's id, or the tune's.
-    let id: UUID
+    let id: String
     /// In a double both tunes, for the small bars' one line.
     let title: String
     /// The artist, in a double both.
@@ -175,13 +122,13 @@ struct NowShowing: Equatable {
     /// The artists the line opens.
     var artists: [TrackArtist] = []
     /// The one Maybe a tap on the pill confirms: it has a single match, and no other tune is in doubt.
-    var confirms: UUID?
+    var confirms: String?
 
     /// In a mix "Artist · Mix title".
     var line: String { [artist, mix ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") }
 
     @MainActor init(_ item: QueueItem) {
-        id = item.id; title = item.track.title; artist = item.track.artistLine
+        id = item.id.uuidString; title = item.track.title; artist = item.track.artistLine
         artwork = item.artwork; coverName = item.track.album.name; artists = item.track.creditedArtists
         heading = title; detail = artist
         favourite = Favourite(id: item.track.id, server: item.track.favorited)
@@ -189,7 +136,7 @@ struct NowShowing: Equatable {
 
     /// `whole`: the tune with all the tunes played over it, also before they start, so the cover stays through the
     /// double. It is the first tune's, else the next one's that has one, else the mix's.
-    @MainActor init(_ tune: MixTune, over: [MixTune] = [], whole: [MixTune], in mix: QueueItem, artwork cover: (String) -> Artwork?) {
+    @MainActor init(_ tune: MixTune, over: [MixTune] = [], whole: [MixTune], in mix: QueueItem) {
         let all = [tune] + over
         id = over.last?.id ?? tune.id
         title = all.map(\.name).joined(separator: " w/ ")
@@ -199,7 +146,7 @@ struct NowShowing: Equatable {
         let second = over.map { t in "w/ " + [t.artistLine, t.name].filter { !$0.isEmpty }.joined(separator: " – ") }
         detail = ([tune.artistLine] + second).filter { !$0.isEmpty }.joined(separator: " · ")
         favourite = tune.track.map { Favourite(id: $0.id, server: $0.favorited) }
-        let covered = whole.compactMap { t in t.track.flatMap { cover($0.album.id) }.map { (art: $0, name: t.name) } }.first
+        let covered = whole.compactMap { t in t.track?.album.artworks.map { (art: $0, name: t.name) } }.first
         artwork = covered?.art ?? mix.artwork
         coverName = covered?.name ?? mix.track.album.name
         let doubts = all.filter { $0.maybe && !$0.unknown }
@@ -213,13 +160,28 @@ struct NowShowing: Equatable {
 extension Player {
     /// The tracklist of the playing track, when it is a mix with one.
     var playingMix: MixTracklist? { mix.tracklist?.trackId == current?.track.id ? mix.tracklist : nil }
+    /// The tune the lock screen shows. Nil outside a mix and for "ID - ID": then it shows the track.
+    var lockScreenTune: MixTune? { playingMix == nil ? nil : mix.tunes.first.flatMap { $0.unknown ? nil : $0 } }
+
+    /// The position or the track moved. A new tune goes to the lock screen, unless a change under way writes it at its end.
+    func followMix() {
+        guard mix.follow(current?.track.id, at: position), !holdNowPlaying, !mirroring, let current else { return }
+        updateNowPlaying()
+        loadArtwork(current)
+    }
+
+    func tracklistChanged(_ id: String, to list: MixTracklist?) {
+        mix.replace(id, with: list)
+        followMix()
+    }
+
     /// Where it plays from, at the top of Now playing: in a mix the mix.
     var playingFrom: String { playingMix != nil ? current?.track.title ?? source : source }
 
     var showing: NowShowing? {
         guard let current else { return nil }
         guard let tune = mix.tunes.first, let list = playingMix else { return NowShowing(current) }
-        return NowShowing(tune, over: Array(mix.tunes.dropFirst()), whole: list.whole(tune), in: current) { app?.catalog.artwork($0) }
+        return NowShowing(tune, over: Array(mix.tunes.dropFirst()), whole: list.whole(tune), in: current)
     }
 
     /// The covers on either side of the playing one: the tunes around it, or the tracks before and after the mix.
@@ -230,15 +192,10 @@ extension Player {
         let steps = list.steps
         // From the tune, not the position: the player reads this, and would redraw on every position.
         let i = steps.firstIndex { $0.id == mix.tunes.first?.id } ?? -1
-        let show = { (i: Int) in 
-            steps.indices.contains(i) ? NowShowing(steps[i], whole: list.whole(steps[i]), in: current) { self.app?.catalog.artwork($0) } : nil
-        }
+        let show = { (i: Int) in steps.indices.contains(i) ? NowShowing(steps[i], whole: list.whole(steps[i]), in: current) : nil }
         return (show(i - 1) ?? outside.previous, show(i + 1) ?? outside.next)
     }
 
     /// The tracklist Next and Previous step through. Not in a mix that can't play: there the queue moves on.
-    var mixSteps: MixTracklist? {
-        guard !canSkipError, let list = mix.tracklist, list.trackId == current?.track.id else { return nil }
-        return list
-    }
+    var mixSteps: MixTracklist? { canSkipError ? nil : playingMix }
 }

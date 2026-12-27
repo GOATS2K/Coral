@@ -242,6 +242,44 @@ final class PlayReportTests: XCTestCase {
         XCTAssertNil(player.playId)
     }
 
+    // MARK: Mixes
+
+    func testAMixStartedFromATuneIsOnePlayOfTheMix() async throws {
+        let app = AppModel(store: nil)
+        player.app = app; app.player = player
+        app.tracklists.design(MixDesign.mix(of: MixDesign.track("t1", "Mix", seconds: 600), tunes: [MixDesign.tune(0, "One"), MixDesign.tune(100, "Two"), MixDesign.tune(200, "Three")]))
+        player.playSink = { [sink] in sink }
+        player.autoplay = false
+        player.play(tracks: [Self.track(1, seconds: 600), Self.track(2)], position: 100, from: "Test")
+        XCTAssertEqual(player.position, 100)
+        player.handleForTesting(.pause(false))
+        play(100, 105)
+        player.next()
+        XCTAssertEqual(player.position, 200)
+        XCTAssertEqual(player.index, 0, "still the mix")
+        play(200, 203)
+        player.previous()
+        XCTAssertEqual(player.position, 200, "the start of the tune")
+        player.next()
+        try await settle()
+        XCTAssertEqual(sink.calls.compactMap { if case .log(_, let t) = $0 { t } else { nil } }, ["t1", "t2"], "after the last tune the queue moves on")
+    }
+
+    func testATrackTakenOverFromAnotherDeviceIsNotLogged() async throws {
+        let item = QueueItem(track: Self.track(1), artwork: nil)
+        for position in [0.0, 80] {
+            player.resume(.init(items: [item], index: 0, playing: true, position: position, shuffle: false, unshuffled: [],
+                                repeatMode: .off, autoplay: false, context: nil, source: "Test"))
+            // Play again while its link still loads: the same track, not a new play.
+            player.setPaused(true)
+            player.buffering = false
+            player.setPaused(false)
+            XCTAssertEqual(player.position, position)
+        }
+        try await settle()
+        XCTAssertEqual(sink.logged, [])
+    }
+
     func testAnotherDeviceTakingOverReportsAndMirroringSendsNothing() async throws {
         start([Self.track(1), Self.track(2)])
         play(0, 7.25)

@@ -35,7 +35,16 @@
           <Style Selector="StackPanel.titles.handled"><Setter Property="Margin" Value="16,0,36,0" /></Style>
         </StackPanel.Styles>
         <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
-        <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
+        <!-- A mix's tracklist link docks first, so a long artist trims and the link stays whole. -->
+        <DockPanel HorizontalAlignment="Left">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" DataContext="{Binding MixLink}" x:DataType="vm:ArtistLink" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Classes="t13 pageDim" Text="{Binding Before}" xml:space="preserve" />
+            <Button AutomationProperties.Name="{Binding Name}" Classes="plain textLink" Command="{Binding OpenCommand}">
+              <TextBlock Classes="t13 pageDim" Text="{Binding Name}" />
+            </Button>
+          </StackPanel>
+          <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
+        </DockPanel>
       </StackPanel>
       <!-- The playlist's drag handle: at the title column's right end, so the duration never moves. -->
       <ContentPresenter Grid.Column="2" Content="{Binding $parent[v:TrackCoverRow].Handle}" HorizontalAlignment="Right" VerticalAlignment="Center"

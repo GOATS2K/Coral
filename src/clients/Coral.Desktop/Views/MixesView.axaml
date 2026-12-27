@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.MixesView"
+             x:DataType="vm:MixesPageViewModel">
+  <!-- Mixes: h1, count line 13, "Find in mixes" (320px) left of the pills, then every mix. -->
+  <StackPanel Margin="32,0,32,24">
+    <TextBlock Classes="h1" Text="Mixes" Margin="0,0,0,4" />
+    <TextBlock Classes="num t13 pageDim" Text="{Binding CountLine}" Margin="0,0,0,24" />
+    <DockPanel Margin="0,0,0,24">
+      <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Filters}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:DiscographyFilter">
+            <Button Classes="plain filter" Classes.selected="{Binding IsSelected}" Content="{Binding Title}" Command="{Binding PickCommand}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Width="320" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" HorizontalAlignment="Left">
+        <DockPanel>
+          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
+          <TextBox Classes="bare" Watermark="Find in mixes" Text="{Binding Find}" FontSize="15" />
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,0">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

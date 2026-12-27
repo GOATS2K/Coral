@@ -677,6 +677,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public bool HasMostPlayed => MostPlayedLeft.Count > 0;
     private List<SimpleTrackDto> _mostPlayed = [];
     private ArtistDto? _artist;
+    /// <summary>The artist's tracks that are in Mixes.</summary>
+    private IReadOnlyList<TrackDto> _mixes = [];
+    private readonly MixRows _mixRows = new(shell);
     private string? _filter;
     private string? _shown;
     /// <summary>Releases per request of the discography.</summary>
@@ -707,16 +710,21 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             {
                 if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) PlayerChanged();
             };
+            Shell.MixesChanged += _mixRows.Relink;
         }
         // The first releases' tracks come with the artist, in one wait. A refresh asks again.
         _pages.Clear();
         if (!_noPages) _pages[0] = LoadPage(0);
+        IReadOnlyList<TrackDto> allMixes = [];
+        var mixes = Guard.Run(async () => allMixes = await Shell.MixTracks(), "the artist's mixes");
         var artist = await Api.Artist(Id);
+        await mixes;
+        _mixes = allMixes.Where(m => m.Artists.Any(a => a.Id == Id)).ToList();
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
         var groups = Discography.Groups(artist);
-        var types = groups.Select(g => g.Title).ToList();
+        var types = WithoutMixes(groups).Select(g => g.Title).Concat(_mixes.Count > 0 ? [Mixes] : []).ToList();
         _pageOf = [];
         foreach (var release in groups.SelectMany(g => Discography.Newest(g.Albums))) _pageOf.TryAdd(release.Id, _pageOf.Count / DiscographyPageSize);
         int Count(string title) => groups.FirstOrDefault(g => g.Title == title)?.Albums.Count ?? 0;
@@ -747,6 +755,25 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             Console.Error.WriteLine($"[Coral] most played: {e.Message}");
         }
     }
+
+    /// <summary>The last type: the artist's mixes, wherever they were released.</summary>
+    private const string Mixes = "Mixes";
+
+    /// <summary>A release with nothing but mixes shows under Mixes only.</summary>
+    private List<ReleaseGroup> WithoutMixes(IEnumerable<ReleaseGroup> groups)
+    {
+        var mixes = _mixes.CountBy(m => m.Album.Id).ToDictionary();
+        return groups.Select(g => g with { Albums = g.Albums.Where(a => !mixes.TryGetValue(a.Id, out var n) || n < (a.TrackCount ?? int.MaxValue)).ToList() })
+            .Where(g => g.Albums.Count > 0).ToList();
+    }
+
+    /// <summary>A mix as a cover: it opens its tracklist, or its album when it has none.</summary>
+    private CardViewModel MixCard(TrackDto m) =>
+        new(m.Title, ModelExtensions.Length(m.DurationInSeconds), Shell.Art(m.Album.Artworks) ?? Shell.AlbumArt(m.Album.Id, "Medium"), null, () =>
+        {
+            if (Shell.MixStateOf(m.Id) is null) Shell.OpenAlbum(m.Album.Id);
+            else Shell.OpenMix(m.Id);
+        }) { Target = new TrackTarget(m.Simple()) };
 
     private void Pick(DiscographyFilter f)
     {
@@ -801,12 +828,14 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     {
         if (_viewSet && Shell.Prefs.ArtistGrid == ListView) Shell.SavePrefs(Shell.Prefs with { ArtistGrid = !ListView });
         if (_artist is null) return;
-        var groups = Discography.Groups(_artist);
+        var groups = WithoutMixes(Discography.Groups(_artist));
+        var mixes = _filter is null or Mixes ? MixRows.Ordered(_mixes, CurrentSort).ToList() : [];
+        var types = groups.Count + (_mixes.Count > 0 ? 1 : 0);
         var columns = GridColumnsFor(Shell.ContentWidth);
         // A refresh with nothing new keeps every section, block and card, so nothing on screen moves or loads again.
         var key = string.Join("|", groups.Where(g => _filter is null || g.Title == _filter)
             .Select(g => $"{g.Title}:{string.Join(",", Ordered(g.Albums).Select(a => $"{a.Id}/{a.Name}/{a.ReleaseYear}"))}")
-            .Prepend($"{ListView}/{_filter}/{CurrentSort}/{columns}/{groups.Count}"));
+            .Prepend($"{ListView}/{_filter}/{CurrentSort}/{columns}/{types}").Concat(mixes.Select(m => $"{m.Id}/{m.Title}")));
         if (key == _shown && Releases.Count > 0) return;
         _shown = key;
         List<ArtistReleaseSection> sections = [];
@@ -830,12 +859,20 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             else
             {
                 // In All, a long type shows its first two rows, then See all.
-                cut = _filter is null && groups.Count > 1 && sorted.Count > columns * 2;
+                cut = _filter is null && types > 1 && sorted.Count > columns * 2;
                 var shown = cut ? sorted.Take(columns * 2) : sorted;
                 var cards = shown.Select(a => Shell.AlbumCard(a, own ? (a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "") : null)).ToList();
                 rows.AddRange(cards.Chunk(columns).Select(c => new ArtistCardRow(c)));
             }
             sections.Add(new ArtistReleaseSection(title, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == title))));
+        }
+        if (mixes.Count > 0)
+        {
+            var cut = !ListView && _filter is null && types > 1 && mixes.Count > columns * 2;
+            _mixRows.Show(ListView ? mixes : []);
+            IReadOnlyList<object> rows = ListView ? [_mixRows]
+                : (cut ? mixes.Take(columns * 2) : mixes).Select(MixCard).Chunk(columns).Select(c => new ArtistCardRow(c)).ToList();
+            sections.Add(new ArtistReleaseSection(Mixes, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == Mixes))));
         }
         OnPropertyChanged(nameof(TypeGap));
         Releases.Clear();
@@ -893,6 +930,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         var releases = Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).ToList();
         foreach (var row in MostPlayedLeft.Concat(MostPlayedRight).Concat(releases.SelectMany(r => r.Rows))) row.IsPlaying = row.Track.Id == current;
         foreach (var release in releases) release.PlayerChanged();
+        _mixRows.PlayerChanged();
     }
 }
 
@@ -910,11 +948,11 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     public string Icon { get; } = icon;
     public bool Accent { get; } = accent;
 
-    /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks): .4, and a click says why.</summary>
+    /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks, Mixes): .4, and a click says why.</summary>
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
 
-    /// <summary>Tracks: the sidebar has its row, so the card shows only with the rail (which has no Tracks).</summary>
+    /// <summary>Tracks and Mixes: the sidebar has their rows, so the cards show only with the rail (which has neither).</summary>
     public bool SidebarRow { get; init; }
 
     [RelayCommand]
@@ -981,8 +1019,13 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
             Blocked = Shell.ShowNothingDownloaded,
             SidebarRow = true,
         };
-        Library.ShowInstead([favourites, recent, tracksCard]);
-        (_recent, _tracksCard) = (Library[1], Library[2]);
+        var mixesCard = new LibraryCard("Mixes", null, Theme.Icons.Waveform, false, () => Shell.GoMixesCommand.Execute(null))
+        {
+            Blocked = Shell.ShowNothingDownloaded,
+            SidebarRow = true,
+        };
+        Library.ShowInstead([favourites, recent, tracksCard, mixesCard]);
+        (_recent, _tracksCard, _mixesCard) = (Library[1], Library[2], Library[3]);
         _recentPlays = null;
         await Guard.Run(async () => _recentPlays = await Api.RecentlyPlayed(100), "recently played");
         if (!_hooked)
@@ -1004,12 +1047,12 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     [NotifyPropertyChangedFor(nameof(HasNewPlaylist), nameof(HasSort))]
     private bool _noPlaylists;
 
-    private LibraryCard? _recent, _tracksCard;
+    private LibraryCard? _recent, _tracksCard, _mixesCard;
     private IReadOnlyList<RecentlyPlayedDto>? _recentPlays;
     private bool _hooked;
 
     /// <summary>
-    /// Offline (same as iOS): Favourites, Recently played and Tracks stay listed; Recently played and Tracks grey
+    /// Offline (same as iOS): Favourites, Recently played, Tracks and Mixes stay listed; all but Favourites grey
     /// out when none of their tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
     /// when nothing at all is.
     /// </summary>
@@ -1018,6 +1061,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         var store = Shell.Downloads;
         var anyLocal = store.LocalTracks().Any();
         if (_tracksCard is not null) _tracksCard.Dimmed = store.Offline && !anyLocal;
+        if (_mixesCard is not null) _mixesCard.Dimmed = store.Offline && !anyLocal;
         if (_recent is not null)
             _recent.Dimmed = store.Offline && (_recentPlays is { } plays
                 ? !plays.Any(r => store.HasLocal(r.Kind == RecentlyPlayedKind.Playlist ? Services.DownloadScope.Playlist : Services.DownloadScope.Album, r.Id))

@@ -945,6 +945,7 @@ div.art-tile { container-type: inline-size; }
 .card-button:disabled { cursor: default; }
 .card-button:disabled > .label { opacity: .4; }
 .card-button:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+.spinner { animation: spin .8s linear infinite; }
 .spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* Card keyboard focus (shared with desktop): a 2px ring around the artwork only, offset 2,

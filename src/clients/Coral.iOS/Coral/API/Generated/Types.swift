@@ -292,6 +292,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
     func radioForTrack(_ input: Operations.RadioForTrack.Input) async throws -> Operations.RadioForTrack.Output
+    /// The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/{trackId}/file-info`.
+    /// - Remark: Generated from `#/paths//api/tracks/{trackId}/file-info/get(TrackFileInfo)`.
+    func trackFileInfo(_ input: Operations.TrackFileInfo.Input) async throws -> Operations.TrackFileInfo.Output
     /// The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off.
     ///
     /// - Remark: HTTP `GET /api/Version`.
@@ -1006,6 +1011,19 @@ extension APIProtocol {
         headers: Operations.RadioForTrack.Input.Headers = .init()
     ) async throws -> Operations.RadioForTrack.Output {
         try await radioForTrack(Operations.RadioForTrack.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/{trackId}/file-info`.
+    /// - Remark: Generated from `#/paths//api/tracks/{trackId}/file-info/get(TrackFileInfo)`.
+    internal func trackFileInfo(
+        path: Operations.TrackFileInfo.Input.Path,
+        headers: Operations.TrackFileInfo.Input.Headers = .init()
+    ) async throws -> Operations.TrackFileInfo.Output {
+        try await trackFileInfo(Operations.TrackFileInfo.Input(
             path: path,
             headers: headers
         ))

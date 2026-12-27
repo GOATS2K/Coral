@@ -7,12 +7,15 @@ import SwiftUI
 
 // MARK: Track details
 
-/// The Track details sheet, from every track menu and Now playing's More options: the track, Key and BPM, then
-/// Mood.
+/// The Track details sheet, from every track menu and Now playing's More options: the track, Key and BPM, Mood, then
+/// File.
 struct TrackDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     let track: Track
     let artwork: URL?
+    /// The size, MD5, filename and folder: asked for when the sheet opens. Nil offline and when the server can't answer.
+    @State var info: Components.Schemas.TrackFileInfoDto?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,11 +49,29 @@ struct TrackDetailsSheet: View {
                             }
                         }
                     }
+                    let file = TrackFile.rows(track.format, info)
+                    if !file.isEmpty {
+                        SettingsSection("File") {
+                            SettingsCard {
+                                ForEach(file, id: \.label) { r in
+                                    DetailRow(title: r.label, value: r.value, below: r.below, last: r == file.last)
+                                }
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
             }
         }
         .foregroundStyle(Theme.fg)
+        .task {
+            guard info == nil, !app.reachability.offline, let api = app.api else { return }
+            do {
+                info = try await api.run { try await $0.trackFileInfo(path: .init(trackId: track.id)).ok.body.json }
+            } catch {
+                if !Task.isCancelled { Log.library.warning("track file info: \(error.localizedDescription, privacy: .public)") }
+            }
+        }
         .presentationDetents([.large])
         .presentationBackground(SheetColor.card)
         .presentationDragIndicator(.visible)
@@ -70,22 +91,36 @@ struct TrackDetailsSheet: View {
     }
 }
 
-/// A 52pt row: the label, then the value in the value colour with monospaced digits.
+/// A 52pt row: the label, then the value in the value colour with monospaced digits. A long value (`below`) goes
+/// under the label at every text size and wraps, so all of it shows.
 private struct DetailRow: View {
     let title: String
     let value: String
+    var below = false
     var last = false
     var body: some View {
         VStack(spacing: 0) {
-            LargeTextRow {
-                Text(title).font(.body)
-            } trailing: {
-                Text(value).font(.body).monospacedDigit().foregroundStyle(SettingsColor.value).oneLine()
+            Group {
+                if below {
+                    VStack(alignment: .leading, spacing: 2) { label; valueText }
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    LargeTextRow { label } trailing: { valueText.oneLine() }
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52)
             .accessibilityElement(children: .combine)
             if !last { SettingsSeparator(inset: 16) }
         }
+    }
+
+    private var label: some View { Text(title).font(.body) }
+
+    /// "zxx" (no language) stops iOS from adding hyphens that aren't in the filename where a line breaks.
+    private var valueText: some View {
+        Text(value).font(.body).monospacedDigit().foregroundStyle(SettingsColor.value)
+            .typesettingLanguage(.init(languageCode: .init("zxx")))
     }
 }
 
@@ -128,14 +163,16 @@ enum TrackDetailsDesign {
         let title: String
         let screen: Screen
         var track: Track = TrackDetailsDesign.full
+        var info: Components.Schemas.TrackFileInfoDto?
         var scheme = ColorScheme.dark
     }
 
     static func track(_ title: String, key: Components.Schemas.TrackKeyDto? = nil, bpm: Double? = nil, bpmSource: Components.Schemas.BpmSource? = nil,
-                      mood: Components.Schemas.TrackMoodDto? = nil, valence: Float? = nil, energy: Float? = nil) -> Track {
+                      mood: Components.Schemas.TrackMoodDto? = nil, valence: Float? = nil, energy: Float? = nil,
+                      format: Components.Schemas.AudioFormatDto = flac) -> Track {
         Track(id: "t1", title: title, durationInSeconds: 300, trackNumber: 1, discNumber: 1, sortIndex: 0,
               album: .init(id: "a1", name: "Night Signals"), artists: [.init(id: "r1", name: "Lenzman", favorited: false, role: .main)],
-              genres: [], favorited: false, format: .init(sampleRate: 44100, bitrate: 1000),
+              genres: [], favorited: false, format: format,
               key: key, mood: mood, bpm: bpm, bpmSource: bpmSource, valence: valence, energy: energy)
     }
 
@@ -149,6 +186,20 @@ enum TrackDetailsDesign {
     static let keyOnly = track("Paper Lanterns", key: .init(camelot: "11B", name: "A major", source: .tag))
     /// No key, no BPM, no mood: not analysed yet.
     static let bare = track("Untitled Sketch")
+
+    static let flac = Components.Schemas.AudioFormatDto(codec: "flac", bitDepth: 16, sampleRate: 44100, bitrate: 847, channels: 2)
+    /// What the server adds for a FLAC file. The folder is for admins.
+    static let user = Components.Schemas.TrackFileInfoDto(fileName: "01 - Lenzman - Open Water.flac", sizeInBytes: 18_105_402,
+                                                          audioMd5: "C894CA45C00960F537DC31FADA12B486")
+    static let admin = Components.Schemas.TrackFileInfoDto(fileName: user.fileName, sizeInBytes: user.sizeInBytes, audioMd5: user.audioMd5,
+                                                           folder: "/music/2019 - Night Signals")
+    /// An AAC file with a filename as long as the longest in the test library.
+    static let aac = track("Open Water", format: .init(codec: "aac", sampleRate: 44100, bitrate: 139, channels: 2))
+    static let longName = Components.Schemas.TrackFileInfoDto(
+        fileName: "01 - Lenzman - Open Water (feat. Riya, Total Science & Fox) [The Vanguard Project Extended Remix].m4a",
+        sizeInBytes: 5_379_946, folder: "/music/2019 - Night Signals")
+    static let noSpaces = Components.Schemas.TrackFileInfoDto(fileName: "01_lenzman_open_water_extended_international_remix.flac",
+                                                              sizeInBytes: 18_105_402, audioMd5: "C894CA45C00960F537DC31FADA12B486")
 
     static let cases: [Case] = [
         Case(title: "details-dark", screen: .details),
@@ -164,6 +215,7 @@ enum TrackDetailsDesign {
         Case(title: "nowplaying-estimated-dark", screen: .nowPlaying(menu: nil), track: estimated),
         Case(title: "nowplaying-no-key-dark", screen: .nowPlaying(menu: nil), track: track("Glasshouse", bpm: 128, bpmSource: .tag)),
         Case(title: "nowplaying-light", screen: .nowPlaying(menu: nil), scheme: .light),
+        Case(title: "details-file-dark", screen: .details, info: admin),
     ]
 
     /// The view for the launch argument, or nil without it.
@@ -186,7 +238,7 @@ enum TrackDetailsDesign {
             switch c.screen {
             case .details:
                 Theme.ground.ignoresSafeArea()
-                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil) }
+                    .sheet(isPresented: .constant(true)) { TrackDetailsSheet(track: c.track, artwork: nil, info: c.info) }
             case .nowPlaying(let menu):
                 NowPlayingDesign(track: c.track)
                     .overlay { if let menu { MoreOptionsDesign(trackDetails: menu) } }
@@ -316,6 +368,7 @@ enum TrackDetailsDesign {
 #Preview("Estimated") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[2]) }
 #Preview("No BPM, no mood") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[4]) }
 #Preview("Not analysed") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[5]) }
+#Preview("File") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[13]) }
 #Preview("More options") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[8]) }
 #Preview("More options light") { TrackDetailsDesign.DesignHost(c: TrackDetailsDesign.cases[9]) }
 #endif

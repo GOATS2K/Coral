@@ -46,6 +46,7 @@ filter:
     - MostPlayedAlbums
     - RecentlyAddedAlbums
     - TrackPage
+    - TrackFileInfo
     - Shuffle
     - GroupTracks
     - MixTracks

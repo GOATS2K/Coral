@@ -5,6 +5,7 @@ struct MixPage: View {
     @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
     @Environment(\.tabSection) private var section
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let id: String
@@ -16,6 +17,12 @@ struct MixPage: View {
     private var track: Track? { app.tracklists.track(id) }
     private var artwork: Artwork? { track.flatMap { app.catalog.artwork($0.album.id) } }
 
+    /// Coral is in front with nothing over the page, and the server is in reach. Only then the page asks it.
+    private var onScreen: Bool {
+        scenePhase == .active && app.nav.tab == section && app.nav.path.last == .mix(id) && !app.nav.nowPlayingOpen && !app.nav.accountOpen
+            && !app.reachability.offline
+    }
+
     var body: some View {
         CoverPage(cover: ImageStore.fullSize(artwork, api: app.api, offline: app.reachability.offline),
                   coverLabel: track.map { "Cover of \($0.album.name)" } ?? "",
@@ -24,8 +31,8 @@ struct MixPage: View {
         } menu: {
             if let track { TrackMenuItems(track: track) }
         }
-        .task(id: "\(reload) \(app.reachability.offline)") {
-            guard !app.reachability.offline else { return }
+        .task(id: "\(reload) \(onScreen)") {
+            guard onScreen else { return }
             await app.tracklists.load(id)
             // While Coral looks, the page follows it. The list has the count and the percent.
             while !Task.isCancelled, mix?.working == true {

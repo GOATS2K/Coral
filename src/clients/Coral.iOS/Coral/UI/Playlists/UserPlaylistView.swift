@@ -337,7 +337,8 @@ struct UserPlaylistView: View {
         let pool = tracks.indices.filter { !app.greyed(track: tracks[$0].id) }
         let first = app.greyed(track: tracks[i].id) ? (pool.first ?? i) : i
         player.shuffle = shuffled
-        player.play(tracks: tracks, at: shuffled ? (pool.randomElement() ?? 0) : first, from: p.name, playlist: p.id, context: .playlist(p.id))
+        player.play(tracks: tracks, at: shuffled ? (pool.randomElement() ?? 0) : first, from: p.name, playlist: p.id,
+                    entries: p.tracks.map(\.id), context: .playlist(p.id))
     }
 }
 

@@ -4,12 +4,17 @@ import Observation
 /// A mix with its tracklist, and what Coral does with it.
 typealias Mix = Components.Schemas.MixDto
 
+extension Components.Schemas.MixState {
+    /// Coral looks for the tunes now, or will.
+    var working: Bool { [.learning, .waiting, .searching].contains(self) }
+}
+
 extension Mix {
     /// The tunes with a name that Coral is sure of. A Maybe is never counted as known.
     var known: Int { tunes.count { !$0.unknown && !$0.maybe } }
     var maybe: Int { tunes.count { !$0.unknown && $0.maybe } }
     /// Coral looks for the tunes now, or will.
-    var working: Bool { problem == nil && [.learning, .waiting, .searching].contains(state) }
+    var working: Bool { problem == nil && state.working }
 }
 
 /// The mixes' tracklists. The server makes and keeps them; the ones opened, played or downloaded are saved on the phone.
@@ -71,6 +76,18 @@ final class Tracklists {
         var wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.id))
         if let playing = app.player?.current?.track.id { wanted.insert(playing) }
         for (id, mix) in listed where wanted.contains(id) && mixes[id]?.state != mix.state { await load(id) }
+    }
+
+    /// Coral looks for this mix's tunes, as far as the phone knows.
+    func working(_ id: String) -> Bool { mixes[id]?.working ?? (listed[id]?.state.working == true) }
+
+    /// The playing mix while Coral looks for its tunes: its tracklist comes to the player when the search ends (`keep`).
+    /// Every 10 s, as nothing on screen counts along. Runs until its task is cancelled or the search ended.
+    func followPlaying(_ id: String, every: Duration = Poll.idleEvery) async {
+        while working(id) {
+            do { try await Task.sleep(for: every) } catch { return }
+            await loadList()
+        }
     }
 
     func load(_ id: String) async {

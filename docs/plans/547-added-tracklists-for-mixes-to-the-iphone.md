@@ -44,6 +44,9 @@ branch has it. The pictures were taken on the merged code. The client is generat
 - The phone has no connection to the library hub. While Coral looks, the open page asks again every 2 seconds (`Poll`).
   It also asks `GET /api/mixes`: the found count and the percent are only there.
   It stops when the page isn't on screen: Coral in the background, another tab, the player or Settings over it.
+- The playing mix is followed too while Coral looks for its tunes, wherever the user is in Coral: `GET /api/mixes` every 10
+  seconds. When the search ends, the player gets the tracklist. In the background nothing is asked. Coming back to Coral
+  loads the list again.
 - An older server answers 404: no tracklists, and the app is as today.
 - It takes the place of the design's file (`CORAL_DEBUG_MIX`, `loadDesign`) and of `confirmed`. The design's own types give
   way to the generated ones.
@@ -148,7 +151,8 @@ No change to the server.
 - **Unit**
   - `MixTracklistTests` (from the design): steps, doubles, the heart, a tune nobody knows.
   - `TracklistsTests` (new, on the fake server of the Tracks tests): load, 404, a failed load keeps the saved one, saved and
-    gone after sign out, confirm, 409, a failed save goes back, offline sends nothing, a late answer after sign out.
+    gone after sign out, confirm, 409, a failed save goes back, offline sends nothing, a late answer after sign out, a search
+    that ends while the mix plays.
     Also what the player and the lock screen show of it: a tune, "ID - ID", the change of tune, Next, and Next in a mix on
     another device, which sends a Seek.
   - `PlayReportTests`: a mix started from a tune logs one play, of the mix. Next in it logs no other. A track taken over

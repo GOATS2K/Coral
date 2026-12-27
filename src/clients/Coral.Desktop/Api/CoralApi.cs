@@ -113,7 +113,8 @@ public interface ICoralApi
 
     // Playlists (Add to playlist and the playlist dialogs)
     Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default);
-    Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    /// <param name="position">The 0-based place of the first one; null: at the end.</param>
+    Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default, int? position = null);
     Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default);
     /// <summary>Moves one entry (not a track: a track can be in a playlist twice) to a 0-based position.</summary>
     Task<PlaylistDto> MovePlaylistTrack(Guid playlistId, Guid playlistTrackId, int position, CancellationToken ct = default);
@@ -604,8 +605,8 @@ public sealed class CoralApi : ICoralApi
     public Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Post, "api/playlists", new CreatePlaylistRequest { Name = name, TrackIds = trackIds }, ct);
 
-    public Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
-        Call<PlaylistDto>(HttpMethod.Post, $"api/playlists/{playlistId}/tracks", new AddPlaylistTracksRequest { TrackIds = trackIds }, ct);
+    public Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default, int? position = null) =>
+        Call<PlaylistDto>(HttpMethod.Post, $"api/playlists/{playlistId}/tracks", new AddPlaylistTracksRequest { TrackIds = trackIds, Position = position }, ct);
 
     public Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Delete, $"api/playlists/{playlistId}/tracks/{playlistTrackId}", null, ct);

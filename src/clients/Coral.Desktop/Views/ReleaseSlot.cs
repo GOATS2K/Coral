@@ -10,25 +10,44 @@ namespace Coral.Desktop.Views;
 /// <summary>
 /// A release in the artist page's list. Out of reach it is one empty box of the release's height (the height it had
 /// when drawn, else the one its tracks give), so the page has its real length and Back finds the same place. It draws
-/// the release (<see cref="ReleaseTracksView"/>) within 1,200 of the window and loads its tracks within 2,400.
+/// the release (<see cref="ReleaseTracksView"/>) within 1,200 of the window and loads its tracks within 2,400. Out of
+/// reach again it hides the release and keeps it: showing it again costs far less than drawing it anew.
 /// </summary>
-public sealed class ReleaseSlot : Decorator
+public sealed class ReleaseSlot : Panel
 {
     private const double DrawAhead = 1200;
     private const double LoadAhead = 2400;
 
     private readonly Border _box = new();
     private ReleaseTracksView? _view;
+    private ArtistView? _page;
     private Rect _viewport;
 
     public ReleaseSlot()
     {
-        Child = _box;
+        Children.Add(_box);
         EffectiveViewportChanged += (_, e) =>
         {
             _viewport = e.EffectiveViewport;
             Update();
         };
+    }
+
+    /// <summary>The release on the page, or null while the empty box stands for it.</summary>
+    internal ReleaseTracksView? Drawn => _view is { IsVisible: true } ? _view : null;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _page = this.FindAncestorOfType<ArtistView>();
+        _page?.Add(this);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _page?.Remove(this);
+        _page = null;
+        base.OnDetachedFromVisualTree(e);
     }
 
     private ReleaseTracksViewModel? Release => DataContext as ReleaseTracksViewModel;
@@ -52,25 +71,30 @@ public sealed class ReleaseSlot : Decorator
     private void Update()
     {
         if (Release is not { } release) return;
-        if (Within(LoadAhead) && this.FindAncestorOfType<ArtistView>()?.DataContext is ArtistPageViewModel page) page.LoadBlock(release).Forget();
+        if (Within(LoadAhead) && _page?.DataContext is ArtistPageViewModel page) page.LoadBlock(release).Forget();
         var draw = Within(DrawAhead);
-        if (draw && Child != _view)
+        if (draw && Drawn is null)
         {
-            _view ??= new ReleaseTracksView();
-            _view.DataContext = release;
-            Child = _view;
+            if (_view is null) Children.Add(_view = new ReleaseTracksView { DataContext = release });
+            Show(true);
         }
-        else if (!draw && Child == _view && _view is not null && !_view.IsKeyboardFocusWithin)
+        else if (!draw && Drawn is { IsKeyboardFocusWithin: false })
         {
             _box.Height = BoxHeight();
-            Child = _box;
+            Show(false);
         }
+    }
+
+    private void Show(bool drawn)
+    {
+        _view!.IsVisible = drawn;
+        _box.IsVisible = !drawn;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         var size = base.ArrangeOverride(finalSize);
-        if (Child == _view && Release is { } r && finalSize.Height > 0)
+        if (Drawn is not null && Release is { } r && finalSize.Height > 0)
         {
             var before = r.Drawn?.Height ?? r.Estimated;
             r.Drawn = new DrawnSize(finalSize.Height, finalSize.Width);

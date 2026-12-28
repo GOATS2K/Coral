@@ -265,11 +265,11 @@ final class Player {
         return ids[..<i].filter(having).count
     }
 
-    /// `seedPlaylist`: the tracks are suggestions for that playlist. A radio's tracks were recommended from its first
+    /// `entries`: the playlist's entry of each track. `seedPlaylist`: the tracks are suggestions for that playlist. A radio's tracks were recommended from its first
     /// track; their plays are sent with it as the seed.
-    func play(tracks: [Track], at start: Int = 0, position: Double = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil,
-              seedPlaylist: String? = nil) {
-        var tracks = tracks, start = start
+    func play(tracks: [Track], at start: Int = 0, position: Double = 0, from source: String, playlist: String? = nil, entries: [String]? = nil,
+              context: PlaybackContext? = nil, seedPlaylist: String? = nil) {
+        var tracks = tracks, start = start, entries = entries
         // Offline: only what's downloaded can play.
         if let app, app.reachability.offline {
             let picked = tracks.indices.contains(start) ? tracks[start] : nil
@@ -277,14 +277,16 @@ final class Player {
                 return app.nav.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")
             }
             start = Self.start(at: start, in: tracks.map(\.id)) { app.downloads.local($0) != nil }
-            tracks = tracks.filter { app.downloads.local($0.id) != nil }
+            let here = tracks.indices.filter { app.downloads.local(tracks[$0].id) != nil }
+            entries = entries.map { all in here.map { all[$0] } }
+            tracks = here.map { tracks[$0] }
             guard !tracks.isEmpty else {
                 return app.nav.toast = Toast(symbol: "icloud.slash", title: "Nothing here is downloaded", detail: "It’ll play when you’re back online.")
             }
         }
         let radioSeed = context?.kind == .radio ? context?.id : nil
-        play(tracks.map { t in
-            var item = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), playlist: playlist)
+        play(tracks.enumerated().map { i, t in
+            var item = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), playlist: playlist, entry: entries?[i])
             if let radioSeed, radioSeed != t.id { item.seedTrackId = radioSeed }
             item.seedPlaylistId = seedPlaylist
             return item

@@ -21,6 +21,22 @@ final class Playlists {
     /// "Couldn’t reach <server>." above it, or the page error with nothing to show.
     private(set) var openFailed: Set<String> = []
     @ObservationIgnored weak var app: AppModel?
+    /// By playlist: the moves being saved.
+    @ObservationIgnored private var moves: [String: Moves] = [:]
+
+    /// Moves in one playlist that are saved one after another, so the server gets them in order.
+    private struct Moves {
+        /// A failed save ends the run: the moves waiting in it are dropped.
+        let run = UUID()
+        /// The playlist as the server last sent it. A failed save puts it back.
+        var saved: Playlist
+        /// The newest move, and the queue after it (nil: the queue isn't this playlist's).
+        var last = UUID()
+        var queue: Player.QueueOrder?
+        /// How many times a move found the queue changed since the move before it.
+        var edits = 0
+        var task: Task<Void, Never>?
+    }
 
     /// What older builds kept in Offline/playlists.json; `LibraryImport` reads it once.
     struct Saved: Codable {
@@ -94,10 +110,8 @@ final class Playlists {
         guard let app, !app.reachability.offline else { return local(id) }
         do {
             let p = Self.ordered(try await fetch())
-            details[id] = p
-            openFailed.remove(id)
-            store?.send(.playlist(p))
-            return p
+            received(p)
+            return local(id)
         } catch {
             guard !Task.isCancelled else { return local(id) }
             self.error = error.localizedDescription
@@ -122,6 +136,7 @@ final class Playlists {
         guard let api = app?.api else { return }
         list?.removeAll { $0.id == id }
         details[id] = nil
+        moves[id] = nil
         store?.send(.removePlaylist(id))
         do { _ = try await api.run { try await $0.deletePlaylist(path: .init(playlistId: id)).noContent } } catch { self.error = error.localizedDescription }
         await load()
@@ -144,17 +159,77 @@ final class Playlists {
         _ = await change(id) { try await $0.removePlaylistTrack(path: .init(playlistId: id, playlistTrackId: entry.id)).ok.body.json }
     }
 
-    /// Moves an entry to a 0-based position, as `List.onMove` reports it.
+    /// Moves an entry to a 0-based position, as `List.onMove` reports it: at once on the page and in the queue that
+    /// plays this playlist, then on the server. A failed save puts both back.
     func move(_ entry: PlaylistTrack, in id: String, to position: Int) async {
-        if var p = details[id], let from = p.tracks.firstIndex(where: { $0.id == entry.id }) {
-            let e = p.tracks.remove(at: from)
-            p.tracks.insert(e, at: min(position, p.tracks.count))
-            // Kept in position order, as the page always showed it until the server's answer.
-            details[id] = Self.ordered(p)
+        guard let api = app?.api else { return }
+        await move(entry, in: id, to: position) {
+            try await api.run {
+                try await $0.setPlaylistTrackPosition(path: .init(playlistId: id, playlistTrackId: entry.id), body: .json(.init(position: Int32(position)))).ok.body.json
+            }
+        } reload: { [weak self] in await self?.open(id) }
+    }
+
+    /// `move` with the requests passed in (tests give their own).
+    func move(_ entry: PlaylistTrack, in id: String, to position: Int, save: @escaping () async throws -> Playlist,
+              reload: @escaping () async -> Playlist?) async {
+        guard let before = details[id], let from = before.tracks.firstIndex(where: { $0.id == entry.id }),
+              before.tracks.indices.contains(position), from != position else { return }
+        var p = before
+        p.tracks.insert(p.tracks.remove(at: from), at: position)
+        for i in p.tracks.indices { p.tracks[i].position = Int32(i) }
+        details[id] = p
+        let queue = app?.player?.follow(playlist: id, from: before.tracks, to: p.tracks)
+
+        var m = moves[id] ?? Moves(saved: before)
+        if m.task != nil, queue?.before != m.queue { m.edits += 1 }
+        let (run, move, earlier, edits) = (m.run, UUID(), m.task, m.edits)
+        m.last = move
+        m.queue = queue?.after
+        let task = Task {
+            await earlier?.value
+            guard moves[id]?.run == run else { return }
+            do {
+                let p = Self.ordered(try await save())
+                guard moves[id]?.run == run else { return }
+                error = nil
+                // Later moves wait: the page and the queue already show them.
+                guard moves[id]?.last == move else { return received(p) }
+                moves[id] = nil
+                follow(p)
+                received(p)
+                await load()
+            } catch {
+                guard let m = moves[id], m.run == run else { return }
+                Log.library.error("move in playlist \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                self.error = error.localizedDescription
+                moves[id] = nil
+                // A queue that changed after this move, also between two moves, only takes the playlist's old order.
+                if m.edits != edits || app?.player?.restore(queue?.before, ifStill: m.queue) != true { follow(m.saved) }
+                details[id] = m.saved
+                // The save can have reached the server all the same: its order counts.
+                if let p = await reload(), moves[id] == nil { follow(p, from: m.saved) }
+            }
         }
-        _ = await change(id) {
-            try await $0.setPlaylistTrackPosition(path: .init(playlistId: id, playlistTrackId: entry.id), body: .json(.init(position: Int32(position)))).ok.body.json
-        }
+        m.task = task
+        moves[id] = m
+        await task.value
+    }
+
+    /// The queue takes the order of `p` where it differs from the order shown.
+    private func follow(_ p: Playlist, from shown: Playlist? = nil) {
+        guard let shown = shown ?? details[p.id] else { return }
+        let (old, new) = (shown.tracks.map(\.id), p.tracks.map(\.id))
+        let both = Set(old).intersection(new)
+        guard old.filter(both.contains) != new.filter(both.contains) else { return }
+        _ = app?.player?.follow(playlist: p.id, from: shown.tracks, to: p.tracks)
+    }
+
+    /// Keeps a playlist the server sent. While moves are being saved the page keeps their order.
+    private func received(_ p: Playlist) {
+        if moves[p.id] != nil { moves[p.id]?.saved = p } else { details[p.id] = p }
+        openFailed.remove(p.id)
+        store?.send(.playlist(p))
     }
 
     /// The playlist with its entries in position order. A list already in order (the server sends one) is only
@@ -197,9 +272,7 @@ final class Playlists {
         guard let api = app?.api else { return nil }
         do {
             let p = Self.ordered(try await api.run(call))
-            details[p.id] = p
-            openFailed.remove(p.id)
-            store?.send(.playlist(p))
+            received(p)
             error = nil
             await load()
             return p
@@ -216,7 +289,7 @@ final class Playlists {
     #endif
 
     func reset() {
-        list = nil; details = [:]; openFailed = []; favourites = nil
+        list = nil; details = [:]; moves = [:]; openFailed = []; favourites = nil
         // After any write still queued (the store writes in order), so the old account's playlists don't come back.
         store?.send(.clearPlaylists)
     }

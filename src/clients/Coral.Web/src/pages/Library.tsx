@@ -25,6 +25,8 @@ import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { clearPick, PickList } from '../lib/picking'
+import { entriesOf } from '../lib/playlistOrder'
+import { movingRowAtom } from '../state/trackDrag'
 import { GoneRow, type GoneTrack } from '../ui/GoneRow'
 import { DropLine, usePlaylistDrop } from '../ui/TrackDrag'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
@@ -33,18 +35,23 @@ import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
-function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone = [], goneMenu: menuForGone }: {
+function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone = [], goneMenu: menuForGone, entryIds }: {
   tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[]; menuFor?: (t: Track, i: number) => MenuSpec
   onPlay?: (i: number) => void
   /** Each track's place in the stored list, which can have gaps. The greyed rows go between them, with their menu. */
   positions?: number[]; gone?: GoneTrack[]; goneMenu?: (t: GoneTrack) => MenuSpec
+  /** The playlist's entries: its rows can move. */
+  entryIds?: string[]
 }) {
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
   const queue = all ?? tracks
+  const moving = useAtomValue(movingRowAtom)
+  const placeOf = (i: number) => i + gone.filter((g) => g.position < positions[i]).length
   const here = playing?.kind === context.kind && playing.id === context.id
   const rows = tracks.map((t, i) => (
-    <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
+    <TrackRow key={entryIds?.[i] ?? `${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
+      reorders={!!entryIds} className={moving && moving === `${context.id}:${placeOf(i)}` ? 'moving' : ''}
       onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
   ))
   // Lowest position first: after the tracks before it and the greyed rows already in.
@@ -71,7 +78,7 @@ export function Playlist() {
   const paused = useAtomValue(pausedAtom)
   const drop = usePlaylistDrop({ id, name: p?.name ?? '' })
   if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
-  const entries = [...p.tracks].sort((a, b) => a.position - b.position)
+  const entries = entriesOf(p)
   const tracks = entries.map((x) => x.track)
   const { gone } = p
   const seconds = gone.reduce((n, t) => n + t.durationInSeconds, p.durationInSeconds)
@@ -89,7 +96,7 @@ export function Playlist() {
             onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
         </div>
       </div>
-      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} positions={entries.map((x) => x.position)} gone={gone} goneMenu={(t) => goneMenu(t, p.id)}
+      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} positions={entries.map((x) => x.position)} entryIds={entries.map((x) => x.id)} gone={gone} goneMenu={(t) => goneMenu(t, p.id)}
         menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id } })} />
       {tracks.length > 0 && <PlaylistMoreLikeThis playlist={p} trackCount={tracks.length} />}
     </Page>

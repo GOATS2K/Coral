@@ -644,6 +644,23 @@
           <v:TagEditorView />
         </DataTemplate>
         <!-- An album's cover, large: its own view, in the middle of the window. -->
+        <DataTemplate DataType="vm:ConvertDialog">
+          <v:ConvertView />
+        </DataTemplate>
+        <!-- Convert, When a file exists: Ask. Skip is the primary button. -->
+        <DataTemplate DataType="vm:FilesExistDialog">
+          <Border Classes="dialog" Width="420" Margin="0,260,0,24" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Classes="dlgBody" Text="{Binding Body}" />
+              <c:DialogButtons Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton" Content="Replace" Command="{Binding ReplaceCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Skip" Command="{Binding SkipCommand}" />
+              </c:DialogButtons>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
         <DataTemplate DataType="vm:CoverDialog">
           <v:CoverView />
         </DataTemplate>

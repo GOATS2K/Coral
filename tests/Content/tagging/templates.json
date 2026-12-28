@@ -7,7 +7,20 @@
     { "template": "{albumartist}/{year} - {album}/{track} - {title}", "file": "x.flac", "tags": { "album_artist": "AC/DC", "date": "1980-07-25", "album": "Back: Black", "track": "1", "title": "Bells" }, "folder": "AC-DC/1980 - Back- Black", "name": "01 - Bells.flac", "empty": [] },
     { "template": "{artist}\\ {title}", "file": "x.flac", "tags": { "artist": "Moon Band.", "title": "Tide" }, "folder": "Moon Band", "name": "Tide.flac", "empty": [] },
     { "template": "{artist}/{album}/{title}", "file": "x.flac", "tags": { "artist": "Moon Band", "album": "...", "title": "Tide" }, "name": null, "empty": ["album"] },
-    { "template": "{title}", "file": "x.flac", "tags": { "title": ".." }, "name": null, "empty": ["title"] }
+    { "template": "{title}", "file": "x.flac", "tags": { "title": ".." }, "name": null, "empty": ["title"] },
+    { "template": "{album?}/{title}", "file": "x.flac", "tags": {"title": "Tide"}, "name": "Tide.flac", "empty": [] },
+    { "template": "{album?}/{title}", "file": "x.flac", "tags": {"title": "Tide", "album": "Low"}, "folder": "Low", "name": "Tide.flac", "empty": [] },
+    { "template": "{album?/}{title}", "file": "x.flac", "tags": {"title": "Tide"}, "name": "Tide.flac", "empty": [] },
+    { "template": "{album?/}{title}", "file": "x.flac", "tags": {"title": "Tide", "album": "Low"}, "folder": "Low", "name": "Tide.flac", "empty": [] },
+    { "template": "{artist?}/{album?}/{title}", "file": "x.flac", "tags": {"title": "Tide", "artist": "Moon Band"}, "folder": "Moon Band", "name": "Tide.flac", "empty": [] },
+    { "template": "{album?}/{title}", "file": "x.flac", "tags": {"title": "Tide", "album": "AC/DC"}, "folder": "AC-DC", "name": "Tide.flac", "empty": [] },
+    { "template": "{album?}/{title}", "file": "x.flac", "tags": {"title": "Tide", "album": "..."}, "name": "Tide.flac", "empty": [] },
+    { "template": "{artist}/{title}", "file": "x.flac", "tags": {"title": "Tide"}, "name": null, "empty": ["artist"] },
+    { "template": "{year?} - {album?}/{track? - }{title}", "file": "x.flac", "tags": {"title": "Tide", "date": "2026-01-02"}, "folder": "2026 -", "name": "Tide.flac", "empty": [] },
+    { "template": "{year?} - {album?}/{track? - }{title}", "file": "x.flac", "tags": {"title": "Tide"}, "folder": "-", "name": "Tide.flac", "empty": [] },
+    { "template": "{year?} - {album?}/{track? - }{title}", "file": "x.flac", "tags": {"title": "Tide", "track": "1", "album": "Low", "date": "2026"}, "folder": "2026 - Low", "name": "01 - Tide.flac", "empty": [] },
+    { "template": "{title} [{edition}]", "file": "x.flac", "tags": {"title": "Tide", "edition": "VIP"}, "name": "Tide [VIP].flac", "empty": [] },
+    { "template": "{title?}", "file": "x.flac", "tags": {}, "name": null, "empty": ["title"] }
   ],
   "read": [
     { "template": "{track} - {artist} - {title}", "file": "03 - Moon Band - Tide.flac", "tags": {}, "names": ["TRACK", "ARTIST", "TITLE"], "values": ["3", "Moon Band", "Tide"] },
@@ -20,7 +33,9 @@
     { "template": "{artist} - {title}", "file": "Moon Band - Tide (OFFICIAL AUDIO).flac", "tags": {}, "swaps": [{ "find": "(official audio)", "replace": "" }], "names": ["ARTIST", "TITLE"], "values": ["Moon Band", "Tide"] },
     { "template": "{title} {year}", "file": "Tide 2021.flac", "tags": { "date": "2021-05-14" }, "names": ["TITLE", "YEAR"], "values": ["Tide", "2021-05-14"] },
     { "template": "{title} {year}", "file": "Tide 2020.flac", "tags": { "date": "2021-05-14" }, "names": ["TITLE", "YEAR"], "values": ["Tide", "2020"] },
-    { "template": "{catalognumber} {title}", "file": "wave001 the tide.flac", "tags": {}, "case": "title", "names": ["CATALOGNUMBER", "TITLE"], "values": ["wave001", "The Tide"] }
+    { "template": "{catalognumber} {title}", "file": "wave001 the tide.flac", "tags": {}, "case": "title", "names": ["CATALOGNUMBER", "TITLE"], "values": ["wave001", "The Tide"] },
+    { "template": "{track? - }{artist} - {title}", "file": "03 - Moon Band - Tide.flac", "tags": {}, "names": ["TRACK", "ARTIST", "TITLE"], "values": ["3", "Moon Band", "Tide"] },
+    { "template": "{track? - }{artist} - {title}", "file": "Moon Band - Tide.flac", "tags": {}, "names": ["TRACK", "ARTIST", "TITLE"], "values": [null, "Moon Band", "Tide"] }
   ],
   "case": [
     { "text": "the tide feat. star", "case": "title", "out": "The Tide feat. Star" },

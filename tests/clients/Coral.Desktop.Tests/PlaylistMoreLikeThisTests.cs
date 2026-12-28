@@ -10,6 +10,7 @@ namespace Coral.Desktop.Tests;
 /// More like this on the playlist page (plan 98), and the player rules it shares with iOS: More like this seeds
 /// from the queue whatever it was started from, and a playlist-page row plays as a one-track queue named after it.
 /// </summary>
+[Collection(nameof(Snapshots))]
 public class PlaylistMoreLikeThisTests
 {
     private readonly Player _player;
@@ -24,6 +25,8 @@ public class PlaylistMoreLikeThisTests
         {
             Api = _api,
         };
+        // A row asks this store, shared by all tests, if it can play: another test may have left an offline one.
+        DownloadStore.Current = _shell.Downloads;
     }
 
     private static PlaylistDto Playlist(Guid id, IReadOnlyList<SimpleTrackDto> tracks) => new()

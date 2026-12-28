@@ -217,6 +217,16 @@ public interface ICoralApi
     Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default);
     Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default);
 
+    // Convert
+    /// <summary>What naming the new files needs: the tracks' tags, their files' names, and the files next to them that fit the patterns ("*.jpg").</summary>
+    Task<IReadOnlyList<ConvertTrackDto>> ConvertTracks(IReadOnlyList<Guid> trackIds, IReadOnlyList<string> otherFiles, CancellationToken ct = default);
+    /// <summary>The server makes the track's new file and writes it to <paramref name="to"/>. What <paramref name="to"/> throws comes out as it is.</summary>
+    Task ConvertTrack(Guid trackId, Services.ConvertPreset preset, Stream to, CancellationToken ct = default);
+    /// <summary>A file next to the track, by its name.</summary>
+    Task ConvertOtherFile(Guid trackId, string name, Stream to, CancellationToken ct = default);
+    /// <summary>Whether this app's unfinished file is in the track's own folder.</summary>
+    Task<bool> IsBesideTrack(Guid trackId, string part, CancellationToken ct = default);
+
     // Downloads
     /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
     Task<SyncJobDto> Sync(Services.DownloadScope scope, Guid id, string quality, CancellationToken ct = default);
@@ -244,6 +254,8 @@ public sealed class CoralApi : ICoralApi
     /// also when the app stops waiting, and the next save would then take the old pictures' only copy.
     /// </summary>
     private readonly HttpClient _slow;
+    /// <summary>For Convert's files: the server answers when it has made one, however long that takes.</summary>
+    private readonly HttpClient _files;
     private readonly Action<Tokens> _onTokens;
     private readonly Action _onSignedOut;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -287,6 +299,8 @@ public sealed class CoralApi : ICoralApi
         _http = NewClient(baseUri, handler);
         _slow = NewClient(baseUri, handler);
         _slow.Timeout = TimeSpan.FromMinutes(10);
+        _files = NewClient(baseUri, handler);
+        _files.Timeout = Timeout.InfiniteTimeSpan;
     }
 
     /// <summary>A server that can't be reached fails as fast for every call.</summary>
@@ -793,6 +807,44 @@ public sealed class CoralApi : ICoralApi
     public async Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default) =>
         (await Get<ArtistListItemDtoPaginatedQuery>($"api/artists?search={Uri.EscapeDataString(query)}&limit={limit}", ct)).Data;
 
+    // MARK: Convert
+
+    public Task<IReadOnlyList<ConvertTrackDto>> ConvertTracks(IReadOnlyList<Guid> trackIds, IReadOnlyList<string> otherFiles, CancellationToken ct = default) =>
+        // Every file's tags are read: a long playlist on a slow drive takes a while
+        Authorized(() => Request(HttpMethod.Post, "api/convert/tracks", new ConvertTracksRequestDto { TrackIds = trackIds, OtherFiles = otherFiles }),
+            r => Read<IReadOnlyList<ConvertTrackDto>>(r, ct), ct, _slow);
+
+    public Task ConvertTrack(Guid trackId, Services.ConvertPreset p, Stream to, CancellationToken ct = default) =>
+        Fetch($"api/convert/tracks/{trackId}/file?format={p.Format}{(p.Vbr is { } vbr ? $"&vbr={vbr}" : "")}{(p.Bitrate is { } kbps ? $"&bitrate={kbps}" : "")}" +
+            $"{(p.Bits is { } bits ? $"&bits={bits}" : "")}&copyLossy={p.CopyLossy}&tags={p.Tags}&cover={p.Cover}&id3={p.Id3}", to, ct);
+
+    public Task ConvertOtherFile(Guid trackId, string name, Stream to, CancellationToken ct = default) =>
+        Fetch($"api/convert/tracks/{trackId}/other/{Uri.EscapeDataString(name)}", to, ct);
+
+    public Task<bool> IsBesideTrack(Guid trackId, string part, CancellationToken ct = default) =>
+        Call<bool>(HttpMethod.Get, $"api/convert/tracks/{trackId}/beside/{part}", null, ct);
+
+    /// <summary>A file's bytes, as they come. A connection that ends early is the server's failure, never the disk's.</summary>
+    private Task Fetch(string path, Stream to, CancellationToken ct) => Authorized(() => new HttpRequestMessage(HttpMethod.Get, path), async response =>
+    {
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        var buffer = new byte[81920];
+        while (true)
+        {
+            int n;
+            try
+            {
+                n = await body.ReadAsync(buffer, ct);
+            }
+            catch (Exception e) when (e is IOException or HttpRequestException)
+            {
+                throw CoralApiException.UnreachableServer(e);
+            }
+            if (n == 0) return true;
+            await to.WriteAsync(buffer.AsMemory(0, n), ct);
+        }
+    }, ct, _files, HttpCompletionOption.ResponseHeadersRead);
+
     // MARK: Tag editor
 
     public Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
@@ -902,11 +954,12 @@ public sealed class CoralApi : ICoralApi
         new(method, path) { Content = body is null ? null : JsonContent.Create(body, body.GetType(), options: Json) };
 
     /// <summary>Sends with the bearer token; on 401, refreshes once and replays.</summary>
-    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct, HttpClient? http = null)
+    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct, HttpClient? http = null,
+        HttpCompletionOption until = HttpCompletionOption.ResponseContentRead)
     {
         http ??= _http;
         var sent = _tokens.Access;
-        using (var response = await SendRaw(http, Bearer(request(), sent), ct))
+        using (var response = await SendRaw(http, Bearer(request(), sent), ct, until))
         {
             if (response.StatusCode != HttpStatusCode.Unauthorized)
                 return await read(await EnsureSuccess(response, ct));
@@ -917,7 +970,7 @@ public sealed class CoralApi : ICoralApi
             _onSignedOut();
             throw new CoralApiException(new ApiError { Error = "Your session ended. Sign in again." }, HttpStatusCode.Unauthorized);
         }
-        using var retry = await SendRaw(http, Bearer(request(), fresh), ct);
+        using var retry = await SendRaw(http, Bearer(request(), fresh), ct, until);
         if (retry.StatusCode == HttpStatusCode.Unauthorized) _onSignedOut();
         return await read(await EnsureSuccess(retry, ct));
     }
@@ -964,11 +1017,12 @@ public sealed class CoralApi : ICoralApi
         return await Read<T>(await EnsureSuccess(response, ct), ct);
     }
 
-    private static async Task<HttpResponseMessage> SendRaw(HttpClient http, HttpRequestMessage request, CancellationToken ct)
+    private static async Task<HttpResponseMessage> SendRaw(HttpClient http, HttpRequestMessage request, CancellationToken ct,
+        HttpCompletionOption until = HttpCompletionOption.ResponseContentRead)
     {
         try
         {
-            return await http.SendAsync(request, ct);
+            return await http.SendAsync(request, until, ct);
         }
         catch (HttpRequestException e)
         {

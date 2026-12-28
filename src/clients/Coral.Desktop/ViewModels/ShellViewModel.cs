@@ -475,6 +475,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ForgetGpuOffer();
         Downloads.Drags.Stop();
         _addMusicWaits = false;
+        StopConversions();
         Modal = null;
         Toast = null;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.

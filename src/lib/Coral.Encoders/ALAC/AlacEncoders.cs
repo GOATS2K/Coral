@@ -12,5 +12,6 @@ public class AlacFFmpeg : FfmpegEncoder
 {
     public override string FileExtension(TranscodingJobRequest request) => "m4a";
 
-    protected override IEnumerable<string> CodecArguments(TranscodingJobRequest request) => ["-c:a", "alac"];
+    protected override IEnumerable<string> CodecArguments(TranscodingJobRequest request) => 
+        ["-c:a", "alac", .. CommonEncoderMethods.BitDepth(request, "s16p", "s32p")];
 }

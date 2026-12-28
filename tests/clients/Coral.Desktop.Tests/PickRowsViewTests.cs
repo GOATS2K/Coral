@@ -151,14 +151,14 @@ public class PickRowsViewTests
             await Click(ui, 2, button: MouseButton.Right);
             await Pump(() => Items(ui.Window).Count > 0);
             Assert.Equal(["3 tracks"], Headers(ui.Window));
-            Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Edit tags"], Items(ui.Window));
+            Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Convert", "Edit tags"], Items(ui.Window));
             Snap(ui.Window, "pick-menu");
             CloseMenus(ui.Window);
             Assert.Equal([false, true, true, true, false], ui.Picked);
 
             // Not admin: no Edit tags.
             var user = await ViewShell.Create(Api(admin: false), name: "pick-menu-user");
-            Assert.Equal(["3 tracks", "Play next", "Add to queue", "Add to playlist"],
+            Assert.Equal(["3 tracks", "Play next", "Add to queue", "Add to playlist", "Convert"],
                 user.Shell.PickMenu(Tracks.Take(3).ToList()).Where(e => !e.IsSeparator).Select(e => e.Label));
 
             // A right-click outside the pick clears it and opens that row's own menu.

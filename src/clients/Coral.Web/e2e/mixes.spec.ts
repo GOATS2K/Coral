@@ -312,6 +312,15 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
     await next.click()
     await expect(now).toContainText('ID - ID')
     await expect(page.locator('.player .slider .mark')).toHaveCount(2)
+    // The tune under the mouse, readable in both themes
+    await page.getByRole('slider', { name: 'Seek' }).hover()
+    const tip = page.locator('.slider-tip')
+    await expect(tip).toContainText('ID - ID')
+    for (const [colorScheme, glass, ink] of [['dark', 'rgba(30, 35, 43, 0.88)', 'rgb(238, 242, 246)'], ['light', 'rgba(246, 248, 250, 0.92)', 'rgb(17, 24, 33)']] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expect(tip).toHaveCSS('background-color', glass)
+      await expect(tip).toHaveCSS('color', ink)
+    }
     await page.getByRole('button', { name: 'Up next' }).click()
     await expect(page.getByRole('complementary', { name: 'Tracklist' }).locator('.playing')).toContainText('ID - ID')
     // The tracklist has Up next's edge, and its width

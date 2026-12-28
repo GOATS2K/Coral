@@ -203,6 +203,7 @@ public partial class MainWindow : Window
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
             shell.PickFolders = () => FolderPicker.PickSeveral(StorageProvider);
+            shell.PickFolder = () => FolderPicker.Pick(StorageProvider, new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose folder" });
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);

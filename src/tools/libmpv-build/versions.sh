@@ -11,3 +11,5 @@ HARFBUZZ_REPO=https://github.com/harfbuzz/harfbuzz.git;         HARFBUZZ_TAG=14.
 MBEDTLS_REPO=https://github.com/Mbed-TLS/mbedtls.git;           MBEDTLS_TAG=v3.6.8
 # Linux programs only: M4A files with a compressed index (macOS and Windows builds have no zlib).
 ZLIB_REPO=https://github.com/madler/zlib.git;                   ZLIB_TAG=v1.3.2
+# Programs only: the MP3 encoder. LAME has no git of its own; Debian's has its releases, unpacked.
+LAME_REPO=https://salsa.debian.org/multimedia-team/lame.git;    LAME_TAG=upstream/3.100

@@ -217,6 +217,38 @@ public partial class TagEditServiceTests
         Assert.Contains($"bits_per_raw_sample={(bits == 16 ? 24 : 16)}", await Probe(chosen, "stream=bits_per_raw_sample"));
     }
 
+    [SkippableTheory]
+    [InlineData("a.m4a", 24, "-c:a", "alac", "-sample_fmt", "s32p", "-bits_per_raw_sample", "24")]
+    [InlineData("a.m4a", 16, "-c:a", "alac", "-sample_fmt", "s16p")]
+    [InlineData("a.wv", 24, "-c:a", "wavpack", "-sample_fmt", "s32p", "-bits_per_raw_sample", "24")]
+    [InlineData("a.wv", 16, "-c:a", "wavpack", "-sample_fmt", "s16p")]
+    [InlineData("a.aiff", 24, "-c:a", "pcm_s24be")]
+    [InlineData("a.wav", 24, "-c:a", "pcm_f32le")]
+    [InlineData("a.wav", 16, "-c:a", "pcm_s16le")]
+    [InlineData("a.dsf", 24)]
+    public async Task Convert_SameAsSource_NeverLosesBits(string name, int bits, params string[] codec)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (convert, path, id) = await StartWith(async f =>
+        {
+            var file = Path.Combine(f, name);
+            if (codec.Length == 0)
+                DsfFile.Write(file, 1);
+            else
+                await Run("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=d=1", .. codec, file]);
+            return file;
+        });
+        async Task Has(ConvertFormat format, string entry) =>
+            Assert.Contains(entry, await Probe(await Converted(convert, id, path, new() { Format = format }), "stream=codec_name,bits_per_raw_sample"));
+
+        await Has(ConvertFormat.Aiff, $"codec_name=pcm_s{bits}be");
+        await Has(ConvertFormat.Flac, $"bits_per_raw_sample={bits}");
+        // With no depth from the scan, ffprobe says it
+        await TestDatabase.Context.AudioFiles.Where(a => a.FilePath == path).Select(a => a.AudioMetadata).ExecuteUpdateAsync(s => s.SetProperty(m => m.BitDepth, (int?)null));
+        TestDatabase.Context.ChangeTracker.Clear();
+        await Has(ConvertFormat.Aiff, $"codec_name=pcm_s{bits}be");
+    }
+
     [SkippableFact]
     public async Task Convert_TheCover_IsTheFilesOwnElseTheAlbums()
     {

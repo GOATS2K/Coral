@@ -19,10 +19,11 @@ public sealed class ConvertDialogTests
     private ConvertDialog Dialog(params ConvertTrackDto[] tracks) => new(tracks, ConvertPreset.ReadyMade, p => _saved.Add(p.ToList()), p => _converted = p)
     {
         PickFolder = () => Task.FromResult<string?>("/stick"),
-        Deleted = (name, undo) => _undo = undo,
+        Deleted = (gone, index) => _deleted = new(gone, index),
     };
 
-    private Action? _undo;
+    private sealed record Gone(ConvertPreset Preset, int Index);
+    private Gone? _deleted;
 
     private static void Pick(IReadOnlyList<MenuEntry> menu, string label) => menu.First(m => m.Label == label).Pick!();
 
@@ -96,8 +97,9 @@ public sealed class ConvertDialogTests
         var before = dialog.Presets.Select(p => p.Name).ToList();
         Pick(dialog.PresetMenu(dialog.Presets[^1]), "Delete");
         Assert.Equal(("New preset", 7), (dialog.Name, _saved[^1].Count));
-        _undo!();
+        dialog.PutBack(_deleted!.Preset, _deleted.Index);
         Assert.Equal(before, dialog.Presets.Select(p => p.Name));
+        Assert.Equal("New preset", dialog.Name);
         while (dialog.Presets.Count > 1) Pick(dialog.PresetMenu(dialog.Presets[0]), "Delete");
         Assert.Null(dialog.PresetMenu(dialog.Presets[0]).First(m => m.Label == "Delete").Pick);
     }
@@ -156,6 +158,38 @@ public sealed class ConvertDialogTests
         ask.SkipCommand.Execute(null);
         await Until(() => shell.Toast?.Text == "1 file converted. 1 skipped.");
         Assert.Null(shell.Modal);
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaTheory]
+    [InlineData("open")]
+    [InlineData("closed")]
+    [InlineData("another")]
+    public async Task UndoOfADelete_KeepsWhatChangedMeanwhile(string window)
+    {
+        var ui = await Shell(NewFolder(), NewFolder());
+        var shell = ui.Shell;
+        async Task<ConvertDialog> Open()
+        {
+            await shell.ConvertTracks(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([Song]), null);
+            return Assert.IsType<ConvertDialog>(shell.Modal);
+        }
+        var dialog = await Open();
+        Pick(dialog.PresetMenu(dialog.Presets.Single(p => p.Name == "AIFF")), "Delete");
+        Assert.Equal("AIFF deleted", shell.Toast!.Text);
+        if (window != "open") shell.CloseModalCommand.Execute(null);
+        if (window == "another") dialog = await Open();
+        if (window != "closed")
+        {
+            dialog.Name = "Changed";
+            dialog.NewCommand.Execute(null);
+        }
+        else shell.SavePrefs(shell.Prefs with { ConvertPresets = [.. shell.Prefs.ConvertPresets!.Skip(1), ConvertPreset.ReadyMade[0] with { Name = "Changed" }] });
+
+        await shell.UndoToastCommand.ExecuteAsync(null);
+
+        string[] expected = window == "closed" ? ["MP3 320", "WAV", "AIFF", "FLAC", "AAC 256", "Changed"] : ["Changed", "MP3 320", "AIFF", "WAV", "FLAC", "AAC 256", "New preset"];
+        Assert.Equal(expected, shell.Prefs.ConvertPresets!.Select(p => p.Name));
+        if (window != "closed") Assert.Equal(("New preset", 7), (dialog.Name, dialog.Presets.Count));
     }
 
     [Avalonia.Headless.XUnit.AvaloniaTheory]

@@ -73,9 +73,10 @@ They keep files by track id, start again after a restart, and delete files. A co
      transcodes are: a playlist as AIFF would fill the server's disk.
 3. `GET tracks/{id}/other/{name}`: a file next to the track. Only pictures and text types (jpg, png, gif, webp, pdf, txt, log,
    cue, nfo, m3u), only in the track's own folder, no links and no paths.
+4. `GET tracks/{id}/beside/{name}`: whether a file is in the track's folder. Only names of the form `.coral-<id>.part`.
 
-A **lossy source with Copy** keeps its file type. An MP3 gets the preset's cover and ID3 version (see "A copied MP3"). Other
-lossy types go byte for byte.
+A **lossy source with Copy** keeps its file type and its audio. MP3, M4A, OGG and Opus get the preset's tag and cover switches
+(see "A copied file"). Other lossy types go byte for byte.
 
 ### Tag names between formats
 
@@ -101,22 +102,17 @@ FLAC. ffmpeg writes `TCOM`, `TCOP` and `USLT` for such a FLAC, so players expect
 - The table works only in Convert. The keys of the tag editor ("tcom") stay, because tags changed only in Coral are saved
   under them.
 
-### A copied MP3
+### A copied file
 
-ffmpeg drops binary frames: a test file with a `GEOB` frame lost it with `-c:a copy`, also without `-map_metadata -1`. So a
-copied MP3 never goes through ffmpeg. `Mp3File` starts from the source's own tag and copies the audio's bytes.
+ffmpeg drops binary frames: a test MP3 with a `GEOB` frame lost it with `-c:a copy`, also without `-map_metadata -1`. So a
+copied MP3, M4A, OGG or Opus file never goes through ffmpeg. The writers in `TagFormats` start from the source's own file and
+write a new one, as they do today for the tag editor. The audio's bytes are copied.
 
-- **The same ID3 version:** every frame stays as its own bytes: Serato's `GEOB`, `PRIV`, ratings, comments, unknown ones. Only
-  tags changed only in Coral, and a missing cover, are written new. `Mp3File.Write` does this today.
-- **Another ID3 version:** new in `Mp3File`. Each frame gets the new version's header.
-  - Text frames are written again in an encoding the version has, with the names above. `TDRC` and `TYER` + `TDAT` are
-    turned into each other.
-  - In `GEOB`, `APIC`, `COMM` and `USLT` only the text parts change encoding. The data in them stays byte for byte. The
-    frames of ID3v2.2 get their four-letter names.
-  - Every other binary frame keeps its body byte for byte.
-- **A tag that can't be changed** (compressed or encrypted frames, a form Coral doesn't write): the file is copied byte for
-  byte and keeps its version. Keeping the data goes first.
-- **All tags off** writes the audio without its old tag. **Cover off** leaves only the pictures out.
+- **What stays:** every tag, frame and picture nobody changes keeps its own bytes: Serato's `GEOB`, `PRIV`, ratings, unknown
+  ones. A copied MP3 keeps the ID3 version it has. The preset's version is only for converted files.
+- **What is written new:** tags changed only in Coral, and the album's cover when the file has none.
+- **All tags off** removes the text tags. Other apps' binary data stays in the file. **Cover off** removes the cover.
+- **A tag Coral can't write safely:** the file is copied byte for byte.
 
 ### The template
 
@@ -161,10 +157,14 @@ New cases in `templates.json`, for a track with the title "Tide":
 - **Writing:** into `.coral-<id>.part` in the target folder, flushed to the disk, then renamed. After a cancel or an error the
   part is deleted. What a crash or a pulled stick left is deleted at the next conversion into that folder, by that exact name
   pattern only.
-- **Sources are safe:** the app only ever writes in the target folder. Replace never touches a file that has the name and the
-  size of a picked source. That track is listed as failed. The server never writes to a source.
-- **Equal names** (case and accents ignored, as FAT32 does): the first track is made, the others are listed. The preview shows
-  it before the start.
+- **Sources are safe:** the app only ever writes in the target folder, and the server never writes to a source.
+  - When Replace would write over a file that has the name of a picked source, the app first asks the server whether the app's
+    own `.coral-<random id>.part` is in that source's folder. Yes means the target is the source: it stays, and the track is
+    listed with "This is the source file." When the server can't answer, nothing is replaced.
+  - Why this check: only the source's own folder can have that random name. It compares no paths, so it also works for network
+    drives and linked folders. An earlier copy in another folder is replaced as asked, also with the same name and size.
+- **Equal names** (case and Unicode form ignored, accents count: "Rose" and "Rosé" are two files): the first track is made, the
+  others are listed. The preview shows it before the start.
 - **A file exists:** Skip, Replace, or Ask once for the whole run, before the first file.
 - **A bad file** is listed and the run goes on. A full disk or a missing folder ends the run, with one reason for the rest.
 - **Other files** go next to the new files. One that is there already stays, unless the preset says Replace.
@@ -186,7 +186,7 @@ This box has no C compiler, so the build runs first in CI.
 
 ## Design
 
-Built with the real styles and shown on the task: the menu, the window (top, names, end, AIFF, quality menu), files that
+Approved by the user. The UI code on the branch stays, with no new screens. Shown on the task: the menu, the window (top, names, end, AIFF, quality menu), files that
 exist, progress, done, failed files. Dark and light.
 
 - The tag editor's field and name-list styles moved to `Views/NameStyles.axaml`, so both windows share them. The tag editor's
@@ -225,7 +225,7 @@ exist, progress, done, failed files. Dark and light.
 ## Files
 
 - **Server:** `Controllers/ConvertController.cs` and `Services/Convert/ConvertService.cs` (new), `Coral.Dto` (options and answers),
-  `Tagging/SharedTagNames.cs` (new, the table), `Mp3File.cs` (`USLT`, another ID3 version), `Coral.Encoders` (`MP3/`, `PCM/`, the options in `TranscodingJobRequest`), `TranscoderService` (a job of its own per request),
+  `Tagging/SharedTagNames.cs` (new, the table), `Mp3File.cs` (`USLT`), `Coral.Encoders` (`MP3/`, `PCM/`, the options in `TranscodingJobRequest`), `TranscoderService` (a job of its own per request),
   `openapi.json`.
 - **Template:** `TagTemplate.cs`, `tagPattern.ts`, `templates.json`, and Fill from filename in both editors.
 - **Desktop:** `ViewModels/Convert.cs`, `Views/ConvertView.axaml`, `Services/Converter.cs` and `ConvertNames.cs` (new),
@@ -234,7 +234,7 @@ exist, progress, done, failed files. Dark and light.
 - **Docs:** `docs/design/web/README.md` gets a "Convert" part, the menus and the `?` syntax.
 - `VERSION` stays 2.1.0: the API only gains, and 2.1.0 isn't released.
 
-Order of commits: ffmpeg, template, tag names and ID3 versions, server, app.
+Order of commits: ffmpeg, template, tag names, server, app.
 
 ## Tests
 
@@ -244,18 +244,22 @@ Order of commits: ffmpeg, template, tag names and ID3 versions, server, app.
   - a loose tune without album and number
   - a file with a cover, one with only cover.jpg, one with neither
   - slash, colon, "ø", Japanese and an emoji in names
-- **Files:** exists with Skip, Replace and Ask. The same playlist twice makes nothing new. Two equal names, also "A" and "a".
+- **Files:** exists with Skip, Replace and Ask. The same playlist twice makes nothing new. Two equal names, also "A" and "a", and "é" in its two
+  Unicode forms. "Rose" and "Rosé" are two files.
   Cancel halfway leaves no `.part`. An unreadable source is listed and the rest are made. A folder that goes away and a full
   disk (a fake file layer).
-- **Sources:** SHA-256 of every source before and after, also with the source's folder as the target and Replace on.
+- **Sources:** SHA-256 of every source before and after, also with the source's folder as the
+  target and Replace on, and through a linked folder. An earlier copy in another folder with the same name and size is replaced.
+  With no answer from the server, nothing is replaced.
 - **Formats:** 16-bit 44.1 kHz and 24-bit 48 and 96 kHz to all six formats: codec, rate, bit depth. MP3 and M4A sources with
   Copy and with Convert.
 - **Tag names:** composer, copyright, remixer and lyrics in FLAC → MP3, AIFF, M4A and in MP3, M4A → FLAC, read with ffprobe and
   ATL. The frames themselves are checked too (`TCOM`, `TCOP`, `TPE4`, `USLT`), with no `TXXX` beside them. Every row of the
   table there and back. An unknown tag keeps its name.
-- **A copied MP3:** Serato's `GEOB`, a `PRIV` and a rating are the same bytes in 2.3 → 2.3, 2.4 → 2.3 and 2.3 → 2.4, and from
-  2.2. A `GEOB` with a UTF-8 name, a full date, "ø" and Japanese. A compressed frame: the file is the same bytes. The audio's
-  SHA-256 is the source's in every case.
+- **A copied file,** each for MP3, M4A, OGG and Opus: the album's cover goes in when there is none, and the file's own cover stays.
+  All tags off, Cover off, and both. The audio's SHA-256 is the source's.
+- **A copied MP3:** Serato's `GEOB`, a `PRIV` and a rating are the same bytes, also with All tags off. The ID3 version stays: 2.2,
+  2.3 and 2.4, with the preset at 2.3. A compressed frame, a WMA and a raw AAC: the file is the same bytes.
 - **Server:** the options' limits, `other/{name}` with `..`, a link, another folder and a type that isn't allowed; no file left
   in Transcodes after a send and after a cancel.
 - **Template:** the new cases in `templates.json`, run by C# and by TypeScript, with "[{edition}]" as it is now.
@@ -265,8 +269,9 @@ Order of commits: ffmpeg, template, tag names and ID3 versions, server, app.
 
 ## Limits
 
-- Serato's cue points in an MP3, AIFF or WAV are binary frames. A copied MP3 keeps them, also in another ID3 version. A file
-  that is converted leaves them out.
+- Serato's cue points in an MP3, AIFF or WAV are binary frames. A copied MP3 keeps them. A file that is converted leaves them out.
+- Lossy types without a writer in `TagFormats`, such as WMA and raw AAC, and files whose tag Coral can't write safely, are copied
+  as they are. The tag and cover switches don't count for them.
 - ffmpeg gives 24-bit WAV the "extensible" header, which some older CD players refuse. AIFF has no such header.
 
 ## Open questions
@@ -283,12 +288,12 @@ None that stop the work.
 
 ## Size
 
-About 1,330 lines of app code, without tests and generated files:
+About 1,250 lines of app code, without tests and generated files:
 
 | Part | Lines |
 | --- | --- |
 | Desktop UI, already on the branch | 500 |
 | Desktop: converter, names, API client | 280 |
-| Server, with the tag names and the copied MP3 | 440 |
+| Server, with the tag names and the copied files | 360 |
 | Template (C# and TypeScript) | 60 |
 | ffmpeg build | 50 |

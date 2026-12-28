@@ -17,6 +17,7 @@ import { Plays } from './plays'
 import * as prefetch from './prefetch'
 import { parsePlaylist, segmentAt } from './playlist'
 import { gaplessMime, mse, qualityFor, streamKey, streamLink, wantsGapless, type Stream } from './stream'
+import { arrange, matchEntries, type PlaylistEntry } from './playlistOrder'
 import { upNext } from './upNext'
 import { skipTo } from '../state/tracklist'
 
@@ -108,6 +109,8 @@ export const item = (track: Track, auto = false, seedTrackId: string | null = nu
   const ctx = store.get(contextAtom)
   return { key: uuid(), track, auto, playlistId: ctx?.kind === 'playlist' ? ctx.id : null, seedTrackId, seedPlaylistId }
 }
+
+const addedItem = (track: Track): QueueItem => ({ ...item(track), added: true })
 
 /**
  * Play on: this tab is the player. It plays audio and reports to the hub; every other tab and device mirrors it.
@@ -445,6 +448,26 @@ export function moveInQueue(from: number, to: number) {
 }
 
 /**
+ * The playlist was reordered from `before` to `after`: its tracks in the queue take the new order, and the playing track
+ * goes on. With shuffle on only the order for "shuffle off" changes. A queue on another device stays.
+ */
+export function followPlaylist(playlistId: string, before: PlaylistEntry[], after: PlaylistEntry[]) {
+  const queue = store.get(queueAtom)
+  if (isRemote() || !queue.some((i) => i.playlistId === playlistId)) return
+  const playing = queue[store.get(indexAtom)]?.key
+  const byKey = new Map(queue.map((i) => [i.key, i]))
+  const items = arrange(matchEntries(unshuffled?.flatMap((k) => byKey.get(k) ?? []) ?? queue, playlistId, before), playing, after)
+  if (unshuffled) {
+    unshuffled = items.map((i) => i.key)
+    for (const i of items) byKey.set(i.key, i)
+    store.set(queueAtom, queue.map((i) => byKey.get(i.key)!)) // also sends other devices the new order
+    return
+  }
+  store.set(queueAtom, items)
+  store.set(indexAtom, items.findIndex((i) => i.key === playing))
+}
+
+/**
  * Puts tracks into the queue at a position (a More like this row dropped into Up next). Play on has no insert-at
  * command, so a remote queue gets Play next for the first slot and Add to queue otherwise.
  */
@@ -453,7 +476,7 @@ export function insertInQueue(tracks: Track[], at: number) {
   const queue = store.get(queueAtom)
   if (!queue.length) return playTracks(tracks)
   const index = store.get(indexAtom)
-  const items = tracks.map((t) => item(t))
+  const items = tracks.map(addedItem)
   store.set(queueAtom, [...queue.slice(0, at), ...items, ...queue.slice(at)])
   if (at <= index) store.set(indexAtom, index + items.length)
 }
@@ -478,7 +501,7 @@ export function addToQueue(tracks: Track[], playNext = false): string[] {
   }
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
-  const items = tracks.map((t) => item(t))
+  const items = tracks.map(addedItem)
   if (!queue.length) {
     playTracks(tracks)
     return store.get(queueAtom).map((i) => i.key)

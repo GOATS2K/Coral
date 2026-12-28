@@ -62,7 +62,7 @@ They keep files by track id, start again after a restart, and delete files. A co
 ### Server: `api/convert` (signed-in users, as downloads)
 
 1. `POST tracks` with track ids and patterns: for each track its tags as the tag editor reads them (`TagEditService.GetTags`),
-   the file's name and size, whether it is lossy, and the names of the matching files in its folder.
+   the file's name, whether it can be read, whether it is lossy, and the names of the matching files in its folder.
 2. `GET tracks/{id}/file` with the format options: the finished file.
    - ffmpeg makes the audio with no tags and no picture.
    - Coral's own tag writers (`TagFormats`) then put in every text tag and the cover. `Mp3File` and `ChunkFile` write ID3v2.3
@@ -158,18 +158,21 @@ New cases in `templates.json`, for a track with the title "Tide":
   names Windows keeps for itself (`CON`) get "_", and a long name is cut to 255 bytes.
 - **One owner:** `Converter` runs one conversion at a time from a `Channel`. A second one waits. It fetches 4 files at once.
   No locks.
-- **Writing:** into `.coral-<id>.part` in the target folder, flushed to the disk, then renamed. After a cancel or an error the
+- **Writing:** into `.coral-<id>.part` in the finished file's own folder (after the template's subfolders), flushed to the disk,
+  then renamed. After a cancel or an error the
   part is deleted. What a crash or a pulled stick left is deleted at the next conversion into that folder, by that exact name
   pattern only.
 - **Sources are safe:** the app only ever writes in the target folder, and the server never writes to a source.
   - When Replace would write over a file that has the name of a picked source, ignoring case and Unicode form as
-    for equal names, the app first asks the server whether the app's
+    for equal names, the app asks the server, right before the rename, whether the app's
     own `.coral-<random id>.part` is in that source's folder. Yes means the target is the source: it stays, and the track is
     listed with "This is the source file." When the server can't answer, nothing is replaced.
   - Why this check: only the source's own folder can have that random name. It compares no paths, so it also works for network
     drives and linked folders. An earlier copy in another folder is replaced as asked, also with the same name and size.
 - **Equal names** (case and Unicode form ignored, accents count: "Rose" and "Rosé" are two files): the first track is made, the
   others are listed. The preview shows it before the start.
+- **The same track twice** in a playlist makes one file. The second is not listed.
+- **A folder Coral can't write to** gives "Coral may not change files in this folder.", the tag editor's words.
 - **A file exists:** Skip, Replace, or Ask once for the whole run, before the first file.
 - **A bad file** is listed and the run goes on. A full disk or a missing folder ends the run, with one reason for the rest.
 - **Other files** go next to the new files. One that is there already always stays, also with
@@ -188,7 +191,8 @@ New cases in `templates.json`, for a track with the title "Tide":
 - `check-server.py` tries the new command lines with every release's own programs. It is no workflow file.
 - A server that runs an ffmpeg of its own without LAME answers 503, and the app says "The server can’t make MP3 files."
 
-This box has no C compiler, so the build runs first in CI.
+Tried here with a compiler from the internet (Zig): LAME builds for Linux, Windows and macOS, and ffmpeg links with it on Linux
+and makes all six formats. CI builds every platform with its own compiler.
 
 ## Design
 
@@ -199,7 +203,6 @@ exist, progress, done, failed files. Dark and light.
   12 rendered images are the same, byte for byte.
 - Tracks with a problem come first in the preview. Then four names, then "Show all".
 - The failed files use the tag editor's window ("2 files not saved") with "converted".
-- `MenuTests` fails on this branch until the build: five tests list the menus without Convert.
 
 ### Copy
 
@@ -225,16 +228,16 @@ exist, progress, done, failed files. Dark and light.
 | After Cancel | — → Stopped. 5 files converted. |
 | Preset deleted | — → MP3 V0 deleted · Undo |
 | Failed files | — → 2 files not converted · 11 files converted. · Done |
-| Reasons | — → Title is empty. · Another track has this name. · Coral can’t read this file. · This is the source file. · The disk is full. · Can’t find the folder. · Can’t reach the server. · The server can’t make MP3 files. |
+| Reasons | — → Title is empty. · Another track has this name. · Coral can’t read this file. · This is the source file. · Coral may not change files in this folder. · The disk is full. · Can’t find the folder. · Can’t reach the server. · The server can’t make MP3 files. |
 | Offline | — → Can’t convert offline. |
 
 ## Files
 
-- **Server:** `Controllers/ConvertController.cs` and `Services/Convert/ConvertService.cs` (new), `Coral.Dto` (options and answers),
-  `Tagging/SharedTagNames.cs` (new, the table), `Mp3File.cs` (`USLT`), `Coral.Encoders` (`MP3/`, `PCM/`, the options in `TranscodingJobRequest`), `TranscoderService` (a job of its own per request),
+- **Server:** `Controllers/ConvertController.cs` and `Converting/ConvertService.cs` (new), `Coral.Dto` (options and answers),
+  `Tagging/SharedTagNames.cs` (new, the table), `TagEditService.cs` (composer, conductor and copyright of a WavPack or APE), `Mp3File.cs` (`USLT`), `Coral.Encoders` (`MP3/`, `PCM/`, the options in `TranscodingJobRequest`), `TranscoderService` (a job of its own per request),
   `openapi.json`.
 - **Template:** `TagTemplate.cs`, `tagPattern.ts`, `templates.json`, and Fill from filename in both editors.
-- **Desktop:** `ViewModels/Convert.cs`, `Views/ConvertView.axaml`, `Services/Converter.cs` and `ConvertNames.cs` (new),
+- **Desktop:** `ViewModels/Convert.cs`, `Views/ConvertView.axaml`, `Services/Converter.cs`, `ConvertNames.cs` and `ConvertPreset.cs` (new),
   `Menus.cs`, `Picking.cs`, `PreferencesStore.cs`, `CoralApi.cs`, `Models.g.cs`.
 - **ffmpeg:** `build.sh`, `versions.sh`, the README, `check-server.py`.
 - **Docs:** `docs/design/web/README.md` gets a "Convert" part, the menus and the `?` syntax.
@@ -258,7 +261,8 @@ Order of commits: ffmpeg, template, tag names, server, app.
   target and Replace on, and through a linked folder.
   A source whose name differs only in case or Unicode form is kept. Two albums with a cover.jpg each, Replace on, into the folder
   of one of them: both cover.jpg stay as they are. An earlier copy in another folder with the same name and size is replaced.
-  With no answer from the server, nothing is replaced.
+  With no answer from the server, nothing is replaced. The user's template with the music folder as the target, Replace on
+  and an MP3 that is copied: no source changes, also through a linked folder.
 - **Formats:** 16-bit 44.1 kHz and 24-bit 48 and 96 kHz to all six formats: codec, rate, bit depth. MP3 and M4A sources with
   Copy and with Convert.
 - **Label:** a FLAC and an OGG with only `PUBLISHER`, only `ORGANIZATION`, and all three names: `TPUB` in the MP3, and `{label}` in
@@ -269,7 +273,8 @@ Order of commits: ffmpeg, template, tag names, server, app.
 - **A copied file,** each for MP3, M4A, OGG and Opus: the album's cover goes in when there is none, and the file's own cover stays.
   All tags off, Cover off, and both. The audio's SHA-256 is the source's.
 - **A copied MP3:** Serato's `GEOB`, a `PRIV` and a rating are the same bytes, also with All tags off. The ID3 version stays: 2.2,
-  2.3 and 2.4, with the preset at 2.3. A compressed frame, a WMA and a raw AAC: the file is the same bytes.
+  2.3 and 2.4, with the preset at 2.3. A tag Coral can't write and a WMA: the file is the same bytes.
+  Coral's library has no raw AAC files.
 - **Server:** the options' limits, `other/{name}` with `..`, a link, another folder and a type that isn't allowed; no file left
   in Transcodes after a send and after a cancel.
 - **Template:** the new cases in `templates.json`, run by C# and by TypeScript, with "[{edition}]" as it is now.
@@ -282,6 +287,7 @@ Order of commits: ffmpeg, template, tag names, server, app.
 - Serato's cue points in an MP3, AIFF or WAV are binary frames. A copied MP3 keeps them. A file that is converted leaves them out.
 - Lossy types without a writer in `TagFormats`, such as WMA and raw AAC, and files whose tag Coral can't write safely, are copied
   as they are. The tag and cover switches don't count for them.
+- An M4A holds only a whole number as the BPM. Another value (174.5) is left out of it.
 - ffmpeg gives 24-bit WAV the "extensible" header, which some older CD players refuse. AIFF has no such header.
 
 ## Open questions

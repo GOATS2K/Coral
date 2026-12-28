@@ -24,6 +24,10 @@ internal static partial class ConvertNames
     /// <summary>FAT32 counts letters, Linux bytes: 255 bytes fit both.</summary>
     private const int LongestName = 255;
 
+    /// <summary>What is wrong with a template, whatever the track; null when it can name files.</summary>
+    public static string? TemplateError(string template) =>
+        TagTemplate.WriteError(template) ?? (TagTemplate.GivesFileName(template) ? null : "The template gives no file name.");
+
     /// <summary>One name per track, in their order. The first of two with the same name gets it.</summary>
     public static IReadOnlyList<ConvertName> For(ConvertPreset preset, IReadOnlyList<ConvertTrackDto> tracks)
     {

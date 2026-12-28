@@ -163,6 +163,9 @@ public static partial class TagTemplate
         return parts;
     }
 
+    /// <summary>False when nothing is left for the file's name, whatever the file: an empty template, or "{album}/".</summary>
+    public static bool GivesFileName(string template) => Parts(template)[^1] is var last && (last.Tags.Count > 0 || Clean(last.Text).Length > 0);
+
     /// <summary>A template with folders is for names only: a file's name has none to read.</summary>
     public static bool HasFolder(string template) => Parts(template).Count > 1;
 

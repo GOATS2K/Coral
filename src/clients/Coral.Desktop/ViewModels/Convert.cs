@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
-using Coral.Services.Tagging;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -22,14 +21,15 @@ public sealed partial class PresetRow(ConvertPreset preset, bool on, Action pick
 /// </summary>
 /// <param name="save">Keeps the presets.</param>
 /// <param name="convert">Starts with the picked preset.</param>
+/// <param name="at">The preset that is picked first.</param>
 public sealed partial class ConvertDialog(IReadOnlyList<ConvertTrackDto> tracks, IReadOnlyList<ConvertPreset> presets, Action<IReadOnlyList<ConvertPreset>> save,
-    Action<ConvertPreset> convert) : ObservableObject
+    Action<ConvertPreset> convert, int at = 0) : ObservableObject
 {
     /// <summary>How many new names show before Show all.</summary>
     private const int FirstNames = 4;
 
     private List<ConvertPreset> _presets = [.. presets];
-    private int _at;
+    private int _at = at;
 
     /// <summary>Opens the system's window for a folder.</summary>
     public Func<Task<string?>>? PickFolder { get; init; }
@@ -55,7 +55,7 @@ public sealed partial class ConvertDialog(IReadOnlyList<ConvertTrackDto> tracks,
         ConvertCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanConvert => TagTemplate.WriteError(Preset.Template) is null;
+    private bool CanConvert => !TemplateIsWrong;
 
     [RelayCommand(CanExecute = nameof(CanConvert))]
     private void Convert() => convert(Preset);
@@ -130,8 +130,8 @@ public sealed partial class ConvertDialog(IReadOnlyList<ConvertTrackDto> tracks,
 
     public string Template { get => Preset.Template; set => Set(Preset with { Template = value }); }
     /// <summary>What is wrong with the template, else how to write optional tags.</summary>
-    public string TemplateNote => TagTemplate.WriteError(Preset.Template) ?? "{album?} can be empty. {track? - } adds “ - ” only after a number.";
-    public bool TemplateIsWrong => TagTemplate.WriteError(Preset.Template) is not null;
+    public string TemplateNote => ConvertNames.TemplateError(Preset.Template) ?? "{album?} can be empty. {track? - } adds “ - ” only after a number.";
+    public bool TemplateIsWrong => ConvertNames.TemplateError(Preset.Template) is not null;
 
     private static readonly IReadOnlyList<ReadyTemplate> ReadyTemplates =
     [
@@ -248,7 +248,7 @@ public sealed partial class ShellViewModel
         ],
     };
 
-    /// <param name="preset">Null: the window opens to pick one.</param>
+    /// <param name="preset">Null: the window opens to pick one. It also opens for a preset whose template is wrong, and says why.</param>
     public Task ConvertTracks(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, ConvertPreset? preset) => Guarded(async () =>
     {
         if (Offline)
@@ -259,7 +259,7 @@ public sealed partial class ShellViewModel
         if (Api is not { } api) return;
         var ids = (await load()).Select(t => t.Id).Distinct().ToList();
         if (ids.Count == 0) return;
-        if (preset is not null)
+        if (preset is not null && ConvertNames.TemplateError(preset.Template) is null)
         {
             await StartConverting(api, ids, preset);
             return;
@@ -270,7 +270,7 @@ public sealed partial class ShellViewModel
         {
             Modal = null;
             Guarded(() => StartConverting(api, ids, picked)).Forget();
-        })
+        }, Math.Max(0, ConvertPresets.ToList().FindIndex(p => p == preset)))
         {
             PickFolder = PickFolder,
             Deleted = (name, undo) => ShowToast(new ToastViewModel(null, $"{name} deleted", () =>

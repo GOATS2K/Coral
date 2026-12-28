@@ -17,7 +17,7 @@ import { Plays } from './plays'
 import * as prefetch from './prefetch'
 import { parsePlaylist, segmentAt } from './playlist'
 import { gaplessMime, mse, qualityFor, streamKey, streamLink, wantsGapless, type Stream } from './stream'
-import { arrange, matchEntries, type PlaylistEntry } from './playlistOrder'
+import { arrange, matchEntries, movesBetween, type PlaylistEntry } from './playlistOrder'
 import { upNext } from './upNext'
 import { skipTo } from '../state/tracklist'
 
@@ -449,12 +449,23 @@ export function moveInQueue(from: number, to: number) {
 
 /**
  * The playlist was reordered from `before` to `after`: its tracks in the queue take the new order, and the playing track
- * goes on. With shuffle on only the order for "shuffle off" changes. A queue on another device stays.
+ * goes on. With shuffle on only the order for "shuffle off" changes; Play on has no command for that, so there it stays.
  */
 export function followPlaylist(playlistId: string, before: PlaylistEntry[], after: PlaylistEntry[]) {
   const queue = store.get(queueAtom)
-  if (isRemote() || !queue.some((i) => i.playlistId === playlistId)) return
+  if (!queue.some((i) => i.playlistId === playlistId)) return
   const playing = queue[store.get(indexAtom)]?.key
+  if (isRemote()) {
+    if (store.get(shuffleAtom)) return
+    // Without the player's own autoplay track, which it lines up again
+    const mine = queue.filter((i) => !i.auto || i.key === playing)
+    const items = arrange(matchEntries(mine, playlistId, before), playing, after)
+    for (const m of movesBetween(mine.map((i) => i.key), items.map((i) => i.key))) sendCommand({ kind: 'Move', itemId: m.key, afterItemId: m.after })
+    // At once here too: a second move counts from this order
+    store.set(queueAtom, [...items, ...queue.filter((i) => !mine.includes(i))])
+    store.set(indexAtom, items.findIndex((i) => i.key === playing))
+    return
+  }
   const byKey = new Map(queue.map((i) => [i.key, i]))
   const items = arrange(matchEntries(unshuffled?.flatMap((k) => byKey.get(k) ?? []) ?? queue, playlistId, before), playing, after)
   if (unshuffled) {

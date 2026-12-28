@@ -62,3 +62,21 @@ export function arrange<T extends QueueEntry>(items: readonly T[], playing: stri
     ...fill(coming, place < 0 ? inOrder(coming) : all.slice(place + 1)),
   ]
 }
+
+export interface QueueMove { key: string; after: string | null }
+
+/** The moves, one entry at a time, that bring `from` into the order `to` (the same keys). One moved track is one move. */
+export function movesBetween(from: readonly string[], to: readonly string[]): QueueMove[] {
+  const now = [...from]
+  const moves: QueueMove[] = []
+  for (let i = 0; i < to.length; i++) {
+    if (now[i] === to[i]) continue
+    // The entry here goes down when the right one is just below it, else the right one comes up
+    const key = now[i + 1] === to[i] ? now[i] : to[i]
+    const after = to[to.indexOf(key) - 1] ?? null
+    now.splice(now.indexOf(key), 1)
+    now.splice(after === null ? 0 : now.indexOf(after) + 1, 0, key)
+    moves.push({ key, after })
+  }
+  return moves
+}

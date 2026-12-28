@@ -25,8 +25,8 @@ import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { clearPick, PickList } from '../lib/picking'
-import { entriesOf } from '../lib/playlistOrder'
-import { movingRowAtom } from '../state/trackDrag'
+import { entriesOf, rowsOf } from '../lib/playlistOrder'
+import { movingEntryAtom } from '../state/trackDrag'
 import { GoneRow, type GoneTrack } from '../ui/GoneRow'
 import { DropLine, usePlaylistDrop } from '../ui/TrackDrag'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
@@ -46,12 +46,11 @@ function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
   const queue = all ?? tracks
-  const moving = useAtomValue(movingRowAtom)
-  const placeOf = (i: number) => i + gone.filter((g) => g.position < positions[i]).length
+  const moving = useAtomValue(movingEntryAtom)
   const here = playing?.kind === context.kind && playing.id === context.id
   const rows = tracks.map((t, i) => (
     <TrackRow key={entryIds?.[i] ?? `${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
-      reorders={!!entryIds} className={moving && moving === `${context.id}:${placeOf(i)}` ? 'moving' : ''}
+      reorders={!!entryIds} className={moving && moving === entryIds?.[i] ? 'moving' : ''}
       onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
   ))
   // Lowest position first: after the tracks before it and the greyed rows already in.
@@ -76,7 +75,7 @@ export function Playlist() {
   const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
-  const drop = usePlaylistDrop({ id, name: p?.name ?? '' })
+  const drop = usePlaylistDrop({ id, name: p?.name ?? '' }, p && rowsOf(p).map((r) => r.id))
   if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
   const entries = entriesOf(p)
   const tracks = entries.map((x) => x.track)

@@ -104,6 +104,12 @@ test('Alt+Up and Alt+Down move the focused row, which keeps the focus', { tag: '
   await expect.poll(() => order(page)).toBe('213')
   await expect(row(page, 1)).toBeFocused()
   await expect.poll(() => moves).toEqual([1, 2, 1])
+  // Faster than the page draws: both presses move the same track
+  await row(page, 2).evaluate((r) => {
+    for (let i = 0; i < 2; i++) r.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }))
+  })
+  await expect.poll(() => order(page)).toBe('132')
+  await expect.poll(() => moves).toEqual([1, 2, 1, 1, 2])
 })
 
 test('Play next stays next, and with shuffle on the order changes for shuffle off', async ({ page }) => {

@@ -69,8 +69,9 @@ export function PlaylistRow({ p }: { p: PlaylistSummary }) {
 /**
  * The open playlist's page takes dragged tracks: between two rows of its list, and at the end when they are let go
  * elsewhere on it. One of its own rows moves to another place in the list, also with Alt+Up and Alt+Down.
+ * `rows`: the entries its list shows, in order.
  */
-export function usePlaylistDrop(p: { id: string; name: string }): HTMLAttributes<HTMLDivElement> {
+export function usePlaylistDrop(p: { id: string; name: string }, rows: string[] = []): HTMLAttributes<HTMLDivElement> {
   const [drag, setDrag] = useAtom(trackDragAtom)
   const offline = useAtomValue(offlineAtom)
   const own = drag?.from === p.id
@@ -78,15 +79,15 @@ export function usePlaylistDrop(p: { id: string; name: string }): HTMLAttributes
   return {
     // After the row's own start
     onDragStart: (e) => {
-      const row = rowOf(e)
-      if (row >= 0) setDrag((d) => d && { ...d, from: p.id, row })
+      const entry = rows[rowOf(e)]
+      if (entry) setDrag((d) => d && { ...d, from: p.id, entry })
     },
     onKeyDown: (e) => {
       const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
-      const row = rowOf(e)
-      if (!e.altKey || !step || row < 0) return
+      const entry = rows[rowOf(e)]
+      if (!e.altKey || !step || !entry) return
       e.preventDefault()
-      moveInPlaylist(p.id, row, row + step)
+      moveInPlaylist(p.id, entry, (from) => from + step)
     },
     onDragOver: (e) => {
       if (!drag || !takes) return
@@ -105,7 +106,7 @@ export function usePlaylistDrop(p: { id: string; name: string }): HTMLAttributes
       e.preventDefault()
       const place = placeIn(e, own)
       if (!own) void addTracksToPlaylist(p.id, p.name, drag.tracks, undefined, place)
-      else if (place !== undefined && drag.row !== undefined) moveInPlaylist(p.id, drag.row, place > drag.row ? place - 1 : place)
+      else if (place !== undefined && drag.entry) moveInPlaylist(p.id, drag.entry, (from) => place > from ? place - 1 : place)
     },
   }
 }

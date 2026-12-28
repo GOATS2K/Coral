@@ -6,7 +6,7 @@ import { offlineAtom } from '../state/net'
 import { showToast } from '../state/toast'
 
 /** A playlist's rows in its order: its tracks, and the greyed ones that are gone. */
-const rowsOf = (p: Playlist) => [...p.tracks, ...p.gone].sort((a, b) => a.position - b.position)
+export const rowsOf = (p: Playlist) => [...p.tracks, ...p.gone].sort((a, b) => a.position - b.position)
 export const entriesOf = (p: Playlist) => [...p.tracks].sort((a, b) => a.position - b.position)
 
 interface Move { entryId: string; title: string; position: number }
@@ -14,22 +14,24 @@ interface Move { entryId: string; title: string; position: number }
 const saves = new Map<string, { moves: Move[]; saved: Playlist }>()
 
 /**
- * Moves the row at `from` to the place `to`: at once on the page and in the queue that plays this playlist, then on the
- * server. It names the entry, so the right copy of a track that is there twice moves.
+ * Moves an entry to the place `to` gives for its place now: at once on the page and in the queue that plays this playlist,
+ * then on the server. Its place comes from the data: a second key press can be faster than the page draws the first move.
  */
-export function moveInPlaylist(id: string, from: number, to: number) {
+export function moveInPlaylist(id: string, entryId: string, to: (from: number) => number) {
   const p = queryClient.getQueryData<Playlist>(keys.playlist(id))
   if (!p) return
   const rows = rowsOf(p)
-  const [row] = rows.splice(from, 1)
-  if (!row || to < 0 || to > rows.length || from === to) return
+  const from = rows.findIndex((r) => r.id === entryId)
+  const position = to(from)
+  if (from < 0 || position < 0 || position >= rows.length || position === from) return
   if (getDefaultStore().get(offlineAtom)) return showToast({ text: 'Can’t reach the server.' })
-  rows.splice(to, 0, row)
+  const [row] = rows.splice(from, 1)
+  rows.splice(position, 0, row)
   const place = new Map(rows.map((r, i) => [r.id, i]))
   const placed = <T extends { id: string }>(some: T[]) => some.map((r) => ({ ...r, position: place.get(r.id)! }))
   show({ ...p, tracks: placed(p.tracks), gone: placed(p.gone) })
 
-  const move = { entryId: row.id, title: 'track' in row ? row.track.title : row.title, position: to }
+  const move = { entryId, title: 'track' in row ? row.track.title : row.title, position }
   const waiting = saves.get(id)
   if (waiting) waiting.moves.push(move)
   else {

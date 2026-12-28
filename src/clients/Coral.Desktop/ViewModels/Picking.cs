@@ -127,6 +127,7 @@ public sealed partial class ShellViewModel
             new("Play next", Icons.PlayNext, () => QueuePick(count, load, next: true, cover).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueuePick(count, load, next: false, cover).Forget()),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(() => load(true)) },
+            ConvertEntry(),
         ];
         if (EditTagsEntry(() => load(true), null, null) is { } edit) menu.AddRange([MenuEntry.Separator, edit]);
         return menu;

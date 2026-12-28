@@ -92,14 +92,14 @@ public partial class ModalLayer : UserControl
     private void FocusFirst()
     {
         var controls = Dialog.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToList();
-        if (controls.OfType<TextBox>().FirstOrDefault() is { } field)
+        if (Shell?.Modal is not ConvertDialog && controls.OfType<TextBox>().FirstOrDefault() is { } field)
         {
             field.Focus();
             // Rename: the caret after the name; elsewhere the name is selected to type over.
             if (Shell?.Modal is RenameDeviceDialog or MakeOneArtistDialog) field.CaretIndex = field.Text?.Length ?? 0;
             else field.SelectAll();
         }
-        // The audio engine dialog starts on Continue; the others on Cancel.
+        // The audio engine dialog starts on Continue, Convert on its button; the others on Cancel.
         else (controls.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("continue") || b.Classes.Contains("cancel")) ?? controls.OfType<Button>().FirstOrDefault())?.Focus();
     }
 

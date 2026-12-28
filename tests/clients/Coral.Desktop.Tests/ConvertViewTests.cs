@@ -123,9 +123,9 @@ public class ConvertViewTests
 
     private static async Task Save(Window window, string name)
     {
+        await Pump(() => false, 0.4);
         if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is not { Length: > 0 } dir) return;
         Directory.CreateDirectory(dir);
-        await Pump(() => false, 0.4);
         window.CaptureRenderedFrame()?.Save(Path.Combine(dir, name));
     }
 

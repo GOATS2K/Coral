@@ -508,6 +508,50 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task ScanLibrary_OneOfManyLooseFilesChanged_SavesOnlyThatOne()
+    {
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Radio Mixes");
+        var night = await Mix(folder, 0, "night-drive.flac", "Night Drive Mix", SolidPng(SkiaSharp.SKColors.Blue));
+        var harbour = await Mix(folder, 1, "harbour.flac", "Harbour Session", SolidPng(SkiaSharp.SKColors.Lime));
+        var rooftop = await Mix(folder, 0, "rooftop.flac", "Rooftop Set", null);
+        var dub = await Mix(folder, 1, "dub-01.flac", "Untitled Dub", null);
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+        var before = await LooseRows(root);
+        var folderAlbum = await AlbumIdOf(rooftop);
+
+        await Tag(dub, "", "Invented DJ", "", "Harbour Dub", null);
+        var saved = new List<string>();
+        var groups = services.DirectoryScanner.ScanLibrary(library, false);
+        await foreach (var indexEvent in services.IndexerService.IndexDirectoryGroups(groups, library, CancellationToken.None))
+            saved.Add(indexEvent.FilePath);
+        await services.IndexerService.FinalizeIndexing(library, CancellationToken.None);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal([dub], saved);
+        var after = await LooseRows(root);
+        Assert.Equal(before.Where(r => r.Path != dub), after.Where(r => r.Path != dub));
+        Assert.Equal("Harbour Dub", after.Single(r => r.Path == dub).Title);
+        Assert.Equal(folderAlbum, await AlbumIdOf(dub));
+        Assert.True(IsBlue(await ArtworkColourOf(await AlbumIdOf(night))));
+        Assert.True(IsGreen(await ArtworkColourOf(await AlbumIdOf(harbour))));
+        Assert.Null(await ArtworkColourOf(folderAlbum));
+        await AssertNoOrphans();
+    }
+
+    private record LooseRow(string Path, Guid TrackId, Guid AlbumId, string Title, DateTime TrackSaved, DateTime FileSaved);
+
+    private async Task<List<LooseRow>> LooseRows(string root) =>
+        await TestDatabase.Context.Tracks.AsNoTracking()
+            .Where(t => t.AudioFile.FilePath.StartsWith(root))
+            .OrderBy(t => t.AudioFile.FilePath)
+            .Select(t => new LooseRow(t.AudioFile.FilePath, t.Id, t.AlbumId, t.Title, t.UpdatedAt, t.AudioFile.UpdatedAt))
+            .ToListAsync();
+
+    [Fact]
     public void SamePicture_MatchesTheSavedCopy_NotAnotherPicture()
     {
         var saved = Path.Combine(NewLibraryFolder(), "saved.jpg");

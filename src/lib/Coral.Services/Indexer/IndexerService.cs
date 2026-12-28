@@ -241,17 +241,17 @@ public partial class IndexerService : IIndexerService
         _ownAlbumFiles = new HashSet<string>(StringComparer.Ordinal);
         _ownAlbumTracks = [];
         _loosePlan = null;
+        _readToCompare = [];
         var storedLoose = await StoredLooseFiles(Path.GetDirectoryName(analyzedTracks[0].Path)!);
-        if (analyzedTracks.Any(LooseFiles.IsLoose) || analyzedTracks.Any(t => storedLoose.Contains(t.Path)))
+        if (analyzedTracks.Any(LooseFiles.IsLoose) || analyzedTracks.Any(t => storedLoose.Any(f => f.Path == t.Path)))
         {
             var readNow = analyzedTracks.Select(t => t.Path).Concat(skipped).ToHashSet(StringComparer.Ordinal);
-            var others = storedLoose
-                .Where(path => !readNow.Contains(path) && File.Exists(path))
-                .Select(path => new FileInfo(path))
-                .ToList();
+            var others = storedLoose.Where(f => !readNow.Contains(f.Path) && File.Exists(f.Path)).DistinctBy(f => f.Path).ToList();
             if (others.Count > 0)
             {
-                var (more, moreSkipped) = await SlowDisk.Read(() => ReadTracksInDirectory(others, cancellationToken), cancellationToken);
+                _readToCompare = others.ToDictionary(f => f.Path, StringComparer.Ordinal);
+                var (more, moreSkipped) = await SlowDisk.Read(
+                    () => ReadTracksInDirectory(others.Select(f => new FileInfo(f.Path)).ToList(), cancellationToken), cancellationToken);
                 skipEvents.AddRange(moreSkipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)));
                 await RememberSkipped(library, moreSkipped);
                 // Stored before OwnAlbumTagged was kept, a file may turn out tagged: it is left as it is
@@ -308,10 +308,20 @@ public partial class IndexerService : IIndexerService
     private LoosePlan? _loosePlan;
     // Every file of the folder being indexed, stored or read now, is loose
     private bool _folderOnlyLoose;
+    // Its unchanged loose files, read again only to compare them with the changed ones: as they are stored
+    private Dictionary<string, StoredFile> _readToCompare = [];
+
+    /// <summary>
+    /// Whether the file was read only to compare it and stays on the album it is on: then nothing of it is saved again.
+    /// A folder of dubs or downloads has hundreds of them, and saving them all made one tag edit take 20 seconds.
+    /// </summary>
+    private bool StaysAsStored(string path, Album album) =>
+        _readToCompare.TryGetValue(path, out var stored) && stored.AlbumId == album.Id && stored.Tagged == false
+        && stored.OwnAlbumName != null && stored.GroupedBy == _albumsWithoutName;
 
     /// <summary>The stored files of this folder (not its subfolders) that were loose when they were read.</summary>
-    private async Task<List<string>> StoredLooseFiles(string directory) =>
-        (await StoredFilesIn(directory)).Where(MaybeLoose).Select(f => f.Path).ToList();
+    private async Task<List<StoredFile>> StoredLooseFiles(string directory) =>
+        (await StoredFilesIn(directory)).Where(MaybeLoose).ToList();
 
     /// <summary>
     /// Whether a stored file may be loose. Stored before OwnAlbumTagged was kept, it may when its album is named after
@@ -385,6 +395,8 @@ public partial class IndexerService : IIndexerService
         {
             // Between two tracks: a new one isn't saved yet, a changed one is saved whole
             cancellationToken.ThrowIfCancellationRequested();
+            if (StaysAsStored(trackToIndex.Path, album))
+                continue;
             var trackGenres = await GetGenresBulk(trackToIndex.Genre);
 
             events.Add(await IndexTrackBulk(artistsForTracks[trackToIndex], album, trackGenres, trackToIndex, library));
@@ -403,17 +415,23 @@ public partial class IndexerService : IIndexerService
         {
             cancellationToken.ThrowIfCancellationRequested();
             var artists = await ParseArtistsBulk(track.Artist, track.Title);
-            var genres = await GetGenresBulk(track.Genre);
 
             // Create single-track album
             var album = await GetAlbumBulk(artists, track);
+            var stays = StaysAsStored(track.Path, album);
+            // An album of its own shows its own picture, which is the one it has
+            if (stays && _ownAlbumFiles.Contains(track.Path) && _readToCompare[track.Path].HasCover)
+                continue;
             if (!tracksByAlbum.TryGetValue(album.Id, out var entry))
             {
                 entry = new AlbumTracks(album, []);
                 tracksByAlbum[album.Id] = entry;
             }
             entry.Tracks.Add(track);
+            if (stays)
+                continue;
 
+            var genres = await GetGenresBulk(track.Genre);
             events.Add(await IndexTrackBulk(artists, album, genres, track, library));
         }
 
@@ -1601,7 +1619,7 @@ public partial class IndexerService : IIndexerService
             .ToHashSet(StringComparer.Ordinal);
         foreach (var folder in looseFolders)
         {
-            var others = await StoredLooseFiles(folder);
+            var others = (await StoredLooseFiles(folder)).Select(f => f.Path).ToList();
             await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !EF.Parameter(missingFileIds).Contains(f.Id))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
         }
@@ -2037,7 +2055,7 @@ public partial class IndexerService : IIndexerService
             _looseFilesReadAgain = 0;
             foreach (var folder in folders)
             {
-                var loose = (await StoredLooseFiles(folder)).Where(File.Exists).Select(path => new FileInfo(path)).ToList();
+                var loose = (await StoredLooseFiles(folder)).Where(f => File.Exists(f.Path)).Select(f => new FileInfo(f.Path)).ToList();
                 if (loose.Count == 0)
                     continue;
                 foreach (var indexEvent in await IndexDirectory(loose, library, cancellationToken, onlyLoose: true))

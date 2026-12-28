@@ -7,6 +7,8 @@ final class TracklistsTests: TracksTestCase {
     private let id = "mix1"
     private var mix: Mix!
     private var tracklists: Tracklists { app.tracklists }
+    /// The calls for tracklists. The player's own calls (the music's link, the play) can come at any time.
+    private var asked: Int { server.calls.count { ["Mixes", "Mix"].contains($0.operation) } }
     private var tunes: [MixTune] { tracklists.mixes[id]?.tunes ?? [] }
 
     override func setUp() async throws {
@@ -175,16 +177,16 @@ final class TracklistsTests: TracksTestCase {
         await eventually("loaded") { self.tracklists.mixes[self.id] != nil }
         XCTAssertNil(player.playingMix)
         let follow = Task { await tracklists.followPlaying(id, every: .milliseconds(20)) }
-        let calls = server.calls.count
-        await eventually("asks while Coral looks") { self.server.calls.count > calls + 2 }
+        let calls = asked
+        await eventually("asks while Coral looks") { self.asked > calls + 2 }
         XCTAssertNil(player.playingMix)
         server.setTracklists([found])
         await eventually("the tunes") { self.player.showing?.heading == "One" }
         XCTAssertEqual(player.publishedNowPlaying?.title, "One")
         await follow.value
-        let after = server.calls.count
+        let after = asked
         try? await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(server.calls.count, after, "asks no more")
+        XCTAssertEqual(asked, after, "asks no more")
         player.next()
         XCTAssertEqual(player.showing?.heading, "Two")
     }

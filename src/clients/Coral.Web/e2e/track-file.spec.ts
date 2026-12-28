@@ -166,3 +166,14 @@ test('the lists scroll with the wheel and the keyboard, and the X stays', { tag:
   await close.click()
   await expect(dialog).toBeHidden()
 })
+
+test('the dialog is in the middle of the window', async ({ page, isMobile }) => {
+  const dialog = await details(page, 1, isMobile)
+  await expect(value(dialog, 'Size')).toBeVisible()
+  const { above, below } = await dialog.evaluate((e) => {
+    const box = e.getBoundingClientRect()
+    return { above: box.top, below: innerHeight - box.bottom }
+  })
+  expect(above).toBeGreaterThanOrEqual(16)
+  expect(Math.abs(above - below)).toBeLessThanOrEqual(1)
+})

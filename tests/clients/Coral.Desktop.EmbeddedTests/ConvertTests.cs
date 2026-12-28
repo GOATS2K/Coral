@@ -167,6 +167,41 @@ public class ConvertTests(FirstStart first) : IAsyncLifetime
         Assert.Equal(_before, Hashes());
     }
 
+    /// <summary>
+    /// The library's track is a link in a set's folder, to another link, to the real file in an album: the new file's place is the
+    /// real file, then the link between. Both have the name the template gives, and the picked link another one.
+    /// </summary>
+    [Fact]
+    public async Task ALinkedSource_IsNeverReplacedWhereItLeads()
+    {
+        if (OperatingSystem.IsWindows()) return; // links need rights there
+        string real = TestFolders.New("real"), between = TestFolders.New("between"), set = Path.Combine(_music, "Loose", "link.mp3");
+        const string name = "Moon Band - Linked.mp3";
+        await Ffmpeg("-f", "lavfi", "-i", "sine=d=2", "-c:a", "libmp3lame", "-metadata", "title=Linked", "-metadata", "artist=Moon Band", Path.Combine(real, name));
+        File.CreateSymbolicLink(Path.Combine(between, name), Path.GetRelativePath(between, Path.Combine(real, name)));
+        File.CreateSymbolicLink(set, Path.Combine(between, name));
+        await TagChangeTests.Until(async () =>
+        {
+            if ((await _api.TrackPage(TrackSort.Title, "Linked", 0, 50)).Tracks.FirstOrDefault(t => t.Title == "Linked") is { } track) _ids["Linked"] = track.Id;
+            return _ids.ContainsKey("Linked");
+        }, "the scan of the link");
+        var before = await File.ReadAllBytesAsync(Path.Combine(real, name));
+        // Without the tags the new bytes differ
+        var preset = Usb with { Template = "{artist} - {title}", Existing = ExistingFile.Replace, Tags = false };
+
+        foreach (var folder in new[] { real, between })
+        {
+            var result = await Convert(preset, folder, "Linked");
+            Assert.Equal(("This is the source file.", 0), (Assert.Single(result.Failed).Reason, result.Made));
+            Assert.Equal(before, await File.ReadAllBytesAsync(Path.Combine(real, name)));
+            Assert.Equal([name], Files(folder));
+        }
+        Assert.NotNull(new FileInfo(Path.Combine(between, name)).LinkTarget);
+        // An earlier copy elsewhere is still replaced
+        await File.WriteAllTextAsync(Path.Combine(_stick, name), "an earlier copy");
+        Assert.Equal(1, (await Convert(preset, _stick, "Linked")).Made);
+    }
+
     [Fact]
     public async Task ASourceThatCantBeRead_IsListed_AndCancelLeavesNoHalfFile()
     {

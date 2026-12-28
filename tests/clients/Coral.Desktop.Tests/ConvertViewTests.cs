@@ -116,7 +116,7 @@ public class ConvertViewTests
         {
             return (await api.ReadTags(ids)).Select(TagFile.From).Select(f => new ConvertTrackDto
             {
-                TrackId = f.Id, FileName = f.FileName, Readable = true, Lossy = Path.GetExtension(f.FileName) is ".mp3" or ".m4a", Tags = f.Tags.ToDictionary(), OtherFiles = [],
+                TrackId = f.Id, FileName = f.FileName, SourceNames = [f.FileName], Readable = true, Lossy = Path.GetExtension(f.FileName) is ".mp3" or ".m4a", Tags = f.Tags.ToDictionary(), OtherFiles = [],
             }).ToList();
         }
     }

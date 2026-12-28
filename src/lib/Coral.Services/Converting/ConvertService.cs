@@ -10,6 +10,7 @@ using Coral.Services.Delivery;
 using Coral.Services.Helpers;
 using Coral.Services.Indexer;
 using Coral.Services.Tagging;
+using LibraryPaths = Coral.Services.Tagging.LibraryPaths;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -50,7 +51,8 @@ public partial class ConvertService(
             var codec = File.Exists(track.Path) ? await delivery.GetSourceCodec(track.Track) : null;
             var others = OtherFiles(track.Path)
                 .Where(f => request.OtherFiles?.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, f)) == true).ToList();
-            result.Add(new ConvertTrackDto(track.Track.Id, Path.GetFileName(track.Path), codec != null, codec != null && IsLossy(codec),
+            result.Add(new ConvertTrackDto(track.Track.Id, Path.GetFileName(track.Path),
+                LibraryPaths.Steps(track.Path).Select(p => Path.GetFileName(p)).Distinct().ToList(), codec != null, codec != null && IsLossy(codec),
                 SharedTagNames.Read(track.Shown(), []), others));
         }
         return result;
@@ -68,13 +70,16 @@ public partial class ConvertService(
         await PathOf(trackId, cancellationToken) is { } path && OtherFiles(path).Contains(name) ? Path.Combine(Path.GetDirectoryName(path)!, name) : null;
 
     /// <summary>
-    /// Whether an app's unfinished file is in the track's folder: the app then writes into that folder, by whatever path it
-    /// knows it. Null when Coral can't say.
+    /// Whether an app's unfinished file is in the track's folder, or in one its link leads to: the app then writes into that
+    /// folder, by whatever path it knows it. Null when Coral can't say.
     /// </summary>
-    public async Task<bool?> IsBeside(Guid trackId, string part, CancellationToken cancellationToken) =>
-        PartName().IsMatch(part) && await PathOf(trackId, cancellationToken) is { } path && Directory.Exists(Path.GetDirectoryName(path))
-            ? File.Exists(Path.Combine(Path.GetDirectoryName(path)!, part))
-            : null;
+    public async Task<bool?> IsBeside(Guid trackId, string part, CancellationToken cancellationToken)
+    {
+        if (!PartName().IsMatch(part) || await PathOf(trackId, cancellationToken) is not { } path)
+            return null;
+        var folders = LibraryPaths.Steps(path).Select(p => Path.GetDirectoryName(p)!).ToList();
+        return folders.Any(f => File.Exists(Path.Combine(f, part))) ? true : folders.All(Directory.Exists) ? false : null;
+    }
 
     private Task<string?> PathOf(Guid trackId, CancellationToken cancellationToken) =>
         context.Tracks.Where(t => t.Id == trackId).Select(t => (string?)t.AudioFile.FilePath).SingleOrDefaultAsync(cancellationToken);

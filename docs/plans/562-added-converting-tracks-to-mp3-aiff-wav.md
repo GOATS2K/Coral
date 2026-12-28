@@ -67,7 +67,7 @@ They keep files by track id, start again after a restart, and delete files. A co
 ### Server: `api/convert` (signed-in users, as downloads)
 
 1. `POST tracks` with track ids and patterns: for each track its tags as the tag editor reads them (`TagEditService.GetTags`),
-   the file's name, whether it can be read, whether it is lossy, and the names of the matching files in its folder.
+   the file's name, the names a link leads to, whether it can be read, whether it is lossy, and the names of the matching files in its folder.
 2. `GET tracks/{id}/file` with the format options: the finished file.
    - ffmpeg makes the audio with no tags and no picture.
    - Coral's own tag writers (`TagFormats`) then put in every text tag and the cover. `Mp3File` and `ChunkFile` write ID3v2.3
@@ -174,6 +174,7 @@ New cases in `templates.json`, for a track with the title "Tide":
     for equal names, the app asks the server, right before the rename, whether the app's
     own `.coral-<random id>.part` is in that source's folder. Yes means the target is the source: it stays, and the track is
     listed with "This is the source file." When the server can't answer, nothing is replaced.
+  - A track whose file is a link counts with every name and folder on the way to the real file, so that one stays too.
   - Why this check: only the source's own folder can have that random name. It compares no paths, so it also works for network
     drives and linked folders. An earlier copy in another folder is replaced as asked, also with the same name and size.
 - **Equal names** (case and Unicode form ignored, accents count: "Rose" and "Rosé" are two files): the first track is made, the

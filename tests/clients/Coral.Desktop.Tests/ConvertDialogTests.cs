@@ -11,7 +11,7 @@ namespace Coral.Desktop.Tests;
 public sealed class ConvertDialogTests
 {
     private static ConvertTrackDto Track(string title) => new()
-        { TrackId = Guid.NewGuid(), FileName = "s.flac", Readable = true, Lossy = false, Tags = new Dictionary<string, string> { ["artist"] = "Moon Band", ["title"] = title }, OtherFiles = [] };
+        { TrackId = Guid.NewGuid(), FileName = "s.flac", SourceNames = ["s.flac"], Readable = true, Lossy = false, Tags = new Dictionary<string, string> { ["artist"] = "Moon Band", ["title"] = title }, OtherFiles = [] };
 
     private readonly List<IReadOnlyList<ConvertPreset>> _saved = [];
     private ConvertPreset? _converted;

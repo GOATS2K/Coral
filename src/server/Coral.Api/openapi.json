@@ -7747,6 +7747,7 @@
           "lossy",
           "otherFiles",
           "readable",
+          "sourceNames",
           "tags",
           "trackId"
         ],
@@ -7758,6 +7759,12 @@
           },
           "fileName": {
             "type": "string"
+          },
+          "sourceNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "readable": {
             "type": "boolean"

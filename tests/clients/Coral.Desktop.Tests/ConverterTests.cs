@@ -34,7 +34,7 @@ public sealed class ConverterTests : IDisposable
         var tags = new Dictionary<string, string> { ["artist"] = artist, ["title"] = title };
         if (album is not null) tags["album"] = album;
         if (track is not null) tags["track"] = track;
-        return new ConvertTrackDto { TrackId = Guid.NewGuid(), FileName = file, Readable = true, Lossy = lossy, Tags = tags, OtherFiles = others };
+        return new ConvertTrackDto { TrackId = Guid.NewGuid(), FileName = file, SourceNames = [file], Readable = true, Lossy = lossy, Tags = tags, OtherFiles = others };
     }
 
     private Task<ConvertResult> Run(ConvertPreset preset, params ConvertTrackDto[] tracks) =>

@@ -2538,6 +2538,7 @@ export interface components {
             /** Format: uuid */
             trackId: string;
             fileName: string;
+            sourceNames: string[];
             readable: boolean;
             lossy: boolean;
             tags: {

@@ -8,11 +8,12 @@ public record ConvertTracksRequestDto(List<Guid> TrackIds, List<string>? OtherFi
 
 /// <summary>What an app needs to name a track's new file.</summary>
 /// <param name="FileName">The source's name, with its type.</param>
+/// <param name="SourceNames">Every name its file has on the way: for a link, also the ones of what it leads to. An app must not write over them.</param>
 /// <param name="Readable">False when the file is gone or can't be opened.</param>
 /// <param name="Lossy">Its audio is lossy already.</param>
 /// <param name="Tags">As Coral shows them, by Coral's keys.</param>
 /// <param name="OtherFiles">The names of the files in its folder that were asked for.</param>
-public record ConvertTrackDto(Guid TrackId, string FileName, bool Readable, bool Lossy, Dictionary<string, string> Tags, List<string> OtherFiles);
+public record ConvertTrackDto(Guid TrackId, string FileName, List<string> SourceNames, bool Readable, bool Lossy, Dictionary<string, string> Tags, List<string> OtherFiles);
 
 /// <summary>How to make a track's new file.</summary>
 public record ConvertOptionsDto

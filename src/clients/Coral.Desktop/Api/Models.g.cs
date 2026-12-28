@@ -359,6 +359,8 @@ public sealed record ConvertTrackDto
     public required Guid TrackId { get; init; }
     [JsonPropertyName("fileName")]
     public required string FileName { get; init; }
+    [JsonPropertyName("sourceNames")]
+    public required IReadOnlyList<string> SourceNames { get; init; }
     [JsonPropertyName("readable")]
     public required bool Readable { get; init; }
     [JsonPropertyName("lossy")]

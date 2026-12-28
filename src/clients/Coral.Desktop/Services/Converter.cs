@@ -31,6 +31,9 @@ internal sealed partial class Converter
     /// <summary>This file fails, the others go on.</summary>
     private sealed class FileException(string reason) : Exception(reason);
 
+    /// <param name="Name">As <see cref="ConvertNames.Same"/> gives it. A track whose file is a link has several.</param>
+    private sealed record Source(string Name, Guid Track);
+
     private enum Outcome { Made, Skipped }
 
     private readonly WorkLoop _loop = new("Convert", () => { }, () => { });
@@ -47,7 +50,8 @@ internal sealed partial class Converter
     {
         var failed = new ConcurrentDictionary<int, FileResultDto>();
         var others = new ConcurrentDictionary<string, bool>();
-        var sources = job.Names.ToLookup(n => ConvertNames.Same(n.Track.FileName), n => n.Track.TrackId);
+        var sources = job.Names.SelectMany(n => n.Track.SourceNames, (n, name) => new Source(ConvertNames.Same(name), n.Track.TrackId))
+            .ToLookup(s => s.Name, s => s.Track);
         var outcomes = new ConcurrentDictionary<int, Outcome>();
         var done = 0;
         string? ended = null;

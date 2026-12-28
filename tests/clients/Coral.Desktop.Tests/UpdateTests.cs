@@ -804,7 +804,7 @@ public class UpdateTests : IDisposable
         var player = new Player(new FakeEngine(), () => Make.Api()) { Autoplay = false };
         Assert.Null(player.Snapshot());
         var tracks = new[] { Make.Track("One"), Make.Track("Two"), Make.Track("Three") };
-        player.Play(tracks.Select(t => new QueueItem(t, null)).ToList(), start: 1, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
+        player.Play(tracks.Select(t => new QueueItem(t, null) { PlaylistEntry = t.Id }).ToList(), start: 1, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
         player.Position = 42;
         var snapshot = player.Snapshot()!;
         Assert.False(snapshot.Playing);
@@ -816,6 +816,7 @@ public class UpdateTests : IDisposable
         Assert.Null(store.Take()); // once
         Assert.Equal("2.2.0", read.Expected);
         Assert.Equal(tracks.Select(t => t.Id), read.Player!.Queue.Select(q => q.Track.Id));
+        Assert.Equal(tracks.Select(t => t.Id), read.Player.Queue.Select(q => q.PlaylistEntry!.Value));
         Assert.Equal(42, read.Player.Position);
         Assert.Equal(snapshot.Context, read.Player.Context);
 

@@ -18,7 +18,7 @@ namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// Reordering a playlist (#408): the page moves the entry at once and sends PUT .../position with the entry's id; a
-/// failed save puts the server's order back with a toast; offline nothing moves. Then the real view: a mouse drag, a
+/// failed save puts the server's order back with a toast; offline nothing moves. A queue started from it follows (#560). Then the real view: a mouse drag, a
 /// click, a More like this row, and Alt+↑ / Alt+↓.
 /// </summary>
 [Collection(nameof(Snapshots))]
@@ -175,20 +175,204 @@ public class PlaylistReorderTests
         Assert.Equal("You can change playlists when you’re back online.", ui.Shell.Toast?.Detail);
     }
 
+    // MARK: The queue (#560)
+
+    private static List<string> Queue(ViewShell ui) => ui.Player.Queue.Select(q => q.Track.Title).ToList();
+    private static List<string> Numbered(params int[] order) => order.Select(i => $"Track {i}").ToList();
+    private static QueueItem Extra(string title) => new(Coral.Desktop.Tests.Make.Track(title), null);
+
     [AvaloniaFact]
-    public async Task ThePlayingQueueKeepsItsOrder()
+    public async Task ThePlayingQueueFollows()
     {
         var (api, server) = Make();
-        var ui = await ViewShell.Create(api, name: "reorder-queue");
+        var engine = new FakeEngine();
+        var ui = await ViewShell.Create(api, engine, name: "reorder-queue");
         var page = await Open(ui, server);
         page.PlayOrPauseCommand.Execute(null);
-        var queue = ui.Player.Queue.Select(q => q.Track.Id).ToList();
+        ui.Player.Position = 42;
+        engine.Calls.Clear();
 
-        page.Move(0, 4);
+        page.Move(4, 1);
+        Assert.Equal(Numbered(1, 5, 2, 3, 4), Queue(ui)); // before the save
+        Assert.EndsWith(ui.Player.Queue[1].Track.Id.ToString(), engine.Playlist[1].AbsolutePath);
+        page.Move(0, 2); // the playing row itself
         await page.Saved;
-        Assert.Equal(queue, ui.Player.Queue.Select(q => q.Track.Id));
+        Assert.Equal(Numbered(5, 2, 1, 3, 4), Queue(ui));
         Assert.Equal("Track 1", ui.Player.Current?.Track.Title);
-        Assert.True(page.Tracks[4].IsPlaying);
+        Assert.Equal(42, ui.Player.Position);
+        Assert.True(page.Tracks[2].IsPlaying);
+        Assert.All(engine.Calls, c => Assert.True(c == "clear-upcoming" || c.StartsWith("append"), c));
+        ui.Player.Next();
+        Assert.Equal("Track 3", ui.Player.Current?.Track.Title);
+    }
+
+    [AvaloniaFact]
+    public async Task ShuffleKeepsItsOrderAndShuffleOffGivesTheNewOne()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-shuffle");
+        var page = await Open(ui, server);
+        page.ShufflePlayCommand.Execute(null);
+        var shuffled = Queue(ui);
+        var playing = ui.Player.Current;
+
+        page.Move(4, 0);
+        page.Move(1, 3);
+        await page.Saved;
+        Assert.Equal(shuffled, Queue(ui));
+        ui.Player.Shuffle = false;
+        Assert.Equal(Numbered(5, 2, 3, 1, 4), Queue(ui));
+        Assert.Equal(playing?.Id, ui.Player.Current?.Id);
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedSaveWithShuffleOnPutsTheOrderForShuffleOffBack()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-shuffle-fail");
+        var page = await Open(ui, server);
+        page.ShufflePlayCommand.Execute(null);
+        server.Fail = true;
+        page.Move(4, 0);
+        await page.Saved;
+        ui.Player.Shuffle = false;
+        Assert.Equal(Numbered(1, 2, 3, 4, 5), Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedSavePutsTheQueueBackExactly()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-queue-fail");
+        var page = await Open(ui, server);
+        page.PlayOrPauseCommand.Execute(null);
+        ui.Player.Enqueue([Extra("Added")]);
+        ui.Player.Move(4, 1); // Up next in the user's own order
+        var before = Queue(ui);
+        server.Fail = true;
+
+        page.Move(0, 4); // three moves on their way
+        page.Move(2, 0);
+        page.Move(1, 3);
+        Assert.NotEqual(before, Queue(ui));
+        await page.Saved;
+        Assert.Equal(before, Queue(ui));
+        Assert.Equal(Numbered(1, 2, 3, 4, 5), Titles(page));
+        Assert.Equal("Track 1", ui.Player.Current?.Track.Title);
+    }
+
+    [AvaloniaFact]
+    public async Task ASecondMoveThatFailsKeepsTheFirst()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-second-fail");
+        var page = await Open(ui, server);
+        page.PlayOrPauseCommand.Execute(null);
+        page.Move(4, 1);
+        await page.Saved;
+        server.Fail = true;
+        page.Move(2, 4);
+        await page.Saved;
+        Assert.Equal(Numbered(1, 5, 2, 3, 4), Titles(page));
+        Assert.Equal(Numbered(1, 5, 2, 3, 4), Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedSaveKeepsWhatHappenedMeanwhile()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-meanwhile");
+        var page = await Open(ui, server);
+        page.PlayOrPauseCommand.Execute(null);
+        server.Fail = true;
+
+        page.Move(4, 1);
+        ui.Player.Next();
+        await page.Saved;
+        Assert.Equal(Numbered(1, 2, 3, 4, 5), Queue(ui));
+        Assert.Equal("Track 5", ui.Player.Current?.Track.Title);
+
+        ui.Player.Jump(0);
+        page.Move(4, 1);
+        ui.Player.PlayNext([Extra("Next up")]);
+        await page.Saved;
+        Assert.Equal(["Track 1", "Next up", "Track 2", "Track 3", "Track 4", "Track 5"], Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task TheServersOwnOrderReachesTheQueue()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-other-order");
+        var page = await Open(ui, server);
+        page.PlayOrPauseCommand.Execute(null);
+        (server.Entries[2], server.Entries[3]) = (server.Entries[3], server.Entries[2]); // moved from another app
+        page.Move(4, 1);
+        await page.Saved;
+        Assert.Equal(Numbered(1, 5, 2, 4, 3), Titles(page));
+        Assert.Equal(Titles(page), Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task ThePlayingCopyStaysTheRightOne()
+    {
+        var (api, server) = Make(count: 3, twice: true); // Track 1, Track 2, Track 3, Track 2
+        var ui = await ViewShell.Create(api, name: "reorder-queue-twice");
+        var page = await Open(ui, server);
+        page.Tracks[3].PlayCommand.Execute(null);
+        var playing = ui.Player.Current!.Id;
+        ui.Player.Remove(ui.Player.Queue[1].Id); // the first copy leaves the queue
+        page.Move(3, 0);
+        await page.Saved;
+        Assert.Equal(["Track 2", "Track 1", "Track 3"], Queue(ui));
+        Assert.Equal(playing, ui.Player.Current?.Id);
+        Assert.Equal(0, ui.Player.Index);
+    }
+
+    [AvaloniaFact]
+    public async Task AnotherPlaylistOrAlbumInTheQueueStays()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-other");
+        var page = await Open(ui, server);
+        var tracks = server.Entries.Select(e => e.Track).ToList();
+        // The same tracks, from an album and from another playlist
+        ui.Shell.Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
+        page.Move(4, 1);
+        await page.Saved;
+        Assert.Equal(Numbered(1, 2, 3, 4, 5), Queue(ui));
+        var other = Guid.NewGuid();
+        ui.Player.Play(server.Entries.Select(e => QueueItem.Of(e, other)).ToList(), 0, new PlaybackContext(PlaybackContextKind.Playlist, other));
+        var before = Queue(ui);
+        page.Move(4, 1);
+        await page.Saved;
+        Assert.Equal(before, Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task OfflineTheQueueStays()
+    {
+        var (api, server) = Make();
+        var ui = await ViewShell.Create(api, name: "reorder-queue-offline");
+        var page = await Open(ui, server);
+        page.PlayOrPauseCommand.Execute(null);
+        ui.Shell.Offline = true;
+        page.Move(4, 1);
+        await page.Saved;
+        Assert.Equal(Numbered(1, 2, 3, 4, 5), Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task PlayedFromItsCardItFollowsToo()
+    {
+        var (api, server) = Make(count: 3, twice: true);
+        var ui = await ViewShell.Create(api, name: "reorder-card");
+        var page = await Open(ui, server);
+        await ui.Shell.PlayFromStart(new PlaylistTarget(server.Id, "Late night rollers"));
+        Assert.Equal(Entries(page), ui.Player.Queue.Select(q => q.PlaylistEntry!.Value));
+        page.Move(3, 1);
+        await page.Saved;
+        Assert.Equal(Entries(page), ui.Player.Queue.Select(q => q.PlaylistEntry!.Value));
     }
 
     // MARK: The view
@@ -229,6 +413,18 @@ public class PlaylistReorderTests
             await Pump(() => ui.Player.Current is not null);
             Assert.Equal("Track 3", ui.Player.Current?.Track.Title);
 
+            // A drag while it plays: the queue follows.
+            window.MouseDown(Centre(Rows(view)[4], window), MouseButton.Left);
+            window.MouseMove(Centre(Rows(view)[4], window) - new Point(0, 10), RawInputModifiers.LeftMouseButton);
+            over = Rows(view)[2].TranslatePoint(new Point(200, 10), window)!.Value;
+            window.MouseMove(over, RawInputModifiers.LeftMouseButton);
+            await Pump(() => line.IsVisible);
+            window.MouseUp(over, MouseButton.Left);
+            await page.Saved;
+            Assert.Equal(["Track 2", "Track 3", "Track 5", "Track 1", "Track 4"], Titles(page));
+            Assert.Equal(Titles(page), Queue(ui));
+            Assert.Equal("Track 3", ui.Player.Current?.Track.Title);
+
             // A More like this row moves no row: the line shows where it would be added (TrackDragTests), and in the sidebar nothing takes it.
             var rec = view.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("tr") && !Rows(view).Contains(b));
             var at = Centre(rec, window);
@@ -243,8 +439,8 @@ public class PlaylistReorderTests
             Assert.False(line.IsVisible);
             window.MouseUp(new Point(100, 60), MouseButton.Left);
             await page.Saved;
-            Assert.Equal(["Track 2", "Track 3", "Track 1", "Track 4", "Track 5"], Titles(page));
-            Assert.Single(server.Moves);
+            Assert.Equal(["Track 2", "Track 3", "Track 5", "Track 1", "Track 4"], Titles(page));
+            Assert.Equal(2, server.Moves.Count);
 
             // Titles keep 36 free at their end for the handle; other rows don't.
             Assert.All(Rows(view), r => Assert.Equal(new Thickness(16, 0, 36, 0), Titles(r).Margin));
@@ -358,11 +554,13 @@ public class PlaylistReorderTests
             var page = await Open(ui, server);
             var view = window.GetVisualDescendants().OfType<PlaylistView>().Single();
             await Pump(() => Rows(view).Count == 5);
+            page.PlayOrPauseCommand.Execute(null);
             Rows(view)[1].Focus(NavigationMethod.Tab);
 
             window.KeyPress(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
             await Pump(() => Focused(window)?.DataContext is TrackRowViewModel { Title: "Track 2" } && Rows(view).IndexOf(Focused(window)!) == 2);
             Assert.Equal(["Track 1", "Track 3", "Track 2", "Track 4", "Track 5"], Titles(page));
+            Assert.Equal(Titles(page), Queue(ui));
             Assert.Equal(2, Rows(view).IndexOf(Focused(window)!));
 
             window.KeyPress(Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp, null);
@@ -374,6 +572,8 @@ public class PlaylistReorderTests
             await page.Saved;
             Assert.Equal(3, server.Moves.Count);
             Assert.Equal(server.Entries.Select(e => e.Id), Entries(page));
+            Assert.Equal(Titles(page), Queue(ui));
+            Assert.Equal("Track 1", ui.Player.Current?.Track.Title);
         }
         finally
         {

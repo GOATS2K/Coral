@@ -30,6 +30,7 @@ public class PlaylistReorderLiveTests
             var page = Assert.IsType<PlaylistPageViewModel>(ui.Shell.CurrentPage);
             var before = page.Tracks.Select(t => t.PlaylistTrackId!.Value).ToList();
 
+            page.Tracks[2].PlayCommand.Execute(null);
             page.Move(4, 0); // the second copy to the top
             page.Move(1, 3); // then the first track down
             await page.Saved;
@@ -37,6 +38,11 @@ public class PlaylistReorderLiveTests
             var e = expected[4]; expected.RemoveAt(4); expected.Insert(0, e);
             e = expected[1]; expected.RemoveAt(1); expected.Insert(3, e);
             Assert.Equal(expected, page.Tracks.Select(t => t.PlaylistTrackId!.Value));
+            // The queue follows, and Next plays the row below the playing one.
+            Assert.Equal(expected, ui.Player.Queue.Select(q => q.PlaylistEntry!.Value));
+            Assert.Equal(before[2], ui.Player.Current?.PlaylistEntry);
+            ui.Player.Next();
+            Assert.Equal(expected[expected.IndexOf(before[2]) + 1], ui.Player.Current?.PlaylistEntry);
 
             await page.Reload();
             await Pump(() => !page.IsLoading);

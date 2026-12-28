@@ -293,6 +293,13 @@ function playlistRoutes(): Routes {
       p.tracks.forEach((t, i) => { t.position = i })
       return { json: settle(p) }
     }],
+    ['PUT', /^\/api\/playlists\/([^/]+)\/tracks\/([^/]+)\/position$/, (m, body) => {
+      const from = p.tracks.findIndex((t) => t.id === m[2])
+      if (!found(m[1]) || from < 0) return { status: 404 }
+      p.tracks.splice((body as S['SetPlaylistTrackPositionRequest']).position, 0, ...p.tracks.splice(from, 1))
+      p.tracks.forEach((t, i) => { t.position = i })
+      return { json: settle(p) }
+    }],
     ['DELETE', /^\/api\/playlists\/([^/]+)\/tracks\/([^/]+)$/, (m) => {
       if (!found(m[1])) return { status: 404 }
       p.tracks = p.tracks.filter((t) => t.id !== m[2])

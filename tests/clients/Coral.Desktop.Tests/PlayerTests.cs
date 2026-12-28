@@ -186,6 +186,117 @@ public class PlayerTests
         Assert.Contains($"append {Path(2)}", _engine.Calls);
     }
 
+    private readonly Guid _playlist = Guid.NewGuid();
+
+    private List<PlaylistTrackDto> Entries() =>
+        _tracks.Select((t, i) => new PlaylistTrackDto { Id = Guid.NewGuid(), Position = i, AddedAt = DateTimeOffset.UnixEpoch, Track = t }).ToList();
+
+    private QueueOrder? Follow(List<PlaylistTrackDto> entries, params int[] order) =>
+        _player.FollowPlaylist(_playlist, entries, order.Select(i => entries[i]).ToList());
+
+    [Fact]
+    public void FollowPlaylist_GivesTheEngineOnlyANewNextTrack()
+    {
+        var entries = Entries();
+        _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.TimePos(90));
+        _engine.Calls.Clear();
+
+        Follow(entries, 0, 2, 1);
+
+        Assert.Equal(["clear-upcoming", $"append {Path(2)}"], _engine.Calls);
+        Assert.Equal(90, _player.Position);
+        _player.Handle(new EngineEvent.PlaylistPos(1));
+        Assert.Equal("Three", _player.Current?.Track.Title);
+    }
+
+    [Fact]
+    public void FollowPlaylist_WithTheSameOrderLeavesTheEngineAlone()
+    {
+        var entries = Entries();
+        _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
+        _engine.Calls.Clear();
+
+        Assert.True(_player.PutBack(Follow(entries, 0, 1, 2)!));
+
+        Assert.Empty(_engine.Calls);
+    }
+
+    [Fact]
+    public void FollowPlaylist_RepeatAllGoesOnWithTheNewFirstTrack()
+    {
+        var entries = Entries();
+        _player.Repeat = RepeatMode.All;
+        _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
+
+        Follow(entries, 1, 2, 0);
+
+        Assert.Equal($"append {Path(1)}", _engine.Calls[^1]);
+    }
+
+    [Fact]
+    public void FollowPlaylist_LinesAutoplayUpAgainAfterTheLastTrack()
+    {
+        var entries = Entries();
+        _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
+        var similar = Make.Track("Similar");
+        _api.RecommendationsForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([similar]));
+        _player.Autoplay = true;
+
+        Follow(entries, 1, 2, 0);
+        Assert.Equal(["Two", "Three", "One", "Similar"], _player.Queue.Select(q => q.Track.Title));
+        Follow(entries, 0, 1, 2);
+        Assert.Equal(["One", "Two", "Three"], _player.Queue.Select(q => q.Track.Title));
+        Assert.Equal($"append {Path(1)}", _engine.Calls[^1]);
+    }
+
+    [Fact]
+    public void FollowPlaylist_LeavesAnotherDevicesQueueAlone()
+    {
+        var entries = Entries();
+        _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
+        var sent = 0;
+        _player.Remote = _ => sent++;
+
+        Assert.Null(Follow(entries, 0, 2, 1));
+
+        Assert.Equal(["One", "Two", "Three"], _player.Queue.Select(q => q.Track.Title));
+        Assert.Equal(0, sent);
+    }
+
+    [Fact]
+    public void FollowPlaylist_FollowsAQueueFromAnotherDevice()
+    {
+        _tracks.Add(_tracks[1]); // One, Two, Three, Two
+        var entries = Entries();
+        _player.Play(entries.Select(e => new QueueItem(e.Track, null, Playlist: _playlist)).ToList());
+
+        Follow(entries, 0, 3, 1, 2);
+        _player.FollowPlaylist(_playlist, [entries[0], entries[3], entries[1], entries[2]], [entries[3], entries[0], entries[1], entries[2]]);
+
+        Assert.Equal([entries[3].Id, entries[0].Id, entries[1].Id, entries[2].Id], _player.Queue.Select(q => q.PlaylistEntry!.Value));
+        Assert.Equal("One", _player.Current?.Track.Title);
+    }
+
+    [Fact]
+    public async Task AMoveBeforeTheStreamLinkCameStillGetsTheNextTrack()
+    {
+        var link = new TaskCompletionSource<StreamDto>();
+        var ready = await _api.Stream(_tracks[0].Id, "original", "original");
+        _api.Stream(_tracks[0].Id, Arg.Any<string>(), Arg.Any<string>()).Returns(link.Task);
+        var entries = Entries();
+        _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
+
+        Follow(entries, 1, 0, 2);
+        link.SetResult(ready);
+        for (var i = 0; i < 100 && _engine.Playlist.Count < 2; i++) await Task.Delay(10);
+
+        Assert.Equal([Path(0), Path(2)], _engine.Playlist.Select(u => u.AbsolutePath));
+        _player.Handle(new EngineEvent.PlaylistPos(1));
+        Assert.Equal("Three", _player.Current?.Track.Title);
+    }
+
     [Fact]
     public void PlayNext_InsertsAfterThePlayingTrack()
     {

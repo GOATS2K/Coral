@@ -1,7 +1,7 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { createServer, type ViteDevServer } from 'vite'
 import type { components } from '../src/api/schema.d.ts'
-import { albums, expect, real, test } from './mock-api.ts'
+import { albums, expect, playlistId, real, test } from './mock-api.ts'
 
 // Play on while another device plays: this page mirrors it, and only the mirror's clock moves the position.
 // A fake hub (routeWebSocket) and a fake clock (page.clock): no real server, no sleeps.
@@ -30,7 +30,7 @@ type HubMessage = { type: number; invocationId?: string; target?: string; argume
 
 /** /hubs/playback: every Register answers with `snapshot()`; the test pushes with `send`, and reads what the page sent in `invoked`. */
 /** `refuse`: the error the hub answers each Command with, as the server's HubException does (NoActivePlayer). */
-async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'], deviceList = devices, refuse?: string) {
+async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'], deviceList = devices, refuse?: string, mirrored = queue) {
   const hub = { registrations: 0, registeredAt: 0, socket: null as WebSocketRoute | null, invoked: [] as { target: string; args: unknown[] }[] }
   await page.route((u) => u.pathname === '/api/Devices', (r) => r.fulfill({
     json: [{ id: me, name: 'Browser', type: 'Web', os: 'Linux', lastSeenAt: at, hasActiveSession: true, isCurrent: true }],
@@ -46,7 +46,7 @@ async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'
         if (m.protocol) { ws.send(`{}${rs}`); continue }
         if (m.type !== 1 || !m.invocationId) continue
         hub.invoked.push({ target: m.target ?? '', args: m.arguments ?? [] })
-        const result = m.target === 'Register' ? { devices: deviceList, queue, state: snapshot(++hub.registrations) } : null
+        const result = m.target === 'Register' ? { devices: deviceList, queue: mirrored, state: snapshot(++hub.registrations) } : null
         if (result) hub.registeredAt = Date.now()
         if (refuse && m.target === 'Command') {
           ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, error: `An unexpected error occurred invoking 'Command' on the server. HubException: ${refuse}` }) + rs)
@@ -441,4 +441,36 @@ test.describe('hot update', () => {
     // While the page loads again, evaluate can fail ("context was destroyed"): that counts as not loaded yet.
     await expect.poll(() => page.evaluate(() => 'before' in window).catch(() => true)).toBe(false)
   })
+})
+
+test('reordering the playlist another device plays moves its queue', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone has no Alt+Up')
+  const items = [0, 1, 2].map((i): S['QueueItemDto'] => {
+    const t = albums[0].tracks[i]
+    return { itemId: `00000000-0000-4000-8000-0000000000e${i + 1}`, trackId: t.id, auto: false, playlistId, track: t }
+  })
+  const id = (n: number) => items[n - 1].itemId
+  const hub = await fakeHub(page, (n) => ({ ...playing(n, 1000), currentItemId: id(2) }), devices, undefined, { queueRevision: 1, items })
+  const moves = () => hub.invoked.filter((i) => i.target === 'Command').map((i) => i.args[0] as S['PlaybackCommandDto'])
+    .map((c) => ({ kind: c.kind, item: c.itemId, after: c.afterItemId }))
+  await page.goto('/')
+  await page.evaluate(([list, ...trackIds]) => fetch(`/api/playlists/${list}/tracks`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackIds }),
+  }), [playlistId, items[1].trackId, items[2].trackId])
+  await page.goto(`/playlists/${playlistId}`)
+  const row = (n: number) => page.locator('.own-rows').getByRole('listitem', { name: `Low Tide ${n}`, exact: true })
+  await expect(row(2)).toHaveClass(/playing/)
+
+  // The playing track goes below the next one, as with a drag, and then two moves faster than the player answers
+  await row(2).focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect.poll(moves).toEqual([{ kind: 'Move', item: id(2), after: id(3) }])
+  await row(1).focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect.poll(() => moves().slice(1)).toEqual([
+    { kind: 'Move', item: id(1), after: id(3) }, { kind: 'Move', item: id(1), after: id(2) },
+  ])
+  // It stays the remote: no audio starts here
+  await expect(row(2)).toHaveClass(/playing/)
 })

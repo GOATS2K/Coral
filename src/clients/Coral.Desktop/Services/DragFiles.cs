@@ -88,8 +88,8 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
         {
             _running[track.Id] = run = new Running();
             run.File = Run(run);
-            // Read here, so a failure nobody waits for any more isn't reported as a crash
-            _ = run.File.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            // A drag that was given up no longer waits for it, and a failure is still logged
+            run.File.Forget();
         }
         run.Drags++;
         run.Progress += progress;
@@ -114,7 +114,11 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
         var original = downloads.Original(track.Id);
         TrackFileInfoDto? server = null;
         try { server = await api.TrackFileNow(track.Id, stop); }
-        catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; }
+        catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            Guard.Log($"file of track {track.Id}", e);
+            return null;
+        }
         // Offline a download is given when it is the file the server spoke of then
         catch (CoralApiException e) when (e.Unreachable && original is { Planned.Count: > 0 }) { Guard.Log($"file of track {track.Id}", e); }
         var writable = await downloads.CheckLocation();

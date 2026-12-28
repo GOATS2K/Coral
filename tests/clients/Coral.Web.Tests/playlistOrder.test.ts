@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { arrange, matchEntries, type QueueEntry } from '../../../src/clients/Coral.Web/src/player/playlistOrder'
+import { arrange, matchEntries, movesBetween, type QueueEntry } from '../../../src/clients/Coral.Web/src/player/playlistOrder'
 
 // The same cases as the desktop app's PlaylistOrderTests. Digits are the playlist's tracks, letters are other entries
 // (Play next, Add to queue), and * marks the playing one.
@@ -55,5 +55,22 @@ describe('matchEntries', () => {
   test('none for Play next, autoplay, another playlist and a track that left', () => {
     expect(ids([from('a', { added: true }), from('a', { auto: true }), from('a', { playlistId: 'q' }), from('c'), from('a')], ['a1', 'a2']))
       .toEqual([undefined, undefined, undefined, undefined, 'a1'])
+  })
+})
+
+describe('movesBetween', () => {
+  const run = (from: string, to: string) => {
+    const now = [...from]
+    const moves = movesBetween(now, [...to])
+    for (const m of moves) {
+      now.splice(now.indexOf(m.key), 1)
+      now.splice(m.after === null ? 0 : now.indexOf(m.after) + 1, 0, m.key)
+    }
+    return { end: now.join(''), moves: moves.length }
+  }
+  test.each([['12345', '12345', 0], ['12345', '15234', 1], ['12345', '13425', 1], ['12345', '23451', 1], ['12345', '51234', 1]])(
+    '%s to %s takes %i', (from, to, moves) => { expect(run(from, to)).toEqual({ end: to, moves }) })
+  test('any order is reached', () => {
+    for (const to of ['54321', '21435', '35142', '45123', '41352']) expect(run('12345', to).end).toBe(to)
   })
 })

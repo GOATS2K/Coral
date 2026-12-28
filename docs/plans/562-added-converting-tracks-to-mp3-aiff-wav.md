@@ -86,6 +86,7 @@ FLAC. ffmpeg writes `TCOM`, `TCOP` and `USLT` for such a FLAC, so players expect
 | Tag | ID3 (MP3, AIFF, WAV) | FLAC | M4A |
 | --- | --- | --- | --- |
 | Composer | `TCOM` | `COMPOSER` | `©wrt` |
+| Label | `TPUB` | `LABEL`, also read from `ORGANIZATION` and `PUBLISHER` | freeform `LABEL` |
 | Remixer | `TPE4` | `REMIXER`, also read from `REMIXED BY` and `MIXARTIST` | freeform `REMIXER` |
 | Lyricist, conductor | `TEXT`, `TPE3` | `LYRICIST`, `CONDUCTOR` | freeform, the same names |
 | Copyright | `TCOP` | `COPYRIGHT` | `cprt` |
@@ -96,6 +97,9 @@ FLAC. ffmpeg writes `TCOM`, `TCOP` and `USLT` for such a FLAC, so players expect
 | Mood | `TMOO` (2.3: `TXXX:MOOD`) | `MOOD` | freeform `MOOD` |
 | Sort names: title, artist, album, album artist | `TSOT`, `TSOP`, `TSOA`, `TSO2` | `TITLESORT`, `ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT` | freeform, the same names |
 
+- **Label:** `VorbisNaming` knows only `LABEL`, so a FLAC with `PUBLISHER` would get `TXXX:PUBLISHER` and no `TPUB`. Convert takes
+  the first of `LABEL`, `ORGANIZATION`, `PUBLISHER`, the order of Coral's own scan (`ReleaseTags`). The others keep their own names.
+  `{label}` in a template reads the same value.
 - A tag that isn't in the table keeps its own name, as `TXXX`, a FLAC field or a freeform atom.
 - `Mp3File` learns to read and write `USLT` as text for Convert. It has a language and a description, as `COMM`.
 - What describes the old file stays behind: `TSSE`, `TLEN`, `TSIZ` and `ENCODER`.
@@ -158,7 +162,8 @@ New cases in `templates.json`, for a track with the title "Tide":
   part is deleted. What a crash or a pulled stick left is deleted at the next conversion into that folder, by that exact name
   pattern only.
 - **Sources are safe:** the app only ever writes in the target folder, and the server never writes to a source.
-  - When Replace would write over a file that has the name of a picked source, the app first asks the server whether the app's
+  - When Replace would write over a file that has the name of a picked source, ignoring case and Unicode form as
+    for equal names, the app first asks the server whether the app's
     own `.coral-<random id>.part` is in that source's folder. Yes means the target is the source: it stays, and the track is
     listed with "This is the source file." When the server can't answer, nothing is replaced.
   - Why this check: only the source's own folder can have that random name. It compares no paths, so it also works for network
@@ -167,7 +172,8 @@ New cases in `templates.json`, for a track with the title "Tide":
   others are listed. The preview shows it before the start.
 - **A file exists:** Skip, Replace, or Ask once for the whole run, before the first file.
 - **A bad file** is listed and the run goes on. A full disk or a missing folder ends the run, with one reason for the rest.
-- **Other files** go next to the new files. One that is there already stays, unless the preset says Replace.
+- **Other files** go next to the new files. One that is there already always stays, also with
+  Replace: it can be another album's own cover.jpg. This needs no check.
 
 ### Coral's ffmpeg (`src/tools/libmpv-build`)
 
@@ -249,10 +255,14 @@ Order of commits: ffmpeg, template, tag names, server, app.
   Cancel halfway leaves no `.part`. An unreadable source is listed and the rest are made. A folder that goes away and a full
   disk (a fake file layer).
 - **Sources:** SHA-256 of every source before and after, also with the source's folder as the
-  target and Replace on, and through a linked folder. An earlier copy in another folder with the same name and size is replaced.
+  target and Replace on, and through a linked folder.
+  A source whose name differs only in case or Unicode form is kept. Two albums with a cover.jpg each, Replace on, into the folder
+  of one of them: both cover.jpg stay as they are. An earlier copy in another folder with the same name and size is replaced.
   With no answer from the server, nothing is replaced.
 - **Formats:** 16-bit 44.1 kHz and 24-bit 48 and 96 kHz to all six formats: codec, rate, bit depth. MP3 and M4A sources with
   Copy and with Convert.
+- **Label:** a FLAC and an OGG with only `PUBLISHER`, only `ORGANIZATION`, and all three names: `TPUB` in the MP3, and `{label}` in
+  the name.
 - **Tag names:** composer, copyright, remixer and lyrics in FLAC → MP3, AIFF, M4A and in MP3, M4A → FLAC, read with ffprobe and
   ATL. The frames themselves are checked too (`TCOM`, `TCOP`, `TPE4`, `USLT`), with no `TXXX` beside them. Every row of the
   table there and back. An unknown tag keeps its name.

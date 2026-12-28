@@ -2,9 +2,14 @@ import { applyCase, hasCase, noCleanup, swapText, type Cleanup } from './tagClea
 
 /*
  * Templates with curly braces, for Fill from filename and Tag to filename: {track} - {artist} - {title}. Any tag by its
- * name, and everything else is text. Coral.Desktop's TagTemplate reads names the same way: both are tested on
+ * name, and everything else is text. A "?" makes a tag optional, and the text after it belongs to it: {track? - } is
+ * "01 - ", or nothing without a track number. Coral.Desktop's TagTemplate reads names the same way: both are tested on
  * tests/Content/tagging/templates.json.
  */
+
+/** A tag in a template: its name, and with a "?" the text that goes with it. */
+const tagInBraces = /\{([^{}?]*)(?:\?([^{}]*))?\}/g
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * One file: its place in the music folder ("2020 - Album/01 - Title.flac") and its tags by Coral's key. From the
@@ -26,15 +31,24 @@ const aliases: Record<string, string> = { albumartist: 'album_artist', year: 'da
 export const baseName = (p: string) => p.slice(p.search(/[\\/][^\\/]*$/) + 1)
 export const stem = (p: string) => baseName(p).replace(/\.[^.]+$/, '')
 
-/** Tags from a file name: the pattern's {tags} are the parts between its text. Values are null when the name doesn't fit. */
-export function readPattern(pattern: string, f: TagFile, cleanup: Cleanup = noCleanup): { names: string[]; values: string[] | null } {
+/**
+ * Tags from a file name: the pattern's {tags} are the parts between its text. Values are null when the name doesn't fit,
+ * and one value is null when the name has no such part ({track? - }).
+ */
+export function readPattern(pattern: string, f: TagFile, cleanup: Cleanup = noCleanup): { names: string[]; values: (string | null)[] | null } {
   const names: string[] = []
-  const rx = pattern.split(/(\{[^{}]+\})/).map((part) => {
-    if (/^\{[^{}]+\}$/.test(part)) { names.push(part.slice(1, -1).toUpperCase()); return '(.+?)' }
-    return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  }).join('')
-  const m = new RegExp(`^${rx}$`).exec(swapText(stem(f.path), cleanup.swaps))
-  return { names, values: m ? m.slice(1).map((v, i) => keepDate(f, names[i], withoutZeros(names[i], hasCase(keyOf(names[i])) ? applyCase(v.trim(), cleanup.case) : v.trim()))) : null }
+  let rx = ''
+  let at = 0
+  for (const m of pattern.matchAll(tagInBraces)) {
+    if (!m[1]) continue
+    names.push(m[1].toUpperCase())
+    rx += escaped(pattern.slice(at, m.index)) + (m[2] === undefined ? '(.+?)' : `(?:(.+?)${escaped(m[2])})?`)
+    at = m.index + m[0].length
+  }
+  const m = new RegExp(`^${rx}${escaped(pattern.slice(at))}$`).exec(swapText(stem(f.path), cleanup.swaps))
+  const value = (v: string | undefined, name: string) => (v === undefined ? null
+    : keepDate(f, name, withoutZeros(name, hasCase(keyOf(name)) ? applyCase(v.trim(), cleanup.case) : v.trim())))
+  return { names, values: m ? names.map((name, i) => value(m[i + 1], name)) : null }
 }
 
 /** A tag's value in a file name: a track number has two digits, a year is the four digits of the date. */
@@ -51,37 +65,57 @@ const badChars = /[\\/:*?"<>|\u0000-\u001f]/g
 
 const clean = (name: string) => name.replace(badChars, '-').trim().replace(/[. ]+$/, '')
 
-/** The folders of a template and its file name: / and \ both start a new one. In a tag they are "-". */
-const parts = (template: string) => template.split(/[\\/]/)
+type Part = { text: string; tags: { key: string; optional: boolean; empty: boolean }[] }
+
+/**
+ * The folders of a template and its file name: / and \ both start a new one, also in the text of an optional tag. In a
+ * tag they are "-". Without `valueOf` every tag has a value.
+ */
+function parts(template: string, valueOf: (tag: string) => string = () => 'x') {
+  const all: Part[] = [{ text: '', tags: [] }]
+  const add = (text: string) => {
+    const [first, ...rest] = text.split(/[\\/]/)
+    all[all.length - 1].text += first
+    all.push(...rest.map((t) => ({ text: t, tags: [] })))
+  }
+  let at = 0
+  for (const m of template.matchAll(tagInBraces)) {
+    add(template.slice(at, m.index))
+    at = m.index + m[0].length
+    const value = valueOf(m[1].trim())
+    const part = all[all.length - 1]
+    part.tags.push({ key: keyOf(m[1].trim()), optional: m[2] !== undefined, empty: !value })
+    part.text += value.replace(/[\\/]/g, '-')
+    if (value) add(m[2] ?? '')
+  }
+  add(template.slice(at))
+  return all
+}
 
 /** What is wrong with a template for file names, whatever the file. */
 export function templateError(template: string) {
-  const rest = template.replace(/\{[^{}]*\}/g, '')
+  const rest = template.replace(tagInBraces, '')
   if (rest.includes('{')) return 'A { has no }.'
   if (rest.includes('}')) return 'A } has no {.'
-  if (/\{\s*\}/.test(template)) return 'A {} has no tag name.'
-  return parts(template).slice(0, -1).some((p) => !p.includes('{') && !clean(p)) ? 'The template gives no folder name.' : null
+  if ([...template.matchAll(tagInBraces)].some((m) => !m[1].trim())) return 'A {} has no tag name.'
+  return parts(template).slice(0, -1).some((p) => !p.tags.length && !clean(p.text)) ? 'The template gives no folder name.' : null
 }
 
 /**
- * A file's new name from its tags, its folder in the music folder (null: the template has none), and the tags it needs
- * that are empty or only dots: such a file keeps its name.
+ * A file's new name from its tags, its folder in the music folder (null: the template has none, or only ones whose
+ * optional tags are empty), and the tags it needs that are empty or only dots: such a file keeps its name.
  */
 export function formatName(template: string, f: TagFile) {
-  const empty = new Set<string>()
-  const names = parts(template).map((part) => {
-    const used: string[] = []
-    const name = clean(part.replace(/\{([^{}]*)\}/g, (_, tag: string) => {
-      const v = nameValue(f, tag.trim())
-      used.push(keyOf(tag.trim()))
-      if (!v) empty.add(keyOf(tag.trim()))
-      return v
-    }))
-    if (!name) used.forEach((k) => empty.add(k))
-    return name
-  })
-  const stem = names.pop()!
-  return { folder: names.length ? names.join('/') : null, stem, name: stem + (/\.[^.]+$/.exec(baseName(f.path))?.[0] ?? ''), empty: [...empty] }
+  const all = parts(template, (tag) => nameValue(f, tag))
+  const last = all[all.length - 1]
+  // Only dots: no name at all. A folder with only optional tags is then left out; a file needs a name
+  const empty = new Set(all.flatMap((p) => {
+    const nameless = !clean(p.text)
+    return p.tags.filter((t) => (t.optional ? nameless && p === last : nameless || t.empty)).map((t) => t.key)
+  }))
+  const folders = all.slice(0, -1).map((p) => clean(p.text)).filter(Boolean)
+  const stem = clean(last.text)
+  return { folder: folders.length ? folders.join('/') : null, stem, name: stem + (/\.[^.]+$/.exec(baseName(f.path))?.[0] ?? ''), empty: [...empty] }
 }
 
 /** The first template that every one of these files has the tags for: the recent ones first, then the ready-made ones. */

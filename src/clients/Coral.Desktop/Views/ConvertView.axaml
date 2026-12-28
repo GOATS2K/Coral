@@ -1,0 +1,182 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ConvertView"
+             x:DataType="vm:ConvertDialog">
+  <!-- Convert › More: 920 by 720, r16. The presets 232 wide at the left; at the right everything the picked one sets, in
+       Settings' cards with 44 rows, and the new names. Under a hairline, Close and Convert. -->
+  <UserControl.Styles>
+    <Style Selector="Border.setCard">
+      <Setter Property="Margin" Value="0,0,0,24" />
+    </Style>
+    <Style Selector="Border.setRow, Button.setRow">
+      <Setter Property="Height" Value="44" />
+    </Style>
+    <Style Selector="ToggleButton.set">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ToggleButton.set /template/ Border#PART_Row">
+      <Setter Property="Height" Value="44" />
+    </Style>
+    <Style Selector="TextBlock.setHeader">
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Button.setRow c|Icon">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="Root" Classes="dialog" VerticalAlignment="Center" ClipToBounds="True">
+    <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding Title}" Margin="24,24,24,16" />
+
+      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="24,16,24,24">
+        <c:DialogButtons>
+          <Button Classes="plain dlgButton" Content="Close" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+          <Button Classes="plain dlgButton primary continue" Content="Convert" Command="{Binding ConvertCommand}" />
+        </c:DialogButtons>
+      </Border>
+
+      <DockPanel DockPanel.Dock="Left" Width="232" Margin="12,0,0,16">
+        <Button DockPanel.Dock="Bottom" Classes="plain nav" Command="{Binding NewCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:Icon Data="{x:Static t:Icons.Plus}" Size="18" />
+            <TextBlock Text="New preset" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Presets}" AutomationProperties.Name="Presets">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:PresetRow">
+                <Panel>
+                  <Button Classes="plain nav" Classes.active="{Binding On}" Command="{Binding PickCommand}" AutomationProperties.Name="{Binding Name}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,32,0" />
+                  </Button>
+                  <Button Classes="plain ib dim" Width="32" Height="32" Margin="0,0,4,0" HorizontalAlignment="Right" IsVisible="{Binding On}" Click="OnPresetMenu" AutomationProperties.Name="More">
+                    <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
+                  </Button>
+                </Panel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,0,24,0">
+          <TextBlock Classes="teName" Text="Name" Margin="0,0,0,4" />
+          <TextBox Classes="te" Text="{Binding Name}" Margin="0,0,0,24" AutomationProperties.Name="Name" />
+
+          <TextBlock Classes="setHeader" Text="Format" />
+          <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}" HorizontalAlignment="Left" Margin="0,0,0,12">
+            <ItemsControl ItemsSource="{Binding Formats}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:Choice">
+                  <Button Classes="plain appearance" Classes.on="{Binding On}" Content="{Binding Label}" Command="{Binding PickCommand}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+          <Border Classes="setCard">
+            <StackPanel>
+              <Button Name="QualityButton" Classes="plain setRow" Click="OnQuality" AutomationProperties.Name="{Binding QualityLabel}" AutomationProperties.HelpText="{Binding Quality}">
+                <DockPanel>
+                  <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" />
+                  <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Quality}" />
+                  <TextBlock Text="{Binding QualityLabel}" VerticalAlignment="Center" />
+                </DockPanel>
+              </Button>
+              <Border Classes="setRule" />
+              <Button Classes="plain setRow" Click="OnLossy" AutomationProperties.Name="Lossy tracks (MP3, AAC)" AutomationProperties.HelpText="{Binding Lossy}">
+                <DockPanel>
+                  <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" />
+                  <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Lossy}" />
+                  <TextBlock Text="Lossy tracks (MP3, AAC)" VerticalAlignment="Center" />
+                </DockPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Classes="setHeader" Text="Folder and names" />
+          <Border Classes="setCard" Margin="0,0,0,12">
+            <StackPanel>
+              <Button Classes="plain setRow" Click="OnFolder" AutomationProperties.Name="Folder" AutomationProperties.HelpText="{Binding Folder}">
+                <DockPanel>
+                  <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" />
+                  <TextBlock DockPanel.Dock="Left" Text="Folder" VerticalAlignment="Center" Margin="0,0,16,0" />
+                  <TextBlock Classes="setValue" Text="{Binding Folder}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </Button>
+              <Border Classes="setRule" />
+              <Button Classes="plain setRow" Click="OnExisting" AutomationProperties.Name="If a file exists" AutomationProperties.HelpText="{Binding Existing}">
+                <DockPanel>
+                  <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" />
+                  <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding Existing}" />
+                  <TextBlock Text="If a file exists" VerticalAlignment="Center" />
+                </DockPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+          <DockPanel Height="24" Margin="0,0,0,4">
+            <Button DockPanel.Dock="Right" Classes="plain templates" Click="OnTemplates" AutomationProperties.Name="Templates">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="Templates" VerticalAlignment="Center" />
+                <c:Icon Data="{x:Static t:Icons.ChevronDown}" Size="14" />
+              </StackPanel>
+            </Button>
+            <TextBlock Classes="teName" Text="Template" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBox Classes="te template" Text="{Binding Template}" AutomationProperties.Name="Template" />
+          <TextBlock Classes="nameNote" Classes.error="{Binding TemplateIsWrong}" Margin="0,8,0,0" Text="{Binding TemplateNote}" />
+          <ItemsControl ItemsSource="{Binding NewNames}" ItemTemplate="{StaticResource NewNameTemplate}" Margin="0,12,0,0" AutomationProperties.Name="New names" />
+          <Button Classes="plain textLink" Margin="0,4,0,0" HorizontalAlignment="Left" Command="{Binding ShowAllCommand}" IsVisible="{Binding HasMoreNames}">
+            <TextBlock Classes="link" Text="{Binding ShowAllLabel}" />
+          </Button>
+
+          <TextBlock Classes="setHeader" Text="Tags" Margin="0,24,0,8" />
+          <Border Classes="setCard">
+            <StackPanel>
+              <ToggleButton Classes="set" IsChecked="{Binding Tags}" Content="All tags" />
+              <Border Classes="setRule" />
+              <ToggleButton Classes="set" IsChecked="{Binding Cover}" Content="Cover" />
+              <StackPanel IsVisible="{Binding HasId3}">
+                <Border Classes="setRule" />
+                <Button Classes="plain setRow" Click="OnId3" AutomationProperties.Name="ID3 version" AutomationProperties.HelpText="{Binding Id3}">
+                  <DockPanel>
+                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" />
+                    <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Id3}" />
+                    <TextBlock Text="ID3 version" VerticalAlignment="Center" />
+                  </DockPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Classes="setHeader" Text="Other files" />
+          <Border Classes="setCard">
+            <Border Classes="setRow">
+              <DockPanel>
+                <TextBox DockPanel.Dock="Right" Classes="te" Width="200" VerticalAlignment="Center" Text="{Binding OtherFiles}" Watermark="*.jpg" AutomationProperties.Name="Copy files" />
+                <TextBlock Text="Copy files" VerticalAlignment="Center" />
+              </DockPanel>
+            </Border>
+          </Border>
+
+          <TextBlock Classes="setHeader" Text="When done" />
+          <Border Classes="setCard">
+            <ToggleButton Classes="set" IsChecked="{Binding OpenFolder}" Content="Open folder" />
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

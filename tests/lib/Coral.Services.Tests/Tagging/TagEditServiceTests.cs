@@ -35,6 +35,7 @@ public partial class TagEditServiceTests(DatabaseFixture fixture) : TransactionT
     public void Dispose()
     {
         _stop.Cancel();
+        _transcoders.ForEach(t => t.Dispose());
         // On Windows a file a finished read left to the garbage collector (an image a scan decoded) is still open
         // for a moment: the folder goes once the finalizers have run
         for (var attempt = 0; Directory.Exists(_root); attempt++)

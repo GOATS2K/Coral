@@ -123,6 +123,11 @@ def check_commands(folder, media, work):
         probe(encode(source, out / "flac.flac", flac, ["-y"]))
         probe(encode(source, out / "alac.m4a", alac, ["-y"]))
         probe(encode(source, out / "aac.m4a", to_aac, ["-y"]))
+        # Convert (Mp3, Aiff, Wav), with FfmpegEncoder's arguments for a conversion.
+        bare = ["-map_metadata", "-1", "-map_chapters", "-1", "-y"]
+        probe(encode(source, out / "v0.mp3", ["-c:a", "libmp3lame", "-q:a", "0", *aac_rate], ["-id3v2_version", "3", *bare]))
+        probe(encode(source, out / "s24.aiff", ["-c:a", "pcm_s24be", *lossless_rate], ["-write_id3v2", "1", "-id3v2_version", "3", *bare]))
+        probe(encode(source, out / "s16.wav", ["-c:a", "pcm_s16le", *lossless_rate], bare))
         encode(source, out / "aac-fmp4" / "index.m3u8", to_aac, fmp4)
         encode(source, out / "aac-ts" / "index.m3u8", to_aac, ts)
         encode(source, out / "flac-fmp4" / "index.m3u8", flac, fmp4)

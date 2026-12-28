@@ -148,6 +148,7 @@ public sealed partial class ShellViewModel
         }
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
+        menu.Add(ConvertEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t])));
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
         menu.Add(MenuEntry.Separator);
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
@@ -261,6 +262,7 @@ public sealed partial class ShellViewModel
             new("Add to queue", Icons.AddToQueue, () => QueueAlbum(a.Id, next: false, cover).Forget()),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
+            ConvertEntry(async () => SortedAlbumTracks(await Api!.Album(a.Id))),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()),
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
@@ -301,13 +303,17 @@ public sealed partial class ShellViewModel
             new("Rename", Icons.Rename, () => OpenRename(p.Id).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
             ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
+            ConvertEntry(() => PlaylistTracks(p.Id)),
             MenuEntry.Separator,
         ];
-        if (EditTagsEntry(async () => (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList(), p.Name, null) is { } edit)
+        if (EditTagsEntry(() => PlaylistTracks(p.Id), p.Name, null) is { } edit)
             menu.AddRange([edit, MenuEntry.Separator]);
         menu.Add(new("Delete playlist", Icons.Trash, () => OpenDelete(p.Id, p.Name)) { Destructive = true });
         return menu;
     }
+
+    private async Task<IReadOnlyList<SimpleTrackDto>> PlaylistTracks(Guid id) =>
+        (await Api!.Playlist(id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
 
     private MenuEntry GoToArtist(IReadOnlyList<ArtistTarget> artists) => artists.Count > 1
         ? new("Go to artist", Icons.Person) { Children = artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name))).ToList() }

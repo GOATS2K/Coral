@@ -53,6 +53,8 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     // The sidebar's width (76: the narrow one) and Up next's, as the user dragged them (null: the normal width).
     [property: JsonConverter(typeof(WidthConverter))] double? SidebarWidth = null,
     [property: JsonConverter(typeof(WidthConverter))] double? UpNextWidth = null,
+    // Convert's presets, the last used first (null: the ones Coral starts with).
+    IReadOnlyList<ConvertPreset>? ConvertPresets = null,
     // The artist page's view: the grid of covers (false: the list, every release with its tracks).
     bool ArtistGrid = false);
 

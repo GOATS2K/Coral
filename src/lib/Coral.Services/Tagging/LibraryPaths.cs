@@ -20,6 +20,16 @@ public static class LibraryPaths
         return full.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>A file's path, and for a link the file it leads to, step by step: another link, then the real file.</summary>
+    public static List<string> Steps(string path)
+    {
+        List<string> steps = [path];
+        // Links in a circle lead nowhere: Linux gives up after 40 too
+        while (steps.Count <= 40 && new FileInfo(path).LinkTarget is { } target)
+            steps.Add(path = Path.GetFullPath(target, RealPath(Path.GetDirectoryName(path)!)));
+        return steps;
+    }
+
     /// <summary>The path with each link or junction on it replaced by where it leads (parts that don't exist stay).</summary>
     public static string RealPath(string path)
     {

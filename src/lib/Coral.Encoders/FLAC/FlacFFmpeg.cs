@@ -7,5 +7,6 @@ public class FlacFFmpeg : FfmpegEncoder
 {
     public override string FileExtension(TranscodingJobRequest request) => "flac";
 
-    protected override IEnumerable<string> CodecArguments(TranscodingJobRequest request) => ["-c:a", "flac"];
+    protected override IEnumerable<string> CodecArguments(TranscodingJobRequest request) => 
+        ["-c:a", "flac", .. CommonEncoderMethods.BitDepth(request, "s16", "s32")];
 }

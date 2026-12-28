@@ -92,14 +92,14 @@ public partial class ModalLayer : UserControl
     private void FocusFirst()
     {
         var controls = Dialog.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToList();
-        if (controls.OfType<TextBox>().FirstOrDefault() is { } field)
+        if (Shell?.Modal is not ConvertDialog && controls.OfType<TextBox>().FirstOrDefault() is { } field)
         {
             field.Focus();
             // Rename: the caret after the name; elsewhere the name is selected to type over.
             if (Shell?.Modal is RenameDeviceDialog or MakeOneArtistDialog) field.CaretIndex = field.Text?.Length ?? 0;
             else field.SelectAll();
         }
-        // The audio engine dialog starts on Continue; the others on Cancel.
+        // The audio engine dialog starts on Continue, Convert on its button; the others on Cancel.
         else (controls.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("continue") || b.Classes.Contains("cancel")) ?? controls.OfType<Button>().FirstOrDefault())?.Focus();
     }
 
@@ -138,6 +138,8 @@ public partial class ModalLayer : UserControl
                 case TagEditorDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
                 case TagEditorDialog d when d.RenameCommand.CanExecute(null): d.RenameCommand.Execute(null); break;
                 case CoverDialog d when d.SaveCommand.CanExecute(null): d.SaveCommand.Execute(null); break;
+                case ConvertDialog d when d.ConvertCommand.CanExecute(null): d.ConvertCommand.Execute(null); break;
+                case FilesExistDialog d: d.SkipCommand.Execute(null); break;
                 case NotSavedDialog: Shell.CloseModalCommand.Execute(null); break;
             }
             e.Handled = true;

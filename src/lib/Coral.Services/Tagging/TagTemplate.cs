@@ -23,34 +23,40 @@ public record TemplateFile(IReadOnlyDictionary<string, string> Tags, string File
 
 /// <summary>
 /// Templates with curly braces ("{track} - {artist} - {title}") that read tags out of a file name, and write a name from
-/// tags: Fill from filename and Tag to filename in Coral.Desktop. Coral.Web's tagPattern.ts does the same: both are tested on
+/// tags: Fill from filename, Tag to filename and Convert in Coral.Desktop. A "?" makes a tag optional, and the text after it
+/// belongs to it: "{track? - }" is "01 - ", or nothing without a track number. Coral.Web's tagPattern.ts does the same: both are tested on
 /// tests/Content/tagging/templates.json.
 /// </summary>
 public static partial class TagTemplate
 {
+    /// <summary>A tag in a template: its name, and with a "?" the text that goes with it.</summary>
+    [GeneratedRegex(@"\{(?<name>[^{}?]*)(\?(?<text>[^{}]*))?\}")]
+    private static partial Regex TagInBraces();
+
     [GeneratedRegex(@"\d{4}")]
     private static partial Regex FourDigits();
 
     // MARK: Tags from names
 
-    /// <summary>The tag names a template reads, in capitals, and each value; values are null when the name doesn't fit.</summary>
-    public record ReadResult(IReadOnlyList<string> Names, IReadOnlyList<string>? Values);
+    /// <summary>The tag names a template reads, in capitals, and each value; values are null when the name doesn't fit.
+    /// One value is null when the name has no such part ("{track? - }").</summary>
+    public record ReadResult(IReadOnlyList<string> Names, IReadOnlyList<string?>? Values);
 
     /// <summary>Tags out of a file name: the template's {tags} are the parts between its text.</summary>
     public static ReadResult Read(string template, TemplateFile file, NameCleanup cleanup)
     {
         var names = new List<string>();
         var pattern = new StringBuilder("^");
-        foreach (var part in Regex.Split(template, @"(\{[^{}]+\})"))
+        var at = 0;
+        foreach (var tag in TagInBraces().Matches(template).Where(m => m.Groups["name"].Length > 0))
         {
-            if (part.Length > 2 && part[0] == '{' && part[^1] == '}' && !part[1..^1].Contains('{'))
-            {
-                names.Add(part[1..^1].ToUpperInvariant());
-                pattern.Append("(.+?)");
-            }
-            else
-                pattern.Append(Regex.Escape(part));
+            names.Add(tag.Groups["name"].Value.ToUpperInvariant());
+            pattern.Append(Regex.Escape(template[at..tag.Index]));
+            var text = tag.Groups["text"];
+            pattern.Append(text.Success ? $"(?:(.+?){Regex.Escape(text.Value)})?" : "(.+?)");
+            at = tag.Index + tag.Length;
         }
+        pattern.Append(Regex.Escape(template[at..]));
         pattern.Append('$');
         var stem = Swap(Path.GetFileNameWithoutExtension(file.FileName), cleanup.Swaps);
         var m = Regex.Match(stem, pattern.ToString());
@@ -58,6 +64,8 @@ public static partial class TagTemplate
             return new ReadResult(names, null);
         var values = names.Select((name, i) =>
         {
+            if (!m.Groups[i + 1].Success)
+                return null;
             var key = TagKeys.Normalize(name);
             var value = m.Groups[i + 1].Value.Trim();
             if (HasCase(key))
@@ -94,13 +102,12 @@ public static partial class TagTemplate
     // MARK: Names from tags
 
     /// <summary>A file's new name.</summary>
-    /// <param name="Folder">Inside the music folder ("Artist/2020 - Album"); null: the template has no folder.</param>
+    /// <param name="Folder">Inside the music folder ("Artist/2020 - Album"); null: the template has no folder, or only ones whose
+    /// optional tags are empty.</param>
     /// <param name="Stem">Without the file type; it can be empty.</param>
-    /// <param name="Empty">The keys the template needs and the file has no value for, or only dots: such a file keeps its name.</param>
+    /// <param name="Empty">The keys the template needs and the file has no value for, or only dots: such a file keeps its name.
+    /// An optional tag is among them only when the file name has nothing else.</param>
     public record WriteResult(string? Folder, string Stem, string Name, IReadOnlyList<string> Empty);
-
-    [GeneratedRegex(@"\{([^{}]*)\}")]
-    private static partial Regex TagInBraces();
 
     /// <summary>What a file name can't hold on Windows, macOS or Linux. Each becomes "-".</summary>
     [GeneratedRegex(@"[\\/:*?""<>|\x00-\x1f]")]
@@ -114,42 +121,71 @@ public static partial class TagTemplate
             return "A { has no }.";
         if (rest.Contains('}'))
             return "A } has no {.";
-        if (TagInBraces().Matches(template).Any(m => string.IsNullOrWhiteSpace(m.Groups[1].Value)))
+        if (TagInBraces().Matches(template).Any(m => string.IsNullOrWhiteSpace(m.Groups["name"].Value)))
             return "A {} has no tag name.";
-        return Parts(template).SkipLast(1).Any(part => !part.Contains('{') && Clean(part).Length == 0) ? "The template gives no folder name." : null;
+        return Parts(template).SkipLast(1).Any(part => part.Tags.Count == 0 && Clean(part.Text).Length == 0) ? "The template gives no folder name." : null;
     }
 
-    /// <summary>The folders of a template and its file name: / and \ both start a new one. In a tag they are "-".</summary>
-    private static string[] Parts(string template) => template.Split('/', '\\');
+    private sealed record PartTag(string Key, bool Optional, bool Empty);
+
+    /// <summary>One folder of a template, or its file name.</summary>
+    private sealed class Part
+    {
+        public string Text { get; set; } = "";
+        public List<PartTag> Tags { get; } = [];
+    }
+
+    /// <summary>The template's folders and its file name: / and \ both start a new one, also in the text of an optional tag. In a tag they are "-".</summary>
+    /// <param name="valueOf">A tag's value; null: every tag has one.</param>
+    private static List<Part> Parts(string template, Func<string, string>? valueOf = null)
+    {
+        List<Part> parts = [new()];
+        void Add(string text)
+        {
+            var split = text.Split('/', '\\');
+            parts[^1].Text += split[0];
+            parts.AddRange(split.Skip(1).Select(t => new Part { Text = t }));
+        }
+        var at = 0;
+        foreach (Match tag in TagInBraces().Matches(template))
+        {
+            Add(template[at..tag.Index]);
+            at = tag.Index + tag.Length;
+            var name = tag.Groups["name"].Value.Trim();
+            var text = tag.Groups["text"];
+            var value = valueOf?.Invoke(name) ?? "x";
+            parts[^1].Tags.Add(new PartTag(TagKeys.Normalize(name), text.Success, value.Length == 0));
+            parts[^1].Text += value.Replace('/', '-').Replace('\\', '-');
+            if (value.Length > 0)
+                Add(text.Value);
+        }
+        Add(template[at..]);
+        return parts;
+    }
+
+    /// <summary>False when nothing is left for the file's name, whatever the file: an empty template, or "{album}/".</summary>
+    public static bool GivesFileName(string template) => Parts(template)[^1] is var last && (last.Tags.Count > 0 || Clean(last.Text).Length > 0);
 
     /// <summary>A template with folders is for names only: a file's name has none to read.</summary>
-    public static bool HasFolder(string template) => Parts(template).Length > 1;
+    public static bool HasFolder(string template) => Parts(template).Count > 1;
 
-    private static string Clean(string name) => BadCharacter().Replace(name, "-").Trim().TrimEnd('.', ' ');
+    /// <summary>A name every system and USB stick can hold.</summary>
+    public static string Clean(string name) => BadCharacter().Replace(name, "-").Trim().TrimEnd('.', ' ');
 
     /// <summary>A file's new name, and folder, from its tags. It keeps its file type.</summary>
     public static WriteResult Write(string template, TemplateFile file)
     {
+        var parts = Parts(template, name => NameValue(file, name));
         var empty = new List<string>();
-        var parts = Parts(template).Select(part =>
+        foreach (var part in parts)
         {
-            var used = new List<string>();
-            var name = Clean(TagInBraces().Replace(part, m =>
-            {
-                var tag = m.Groups[1].Value.Trim();
-                var value = NameValue(file, tag);
-                used.Add(TagKeys.Normalize(tag));
-                if (value.Length == 0)
-                    empty.Add(used[^1]);
-                return value;
-            }));
-            // Only dots: no name at all
-            if (name.Length == 0)
-                empty.AddRange(used);
-            return name;
-        }).ToList();
-        return new WriteResult(parts.Count == 1 ? null : string.Join('/', parts.SkipLast(1)), parts[^1], parts[^1] + Path.GetExtension(file.FileName),
-            empty.Distinct().ToList());
+            // Only dots: no name at all. A folder with only optional tags is then left out; a file needs a name
+            var nameless = Clean(part.Text).Length == 0;
+            empty.AddRange(part.Tags.Where(t => t.Optional ? nameless && part == parts[^1] : nameless || t.Empty).Select(t => t.Key));
+        }
+        var folders = parts.SkipLast(1).Select(p => Clean(p.Text)).Where(f => f.Length > 0).ToList();
+        var stem = Clean(parts[^1].Text);
+        return new WriteResult(folders.Count == 0 ? null : string.Join('/', folders), stem, stem + Path.GetExtension(file.FileName), empty.Distinct().ToList());
     }
 
     /// <summary>A tag's value in a file name: a track number has two digits, a year is the four digits of the date.</summary>

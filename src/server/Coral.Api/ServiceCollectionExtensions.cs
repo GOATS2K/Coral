@@ -72,6 +72,7 @@ namespace Coral.Api
                 Path.Combine(Coral.Configuration.ApplicationConfiguration.AppData, "tag-undo")));
             services.AddScoped<Coral.Services.Tagging.ILibraryRefresh, Coral.Services.Tagging.LibraryRefresh>();
             services.AddScoped<Coral.Services.Tagging.TagEditService>();
+            services.AddScoped<Coral.Services.Converting.ConvertService>();
             services.AddSingleton<IHostServiceProxy, HostServiceProxy>();
             services.AddSingleton<IPluginContext, PluginContext>();
             services.AddSingleton<MusicLibraryRegisteredEventEmitter>();

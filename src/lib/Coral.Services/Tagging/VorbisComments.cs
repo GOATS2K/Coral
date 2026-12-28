@@ -97,6 +97,14 @@ internal sealed class VorbisComments
     /// <summary>Other apps' data: values that hold base64 data ("application/…"), and legacy cover art.</summary>
     public List<AppDataEntry> AppData() => Entries.Where(IsAppData).Select(e => new AppDataEntry(e.Name, (byte[])e.Raw!)).ToList();
 
+    /// <summary>Another app's data as the text it is stored as ("SERATO_MARKERS_V2"); null for data of another format, and for old covers.</summary>
+    public static NativeEntry? TextOf(AppDataEntry data)
+    {
+        var line = Encoding.UTF8.GetString(data.Data);
+        return line.StartsWith(data.Name + "=", StringComparison.Ordinal) && line[(data.Name.Length + 1)..] is var value && AppDataDetector.IsAppData(value)
+            ? new NativeEntry(data.Name, value) : null;
+    }
+
     public IEnumerable<NativeEntry> TextEntries() => Entries.Where(e => !IsPicture(e) && !IsAppData(e));
 
     /// <summary>The pictures kept as METADATA_BLOCK_PICTURE (Ogg).</summary>

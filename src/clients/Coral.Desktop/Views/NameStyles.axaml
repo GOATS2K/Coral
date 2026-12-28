@@ -1,0 +1,133 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Coral.Desktop.ViewModels"
+        xmlns:c="using:Coral.Desktop.Views.Controls"
+        xmlns:t="using:Coral.Desktop.Theme">
+  <!-- Dense fields, the name template and the list of new names: the tag editor and Convert. -->
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Changed, not saved yet: a light edge (the text colour at 38 %). Never red, which reads as an error. -->
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="TagChanged" Color="#61EEF2F6" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="TagChanged" Color="#61111821" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="TemplateFont">Consolas, SF Mono, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+      <!-- A new name, with the name now or what is wrong under it, and its folder over the first one in it. -->
+      <DataTemplate x:Key="NewNameTemplate" DataType="vm:NewNameLine">
+        <StackPanel>
+          <!-- The folder over the names that go there -->
+          <DockPanel Margin="0,20,0,8" IsVisible="{Binding Folder, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <c:Icon DockPanel.Dock="Left" Classes="nameNote" Data="{x:Static t:Icons.Folder}" Size="16" Margin="0,2,8,0" VerticalAlignment="Top" />
+            <TextBlock Classes="newFileName" FontWeight="SemiBold" Text="{Binding Folder}" />
+          </DockPanel>
+        <Border Classes="newNameRow">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="newFileName" Classes.same="{Binding !Changes}" Text="{Binding Name}" />
+            <TextBlock Classes="nameNote" Classes.error="{Binding Needs}" Text="{Binding Below}" />
+          </StackPanel>
+        </Border>
+        </StackPanel>
+      </DataTemplate>
+    </ResourceDictionary>
+  </Styles.Resources>
+  <!-- A field's name: 12/16 500 secondary, the text colour once changed. -->
+  <Style Selector="TextBlock.teName">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="16" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.teName.changed">
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+  </Style>
+  <!-- Fields: 34 tall, r8, the field fill, 14px; a hairline on hover, the 2px accent ring when focused. -->
+  <Style Selector="TextBox.te">
+    <Setter Property="Height" Value="34" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Text}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource SegOn}" />
+  </Style>
+  <Style Selector="TextBox.te:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+  </Style>
+  <Style Selector="TextBox.te.changed /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource TagChanged}" />
+  </Style>
+  <Style Selector="TextBox.te:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Now.AccentText}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="TextBox.te /template/ TextBlock#PART_Watermark">
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+  <!-- The template: monospace 14, at least 38 tall, wrapping. -->
+  <Style Selector="TextBox.te.template">
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="FontFamily" Value="{StaticResource TemplateFont}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Button.templates">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="8,0,6,0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="Margin" Value="0,0,-6,0" />
+  </Style>
+  <Style Selector="Button.templates:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+  </Style>
+  <!-- Tag to filename: a new name 14/20, secondary when the file keeps its name; 13/18 under it, and under the
+       template, in the error colour for what is wrong. A hairline between files. -->
+  <Style Selector="TextBlock.newFileName">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="LineHeight" Value="20" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.newFileName.same">
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="TextBlock.nameNote">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="c|Icon.nameNote">
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="TextBlock.nameNote.error">
+    <Setter Property="Foreground" Value="{DynamicResource Error}" />
+  </Style>
+  <Style Selector="c|Icon.nameNote.error">
+    <Setter Property="Foreground" Value="{DynamicResource Error}" />
+  </Style>
+  <Style Selector="Border.newNameRow">
+    <Setter Property="Padding" Value="0,8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="ContentPresenter:nth-child(1) > Border.newNameRow">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+</Styles>

@@ -768,9 +768,10 @@ public sealed partial class NotSavedDialog : ObservableObject, IDialogOver
     public object? Back { get; init; }
 
     /// <param name="saveInCoral">Null after a rename: a file's name is nothing Coral can keep for itself.</param>
-    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral)
+    /// <param name="did">What the files were to be: "saved", "renamed" or "converted".</param>
+    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral, string? did = null)
     {
-        var did = saveInCoral is null ? "renamed" : "saved";
+        did ??= saveInCoral is null ? "renamed" : "saved";
         Title = $"{ModelExtensions.Count(failed.Count, "file")} not {did}";
         Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} {did}." : null;
         foreach (var f in failed)

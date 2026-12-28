@@ -148,6 +148,7 @@ public sealed partial class ShellViewModel
         }
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
+        menu.Add(ConvertEntry());
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
         menu.Add(MenuEntry.Separator);
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
@@ -261,6 +262,7 @@ public sealed partial class ShellViewModel
             new("Add to queue", Icons.AddToQueue, () => QueueAlbum(a.Id, next: false, cover).Forget()),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
+            ConvertEntry(),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()),
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
@@ -301,6 +303,7 @@ public sealed partial class ShellViewModel
             new("Rename", Icons.Rename, () => OpenRename(p.Id).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
             ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
+            ConvertEntry(),
             MenuEntry.Separator,
         ];
         if (EditTagsEntry(async () => (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList(), p.Name, null) is { } edit)

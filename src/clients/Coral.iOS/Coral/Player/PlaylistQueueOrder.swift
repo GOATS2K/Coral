@@ -51,6 +51,23 @@ enum PlaylistQueueOrder {
         let places = part[..<end].compactMap { rank[$0.id] == nil ? $0 : tracks.popFirst() }
         return places + tracks + part[end...]
     }
+
+    /// The hub's moves, one item at a time, that bring `old` into the order `new` (the same ids), as the web's
+    /// `movesBetween`. One moved track is one move. `after` nil: to the top.
+    static func moves(from old: [UUID], to new: [UUID]) -> [(id: UUID, after: UUID?)] {
+        var now = old
+        var moves: [(id: UUID, after: UUID?)] = []
+        for i in new.indices where now[i] != new[i] {
+            // The item here goes down when the right one is just below it, else the right one comes up.
+            let id = now[i + 1] == new[i] ? now[i] : new[i]
+            let to = new.firstIndex(of: id)!
+            let after = to > 0 ? new[to - 1] : nil
+            now.removeAll { $0 == id }
+            now.insert(id, at: after.map { now.firstIndex(of: $0)! + 1 } ?? 0)
+            moves.append((id, after))
+        }
+        return moves
+    }
 }
 
 extension Player {
@@ -65,10 +82,11 @@ extension Player {
     private var order: QueueOrder { QueueOrder(queue: settled.map(\.id), unshuffled: unshuffled) }
 
     /// The playlist was reordered: the queue started from it follows, and the playing track plays on. Shuffled, the
-    /// queue stays and only the order that shuffle off brings back follows. Gives the queue before and after, or nil
-    /// when this iPhone doesn't play that playlist.
+    /// queue stays and only the order that shuffle off brings back follows. While another device plays, its queue follows,
+    /// but not shuffled: the hub has no command for the order after shuffle off. Gives the queue before and after, or
+    /// nil when it doesn't follow.
     func follow(playlist: String, from old: [PlaylistTrack], to new: [PlaylistTrack]) -> (before: QueueOrder, after: QueueOrder)? {
-        guard !isRemote, context == .playlist(playlist) else { return nil }
+        guard context == .playlist(playlist), !(isRemote && shuffle) else { return nil }
         let before = order
         let bound = PlaylistQueueOrder.bind(queue, order: shuffle ? unshuffled : queue.map(\.id), playlist: playlist, entries: old)
         if bound != queue { queue = bound }
@@ -94,7 +112,7 @@ extension Player {
     /// The new order couldn't be saved: the queue goes back to `before`. False when it changed in another way since
     /// `after`, and then it stays.
     func restore(_ before: QueueOrder?, ifStill after: QueueOrder?) -> Bool {
-        guard !isRemote, let before, let after, order == after else { return false }
+        guard let before, let after, order == after else { return false }
         let items = Dictionary(queue.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         arrange(before.queue.compactMap { items[$0] })
         unshuffled = before.unshuffled
@@ -102,10 +120,22 @@ extension Player {
         return true
     }
 
-    /// The playing track plays on; what mpv plays next is rebuilt. Autoplay's track goes first and is lined up again
-    /// after it, so it never plays before the user's tracks.
+    /// The playing track plays on, here or on the other device; what mpv plays next is rebuilt. Autoplay's
+    /// track goes first and is lined up again after it, so it never plays before the user's tracks.
     private func arrange(_ items: [QueueItem]) {
-        guard items.map(\.id) != settled.map(\.id) else { return }
+        let old = settled
+        guard items.map(\.id) != old.map(\.id) else { return }
+        if isRemote {
+            // Without autoplay's tracks: the desktop app ignores a Move that names one.
+            let ids = { (some: [QueueItem]) in some.filter { !$0.auto }.map(\.id) }
+            for m in PlaylistQueueOrder.moves(from: ids(old), to: ids(items)) {
+                _ = send(HubCommand(kind: .Move, itemId: m.id.hub, afterItemId: m.after?.hub))
+            }
+            // Shown at once: a second move counts from this order.
+            let kept = Set(old.map(\.id))
+            editQueue { $0 = items + $0.filter { !kept.contains($0.id) } }
+            return reseed()
+        }
         dropPendingAuto()
         editQueue { $0 = items }
         lineUpAuto()

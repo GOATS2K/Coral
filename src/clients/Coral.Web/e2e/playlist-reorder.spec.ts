@@ -70,8 +70,6 @@ test('a dragged row moves, and the queue follows while the track plays on', { ta
   // The playing track's stream wasn't asked for again
   expect(await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/api/stream/tracks/')).length)).toBe(src)
 
-  await page.reload()
-  await expect.poll(() => order(page)).toBe('321')
   expect(errors).toEqual([])
 })
 

@@ -63,7 +63,8 @@ extension Player {
             // be unpaused, so the state is set here rather than waiting for an event that won't come. Set again: an
             // event from before this load can have changed it.
             paused = !wantsPlay
-            loaded = [i]
+            // The queue can have been reordered while the link loaded: the track's place now.
+            loaded = index.map { [$0] } ?? []
             appendNext(gen)
             prefetchAhead()
         }

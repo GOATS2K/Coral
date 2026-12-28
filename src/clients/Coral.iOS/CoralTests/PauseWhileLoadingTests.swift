@@ -302,4 +302,17 @@ final class PauseWhileLoadingTests: XCTestCase {
         linkComes()
         try await assertLoadedAndSilent()
     }
+
+    /// Task 561: the queue moves the loading track. mpv gets the track that follows its new place.
+    func testAReorderWhileTheLinkLoads() async {
+        let items = (1...3).map { QueueItem(track: LocalFallbackTests.track($0), artwork: nil) }
+        player.play(items, at: 2, from: "Test")
+        await eventually("the link was asked for") { links.asked == 1 }
+        player.editQueue { $0 = [items[2], items[0], items[1]] }
+        links.answer(.success(file))
+        await eventually("the next link was asked for") { links.asked == 2 }
+        links.answer(.success(file))
+        await eventually("the next track is ready") { player.loaded == [0, 1] }
+        XCTAssertEqual(player.current?.id, items[2].id)
+    }
 }

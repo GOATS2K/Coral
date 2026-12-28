@@ -277,7 +277,7 @@ function filled(files: TagFile[], fill: Fill): Edits {
   const read = files.map((f) => ({ f, ...readPattern(pattern, f, fill.cleanup) }))
   const out: Edits = {}
   read[0]?.names.map(keyOf).forEach((key, i) => {
-    const values = read.map((x) => x.values?.[i])
+    const values = read.map((x) => x.values?.[i] ?? undefined)
     const shared = !rowTags.has(key) && values.every((v) => v !== undefined && v === values[0])
     if (files.length === 1 || shared) {
       if (values[0] !== undefined && !sameNumber(values[0], files[0].tags[key])) out[key] = values[0]

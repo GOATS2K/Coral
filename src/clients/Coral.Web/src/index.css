@@ -1396,7 +1396,7 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
 .now .tl-now { display: block; max-width: 100%; text-align: left; font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) { .tracklist .tr .more { margin-left: 4px; } .tracklist .tr .bpm { width: auto; } }
 .slider .mark { position: absolute; width: 2px; height: 4px; margin-left: -1px; background: var(--ground); pointer-events: none; }
-.slider-tip { position: absolute; bottom: 18px; transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; background: var(--menu, #22272f); color: var(--text); box-shadow: var(--shadow-1); font-size: 12px; line-height: 16px; white-space: pre; pointer-events: none; z-index: 5; }
+.slider-tip { position: absolute; bottom: 18px; transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow); backdrop-filter: blur(30px) saturate(1.6); font-size: 12px; line-height: 16px; white-space: pre; pointer-events: none; z-index: 5; }
 @media (max-width: 767px) {
   .tl-hero .buttons { gap: 8px; }
   .tl-hero .pill.text { padding: 0 18px; }

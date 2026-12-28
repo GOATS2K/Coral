@@ -232,7 +232,7 @@ public sealed partial class TagEditorDialog
     }
 
     /// <summary>"Album artist, year &amp; title are empty".</summary>
-    private static string EmptyLine(IReadOnlyList<string> keys)
+    internal static string EmptyLine(IReadOnlyList<string> keys)
     {
         var names = keys.Select(k => TagName(k).ToLowerInvariant()).ToList();
         var text = ModelExtensions.ArtistLine(names);

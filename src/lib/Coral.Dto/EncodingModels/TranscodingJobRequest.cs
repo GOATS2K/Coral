@@ -20,6 +20,7 @@ public enum TranscodeOutput
 /// <param name="SegmentType">HLS only: fMP4 or MPEG-TS segments.</param>
 /// <param name="Bitrate">The bitrate in kbps for lossy formats; null for lossless formats and Remux.</param>
 /// <param name="Start">Where the output begins, in seconds of the track.</param>
+/// <param name="Conversion">Set for Convert, whose file is made once and never kept.</param>
 public record TranscodingJobRequest(
     Track SourceTrack,
     string SourceCodec,
@@ -27,4 +28,12 @@ public record TranscodingJobRequest(
     TranscodeOutput Output,
     HlsSegmentType SegmentType = HlsSegmentType.Fmp4,
     int? Bitrate = null,
-    int Start = 0);
+    int Start = 0,
+    Conversion? Conversion = null);
+
+/// <summary>What only Convert sets. The audio comes out bare: Coral writes the tags and the cover itself.</summary>
+/// <param name="Id">The conversion's own id: no two share a job.</param>
+/// <param name="Vbr">MP3: the VBR level (0 is V0). Null: the request's bitrate.</param>
+/// <param name="Bits">Lossless formats: 16 or 24.</param>
+/// <param name="Id3">MP3 and AIFF: 3 for ID3v2.3, 4 for ID3v2.4.</param>
+public record Conversion(Guid Id, int? Vbr, int Bits, int Id3);

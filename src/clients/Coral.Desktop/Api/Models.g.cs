@@ -342,6 +342,43 @@ public sealed record ChangePasswordRequest
     public required string NewPassword { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ConvertFormat>))]
+public enum ConvertFormat
+{
+    Mp3,
+    Aiff,
+    Wav,
+    Flac,
+    Alac,
+    Aac,
+}
+
+public sealed record ConvertTrackDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("sourceNames")]
+    public required IReadOnlyList<string> SourceNames { get; init; }
+    [JsonPropertyName("readable")]
+    public required bool Readable { get; init; }
+    [JsonPropertyName("lossy")]
+    public required bool Lossy { get; init; }
+    [JsonPropertyName("tags")]
+    public required IReadOnlyDictionary<string, string> Tags { get; init; }
+    [JsonPropertyName("otherFiles")]
+    public required IReadOnlyList<string> OtherFiles { get; init; }
+}
+
+public sealed record ConvertTracksRequestDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+    [JsonPropertyName("otherFiles")]
+    public IReadOnlyList<string>? OtherFiles { get; init; }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<CoverTarget>))]
 public enum CoverTarget
 {

@@ -66,7 +66,7 @@ public class Qaac : IEncoder
         }
         else
         {
-            args.AddRange([.. Tags(request.SourceTrack), "-o", job.OutputFile]);
+            args.AddRange([.. request.Conversion == null ? Tags(request.SourceTrack) : [], "-o", job.OutputFile]);
         }
 
         job.TranscodingCommand = DecodedByFfmpeg(request) | Cli.Wrap(ExecutableName)

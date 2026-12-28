@@ -637,7 +637,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         foreach (var field in AllFields())
         {
             var at = keys.IndexOf(field.Key);
-            var values = at < 0 ? [] : read.Where(r => r.Result.Values is not null).ToDictionary(r => r.File.Id, r => r.Result.Values![at]);
+            var values = at < 0 ? [] : read.Where(r => r.Result.Values?[at] is not null).ToDictionary(r => r.File.Id, r => r.Result.Values![at]!);
             if (field.FileId is { } id)
                 field.Fill(values.TryGetValue(id, out var v) && !SameNumber(v, field.Was) ? v : null);
             else if (values.Count == Files.Count && values.Values.Distinct().Count() == 1)
@@ -768,9 +768,10 @@ public sealed partial class NotSavedDialog : ObservableObject, IDialogOver
     public object? Back { get; init; }
 
     /// <param name="saveInCoral">Null after a rename: a file's name is nothing Coral can keep for itself.</param>
-    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral)
+    /// <param name="did">What the files were to be: "saved", "renamed" or "converted".</param>
+    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral, string? did = null)
     {
-        var did = saveInCoral is null ? "renamed" : "saved";
+        did ??= saveInCoral is null ? "renamed" : "saved";
         Title = $"{ModelExtensions.Count(failed.Count, "file")} not {did}";
         Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} {did}." : null;
         foreach (var f in failed)

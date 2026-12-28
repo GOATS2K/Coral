@@ -420,7 +420,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
 - **Avalonia:** the same menu, drawn by the app as a styled ContextMenu, so it looks the same on macOS, Windows and Linux.
 - **Track menu** (272px wide so its longest label fits; its right edge stays on the button's):
-  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Add to favourites / Remove from favourites, a separator, then Go to album and Go to artist.
+  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites / Remove from favourites, a separator, then Go to album and Go to artist.
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
@@ -429,12 +429,13 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
 - **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to album, Go to artist, a separator, then Remove from queue (destructive, no confirmation). Play next moves the item. On desktop the recommend group sits before Remove from queue.
-- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
+- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
   - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites. For admins, a separator and "Merge with…" (merge glyph) come last.
-- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
+- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), Convert › (desktop), a separator, then Delete playlist (destructive).
+- **Convert ›** (desktop, two arrows): the presets, last used first, a separator, then "More…". Also in the menu of several picked tracks. See "Convert".
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
 
 ### Sort menus
@@ -999,6 +1000,7 @@ Admins only. "Edit tags" in the track, album, playlist and pick menus opens one 
 - **In the track table** Ctrl ↑ and Ctrl ↓ (⌘ on macOS) go to the same column of the next track. A line under the table says so.
 - **Other tags:** every other tag with room for its value, long text in a field of several lines, then "Add tag" (Name, Value). Under it "Data from other apps", closed until clicked: only the names of what other apps keep in the files (Serato's markers). It can't be edited.
 - **Fill from filename** opens over the fields and fills them while the user types. First Find in filename and Replace with (a + adds a row), then the template with curly braces and its Templates menu (Recent, the user's own, then Ready-made), then Case: As is, Title Case, Sentence case, lower, UPPER. Coral picks the template that fits the most names until the user types one. One file shows "Filename" and "Becomes"; for several the track table comes first, each row with its cleaned-up filename, and "No match" when the template doesn't fit. "01" fills in 1. What the user typed stays. "Undo fill" takes the filled values back, "Done" keeps them; Save is the editor's own.
+- **Optional tags in a template:** a `?` after the name. `{track? - }` is "01 - ", or nothing without a track number. A folder with only optional tags is left out when they are empty. Tag to filename, Fill from filename and Convert read the same templates.
 - **Tag to filename** takes the place of the fields: the template, then every file's new name with "Now 01_old.flac" under it. "Back" and "Rename 13 files" replace the editor's buttons, and "Save to" goes. The open one of the two buttons has an accent edge.
   - A file that keeps its name says why under it, in the error colour: "Title is empty", "Another file is named …", "Windows cannot use the name …", "The new name is too long", "Coral cannot reach the new folder". "Same name" when the name does not change. What is wrong with the template shows under it, and then there is no list.
   - **Folders:** a / or \ in the template starts a folder in the music folder. The list then has a heading for each folder (a folder icon 16, 14/20 semibold, 20 above it), with the files that are in it afterwards. A file that stays is under the folder it is in now. Without a folder in the template there are no headings.
@@ -1163,6 +1165,20 @@ Downloads exist only when the desktop app talks to a server on **another machine
     - The footnote reads "With Ask, you choose the quality each time. Downloads play when you’re offline." It is 13/18 secondary under the card, padding 0 16, 32 below.
   - **Last:** "Remove all downloads", a 52px card, centred 15/600 in the error colour. It opens the dialog "Remove all downloads?" with the body "This removes <size> of music from this Mac. You can download it again later." and Cancel and a destructive "Remove all".
 - **Sign out** deletes the downloads. With downloads on the computer it first opens the dialog "Sign out?" with the body "Signing out also removes <size> of downloads from this Mac." ("this PC" on Windows, "this computer" on Linux) and Cancel and a destructive "Sign out". With none it signs out at once.
+
+### Convert
+
+Convert › in a menu starts with a preset at once. "More…" opens the window. The server makes the files, and the app writes them into a folder on this computer.
+
+- **Window:** 920 × 720 (at most the window less 32), centred, the dialog's surface. "Convert 7 tracks" 22/700. Under a hairline: Close and Convert. The focus starts on Convert.
+- **Left (232):** the presets as nav rows (40 tall). The picked one has a ··· with Copy and Delete. "New preset" is at the bottom. Delete shows a toast with Undo. The last preset stays.
+- **Right:** one page that scrolls, in Settings' cards with 44px rows. Name; Format (a segmented control: MP3, AIFF, WAV, FLAC, ALAC, AAC), Quality or Bit depth, Lossy tracks; Folder, If a file exists, the template; Tags; Other files; When done. A change is kept at once.
+- **ID3 version** shows for MP3 and AIFF.
+- **Template:** the tag editor's field and its Templates menu. Under it "{album?} can be empty. {track? - } adds “ - ” only after a number.", or what is wrong with the template, in the error colour. Convert is then off, and a click on that preset in the menu opens the window with it picked.
+- **New names:** as Tag to filename's list. Tracks with a problem come first, then four names, then "Show all 13".
+- **Files that exist** (If a file exists: Ask): "10 files exist already", with Cancel, Replace and Skip (the primary).
+- **Progress:** a toast that stays, "Converting · 5 of 13" with a bar and Cancel. Another toast takes its place for a moment.
+- **End:** "13 files converted." with Open folder. With failed files the dialog "2 files not converted" lists each with its reason.
 
 ### Offline on desktop
 

@@ -33,6 +33,8 @@ final class Playlists {
         /// The newest move, and the queue after it (nil: the queue isn't this playlist's).
         var last = UUID()
         var queue: Player.QueueOrder?
+        /// How many times a move found the queue changed since the move before it.
+        var edits = 0
         var task: Task<Void, Never>?
     }
 
@@ -180,7 +182,8 @@ final class Playlists {
         let queue = app?.player?.follow(playlist: id, from: before.tracks, to: p.tracks)
 
         var m = moves[id] ?? Moves(saved: before)
-        let (run, move, earlier) = (m.run, UUID(), m.task)
+        if m.task != nil, queue?.before != m.queue { m.edits += 1 }
+        let (run, move, earlier, edits) = (m.run, UUID(), m.task, m.edits)
         m.last = move
         m.queue = queue?.after
         let task = Task {
@@ -201,7 +204,8 @@ final class Playlists {
                 Log.library.error("move in playlist \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 self.error = error.localizedDescription
                 moves[id] = nil
-                if app?.player?.restore(queue?.before, ifStill: m.queue) != true { follow(m.saved) }
+                // A queue that changed after this move, also between two moves, only takes the playlist's old order.
+                if m.edits != edits || app?.player?.restore(queue?.before, ifStill: m.queue) != true { follow(m.saved) }
                 details[id] = m.saved
                 // The save can have reached the server all the same: its order counts.
                 if let p = await reload(), moves[id] == nil { follow(p, from: m.saved) }

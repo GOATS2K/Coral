@@ -39,7 +39,8 @@ After a reorder, the tracks below the playing one in the playlist come next, at 
 - **The same track twice**: each queue item knows its playlist entry, so the right copy moves. Items that came from
   another device (Play on) have no entry. They are paired with the entries in order.
 - **Save fails**: playlist and queue both go back. The queue gets its exact order from before the move, also when the
-  next track has started since. If you changed the queue in the meantime, it takes the playlist's old order.
+  next track has started since. If you changed the queue in the meantime, also between two moves, it takes the
+  playlist's old order.
 - **Nothing is added or removed**: a track you swiped out of the queue stays out.
 
 ## What changes

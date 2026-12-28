@@ -368,6 +368,64 @@ final class PlaylistQueueOrderTests: XCTestCase {
         XCTAssertEqual(queue, ["t1", "t9", "t2", "t3", "t4"])
     }
 
+    /// Two moves with `edit` between them. The first save fails.
+    private func failAfterAnEditBetweenTwoMoves(_ edit: () -> Void) async {
+        start([1, 2, 3, 4])
+        let server = Server()
+        let first = await move(3, to: 1, server)
+        edit()
+        let second = await move(3, to: 1, server)
+        await eventually("sent") { server.saves == 1 }
+        server.answer(.failure(SaveFailed()))
+        await first.value; await second.value
+        XCTAssertEqual(page, ["e1", "e2", "e3", "e4"])
+    }
+
+    func testAnAddedTrackBetweenTwoMovesStaysAfterAFailure() async {
+        await failAfterAnEditBetweenTwoMoves {
+            player.playNext(track(9))
+            player.jump(to: 1)
+        }
+        XCTAssertEqual(queue, ["t1", "t9", "t2", "t3", "t4"])
+        XCTAssertEqual(player.current?.track.id, "t9")
+    }
+
+    func testThePlaylistStartedAgainBetweenTwoMovesStaysAfterAFailure() async {
+        await failAfterAnEditBetweenTwoMoves {
+            let now = playlists.details["p"]!.tracks
+            player.play(tracks: now.map(\.track), from: "P", playlist: "p", entries: now.map(\.id), context: .playlist("p"))
+        }
+        XCTAssertEqual(queue, ["t1", "t2", "t3", "t4"])
+        XCTAssertEqual(player.index, 0)
+    }
+
+    func testShuffleTurnedOnBetweenTwoMovesStaysAfterAFailure() async {
+        var shuffled: [UUID] = []
+        await failAfterAnEditBetweenTwoMoves {
+            player.shuffle = true
+            shuffled = player.queue.map(\.id)
+        }
+        XCTAssertEqual(player.queue.map(\.id), shuffled)
+        player.shuffle = false
+        XCTAssertEqual(queue, ["t1", "t2", "t3", "t4"])
+    }
+
+    /// The change came before the move that failed: the queue goes back to it exactly.
+    func testAnEditBeforeTheFailedMoveIsKept() async {
+        start([1, 2, 3, 4])
+        let server = Server()
+        let first = await move(3, to: 1, server)
+        player.move(fromOffsets: [3], toOffset: 1)
+        let before = player.queue.map(\.id)
+        let second = await move(3, to: 1, server)
+        await eventually("sent") { server.saves == 1 }
+        server.answer(.success(sent([1, 4, 2, 3])))
+        await eventually("sent") { server.saves == 2 }
+        server.answer(.failure(SaveFailed()))
+        await first.value; await second.value
+        XCTAssertEqual(player.queue.map(\.id), before)
+    }
+
     func testAFailedSavePutsTheShuffledOrderBack() async {
         player.shuffle = true
         start([1, 2, 3, 4])

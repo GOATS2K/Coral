@@ -45,7 +45,7 @@ public partial class ConvertView : UserControl
     private void OnLossy(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.LossyMenu());
     private void OnExisting(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.ExistingMenu());
     private void OnId3(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.Id3Menu());
-    private void OnFolder(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.FolderMenu(() => { }));
+    private void OnFolder(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.FolderMenu());
     private void OnTemplates(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.TemplatesMenu(), 560);
 
     private void OnPresetMenu(object? sender, RoutedEventArgs e)

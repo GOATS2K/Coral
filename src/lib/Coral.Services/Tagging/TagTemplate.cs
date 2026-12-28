@@ -166,7 +166,8 @@ public static partial class TagTemplate
     /// <summary>A template with folders is for names only: a file's name has none to read.</summary>
     public static bool HasFolder(string template) => Parts(template).Count > 1;
 
-    private static string Clean(string name) => BadCharacter().Replace(name, "-").Trim().TrimEnd('.', ' ');
+    /// <summary>A name every system and USB stick can hold.</summary>
+    public static string Clean(string name) => BadCharacter().Replace(name, "-").Trim().TrimEnd('.', ' ');
 
     /// <summary>A file's new name, and folder, from its tags. It keeps its file type.</summary>
     public static WriteResult Write(string template, TemplateFile file)

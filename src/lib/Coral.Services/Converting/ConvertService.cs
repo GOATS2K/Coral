@@ -7,6 +7,7 @@ using Coral.Dto.EncodingModels;
 using Coral.Dto.Models;
 using Coral.Encoders.EncodingModels;
 using Coral.Services.Delivery;
+using Coral.Services.Helpers;
 using Coral.Services.Indexer;
 using Coral.Services.Tagging;
 using Microsoft.EntityFrameworkCore;
@@ -117,7 +118,7 @@ public partial class ConvertService(
             ConvertFormat.Alac => OutputFormat.ALAC,
             _ => OutputFormat.AAC,
         };
-        var bits = options.Bits ?? (track.Track.AudioFile.AudioMetadata.BitDepth > 16 && !IsLossy(codec) ? 24 : 16);
+        var bits = options.Bits ?? await SourceBits(track, codec, cancellationToken);
         var job = await transcoder.StartJob(new TranscodingJobRequest(track.Track, codec, format, TranscodeOutput.File, Bitrate: options.Bitrate,
             Conversion: new Conversion(id, options.Vbr, bits, options.Id3)), TranscodePriority.Background, owner: id);
         try
@@ -136,6 +137,22 @@ public partial class ConvertService(
             // A cancelled job ends a moment later; then there is nothing left to write the file again
             await job.Completion.ContinueWith(_ => File.Delete(job.ResultPath), CancellationToken.None);
         }
+    }
+
+    /// <summary>16 or 24, whichever holds all of the source. A lossy source has no depth of its own: 16.</summary>
+    private static async Task<int> SourceBits(EditedTrack track, string codec, CancellationToken cancellationToken)
+    {
+        if (IsLossy(codec))
+            return 16;
+        // DSD's 1 bit at a very high rate holds more than 16 bits do
+        if (codec == "dsd")
+            return 24;
+        if (track.Track.AudioFile.AudioMetadata.BitDepth is { } stored)
+            return stored > 16 ? 24 : 16;
+        // The scan has none for some types. When ffprobe has none either, 24 loses nothing
+        var stream = (await Ffprobe.GetAudioMetadata(track.Path, cancellationToken: cancellationToken))?.Streams.FirstOrDefault(s => s.CodecType == "audio");
+        var depth = int.TryParse(stream?.BitsPerRawSample, out var raw) ? raw : stream?.BitsPerSample;
+        return depth is > 0 and <= 16 ? 16 : 24;
     }
 
     /// <summary>

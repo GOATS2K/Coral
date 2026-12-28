@@ -48,6 +48,11 @@ sources.
 | FLAC | `flac`, the source's bit depth |
 | AAC 256 | `aac_at` on macOS, else `aac`, 256 kbps |
 
+"The source's bit depth" is 16 or 24, whichever holds all of it: 24 for 32-bit and DSD, and ffprobe is asked when the scan has none.
+A lossy source gives 16.
+
+Undo of a deleted preset puts only that one back, into the list as it is then.
+
 ALAC is in the format list too. The user's own preset is MP3 V0 with a folder, their template and `*.jpg`.
 
 ## How it works

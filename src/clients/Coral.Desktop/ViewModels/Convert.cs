@@ -33,8 +33,8 @@ public sealed partial class ConvertDialog(IReadOnlyList<ConvertTrackDto> tracks,
 
     /// <summary>Opens the system's window for a folder.</summary>
     public Func<Task<string?>>? PickFolder { get; init; }
-    /// <summary>A preset is gone: its name, and what puts it back.</summary>
-    public Action<string, Action>? Deleted { get; init; }
+    /// <summary>A preset is gone: which one, and its place in the list.</summary>
+    public Action<ConvertPreset, int>? Deleted { get; init; }
 
     public string Title { get; } = $"Convert {ModelExtensions.Count(tracks.Count, "track")}";
 
@@ -203,17 +203,21 @@ public sealed partial class ConvertDialog(IReadOnlyList<ConvertTrackDto> tracks,
 
     private void Delete(ConvertPreset preset)
     {
-        var before = _presets.ToList();
         var index = _presets.IndexOf(preset);
-        Use(_presets.Where((_, i) => i != index).ToList(), index < _at || _at == _presets.Count - 1 ? _at - 1 : _at);
-        Deleted?.Invoke(preset.Label, () => Use(before, index));
-    }
-
-    private void Use(List<ConvertPreset> presets, int at)
-    {
-        _presets = presets;
+        var at = index < _at || _at == _presets.Count - 1 ? _at - 1 : _at;
+        _presets.RemoveAt(index);
         save(_presets);
         PickAt(at);
+        Deleted?.Invoke(preset, index);
+    }
+
+    /// <summary>Undo of a delete: the preset comes back among the ones there are now, and the picked one stays picked.</summary>
+    public void PutBack(ConvertPreset preset, int index)
+    {
+        index = Math.Min(index, _presets.Count);
+        _presets.Insert(index, preset);
+        save(_presets);
+        PickAt(index <= _at ? _at + 1 : _at);
     }
 }
 
@@ -273,13 +277,27 @@ public sealed partial class ShellViewModel
         }, Math.Max(0, ConvertPresets.ToList().FindIndex(p => p == preset)))
         {
             PickFolder = PickFolder,
-            Deleted = (name, undo) => ShowToast(new ToastViewModel(null, $"{name} deleted", () =>
+            Deleted = (gone, index) => ShowToast(new ToastViewModel(null, $"{gone.Label} deleted", () =>
             {
-                undo();
+                PutBack(gone, index);
                 return Task.CompletedTask;
             }) { Icon = Icons.Trash }),
         };
     });
+
+    /// <summary>The toast can outlive its window: into the open window's list, or else the saved one, as they are now.</summary>
+    private void PutBack(ConvertPreset preset, int index)
+    {
+        for (var open = Modal; open is not null; open = (open as IDialogOver)?.Back)
+        {
+            if (open is not ConvertDialog dialog) continue;
+            dialog.PutBack(preset, index);
+            return;
+        }
+        var presets = ConvertPresets.ToList();
+        presets.Insert(Math.Min(index, presets.Count), preset);
+        SaveConvertPresets(presets);
+    }
 
     /// <summary>The folder, the names, and the question when some files are there already. Then the converter has it.</summary>
     private async Task StartConverting(ICoralApi api, IReadOnlyList<Guid> ids, ConvertPreset preset)

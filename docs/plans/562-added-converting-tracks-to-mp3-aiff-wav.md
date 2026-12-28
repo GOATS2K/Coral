@@ -66,16 +66,57 @@ They keep files by track id, start again after a restart, and delete files. A co
 2. `GET tracks/{id}/file` with the format options: the finished file.
    - ffmpeg makes the audio with no tags and no picture.
    - Coral's own tag writers (`TagFormats`) then put in every text tag and the cover. `Mp3File` and `ChunkFile` write ID3v2.3
-     already, with label, catalogue number, ISRC, UPC and unknown tags as `TXXX`. Serato's text tags in a FLAC go along as
-     `TXXX`, as foobar does.
+     already: label and ISRC in their own frames, catalogue number, UPC and unknown tags as `TXXX`. Serato's text tags in a
+     FLAC go along as `TXXX`, as foobar does. Common tags get the new format's own name (see "Tag names between formats").
    - The cover is the file's own, at full size, else the album's original.
    - The temporary file is deleted once it is sent. A closed connection cancels the job. It is never kept as the streaming
      transcodes are: a playlist as AIFF would fill the server's disk.
 3. `GET tracks/{id}/other/{name}`: a file next to the track. Only pictures and text types (jpg, png, gif, webp, pdf, txt, log,
    cue, nfo, m3u), only in the track's own folder, no links and no paths.
 
-A **lossy source with Copy**: an MP3 keeps its audio (`-c:a copy`) and gets the preset's tags, cover and ID3 version. Other
-lossy types go byte for byte. Both keep their file type.
+A **lossy source with Copy** keeps its file type. An MP3 gets the preset's cover and ID3 version (see "A copied MP3"). Other
+lossy types go byte for byte.
+
+### Tag names between formats
+
+Today `Id3Naming` writes a FLAC's `COMPOSER` as `TXXX:COMPOSER`, and an MP3's `TCOM` would become a field named `TCOM` in a
+FLAC. ffmpeg writes `TCOM`, `TCOP` and `USLT` for such a FLAC, so players expect those. Convert gets one table:
+
+| Tag | ID3 (MP3, AIFF, WAV) | FLAC | M4A |
+| --- | --- | --- | --- |
+| Composer | `TCOM` | `COMPOSER` | `©wrt` |
+| Remixer | `TPE4` | `REMIXER`, also read from `REMIXED BY` and `MIXARTIST` | freeform `REMIXER` |
+| Lyricist, conductor | `TEXT`, `TPE3` | `LYRICIST`, `CONDUCTOR` | freeform, the same names |
+| Copyright | `TCOP` | `COPYRIGHT` | `cprt` |
+| Lyrics | `USLT` | `LYRICS`, also read from `UNSYNCEDLYRICS` | `©lyr` |
+| Grouping, subtitle | `TIT1`, `TIT3` | `GROUPING`, `SUBTITLE` | `©grp`, freeform `SUBTITLE` |
+| Original artist, original date | `TOPE`, `TDOR` (2.3: `TORY`) | `ORIGINALARTIST`, `ORIGINALDATE` | freeform, the same names |
+| Encoded by, media, language | `TENC`, `TMED`, `TLAN` | `ENCODEDBY`, `MEDIA`, `LANGUAGE` | freeform, the same names |
+| Mood | `TMOO` (2.3: `TXXX:MOOD`) | `MOOD` | freeform `MOOD` |
+| Sort names: title, artist, album, album artist | `TSOT`, `TSOP`, `TSOA`, `TSO2` | `TITLESORT`, `ARTISTSORT`, `ALBUMSORT`, `ALBUMARTISTSORT` | freeform, the same names |
+
+- A tag that isn't in the table keeps its own name, as `TXXX`, a FLAC field or a freeform atom.
+- `Mp3File` learns to read and write `USLT` as text for Convert. It has a language and a description, as `COMM`.
+- What describes the old file stays behind: `TSSE`, `TLEN`, `TSIZ` and `ENCODER`.
+- The table works only in Convert. The keys of the tag editor ("tcom") stay, because tags changed only in Coral are saved
+  under them.
+
+### A copied MP3
+
+ffmpeg drops binary frames: a test file with a `GEOB` frame lost it with `-c:a copy`, also without `-map_metadata -1`. So a
+copied MP3 never goes through ffmpeg. `Mp3File` starts from the source's own tag and copies the audio's bytes.
+
+- **The same ID3 version:** every frame stays as its own bytes: Serato's `GEOB`, `PRIV`, ratings, comments, unknown ones. Only
+  tags changed only in Coral, and a missing cover, are written new. `Mp3File.Write` does this today.
+- **Another ID3 version:** new in `Mp3File`. Each frame gets the new version's header.
+  - Text frames are written again in an encoding the version has, with the names above. `TDRC` and `TYER` + `TDAT` are
+    turned into each other.
+  - In `GEOB`, `APIC`, `COMM` and `USLT` only the text parts change encoding. The data in them stays byte for byte. The
+    frames of ID3v2.2 get their four-letter names.
+  - Every other binary frame keeps its body byte for byte.
+- **A tag that can't be changed** (compressed or encrypted frames, a form Coral doesn't write): the file is copied byte for
+  byte and keeps its version. Keeping the data goes first.
+- **All tags off** writes the audio without its old tag. **Cover off** leaves only the pictures out.
 
 ### The template
 
@@ -83,8 +124,32 @@ lossy types go byte for byte. Both keep their file type.
 
 - **Writing:** `{tag?text}` gives the tag and the text, or nothing when the tag is empty. A tag without `?` stays required.
 - **A loose tune** with a year gives `2026 -/Artist - Title`, and without one `-/Artist - Title`, as in the user's folder today.
+- **Braces first:** the template is read into tags and text, and split at the slashes after that. A slash in optional text
+  (`{album?/}`) starts a folder when the tag has a value. A slash in a tag's value is still "-".
+- **An empty folder is left out** when only optional tags are in it. `{album?}/{title}` and `{album?/}{title}` give the same:
+  `Low/Tide` with an album, `Tide` without one. In Convert the file is then in the chosen folder itself. In Tag to filename
+  it stays in the folder it is in.
+- **Refused:** only a required tag that is empty, in any part, or a file name with nothing left. `Empty` lists an optional tag
+  only in that last case (`{title?}` without a title).
+- **Text keeps a folder:** the " - " in `{year?} - {album?}` is no tag, so that folder is there also when both are empty.
 - **Reading (Fill from filename):** the tag and its text may be missing in the name. That tag then stays as it is.
-- **Errors:** `{?}` gives "A {} has no tag name.", as `{}` does.
+- **Errors:** `{?}` gives "A {} has no tag name.", as `{}` does. `HasFolder` and `WriteError` split in the same way.
+
+New cases in `templates.json`, for a track with the title "Tide":
+
+| Template | Other tags | Folder and name |
+| --- | --- | --- |
+| `{album?}/{title}` | none | `Tide`, no folder |
+| `{album?}/{title}` | album "Low" | `Low/Tide` |
+| `{album?/}{title}` | none | `Tide`, no folder |
+| `{album?/}{title}` | album "Low" | `Low/Tide` |
+| `{artist?}/{album?}/{title}` | artist "Moon Band" | `Moon Band/Tide` |
+| `{album?}/{title}` | album "AC/DC" | `AC-DC/Tide` |
+| `{album?}/{title}` | album "..." | `Tide`, no folder |
+| `{artist}/{title}` | none | refused, artist is empty |
+| `{year?} - {album?}/{track? - }{title}` | year 2026 | `2026 -/Tide` |
+| `{year?} - {album?}/{track? - }{title}` | none | `-/Tide` |
+| `{title} [{edition}]` | edition "VIP" | `Tide [VIP]` |
 
 ### The app
 
@@ -160,7 +225,7 @@ exist, progress, done, failed files. Dark and light.
 ## Files
 
 - **Server:** `Controllers/ConvertController.cs` and `Services/Convert/ConvertService.cs` (new), `Coral.Dto` (options and answers),
-  `Coral.Encoders` (`MP3/`, `PCM/`, the options in `TranscodingJobRequest`), `TranscoderService` (a job of its own per request),
+  `Tagging/SharedTagNames.cs` (new, the table), `Mp3File.cs` (`USLT`, another ID3 version), `Coral.Encoders` (`MP3/`, `PCM/`, the options in `TranscodingJobRequest`), `TranscoderService` (a job of its own per request),
   `openapi.json`.
 - **Template:** `TagTemplate.cs`, `tagPattern.ts`, `templates.json`, and Fill from filename in both editors.
 - **Desktop:** `ViewModels/Convert.cs`, `Views/ConvertView.axaml`, `Services/Converter.cs` and `ConvertNames.cs` (new),
@@ -169,7 +234,7 @@ exist, progress, done, failed files. Dark and light.
 - **Docs:** `docs/design/web/README.md` gets a "Convert" part, the menus and the `?` syntax.
 - `VERSION` stays 2.1.0: the API only gains, and 2.1.0 isn't released.
 
-Order of commits: ffmpeg, template, server, app.
+Order of commits: ffmpeg, template, tag names and ID3 versions, server, app.
 
 ## Tests
 
@@ -185,17 +250,23 @@ Order of commits: ffmpeg, template, server, app.
 - **Sources:** SHA-256 of every source before and after, also with the source's folder as the target and Replace on.
 - **Formats:** 16-bit 44.1 kHz and 24-bit 48 and 96 kHz to all six formats: codec, rate, bit depth. MP3 and M4A sources with
   Copy and with Convert.
+- **Tag names:** composer, copyright, remixer and lyrics in FLAC → MP3, AIFF, M4A and in MP3, M4A → FLAC, read with ffprobe and
+  ATL. The frames themselves are checked too (`TCOM`, `TCOP`, `TPE4`, `USLT`), with no `TXXX` beside them. Every row of the
+  table there and back. An unknown tag keeps its name.
+- **A copied MP3:** Serato's `GEOB`, a `PRIV` and a rating are the same bytes in 2.3 → 2.3, 2.4 → 2.3 and 2.3 → 2.4, and from
+  2.2. A `GEOB` with a UTF-8 name, a full date, "ø" and Japanese. A compressed frame: the file is the same bytes. The audio's
+  SHA-256 is the source's in every case.
 - **Server:** the options' limits, `other/{name}` with `..`, a link, another folder and a type that isn't allowed; no file left
   in Transcodes after a send and after a cancel.
-- **Template:** new cases in `templates.json`, run by C# and by TypeScript, with "[{edition}]" as it is now.
+- **Template:** the new cases in `templates.json`, run by C# and by TypeScript, with "[{edition}]" as it is now.
 - **UI:** `ConvertViewTests`, `MenuTests`, `CopyViewTests`, `ButtonNameTests`, presets in `prefs.json` after a restart.
 - Around it: `TagEditorViewTests`, `TranscoderServiceTests` and its concurrency tests, `Coral.Encoders.Tests`, the delivery tests. The whole suite runs in CI.
 - **By hand:** the app on `.kiruna/scratch-api.sh`, the user's preset on Mountains and on the loose tunes.
 
 ## Limits
 
-- Serato's cue points in an MP3, AIFF or WAV are binary frames. They stay in an MP3 that is copied. A conversion to another
-  type leaves them out.
+- Serato's cue points in an MP3, AIFF or WAV are binary frames. A copied MP3 keeps them, also in another ID3 version. A file
+  that is converted leaves them out.
 - ffmpeg gives 24-bit WAV the "extensible" header, which some older CD players refuse. AIFF has no such header.
 
 ## Open questions
@@ -212,12 +283,12 @@ None that stop the work.
 
 ## Size
 
-About 1,170 lines of app code, without tests and generated files:
+About 1,330 lines of app code, without tests and generated files:
 
 | Part | Lines |
 | --- | --- |
 | Desktop UI, already on the branch | 500 |
 | Desktop: converter, names, API client | 280 |
-| Server | 300 |
-| Template (C# and TypeScript) | 40 |
+| Server, with the tag names and the copied MP3 | 440 |
+| Template (C# and TypeScript) | 60 |
 | ffmpeg build | 50 |

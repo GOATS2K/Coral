@@ -36,7 +36,7 @@
       <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="24,16,24,24">
         <c:DialogButtons>
           <Button Classes="plain dlgButton" Content="Close" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-          <Button Classes="plain dlgButton primary continue" Content="Convert" />
+          <Button Classes="plain dlgButton primary continue" Content="Convert" Command="{Binding ConvertCommand}" />
         </c:DialogButtons>
       </Border>
 
@@ -136,7 +136,7 @@
             <TextBlock Classes="teName" Text="Template" VerticalAlignment="Center" />
           </DockPanel>
           <TextBox Classes="te template" Text="{Binding Template}" AutomationProperties.Name="Template" />
-          <TextBlock Classes="nameNote" Margin="0,8,0,0" Text="{}{album?} can be empty. {track? - } adds “ - ” only after a number." />
+          <TextBlock Classes="nameNote" Classes.error="{Binding TemplateIsWrong}" Margin="0,8,0,0" Text="{Binding TemplateNote}" />
           <ItemsControl ItemsSource="{Binding NewNames}" ItemTemplate="{StaticResource NewNameTemplate}" Margin="0,12,0,0" AutomationProperties.Name="New names" />
           <Button Classes="plain textLink" Margin="0,4,0,0" HorizontalAlignment="Left" Command="{Binding ShowAllCommand}" IsVisible="{Binding HasMoreNames}">
             <TextBlock Classes="link" Text="{Binding ShowAllLabel}" />

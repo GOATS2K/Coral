@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -11,7 +10,6 @@ using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
-using Coral.Services.Tagging;
 
 namespace Coral.Desktop.Tests;
 
@@ -62,8 +60,8 @@ public class ConvertViewTests
             var tracks = shell.CurrentPage is AlbumPageViewModel page ? page.Tracks.OfType<TrackRowViewModel>().Take(4).Select(r => r.Track.Id).ToList() : [];
             foreach (var find in new[] { "Rastafari Anthem", "Hustlers", "Lean back" })
                 tracks.AddRange((await api.TrackPage(TrackSort.Title, find, 0, 1)).Tracks.Select(t => t.Id));
-            var files = (await api.ReadTags(tracks)).Select(TagFile.From).ToList();
-            var dialog = new ConvertDialog(files.Count, [Usb, .. ConvertPreset.ReadyMade], p => Names(p, files));
+            var files = await Tracks(api, tracks);
+            var dialog = new ConvertDialog(files, [Usb, .. ConvertPreset.ReadyMade], _ => { }, _ => { });
             shell.Modal = dialog;
             await Save(window, $"convert-window-{theme}.png");
             var quality = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "QualityButton");
@@ -93,7 +91,7 @@ public class ConvertViewTests
             await Save(window, $"convert-done-{theme}.png");
             shell.Toast = null;
 
-            FileResultDto Failed(TagFile f, string why) => new() { TrackId = f.Id, FileName = f.FileName, Outcome = default, Reason = why, CanSaveInCoral = false };
+            FileResultDto Failed(ConvertTrackDto f, string why) => new() { TrackId = f.TrackId, FileName = f.FileName, Outcome = default, Reason = why, CanSaveInCoral = false };
             shell.Modal = new NotSavedDialog([Failed(files[5], "Title is empty."), Failed(files[2], "Coral can’t read this file.")], 11, null, "converted");
             await Save(window, $"convert-failed-{theme}.png");
         }
@@ -105,18 +103,23 @@ public class ConvertViewTests
         }
     }
 
-    /// <summary>The names a preset gives. TagTemplate has no "?" yet: until it does, the optional parts are filled in here.</summary>
-    private static IReadOnlyList<NewNameLine> Names(ConvertPreset preset, IReadOnlyList<TagFile> files) => files.Select(f =>
+    /// <summary>
+    /// The tracks as Convert gets them. The scratch server is main's: until it has Convert, the tags come from the tag editor.
+    /// </summary>
+    private static async Task<IReadOnlyList<ConvertTrackDto>> Tracks(ICoralApi api, IReadOnlyList<Guid> ids)
     {
-        var tags = f.Tags;
-        var template = Regex.Replace(preset.Template, @"\{(\w+)\?([^}]*)\}", m => tags.ContainsKey(TagKeys.Normalize(m.Groups[1].Value)) ? $"{{{m.Groups[1].Value}}}{m.Groups[2].Value}" : "");
-        var name = TagTemplate.Write(template, new TemplateFile(tags, f.FileName));
-        var lossy = Path.GetExtension(f.FileName) is ".mp3" or ".m4a";
-        var type = lossy && preset.CopyLossy ? Path.GetExtension(f.FileName) : preset.Format is ConvertFormat.Alac or ConvertFormat.Aac ? ".m4a" : $".{preset.Format.ToString().ToLowerInvariant()}";
-        return name.Empty.Count > 0
-            ? new { Folder = "", Line = new NewNameLine(f.FileName, "Title is empty", false, Needs: true) }
-            : new { Folder = name.Folder ?? "", Line = new NewNameLine(name.Stem + type, f.FileName, true) };
-    }).OrderByDescending(x => x.Line.Needs).GroupBy(x => x.Folder).SelectMany(g => g.Select((x, i) => x.Line with { Folder = i == 0 && g.Key.Length > 0 ? g.Key : null })).ToList();
+        try
+        {
+            return await api.ConvertTracks(ids, []);
+        }
+        catch (CoralApiException e) when (e.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed)
+        {
+            return (await api.ReadTags(ids)).Select(TagFile.From).Select(f => new ConvertTrackDto
+            {
+                TrackId = f.Id, FileName = f.FileName, Readable = true, Lossy = Path.GetExtension(f.FileName) is ".mp3" or ".m4a", Tags = f.Tags.ToDictionary(), OtherFiles = [],
+            }).ToList();
+        }
+    }
 
     private static async Task Save(Window window, string name)
     {

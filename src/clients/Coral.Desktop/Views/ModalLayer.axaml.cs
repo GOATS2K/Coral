@@ -138,6 +138,8 @@ public partial class ModalLayer : UserControl
                 case TagEditorDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
                 case TagEditorDialog d when d.RenameCommand.CanExecute(null): d.RenameCommand.Execute(null); break;
                 case CoverDialog d when d.SaveCommand.CanExecute(null): d.SaveCommand.Execute(null); break;
+                case ConvertDialog d when d.ConvertCommand.CanExecute(null): d.ConvertCommand.Execute(null); break;
+                case FilesExistDialog d: d.SkipCommand.Execute(null); break;
                 case NotSavedDialog: Shell.CloseModalCommand.Execute(null); break;
             }
             e.Handled = true;

@@ -1,44 +1,17 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
+using Coral.Services.Tagging;
 
 namespace Coral.Desktop.ViewModels;
-
-public enum ConvertFormat { Mp3, Aiff, Wav, Flac, Alac, Aac }
-
-/// <summary>What happens to a track whose file is in the folder already.</summary>
-public enum ExistingFile { Ask, Skip, Replace }
-
-/// <summary>Everything a preset sets. The app keeps the presets in the order they were last used.</summary>
-/// <param name="Vbr">MP3: the VBR level, 0 for V0. Null: <paramref name="Bitrate"/> counts.</param>
-/// <param name="Bitrate">MP3 and AAC, in kbps.</param>
-/// <param name="Bits">AIFF, WAV, FLAC and ALAC: 16 or 24. Null: as the source.</param>
-/// <param name="CopyLossy">A source that is lossy already keeps its audio and its format.</param>
-/// <param name="Folder">Null: ask each time.</param>
-/// <param name="OtherFiles">Files to copy from the source's folder ("*.jpg"). Empty: none.</param>
-/// <param name="Id3">MP3 and AIFF: ID3v2.3 or 2.4.</param>
-public sealed record ConvertPreset(string Name, ConvertFormat Format, int? Vbr = null, int? Bitrate = null, int? Bits = null, bool CopyLossy = true,
-    string? Folder = null, string Template = "{track? - }{artist} - {title}", ExistingFile Existing = ExistingFile.Ask, bool Tags = true, bool Cover = true,
-    int Id3 = 3, string OtherFiles = "", bool OpenFolder = false)
-{
-    /// <summary>What Coral starts with. All of them can be changed and deleted.</summary>
-    public static readonly IReadOnlyList<ConvertPreset> ReadyMade =
-    [
-        new("MP3 V0", ConvertFormat.Mp3, Vbr: 0),
-        new("MP3 320", ConvertFormat.Mp3, Bitrate: 320),
-        new("AIFF", ConvertFormat.Aiff),
-        new("WAV", ConvertFormat.Wav),
-        new("FLAC", ConvertFormat.Flac),
-        new("AAC 256", ConvertFormat.Aac, Bitrate: 256),
-    ];
-}
 
 /// <summary>A preset in the list at the left.</summary>
 public sealed partial class PresetRow(ConvertPreset preset, bool on, Action pick)
 {
     public ConvertPreset Preset { get; } = preset;
-    public string Name => Preset.Name;
+    public string Name => Preset.Label;
     public bool On { get; } = on;
     [RelayCommand] private void Pick() => pick();
 }
@@ -47,9 +20,10 @@ public sealed partial class PresetRow(ConvertPreset preset, bool on, Action pick
 /// Convert › More: the presets at the left, everything the picked one sets at the right, and the new name of every track.
 /// A change to a preset is kept at once, as in Settings.
 /// </summary>
-/// <param name="count">How many tracks to convert.</param>
-/// <param name="names">Every track's new name with a preset, the ones with a problem first.</param>
-public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset> presets, Func<ConvertPreset, IReadOnlyList<NewNameLine>> names) : ObservableObject
+/// <param name="save">Keeps the presets.</param>
+/// <param name="convert">Starts with the picked preset.</param>
+public sealed partial class ConvertDialog(IReadOnlyList<ConvertTrackDto> tracks, IReadOnlyList<ConvertPreset> presets, Action<IReadOnlyList<ConvertPreset>> save,
+    Action<ConvertPreset> convert) : ObservableObject
 {
     /// <summary>How many new names show before Show all.</summary>
     private const int FirstNames = 4;
@@ -57,7 +31,12 @@ public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset
     private List<ConvertPreset> _presets = [.. presets];
     private int _at;
 
-    public string Title { get; } = $"Convert {ModelExtensions.Count(count, "track")}";
+    /// <summary>Opens the system's window for a folder.</summary>
+    public Func<Task<string?>>? PickFolder { get; init; }
+    /// <summary>A preset is gone: its name, and what puts it back.</summary>
+    public Action<string, Action>? Deleted { get; init; }
+
+    public string Title { get; } = $"Convert {ModelExtensions.Count(tracks.Count, "track")}";
 
     public IReadOnlyList<PresetRow> Presets => _presets.Select((p, i) => new PresetRow(p, i == _at, () => PickAt(i))).ToList();
     private ConvertPreset Preset => _presets[_at];
@@ -65,14 +44,28 @@ public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset
     private void PickAt(int index)
     {
         _at = index;
-        OnPropertyChanged(string.Empty);
+        Show();
     }
+
+    /// <summary>Everything at the right is another preset's now.</summary>
+    private void Show()
+    {
+        _names = null;
+        OnPropertyChanged(string.Empty);
+        ConvertCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanConvert => TagTemplate.WriteError(Preset.Template) is null;
+
+    [RelayCommand(CanExecute = nameof(CanConvert))]
+    private void Convert() => convert(Preset);
 
     private void Set(ConvertPreset preset)
     {
         if (preset == Preset) return;
         _presets[_at] = preset;
-        OnPropertyChanged(string.Empty);
+        save(_presets);
+        Show();
     }
 
     public string Name { get => Preset.Name; set => Set(Preset with { Name = value }); }
@@ -124,16 +117,21 @@ public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset
     // MARK: Files
 
     public string Folder => Preset.Folder ?? "Ask each time";
-    /// <param name="choose">Opens the system's window for folders.</param>
-    public IReadOnlyList<MenuEntry> FolderMenu(Action choose) =>
+    public IReadOnlyList<MenuEntry> FolderMenu() =>
     [
         new("Ask each time", null, () => Set(Preset with { Folder = null })) { Checked = Preset.Folder is null },
-        new("Choose folder…", null, choose) { Checked = Preset.Folder is not null },
+        new("Choose folder…", null, () => ChooseFolder().Forget()) { Checked = Preset.Folder is not null },
     ];
 
-    public void UseFolder(string folder) => Set(Preset with { Folder = folder });
+    private async Task ChooseFolder()
+    {
+        if (PickFolder is { } pick && await pick() is { } folder) Set(Preset with { Folder = folder });
+    }
 
     public string Template { get => Preset.Template; set => Set(Preset with { Template = value }); }
+    /// <summary>What is wrong with the template, else how to write optional tags.</summary>
+    public string TemplateNote => TagTemplate.WriteError(Preset.Template) ?? "{album?} can be empty. {track? - } adds “ - ” only after a number.";
+    public bool TemplateIsWrong => TagTemplate.WriteError(Preset.Template) is not null;
 
     private static readonly IReadOnlyList<ReadyTemplate> ReadyTemplates =
     [
@@ -147,7 +145,17 @@ public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset
         ReadyTemplates.Select(r => new MenuEntry(r.Label, null, () => Template = r.Template) { Detail = r.Template }).ToList();
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(NewNames), nameof(HasMoreNames))] private bool _allNames;
-    private IReadOnlyList<NewNameLine> AllNewNames => names(Preset);
+    private IReadOnlyList<NewNameLine>? _names;
+    private IReadOnlyList<NewNameLine> AllNewNames => _names ??= TemplateIsWrong ? [] : Lines(ConvertNames.For(Preset, tracks));
+
+    /// <summary>The tracks with a problem, then each folder with its names.</summary>
+    private static IReadOnlyList<NewNameLine> Lines(IReadOnlyList<ConvertName> names) =>
+    [
+        .. names.Where(n => n.Problem is not null).Select(n => new NewNameLine(n.Track.FileName, n.Problem!, Changes: false, Needs: true)),
+        .. names.Where(n => n.Problem is null).GroupBy(n => n.Folder)
+            .SelectMany(g => g.Select((n, i) => new NewNameLine(n.Name, n.Track.FileName, Changes: true, Folder: i == 0 && g.Key.Length > 0 ? g.Key : null))),
+    ];
+
     /// <summary>Every name that has a problem, then the first ones. Show all shows the rest.</summary>
     public IReadOnlyList<NewNameLine> NewNames => AllNames ? AllNewNames : [.. AllNewNames.Where(n => n.Needs), .. AllNewNames.Where(n => !n.Needs).Take(FirstNames)];
     public bool HasMoreNames => NewNames.Count < AllNewNames.Count;
@@ -181,6 +189,7 @@ public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset
     private void Add(ConvertPreset preset)
     {
         _presets.Add(preset);
+        save(_presets);
         PickAt(_presets.Count - 1);
     }
 
@@ -194,9 +203,17 @@ public sealed partial class ConvertDialog(int count, IReadOnlyList<ConvertPreset
 
     private void Delete(ConvertPreset preset)
     {
+        var before = _presets.ToList();
         var index = _presets.IndexOf(preset);
-        _presets = [.. _presets.Where(p => p != preset)];
-        PickAt(index < _at || _at == _presets.Count ? _at - 1 : _at);
+        Use(_presets.Where((_, i) => i != index).ToList(), index < _at || _at == _presets.Count - 1 ? _at - 1 : _at);
+        Deleted?.Invoke(preset.Label, () => Use(before, index));
+    }
+
+    private void Use(List<ConvertPreset> presets, int at)
+    {
+        _presets = presets;
+        save(_presets);
+        PickAt(at);
     }
 }
 
@@ -211,13 +228,127 @@ public sealed partial class FilesExistDialog(int exist, int total, Action skip, 
 
 public sealed partial class ShellViewModel
 {
-    private readonly IReadOnlyList<ConvertPreset> _convertPresets = ConvertPreset.ReadyMade;
+    private readonly Converter _converter = new();
+    /// <summary>Every conversion of this session, running or waiting: they end with it.</summary>
+    private CancellationTokenSource _conversions = new();
+
+    private IReadOnlyList<ConvertPreset> ConvertPresets => Prefs.ConvertPresets ?? ConvertPreset.ReadyMade;
+
+    private void SaveConvertPresets(IReadOnlyList<ConvertPreset> presets) => SavePrefs(Prefs with { ConvertPresets = presets.ToList() });
 
     /// <summary>Convert ›: the presets, the last used first; a click starts. More… opens the window.</summary>
-    private MenuEntry ConvertEntry() => new("Convert", Icons.Convert)
+    private MenuEntry ConvertEntry(Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks) => new("Convert", Icons.Convert)
     {
         Greyed = Offline,
-        // Design only: the picks do their work after approval
-        Children = [.. _convertPresets.Select(p => new MenuEntry(p.Name, null, () => { })), MenuEntry.Separator, new("More…", null, () => { })],
+        Children =
+        [
+            .. ConvertPresets.Select(p => new MenuEntry(p.Label, null, () => ConvertTracks(tracks, p).Forget()) { Greyed = Offline }),
+            MenuEntry.Separator,
+            new("More…", null, () => ConvertTracks(tracks, null).Forget()) { Greyed = Offline },
+        ],
     };
+
+    /// <param name="preset">Null: the window opens to pick one.</param>
+    public Task ConvertTracks(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, ConvertPreset? preset) => Guarded(async () =>
+    {
+        if (Offline)
+        {
+            ShowToast(new ToastViewModel(null, "Can’t convert offline.", null) { Icon = Icons.CloudOff });
+            return;
+        }
+        if (Api is not { } api) return;
+        var ids = (await load()).Select(t => t.Id).Distinct().ToList();
+        if (ids.Count == 0) return;
+        if (preset is not null)
+        {
+            await StartConverting(api, ids, preset);
+            return;
+        }
+        var tracks = await api.ConvertTracks(ids, []);
+        if (Api != api) return;
+        Modal = new ConvertDialog(tracks, ConvertPresets, SaveConvertPresets, picked =>
+        {
+            Modal = null;
+            Guarded(() => StartConverting(api, ids, picked)).Forget();
+        })
+        {
+            PickFolder = PickFolder,
+            Deleted = (name, undo) => ShowToast(new ToastViewModel(null, $"{name} deleted", () =>
+            {
+                undo();
+                return Task.CompletedTask;
+            }) { Icon = Icons.Trash }),
+        };
+    });
+
+    /// <summary>The folder, the names, and the question when some files are there already. Then the converter has it.</summary>
+    private async Task StartConverting(ICoralApi api, IReadOnlyList<Guid> ids, ConvertPreset preset)
+    {
+        // Last used first
+        SaveConvertPresets([preset, .. ConvertPresets.Where(p => p != preset)]);
+        if (preset.Folder is not { } folder)
+        {
+            if (PickFolder is not { } pick || await pick() is not { } picked) return;
+            folder = picked;
+        }
+        // A folder that has gone (a stick pulled out) is never made again, on whatever is there now
+        if (!await Task.Run(() => Directory.Exists(folder)))
+        {
+            ShowToast(new ToastViewModel(null, Converter.NoFolder, null) { Icon = Icons.Folder });
+            return;
+        }
+        var tracks = await api.ConvertTracks(ids, preset.OtherFilePatterns);
+        var names = ConvertNames.For(preset, tracks);
+        var made = names.Where(n => n.Problem is null).ToList();
+        var exist = preset.Existing == ExistingFile.Ask ? await Task.Run(() => made.Count(n => File.Exists(n.PathIn(folder)))) : 0;
+        if (Api != api) return;
+        if (exist == 0)
+        {
+            RunConversion(new ConvertJob(api, preset, folder, names)).Forget();
+            return;
+        }
+        void Go(ExistingFile existing)
+        {
+            Modal = null;
+            RunConversion(new ConvertJob(api, preset with { Existing = existing }, folder, names)).Forget();
+        }
+        Modal = new FilesExistDialog(exist, made.Count, () => Go(ExistingFile.Skip), () => Go(ExistingFile.Replace));
+    }
+
+    private async Task RunConversion(ConvertJob job)
+    {
+        var session = _conversions.Token;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(session);
+        ToastViewModel? shown = null;
+        // Another toast shows for its time; the next finished file brings this one back
+        void Progress(int done) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (stop.IsCancellationRequested || Toast is not null && Toast != shown) return;
+            ShowToast(shown = new ToastViewModel(null, $"Converting · {done} of {job.Names.Count}", null)
+            {
+                Icon = Icons.Convert, Sticky = true, Progress = (double)done / job.Names.Count, Pill = "Cancel", PillAction = stop.Cancel, QuietPill = true,
+            });
+        });
+        var result = await _converter.Run(job, Progress, stop.Token);
+        if (session.IsCancellationRequested) return;
+        await stop.CancelAsync(); // no progress after the end
+        if (Toast == shown) Toast = null;
+        var open = result.First is { } first ? () => FileReveal.Show(first) : (Action?)null;
+        var text = $"{ModelExtensions.Count(result.Made, "file")} converted.";
+        if (result.Failed.Count > 0 && !result.Stopped)
+            Modal = new NotSavedDialog(result.Failed, result.Made, null, "converted") { Back = Modal };
+        else
+            ShowToast(new ToastViewModel(null, result.Stopped ? $"Stopped. {text}" : result.Skipped > 0 ? $"{text} {result.Skipped:N0} skipped." : text, null)
+            {
+                Icon = Icons.Convert, Pill = open is null ? null : "Open folder", PillAction = open, QuietPill = true,
+            });
+        if (job.Preset.OpenFolder && !result.Stopped) open?.Invoke();
+    }
+
+    /// <summary>The session is over: its conversions stop, also the waiting ones.</summary>
+    private void StopConversions()
+    {
+        _conversions.Cancel();
+        _conversions = new();
+    }
 }

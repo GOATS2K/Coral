@@ -252,6 +252,13 @@ i.split .yr { flex: none; white-space: pre; }
 .tr.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tr.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tr.dragging { opacity: .4; }
+/* A playlist's row can move: the glyph shows on hover, and its space is always there, so nothing moves. */
+.tr .grip { display: none; }
+@media (min-width: 768px) and (pointer: fine) {
+  .tr .grip { display: flex; flex: none; margin-left: 2px; color: var(--secondary); cursor: grab; visibility: hidden; }
+  .tr:hover .grip, .tr.moving .grip { visibility: visible; }
+}
+.tr.moving { background: var(--row-hover); }
 /* Tracks dragged over the open playlist: where they go. The list has a line of its own, so the greyed rows need none. */
 .own-rows { position: relative; }
 .drop-line { position: absolute; left: 12px; right: 12px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; }
@@ -265,7 +272,7 @@ i.split .yr { flex: none; white-space: pre; }
 .tr .rec-add { width: 32px; height: 32px; color: var(--text); }
 .tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 :root[data-theme='light'] .tr .rec-add.added { color: #fff; }
-.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .bpm, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
+.on-wash .tr .n, .on-wash .tr .grip, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .bpm, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
 .bars span { width: 3px; background: var(--accent); border-radius: 1px; animation: bar 0.9s ease-in-out infinite alternate; }

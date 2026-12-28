@@ -442,7 +442,7 @@ function takeOver(t: TakeOver) {
   if (!t.play) reportSoon()
 }
 
-const toReport = (i: QueueItem): QueueItemReport => ({ itemId: i.key, trackId: i.track.id, auto: !!i.auto, playlistId: i.playlistId ?? null, seedTrackId: i.seedTrackId ?? null })
+const toReport = (i: QueueItem): QueueItemReport => ({ itemId: i.key, trackId: i.track.id, auto: !!i.auto, playlistId: i.added ? null : i.playlistId ?? null, seedTrackId: i.seedTrackId ?? null })
 
 function reportQueue() {
   if (!engine.isLocalPlayer()) return

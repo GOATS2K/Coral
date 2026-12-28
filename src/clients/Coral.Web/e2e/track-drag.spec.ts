@@ -266,9 +266,8 @@ test('the open playlist takes tracks between its rows, and at the end elsewhere 
   await page.mouse.up()
   await expect(own.nth(1)).toHaveAccessibleName('Low Tide 2')
 
-  // Its own rows aren't added again
+  // Its own row moves, and isn't added again
   await drag(page, own.nth(1), own.first())
-  await expect(line).toHaveCount(0)
   await page.mouse.up()
   await expect(own).toHaveCount(2)
 })

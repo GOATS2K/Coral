@@ -32,7 +32,8 @@ describe('tag to filename', () => {
     for (const template of ['{album}//{title}', '/{title}', '..\\{title}']) expect(templateError(template)).toBe('The template gives no folder name.')
     expect(templateError('{track')).toBe('A { has no }.')
     expect(templateError('track}')).toBe('A } has no {.')
-    expect(templateError('{} {title}')).toBe('A {} has no tag name.')
+    for (const template of ['{} {title}', '{? - }{title}']) expect(templateError(template)).toBe('A {} has no tag name.')
+    expect(templateError('{album?/}{title}')).toBeNull()
   })
 })
 

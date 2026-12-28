@@ -637,7 +637,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         foreach (var field in AllFields())
         {
             var at = keys.IndexOf(field.Key);
-            var values = at < 0 ? [] : read.Where(r => r.Result.Values is not null).ToDictionary(r => r.File.Id, r => r.Result.Values![at]);
+            var values = at < 0 ? [] : read.Where(r => r.Result.Values?[at] is not null).ToDictionary(r => r.File.Id, r => r.Result.Values![at]!);
             if (field.FileId is { } id)
                 field.Fill(values.TryGetValue(id, out var v) && !SameNumber(v, field.Was) ? v : null);
             else if (values.Count == Files.Count && values.Values.Distinct().Count() == 1)

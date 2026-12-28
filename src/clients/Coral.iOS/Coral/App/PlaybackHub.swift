@@ -73,7 +73,7 @@ struct HubItem: Codable {
 
 struct HubQueue: Codable {
     let queueRevision: Int64
-    let items: [HubItem]
+    var items: [HubItem]
 }
 
 struct HubStateReport: Codable {

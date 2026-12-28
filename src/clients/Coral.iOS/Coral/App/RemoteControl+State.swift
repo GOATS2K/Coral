@@ -80,6 +80,12 @@ extension RemoteControl {
 
     /// `since`: when the command first had to wait (it keeps that time through every retry).
     func send(_ c: HubCommand, since: Date? = nil) {
+        var c = c
+        if c.kind == .Move {
+            // The interlude isn't in the player's queue: it shows after the current item.
+            if let i = state?.interlude, c.afterItemId == i.itemId { c.afterItemId = state?.currentItemId }
+            moved(c)
+        }
         if let commandSent { commandSent(c); return }
         guard let hub else { return }
         // Just woken from a suspension (a lock screen tap): the socket may be gone. Reconnect, then send.
@@ -91,6 +97,19 @@ extension RemoteControl {
                 if Self.lostConnection(error) { wait(c, since: since) }
             }
         }
+    }
+
+    /// A state that comes before the player's new queue keeps showing the move.
+    private func moved(_ c: HubCommand) {
+        guard var items = queue?.items, let from = items.firstIndex(where: { $0.itemId == c.itemId }) else { return }
+        let item = items.remove(at: from)
+        var to = 0
+        if let after = c.afterItemId {
+            guard let a = items.firstIndex(where: { $0.itemId == after }) else { return }
+            to = a + 1
+        }
+        items.insert(item, at: to)
+        queue?.items = items
     }
 
     /// The call never reached the hub: the connection was down or dropped, or the socket could not send.

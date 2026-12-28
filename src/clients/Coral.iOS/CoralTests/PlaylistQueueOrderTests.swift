@@ -10,6 +10,7 @@ final class PlaylistQueueOrderTests: XCTestCase {
     private var player: Player!
     private var app: AppModel!
     private var playlists: Playlists!
+    private var remote: RemoteControl!
     private var autoplay = true
     private var mpvBefore = 0
 
@@ -28,7 +29,7 @@ final class PlaylistQueueOrderTests: XCTestCase {
         player.shuffle = false
         player.repeatMode = .off
         player.autoplay = autoplay
-        player = nil; app = nil; playlists = nil
+        player = nil; app = nil; playlists = nil; remote = nil
         await MPVLeaks.assertBack(to: mpvBefore)
     }
 
@@ -248,12 +249,119 @@ final class PlaylistQueueOrderTests: XCTestCase {
             reorder(2, to: 1)
             XCTAssertEqual(queue, ["t1", "t2", "t3"], "\(context)")
         }
-        start([1, 2, 3])
-        var sent = 0
-        player.remote = { _ in sent += 1 }
-        reorder(2, to: 1)
-        XCTAssertEqual(queue, ["t1", "t2", "t3"], "another device plays")
-        XCTAssertEqual(sent, 0)
+    }
+
+    // MARK: Another device plays
+
+    /// The hub's queue of `tracks`: item n plays the playlist's track n. `auto` ones are autoplay's.
+    private func hubQueue(_ tracks: [Int], auto: Set<Int> = [], revision: Int64 = 1) -> HubQueue {
+        HubQueue(queueRevision: revision, items: tracks.map {
+            HubItem(itemId: Self.item($0), trackId: "t\($0)", auto: auto.contains($0), playlistId: auto.contains($0) ? nil : "p", track: track($0))
+        })
+    }
+    private static func item(_ n: Int) -> String { String(format: "00000000-0000-0000-0000-%012d", n) }
+
+    private func hubState(_ revision: Int64, playing n: Int, shuffle: Bool = false, interlude: HubItem? = nil) -> HubState {
+        HubState(revision: revision, activeDeviceId: "studio", queueRevision: 1, currentItemId: Self.item(n), interlude: interlude,
+                 isPlaying: true, positionMs: 61_000, updatedAt: Date(), serverTime: Date(), shuffle: shuffle, unshuffledOrder: nil,
+                 repeat: .Off, autoplay: false, volume: nil, context: HubContext(kind: .Playlist, id: "p"))
+    }
+
+    /// Studio Mac plays track `n` of the playlist 1, 2, 3, 4. Gives the commands sent there.
+    private func mirror(playing n: Int, shuffle: Bool = false, auto: Int? = nil, interlude: HubItem? = nil) -> RemoteFixture.SentCommands {
+        let sent = RemoteFixture.SentCommands()
+        remote = RemoteControl(player: player)
+        remote.commandSent = { sent.all.append($0) }
+        playlists.design(playlist(entries([1, 2, 3, 4])))
+        remote.devicesChanged([RemoteFixture.studio])
+        remote.queueChanged(hubQueue([1, 2, 3, 4] + (auto.map { [$0] } ?? []), auto: Set([auto].compactMap { $0 })))
+        remote.stateChanged(hubState(1, playing: n, shuffle: shuffle, interlude: interlude))
+        XCTAssertTrue(player.isRemote)
+        return sent
+    }
+
+    /// Each command as "item>after". Only Moves may be sent.
+    private func moves(_ sent: RemoteFixture.SentCommands) -> [String] {
+        sent.all.map { c in
+            XCTAssertEqual(c.kind, .Move)
+            let n = { (id: String?) in id.flatMap { id in (1...9).first { Self.item($0) == id } }.map(String.init) ?? "top" }
+            return "\(n(c.itemId))>\(n(c.afterItemId))"
+        }
+    }
+
+    func testRemoteATrackMovesDown() {
+        let sent = mirror(playing: 1)
+        reorder(1, to: 3)
+        XCTAssertEqual(moves(sent), ["2>4"])
+        XCTAssertEqual(queue, ["t1", "t3", "t4", "t2"])
+        XCTAssertTrue(player.isRemote)
+        XCTAssertFalse(player.paused)
+    }
+
+    func testRemoteATrackMovesUp() {
+        let sent = mirror(playing: 1)
+        reorder(3, to: 1)
+        XCTAssertEqual(moves(sent), ["4>1"])
+        reorder(3, to: 0)
+        XCTAssertEqual(moves(sent), ["4>1", "3>top"])
+        XCTAssertEqual(queue, ["t3", "t1", "t4", "t2"])
+        XCTAssertEqual(player.current?.track.id, "t1")
+    }
+
+    func testRemoteThePlayingTrackMoves() {
+        let sent = mirror(playing: 2)
+        reorder(1, to: 3)
+        XCTAssertEqual(moves(sent), ["2>4"])
+        XCTAssertEqual(queue, ["t1", "t3", "t4", "t2"])
+        XCTAssertEqual(player.index, 3)
+    }
+
+    /// The second move counts from the first, also when a state comes before the player's new queue.
+    func testRemoteTwoQuickMoves() {
+        let sent = mirror(playing: 1)
+        reorder(3, to: 1)
+        remote.stateChanged(hubState(2, playing: 1))
+        XCTAssertEqual(queue, ["t1", "t4", "t2", "t3"])
+        reorder(3, to: 1)
+        XCTAssertEqual(moves(sent), ["4>1", "3>1"])
+        XCTAssertEqual(queue, ["t1", "t3", "t4", "t2"])
+        remote.queueChanged(hubQueue([1, 3, 4, 2], revision: 2))
+        XCTAssertEqual(queue, ["t1", "t3", "t4", "t2"])
+    }
+
+    func testRemoteAutoplaysTrackIsNeverNamed() {
+        let sent = mirror(playing: 4, auto: 9)
+        reorder(3, to: 0)
+        XCTAssertEqual(moves(sent), ["4>top"])
+        XCTAssertEqual(queue, ["t4", "t1", "t2", "t3", "t9"])
+    }
+
+    /// A More like this track that plays between two tracks isn't in the player's queue. The web reports it as not auto.
+    func testRemoteAnInterludeIsNeverNamed() {
+        let sent = mirror(playing: 1, interlude: HubItem(itemId: Self.item(9), trackId: "t9", auto: false, playlistId: nil, track: track(9)))
+        XCTAssertEqual(player.current?.track.id, "t9")
+        reorder(3, to: 1)
+        XCTAssertEqual(moves(sent), ["4>1"])
+        XCTAssertEqual(queue, ["t1", "t9", "t4", "t2", "t3"])
+    }
+
+    func testRemoteShuffledNothingIsSent() {
+        let sent = mirror(playing: 1, shuffle: true)
+        reorder(3, to: 1)
+        XCTAssertEqual(moves(sent), [])
+        XCTAssertEqual(queue, ["t1", "t2", "t3", "t4"])
+    }
+
+    func testRemoteAFailedSaveMovesItBack() async {
+        let sent = mirror(playing: 1)
+        let server = Server()
+        let saving = await move(3, to: 1, server)
+        await eventually("sent") { server.saves == 1 }
+        server.answer(.failure(SaveFailed()))
+        await saving.value
+        XCTAssertEqual(moves(sent), ["4>1", "4>3"])
+        XCTAssertEqual(queue, ["t1", "t2", "t3", "t4"])
+        XCTAssertEqual(page, ["e1", "e2", "e3", "e4"])
     }
 
     // MARK: Saving
@@ -339,6 +447,7 @@ final class PlaylistQueueOrderTests: XCTestCase {
         XCTAssertEqual(page, ["e1", "e2", "e3", "e4"])
         XCTAssertEqual(player.queue.map(\.id), before)
         XCTAssertEqual(player.current?.track.id, "t4")
+        XCTAssertEqual(app.nav.toast?.title, "Couldn’t move \(track(4).title)")
     }
 
     /// The first move is saved and stays. The one waiting behind the failed one is never sent.

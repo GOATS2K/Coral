@@ -472,7 +472,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Edit (from ···): the title becomes a field with a pencil, rows get drag handles (two 14pt lines, 6pt apart, 2pt
   stroke). No red remove circles. Swipe removes.
 - A reorder shows at once, and the queue that plays this playlist follows it: the tracks below the playing one come
-  next. Added tracks keep their place, and a shuffled queue stays. A failed save puts back the playlist and the queue.
+  next. Added tracks keep their place, and a shuffled queue stays. The queue on another device follows the same way.
+  A failed save puts back the playlist and the queue, with the toast "Couldn’t move <title>".
 - More like this under the tracks, each row with a + that adds it (a check once added), and a refresh.
 - Offline: no +, Edit hidden, "Playlist · 3 of 15 tracks downloaded", greyed rows as on the album page.
 

@@ -169,6 +169,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     private Dictionary<Guid, GonePlaylistTrackDto> _gone = [];
     private List<PlaylistTrackDto> Playable() => _entries.Where(e => !_gone.ContainsKey(e.Id)).ToList();
+    private List<QueueItem> QueueItems() => Playable().Select(e => QueueItem.Of(e, Id)).ToList();
 
     /// <summary>The rows, in this order of entries. A row plays from its place at the time of the click.</summary>
     private void ShowEntries(IReadOnlyList<PlaylistTrackDto> entries)
@@ -180,7 +181,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         {
             var row = _gone.TryGetValue(e.Id, out var gone) ? TrackRowViewModel.OfGone(gone, i, Shell)
                 : new TrackRowViewModel(e.Track, i, e.Track.ArtistLine(), Shell.AlbumArt(e.Track.Album.Id),
-                    () => Shell.Play(_tracks, Math.Max(0, Playable().FindIndex(x => x.Id == e.Id)), Ctx, Id));
+                    () => Shell.Player.Play(QueueItems(), Math.Max(0, Playable().FindIndex(x => x.Id == e.Id)), Ctx));
             row.PlaylistId = Id;
             row.PlaylistTrackId = e.Id;
             return row;
@@ -213,28 +214,31 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     /// <summary>
     /// Moves the row at <paramref name="from"/> to the 0-based place <paramref name="to"/>: at once on screen, then on
-    /// the server (the entry's own id, so the right copy of a track that is here twice moves). The queue stays as it
-    /// is, as on iOS. A failed save puts back the order the server last sent and shows "Couldn’t move &lt;title&gt;".
+    /// the server (the entry's own id, so the right copy of a track that is here twice moves). A queue started from
+    /// this playlist follows at once. A failed save puts back the order the server last sent, and the queue's order from
+    /// before the move, and shows "Couldn’t move &lt;title&gt;".
     /// </summary>
     public void Move(int from, int to)
     {
         if (from < 0 || from >= _entries.Count) return;
         to = Math.Clamp(to, 0, _entries.Count - 1);
         if (from == to || !TryReorder()) return;
+        var before = _entries.ToList();
         var entry = _entries[from];
         _entries.RemoveAt(from);
         _entries.Insert(to, entry);
         _tracks = Playable().Select(e => e.Track).ToList();
         Tracks.Move(from, to);
+        var queue = Shell.Player.FollowPlaylist(Id, before, _entries);
         PlayerChanged();
         if (from == 0 || to == 0) Relight(); // the wash takes the first cover's hue
-        _saving = Save(_saving, entry, to, ++_moveVersion);
+        _saving = Save(_saving, entry, to, ++_moveVersion, queue);
     }
 
     /// <summary>All moves sent so far have finished (tests).</summary>
     public Task Saved => _saving;
 
-    private async Task Save(Task before, PlaylistTrackDto entry, int to, int version)
+    private async Task Save(Task before, PlaylistTrackDto entry, int to, int version, QueueOrder? queue)
     {
         await before; // never throws: each save catches its own failure
         if (version <= _dropped) return;
@@ -244,7 +248,11 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             _saved = EntriesOf(p);
             // The newest answer: show the server's order only when it differs from the screen.
             if (version != _moveVersion) return;
-            if (!_saved.Select(e => e.Id).SequenceEqual(_entries.Select(e => e.Id))) ShowEntries(_saved);
+            if (!_saved.Select(e => e.Id).SequenceEqual(_entries.Select(e => e.Id)))
+            {
+                Shell.Player.FollowPlaylist(Id, _entries, _saved);
+                ShowEntries(_saved);
+            }
             // The mosaic shows the first covers, and the change puts the playlist first in the sidebar.
             Mosaic = Shell.Mosaic(p.Artworks);
             await Shell.LoadSidebar();
@@ -253,6 +261,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         {
             Guard.Log("move in a playlist", e);
             _dropped = _moveVersion;
+            // The queue changed meanwhile (Play next, another start): it takes the order of the playlist
+            if (queue is null || !Shell.Player.PutBack(queue)) Shell.Player.FollowPlaylist(Id, _entries, _saved);
             ShowEntries(_saved);
             Shell.Tell(e, $"Couldn’t move {entry.Track.Title}", Shell.AlbumArt(entry.Track.Album.Id));
         }
@@ -378,14 +388,14 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         else if (_tracks.Count > 0)
         {
             Shell.Player.Shuffle = false;
-            Shell.Play(_tracks, 0, Ctx, Id);
+            Shell.Player.Play(QueueItems(), 0, Ctx);
         }
     }
 
     [RelayCommand]
     private void ShufflePlay()
     {
-        if (!NothingToPlay()) Shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null, Playlist: Id)).ToList(), Ctx);
+        if (!NothingToPlay()) Shell.Player.ShufflePlay(QueueItems(), Ctx);
     }
 
     public override void PlayerChanged()

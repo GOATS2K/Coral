@@ -14,7 +14,7 @@ struct TrackMenuItems: View {
     var onAlbumPage = false
 
     /// Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites, then the
-    /// album and artists, then Track details, then Don't recommend this track.
+    /// album and artists, then Track details and Mixes, then Don't recommend this track.
     var body: some View {
         let favourite = app.favourites.track(track)
         Button {
@@ -52,6 +52,9 @@ struct TrackMenuItems: View {
                 Label { Text("Go to album") } icon: { Image("menu-albums") }
             }
         }
+        if app.tracklists.has(track.id), app.nav.path.last != .mix(track.id) || app.nav.nowPlayingOpen {
+            Button { app.nav.nowPlayingOpen = false; app.nav.path.append(.mix(track.id)) } label: { Label("Go to tracklist", systemImage: "waveform") }
+        }
         // Every credited artist, guests and remixers too (as Now playing's More options), each with their role.
         let artists = track.creditedArtists
         if artists.count == 1, let a = artists.first {
@@ -67,6 +70,11 @@ struct TrackMenuItems: View {
         // Track details: key, BPM and mood, in its own group before Don't recommend (as on web).
         Divider()
         Button { app.nav.trackDetails = track } label: { Label("Track details", systemImage: "pianokeys") }
+        if let on = app.mixes.has(track) {
+            Button { if on { app.mixes.remove([track.id]) } else { app.mixes.add(track) } } label: {
+                Label(on ? "Remove from Mixes" : "Add to Mixes", systemImage: on ? "minus.circle" : "plus.circle")
+            }
+        }
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()

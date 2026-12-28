@@ -73,13 +73,19 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
     /// <summary>The path of the track's file on the server's disk. Admins only (403 otherwise), 404 for an unknown track.</summary>
     Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default);
-    /// <summary>The name, size and time of the track's file on the server now. For everyone, 404 for an unknown track.</summary>
+    /// <summary>The name, size and audio MD5 of the track's file, and its folder for admins.</summary>
     Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default);
+    /// <summary>The same as the server has it now: never a saved answer, which would hide that the file changed. 404 for an unknown track.</summary>
+    Task<TrackFileInfoDto> TrackFileNow(Guid id, CancellationToken ct = default);
     /// <summary>The tracks the user hid from recommendations, newest first.</summary>
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
     Task ExcludeTrack(Guid trackId, CancellationToken ct = default);
     Task<MixListDto> Mixes(CancellationToken ct = default);
+    /// <summary>Every track in Mixes, longest first.</summary>
+    Task<IReadOnlyList<TrackDto>> MixTracks(CancellationToken ct = default);
+    /// <summary>Puts tracks in Mixes or takes them out. Their tracklists stay stored.</summary>
+    Task MarkMixes(IReadOnlyList<Guid> trackIds, bool isMix, CancellationToken ct = default);
     Task<MixDto> Mix(Guid trackId, CancellationToken ct = default);
     Task MakeTracklists(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     Task FindTracksAgain(Guid trackId, CancellationToken ct = default);
@@ -109,7 +115,8 @@ public interface ICoralApi
 
     // Playlists (Add to playlist and the playlist dialogs)
     Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default);
-    Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    /// <param name="position">The 0-based place of the first one; null: at the end.</param>
+    Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default, int? position = null);
     Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default);
     /// <summary>Moves one entry (not a track: a track can be in a playlist twice) to a 0-based position.</summary>
     Task<PlaylistDto> MovePlaylistTrack(Guid playlistId, Guid playlistTrackId, int position, CancellationToken ct = default);
@@ -516,6 +523,9 @@ public sealed class CoralApi : ICoralApi
     public Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default) =>
         Get<TrackFileInfoDto>($"api/tracks/{id}/file-info", ct);
 
+    public Task<TrackFileInfoDto> TrackFileNow(Guid id, CancellationToken ct = default) =>
+        Call<TrackFileInfoDto>(HttpMethod.Get, $"api/tracks/{id}/file-info", null, ct);
+
     public Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default) =>
         Get<IReadOnlyList<ExcludedTrackDto>>("api/recommendations/excluded-tracks", ct);
 
@@ -523,6 +533,23 @@ public sealed class CoralApi : ICoralApi
         Send(() => new HttpRequestMessage(HttpMethod.Put, $"api/recommendations/excluded-tracks/{trackId}"), ct);
 
     public Task<MixListDto> Mixes(CancellationToken ct = default) => Get<MixListDto>("api/mixes", ct);
+
+    public async Task<IReadOnlyList<TrackDto>> MixTracks(CancellationToken ct = default)
+    {
+        List<TrackDto> all = [];
+        while (true)
+        {
+            var page = await Get<MixPageDto>($"api/mixes/tracks?offset={all.Count}&limit=600", ct);
+            all.AddRange(page.Tracks);
+            if (page.Tracks.Count == 0 || all.Count >= page.Total) return all;
+        }
+    }
+
+    public Task MarkMixes(IReadOnlyList<Guid> trackIds, bool isMix, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Put, "api/mixes/tracks")
+        {
+            Content = JsonContent.Create(new MixMarkDto { TrackIds = trackIds, IsMix = isMix }, options: Json),
+        }, ct);
 
     public Task<MixDto> Mix(Guid trackId, CancellationToken ct = default) => Get<MixDto>($"api/mixes/{trackId}", ct);
 
@@ -583,8 +610,8 @@ public sealed class CoralApi : ICoralApi
     public Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Post, "api/playlists", new CreatePlaylistRequest { Name = name, TrackIds = trackIds }, ct);
 
-    public Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
-        Call<PlaylistDto>(HttpMethod.Post, $"api/playlists/{playlistId}/tracks", new AddPlaylistTracksRequest { TrackIds = trackIds }, ct);
+    public Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default, int? position = null) =>
+        Call<PlaylistDto>(HttpMethod.Post, $"api/playlists/{playlistId}/tracks", new AddPlaylistTracksRequest { TrackIds = trackIds, Position = position }, ct);
 
     public Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Delete, $"api/playlists/{playlistId}/tracks/{playlistTrackId}", null, ct);
@@ -856,8 +883,6 @@ public sealed class CoralApi : ICoralApi
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
             path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") || path.StartsWith("api/integrations") ||
             path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase) ||
-            // The file as it is now: a saved answer would hide that it changed.
-            path.EndsWith("/file-info") ||
             // Random answers, and every Find text is a new address. Offline, the Tracks page uses the downloads.
             path.StartsWith("api/tracks/shuffle") || path.StartsWith("api/tracks/page") ||
             // Offline, a search shows its first page.

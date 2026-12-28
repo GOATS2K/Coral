@@ -36,7 +36,7 @@ struct SettingsSheet: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 12).frame(height: 76).contentShape(Rectangle())
+                        .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 76).contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityLabel("\(app.username), \(app.role?.rawValue ?? ""). Account")
@@ -46,7 +46,7 @@ struct SettingsSheet: View {
                     // and a tap says why it doesn't open.
                     let hiddenCount = app.recommendations.hidden.count
                     SettingsLink(icon: "circle.slash", title: "Hidden from recommendations", value: hiddenCount > 0 ? String(hiddenCount) : nil,
-                                 last: true, offline: app.reachability.offline ? { _ = app.recommendations.explainOffline() } : nil) { HiddenTracksPage() }
+                                 last: true, largest: .accessibility3, offline: app.reachability.offline ? { _ = app.recommendations.explainOffline() } : nil) { HiddenTracksPage() }
                 }
                 if app.role == .admin {
                     SettingsSection("Server") {

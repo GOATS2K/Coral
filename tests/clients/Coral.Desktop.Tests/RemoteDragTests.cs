@@ -27,6 +27,7 @@ public sealed class RemoteDragTests : IDisposable
     private readonly PlaylistDto _playlist;
     private readonly List<string[]> _dragged = [];
     private readonly List<string> _adds = [];
+    private readonly List<int?> _places = [];
     private readonly bool _fetches = FileDrag.Fetches;
     private ShellViewModel _shell = null!;
     private MainWindow _window = null!;
@@ -51,8 +52,9 @@ public sealed class RemoteDragTests : IDisposable
             Id = _playlist.Id, Name = "Set", Description = "", TrackCount = 2, DurationInSeconds = 1, Artworks = [], CreatedAt = _playlist.CreatedAt, UpdatedAt = _playlist.UpdatedAt,
         }]);
         _api.Playlist(_playlist.Id, Arg.Any<CancellationToken>()).Returns(_playlist);
-        _api.AddToPlaylist(_playlist.Id, Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(call =>
+        _api.AddToPlaylist(_playlist.Id, Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>(), Arg.Any<int?>()).Returns(call =>
         {
+            _places.Add(call.Arg<int?>());
             _adds.AddRange(call.Arg<IReadOnlyList<Guid>>().Select(id => _tracks.First(t => t.Id == id).Title));
             return _playlist;
         });
@@ -155,7 +157,7 @@ public sealed class RemoteDragTests : IDisposable
         await LetGo();
         Assert.Equal("Tracks can only go to playlists.", _shell.Toast?.Text);
 
-        await _api.DidNotReceiveWithAnyArgs().TrackFileInfo(default);
+        await _api.DidNotReceiveWithAnyArgs().TrackFileNow(default);
         Assert.Empty(_server.Fetched);
         Assert.Empty(_dragged);
     }
@@ -269,6 +271,7 @@ public sealed class RemoteDragTests : IDisposable
     [InlineData("escape")]
     [InlineData("window")]
     [InlineData("playlist")]
+    [InlineData("page")] // the open playlist's, which takes them between its rows
     public async Task GivenUpTheHalfFileGoes(string how)
     {
         await Open();
@@ -279,12 +282,15 @@ public sealed class RemoteDragTests : IDisposable
         if (how == "escape") _window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         if (how == "window") await Move(new Point(700, 60));
         if (how == "playlist") await Move(At(Pinned("Set")));
+        if (how == "page") await Move(At(Row("Track 2"), 200) - new Point(0, 15));
         await LetGo();
         await Pump(() => HalfFiles.Length == 0);
         Assert.Empty(HalfFiles);
         Assert.Null(_shell.Dragged);
-        Assert.Equal(how == "playlist" ? ["Track 3"] : [], _adds);
-        Assert.Equal(how == "playlist" ? "Added to Set" : null, _shell.Toast?.Text);
+        var added = how is "playlist" or "page";
+        Assert.Equal(added ? ["Track 3"] : [], _adds);
+        Assert.Equal(how switch { "playlist" => [null], "page" => [1], _ => new List<int?>() }, _places);
+        Assert.Equal(added ? "Added to Set" : null, _shell.Toast?.Text);
         Assert.Empty(_dragged);
     }
 
@@ -300,7 +306,7 @@ public sealed class RemoteDragTests : IDisposable
         _server.Away = how == "away";
         _disk.Full = how == "full";
         _server.Cut = how == "cut";
-        if (how is "error" or "gone") _api.TrackFileInfo(_tracks[2].Id, Arg.Any<CancellationToken>()).Returns<TrackFileInfoDto>(_ => throw new CoralApiException(
+        if (how is "error" or "gone") _api.TrackFileNow(_tracks[2].Id, Arg.Any<CancellationToken>()).Returns<TrackFileInfoDto>(_ => throw new CoralApiException(
             new ApiError { Error = "x" }, how == "gone" ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.InternalServerError));
         Press("Track 3");
         await Move(Outside);
@@ -310,9 +316,9 @@ public sealed class RemoteDragTests : IDisposable
         await Idle(250);
         Assert.Null(Chip);
         Assert.NotNull(_shell.Dragged);
-        var asked = _api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ICoralApi.TrackFileInfo));
+        var asked = _api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ICoralApi.TrackFileNow));
         await Move(Outside + new Point(-9, 0));
-        Assert.Equal(asked, _api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ICoralApi.TrackFileInfo)));
+        Assert.Equal(asked, _api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ICoralApi.TrackFileNow)));
         if (how == "away") { await LetGo(); return; }
         await Move(At(Pinned("Set")));
         await LetGo();
@@ -345,6 +351,6 @@ public sealed class RemoteDragTests : IDisposable
         await Move(At(Pinned("Set")));
         await LetGo();
         Assert.Equal(["Track 3"], _adds);
-        await _api.DidNotReceiveWithAnyArgs().TrackFileInfo(default);
+        await _api.DidNotReceiveWithAnyArgs().TrackFileNow(default);
     }
 }

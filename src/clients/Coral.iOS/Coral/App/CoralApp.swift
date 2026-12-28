@@ -126,6 +126,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.queueNotice)
         }
+        .overlay(alignment: .bottom) { MixNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.mixNotice) }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
@@ -151,6 +152,7 @@ struct RootView: View {
         }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .background { LightingDriver() }
+        .background { PlayingMixWatch() }
         #if DEBUG
         .onAppear { MainThreadMeter.mark("first-frame") }
         .task(id: app.api == nil) { await debugAutoplay() }
@@ -200,8 +202,10 @@ struct TabStackView: View {
                         case .recentlyPlayed: RecentlyPlayedView()
                         case .recentlyAdded: RecentlyAddedView()
                         case .userPlaylist(let id): UserPlaylistView(id: id)
+                        case .mix(let id): MixPage(id: id)
                         case .albums: AlbumsLibraryPage()
                         case .artists: ArtistsLibraryPage()
+                        case .mixes: MixesPage()
                         case .labels: LabelsPage()
                         case .genres: GenresPage()
                         case .years: YearsPage()
@@ -250,12 +254,27 @@ private struct LightingDriver: View {
 
     var body: some View {
         let source = Source(tab: app.nav.tab, atRoot: app.nav.showsPlayingCover, nowPlayingOpen: app.nav.nowPlayingOpen,
-                            playing: app.api?.url(player.current?.artwork?.medium))
+                            playing: app.api?.url(player.showing?.artwork?.medium))
         Color.clear
             .onChange(of: source, initial: true) { _, s in
                 lighting.update(tab: s.tab, atRoot: s.atRoot, nowPlayingOpen: s.nowPlayingOpen, playing: s.playing)
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// Follows the playing mix while Coral looks for its tunes, with Coral in front and the server in reach. The mix's own page
+/// follows it itself. Coming back to Coral loads the list (`loadLibrary`). Its own view, so a new track re-evaluates only it.
+private struct PlayingMixWatch: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let id = player.current?.track.id ?? ""
+        let onItsPage = app.nav.path.last == .mix(id) && !app.nav.nowPlayingOpen && !app.nav.accountOpen
+        let on = app.tracklists.working(id) && !onItsPage && scenePhase == .active && !app.reachability.offline
+        Color.clear.accessibilityHidden(true).task(id: on ? id : nil) { if on { await app.tracklists.followPlaying(id) } }
     }
 }
 

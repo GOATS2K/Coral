@@ -5,7 +5,7 @@ import { useParams } from 'react-router'
 import { api, art, get, type Schemas, type Track } from '../api/client'
 import * as engine from '../player/engine'
 import { trackArtwork } from '../lib/albums'
-import { andList, totalLength } from '../lib/format'
+import { totalLength } from '../lib/format'
 import { useCoverStyle } from '../lib/hooks'
 import { trackMenu } from '../lib/menus'
 import { asNew, editTunes, findAgain, hideFound, hideOffer, loadTracklistText, makeTracklists, newTune, readTracklist, useMix, useMixes } from '../lib/mixes'
@@ -13,9 +13,12 @@ import { go } from '../lib/nav'
 import { albumsAtom, currentAtom, nowPlayingOpenAtom, pausedAtom, positionAtom } from '../state/atoms'
 import { openMenuAt, type MenuSpec } from '../state/menu'
 import { foundMixesAtom, foundText, knownTunes, maybeTunes, shownMixAtom, tuneArtist, tuneAt, tuneNowAtom, tuneStarts, tuneTitle, type Mix, type Tune } from '../state/tracklist'
+import { ArtistsLine } from './ArtistChooser'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
+import { AfterMix } from './NowPlaying'
+import { PanelTitles } from './PanelTitles'
 import { Page } from './Shell'
 import { EmptyLine, PageState, Spinner } from './States'
 import { TrackRow, TrackSubtitle } from './TrackRow'
@@ -203,7 +206,7 @@ function MixView({ mix }: { mix: Mix }) {
         <Cover artwork={cover} alt={`Cover of ${track.title}`} className="art" />
         <div className="meta">
           <h1>{track.title}</h1>
-          <span className="by">{andList((main.length ? main : track.artists).map((a) => a.name))}</span>
+          <ArtistsLine artists={main.length ? main : track.artists} />
           <span className="details num">{['Mix', clock(track.durationInSeconds), known + maybe > 0 && `${known} of ${tracks(tunes.length)} known`, maybe > 0 && `${maybe} maybe`].filter(Boolean).join(' · ')}</span>
           <div className="buttons">
             <button type="button" className="pill accent" onClick={() => here ? engine.toggle() : playFrom(track, 0)}>{here && !paused ? <I.Pause /> : <I.Play />}{here && !paused ? 'Pause' : 'Play'}</button>
@@ -267,7 +270,7 @@ function WorkCard({ icon, title, text, open, hide }: { icon: ReactNode; title: s
   )
 }
 
-/** Beside the player, in the place of Up next while a mix plays. It follows the mix. */
+/** Beside the player while a mix plays. It follows the mix, and its header switches to Up next. */
 export function MixPanel({ mix, style }: { mix: Mix; style: React.CSSProperties }) {
   const setOpen = useSetAtom(nowPlayingOpenAtom)
   const [view, setView] = useState<View>({ kind: 'list' })
@@ -281,10 +284,11 @@ export function MixPanel({ mix, style }: { mix: Mix; style: React.CSSProperties 
       <div className="np-wash" aria-hidden="true" />
       <div className="panel tl-panel">
         <div className="np-head">
-          <h2>Tracklist</h2>
+          <PanelTitles />
           <button className="ib" aria-label="Close the tracklist" onClick={() => setOpen(false)}><I.Close size={18} /></button>
         </div>
         <Rows mix={mix} show={setView} follow />
+        <AfterMix />
       </div>
       <Views mix={mix} view={view} setView={setView} />
     </aside>

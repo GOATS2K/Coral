@@ -18,9 +18,6 @@ struct AlbumView: View {
     /// nil while loading; empty when Coral hasn't analysed the album (the server answers 404).
     @State private var similar: [Album]?
     @State private var ordered: [Track] = []
-    /// The offset is observed only by the views that follow it; `scrolled` changes once per crossing.
-    @State private var pageScroll = SheetScroll()
-    @State private var scrolled = false
     @State private var reload = 0
     @State private var downloadSheet = false
 
@@ -38,44 +35,9 @@ struct AlbumView: View {
 
     var body: some View {
         let album = detail?.album ?? app.catalog.albumsById[id]
-        GeometryReader { geo in
-            let w = geo.size.width
-            let top = geo.safeAreaInsets.top
-            ZStack(alignment: .top) {
-                // The glow sits under the art (374) and rides up with the panel (-120).
-                OffsetReader(scroll: pageScroll) { y in Wash(glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 374 - y), page: true) }
-                    .ignoresSafeArea()
-                // The art sits under the top bar, so the bar never covers it.
-                // Offline, the original when the download kept it, else the medium cover cards have cached.
-                Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.reachability.offline), radius: 0)
-                    .frame(width: w, height: w)
-                    .clipped()
-                    // The glass slides over the art; the art darkens as it is covered.
-                    .overlay(OffsetReader(scroll: pageScroll) { y in ArtCover(progress: max(0, y / w)) })
-                    .padding(.top, PageBar<AnyView>.height)
-                    .accessibilityLabel(album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "")
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        Color.clear.frame(height: PageBar<AnyView>.height + w)
-                        panel(album)
-                            .frame(maxWidth: .infinity, minHeight: geo.size.height - PageBar<AnyView>.height, alignment: .top)
-                            .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
-                    }
-                    .pinnedAtTop()
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
-                    pageScroll.y = max(0, v)
-                    // Frosted once the panel reaches the bar.
-                    let s = v > w - 8
-                    if s != scrolled { scrolled = s }
-                }
-                PageBar(back: app.backTitle(.album(id), in: section), title: scrolled ? album?.name : nil, frosted: scrolled, menu: { menu(album) })
-                    .overlay { if !scrolled { OfflinePill() } }
-            }
-            .animation(.easeOut(duration: 0.18), value: scrolled)
-        }
-        .overlay(alignment: .bottom) { BottomScrim() }
-        .toolbar(.hidden, for: .navigationBar)
+        CoverPage(cover: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.reachability.offline),
+                  coverLabel: album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "",
+                  back: app.backTitle(.album(id), in: section), title: album?.name) { panel(album) } menu: { menu(album) }
         .sheet(isPresented: $downloadSheet) {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
@@ -132,7 +94,7 @@ struct AlbumView: View {
                 // Under each other when large text leaves no room for one row.
                 ViewThatFits(in: .horizontal) {
                     HStack {
-                        playShuffle(album)
+                        playShuffle(album, stacked: false)
                         Spacer(minLength: 8)
                         downloadCircle(album)
                     }
@@ -159,7 +121,7 @@ struct AlbumView: View {
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
     }
 
-    private func playShuffle(_ album: Album, stacked: Bool = false) -> some View {
+    private func playShuffle(_ album: Album, stacked: Bool) -> some View {
         // Offline and not downloaded: nothing of it to play until the server is back.
         PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) }, stacked: stacked)
             .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)

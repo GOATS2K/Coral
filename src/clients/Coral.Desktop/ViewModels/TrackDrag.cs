@@ -9,6 +9,9 @@ namespace Coral.Desktop.ViewModels;
 /// <param name="Ids">The tracks' ids; empty ones for rows of the Tracks page that are not loaded. Null: one track, not named.</param>
 public sealed record DraggedTracks(string Text, Uri? Cover, Func<Task<IReadOnlyList<SimpleTrackDto>>> Tracks, IReadOnlyList<Guid>? Ids = null)
 {
+    /// <summary>The playlist whose rows they are: its own page doesn't take them again.</summary>
+    public Guid? From { get; init; }
+
     public int Count => Ids?.Count ?? 1;
 
     /// <summary>Whether both have the same tracks. Rows that are not loaded can be any track.</summary>
@@ -32,11 +35,23 @@ public sealed partial class ShellViewModel
     public DraggedTracks DragOf(TrackRowViewModel row)
     {
         List<Guid> ids = row.Picked ? PickedRows.Select(r => r.Track.Id).ToList() : [row.Track.Id];
-        return new(ids.Count > 1 ? ModelExtensions.Count(ids.Count, "track") : row.Track.Title, AlbumArt(row.Track.Album.Id), () => TracksToDrag(row), ids);
+        return new(ids.Count > 1 ? ModelExtensions.Count(ids.Count, "track") : row.Track.Title, AlbumArt(row.Track.Album.Id), () => TracksToDrag(row), ids)
+        {
+            From = row.PlaylistId,
+        };
     }
 
     public DraggedTracks DragOf(SimpleTrackDto track) =>
         new(track.Title, AlbumArt(track.Album.Id), () => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([track]), [track.Id]);
+
+    /// <summary>Whether the open playlist's page takes the dragged tracks.</summary>
+    public bool PageTakes(DraggedTracks dragged) => !Offline && CurrentPage is PlaylistPageViewModel { ShowContent: true } page && page.Id != dragged.From;
+
+    /// <summary>The tracks were let go on the open playlist's page, at this place of its list.</summary>
+    public void DropOnPage(int position, DraggedTracks dragged)
+    {
+        if (PageTakes(dragged) && CurrentPage is PlaylistPageViewModel page) AddToPlaylist(page.Id, page.Title, dragged.Tracks, position).Forget();
+    }
 
     /// <summary>The tracks were let go on a sidebar row: a playlist takes them. Favourites and Recently played (null) don't, and say so.</summary>
     public void DropOn(SidebarPlaylist? playlist, DraggedTracks dragged)

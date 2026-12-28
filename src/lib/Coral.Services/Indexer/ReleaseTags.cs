@@ -30,6 +30,10 @@ public record ReleaseTags(string? Label, string? CatalogNumber, string? Upc, str
         Upc: ParseUpc(Field(track, UpcNames)),
         Date: ParseDate(AtlFile.DateText(track), groupYear));
 
+    /// <summary>The ISRC. ATL leaves the one most programs write in an M4A ("----:com.apple.iTunes:ISRC") in AdditionalFields.</summary>
+    public static string? Isrc(ATL.Track track) =>
+        TextSanitizer.SanitizeForUtf8(string.IsNullOrWhiteSpace(track.ISRC) ? Field(track, ["ISRC"]) : track.ISRC);
+
     /// <summary>A track number above <see cref="MaxTrackNumber"/> counts as none.</summary>
     public static int? TrackNumber(int? number) => number > MaxTrackNumber ? null : number;
 

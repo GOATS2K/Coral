@@ -25,33 +25,41 @@ import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
 import { clearPick, PickList } from '../lib/picking'
+import { entriesOf, rowsOf } from '../lib/playlistOrder'
+import { movingEntryAtom } from '../state/trackDrag'
 import { GoneRow, type GoneTrack } from '../ui/GoneRow'
+import { DropLine, usePlaylistDrop } from '../ui/TrackDrag'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
-function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone = [], goneMenu: menuForGone }: {
+function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone = [], goneMenu: menuForGone, entryIds }: {
   tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[]; menuFor?: (t: Track, i: number) => MenuSpec
   onPlay?: (i: number) => void
   /** Each track's place in the stored list, which can have gaps. The greyed rows go between them, with their menu. */
   positions?: number[]; gone?: GoneTrack[]; goneMenu?: (t: GoneTrack) => MenuSpec
+  /** The playlist's entries: its rows can move. */
+  entryIds?: string[]
 }) {
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
   const queue = all ?? tracks
+  const moving = useAtomValue(movingEntryAtom)
   const here = playing?.kind === context.kind && playing.id === context.id
   const rows = tracks.map((t, i) => (
-    <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
+    <TrackRow key={entryIds?.[i] ?? `${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
+      reorders={!!entryIds} className={moving && moving === entryIds?.[i] ? 'moving' : ''}
       onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
   ))
   // Lowest position first: after the tracks before it and the greyed rows already in.
   if (menuForGone) gone.forEach((g, i) => rows.splice(positions.filter((p) => p < g.position).length + i, 0, <GoneRow key={g.id} track={g} menu={() => menuForGone(g)} />))
   return (
     <PickList.Provider value={tracks}>
-    <div role="list" className="tracks">
+    <div role="list" className={`tracks${context.kind === 'playlist' ? ' own-rows' : ''}`}>
       {rows}
+      {context.kind === 'playlist' && <DropLine count={rows.length} />}
     </div>
     </PickList.Provider>
   )
@@ -67,15 +75,16 @@ export function Playlist() {
   const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
+  const drop = usePlaylistDrop({ id, name: p?.name ?? '' }, p && rowsOf(p).map((r) => r.id))
   if (!p) return <Page title="Playlist" wash="plain"><PageState load={playlist} title="Playlist" label="Loading playlist" /></Page>
-  const entries = [...p.tracks].sort((a, b) => a.position - b.position)
+  const entries = entriesOf(p)
   const tracks = entries.map((x) => x.track)
   const { gone } = p
   const seconds = gone.reduce((n, t) => n + t.durationInSeconds, p.durationInSeconds)
   const here = context?.kind === 'playlist' && context.id === p.id
   if (!tracks.length && !gone.length) return <EmptyPlaylist p={p} />
   return (
-    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style}>
+    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style} drop={drop}>
       <div className="hero top">
         {tracks.length ? <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div> : <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>}
         <div className="meta">
@@ -86,7 +95,7 @@ export function Playlist() {
             onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
         </div>
       </div>
-      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} positions={entries.map((x) => x.position)} gone={gone} goneMenu={(t) => goneMenu(t, p.id)}
+      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} positions={entries.map((x) => x.position)} entryIds={entries.map((x) => x.id)} gone={gone} goneMenu={(t) => goneMenu(t, p.id)}
         menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id } })} />
       {tracks.length > 0 && <PlaylistMoreLikeThis playlist={p} trackCount={tracks.length} />}
     </Page>
@@ -177,7 +186,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
         })}
       </div>
       </PickList.Provider>
-      {list.length > n && <button className="pill text showmore" onClick={() => setN(n + recsMore)}>Show more</button>}
+      {list.length > n && <button className="link showmore" onClick={() => setN(n + recsMore)}>Show more</button>}
     </section>
   )
 }
@@ -192,8 +201,9 @@ function addMusic() {
 /** An empty playlist: the note tile on the coral wash, + Add music, and the ··· circle. */
 function EmptyPlaylist({ p }: { p: Playlist }) {
   const style = useCoverStyle(undefined)
+  const drop = usePlaylistDrop(p)
   return (
-    <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style}>
+    <Page title={p.name} narrowTitle="" wash="plain" washHeight={640} style={style} drop={drop}>
       <div className="hero top">
         <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>
         <div className="meta">

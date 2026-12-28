@@ -39,6 +39,7 @@ final class AppModel {
     func design(artists: [LibraryArtist]) { catalog.design(artists: artists) }
     func design(albums: [Album]) { catalog.design(albums: albums) }
     func design(role: Components.Schemas.UserRole) { self.role = role }
+    func design(username: String) { self.username = username }
     #endif
 
     /// What is on screen: the tab, the stacks, and the sheets and notices over everything.
@@ -71,6 +72,9 @@ final class AppModel {
     let playlists: Playlists
     /// The Tracks page's list and the library's count, loaded when first needed.
     let library = LibraryTracks()
+    /// The Library tab's Mixes.
+    let mixes: Mixes
+    let tracklists: Tracklists
     /// The server's scans, for a library that is empty or fills up.
     @ObservationIgnored private(set) lazy var firstScan = FirstScan(
         isEmpty: { [weak self] in self?.catalog.albums.isEmpty ?? true },
@@ -110,12 +114,14 @@ final class AppModel {
         case .artist(_, let name): name
         case .discography: "Discography"
         case .playlist: "Favourites"
+        case .mix(let id): tracklists.track(id)?.title ?? "Tracklist"
         case .tracks: "Tracks"
         case .recentlyPlayed: "Recently played"
         case .recentlyAdded: "Recently added"
         case .userPlaylist(let id): playlists.list?.first { $0.id == id }?.name ?? "Playlist"
         case .albums: "Albums"
         case .artists: "Artists"
+        case .mixes: "Mixes"
         case .labels: "Labels"
         case .genres: "Genres"
         case .years: "Years"
@@ -144,6 +150,8 @@ final class AppModel {
         catalog = Catalog(listening: listening, store: store)
         playlists = Playlists(store: store)
         offlineLibrary = OfflineLibrary(store: store)
+        mixes = Mixes(store: store)
+        tracklists = Tracklists(store: store)
         // After the -uitest-reset clear below is sent, and on every way out of init.
         defer { restore() }
         self.downloads.app = self
@@ -162,6 +170,8 @@ final class AppModel {
         analysisNotice.app = self
         playlists.app = self
         library.app = self
+        mixes.app = self
+        tracklists.app = self
         trackShuffle.app = self
         groupPlay.app = self
         offlineLibrary.app = self
@@ -247,6 +257,8 @@ final class AppModel {
                 offlineLibrary.apply(details: l.details, pinned: l.pinned)
                 playlists.apply(list: l.playlists, favourites: l.favourites, details: l.playlistDetails)
                 recommendations.apply(saved: l.hidden)
+                mixes.apply(saved: l.mixes)
+                tracklists.apply(saved: l.tracklists)
             } else {
                 // The covers stay on the phone after a sign-out, and so does their list.
                 offlineLibrary.apply(details: [:], pinned: l.pinned)
@@ -389,6 +401,8 @@ final class AppModel {
     func forgetLibrary() {
         playlists.reset()
         offlineLibrary.reset()
+        mixes.reset()
+        tracklists.reset()
         catalog.forget()
     }
 
@@ -439,6 +453,8 @@ final class AppModel {
         guard loaded else { return false }
         Task { await offlineLibrary.sync() }
         Task { await recommendations.load() }
+        Task { await mixes.load() }
+        Task { await tracklists.loadList() }
         listeningRestore.run()
         return true
     }

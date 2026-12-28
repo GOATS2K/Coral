@@ -162,6 +162,86 @@ final class PauseWhileLoadingTests: XCTestCase {
         XCTAssertEqual(links.asked, 3)
     }
 
+    // MARK: A seek while the track loads
+
+    /// It plays from `start`: the first positions after the load are there.
+    private func assertPlays(from start: Double, line: UInt = #line) async {
+        await assertPlays(line: line)
+        XCTAssertEqual(player.position, start, accuracy: 2, line: line)
+        XCTAssertNil(player.startsAt, line: line)
+    }
+
+    func testAStartInsideTheTrack() async {
+        player.play(tracks: [PlayerNowPlayingTests.track(1)], position: 30, from: "Test")
+        await eventually("no link asked for") { links.asked == 1 }
+        linkComes()
+        await assertPlays(from: 30)
+    }
+
+    func testASeekBeforeTheLinkComes() async {
+        await tapTrack()
+        player.seek(to: 20)
+        player.seek(to: 40)
+        XCTAssertEqual(player.position, 40)
+        linkComes()
+        await assertPlays(from: 40)
+        XCTAssertEqual(links.asked, 1)
+    }
+
+    func testASeekBetweenTheLinkAndTheFile() async {
+        await tapTrack()
+        linkComes()
+        // Seeks in the moment mpv got the link: its answer that the file is there comes later.
+        let end = Date().addingTimeInterval(15)
+        while player.loaded.isEmpty, Date() < end { await Task.yield() }
+        XCTAssertNotNil(player.startsAt, "the file isn't there yet")
+        player.seek(to: 40)
+        await assertPlays(from: 40)
+    }
+
+    func testASeekWhileTheServerIsGone() async {
+        // By the retry, and by Play.
+        for pressPlay in [false, true] {
+            if pressPlay { player.retryDelay = .milliseconds(800) }
+            await tapTrack()
+            let asked = links.asked
+            links.answer(.failure(APIError.unreachable))
+            await eventually("no error") { player.error != nil }
+            player.seek(to: 40)
+            if pressPlay { player.setPaused(false) }
+            await eventually("not tried again") { links.asked == asked + 1 }
+            XCTAssertEqual(player.position, 40)
+            linkComes()
+            await assertPlays(from: 40)
+        }
+    }
+
+    /// Play on: a tune tapped on another device comes as PlayTracks, and Seek right after it.
+    func testAnotherDevicesSeekRightAfterItsTrack() async {
+        let remote = RemoteControl(player: player)
+        var play = HubCommand(kind: .PlayTracks, trackIds: ["t1"], startIndex: 0)
+        play.tracks = [PlayerNowPlayingTests.track(1)]
+        remote.execute(play)
+        remote.execute(HubCommand(kind: .Seek, positionMs: 40_000))
+        await eventually("no link asked for") { links.asked == 1 }
+        linkComes()
+        await assertPlays(from: 40)
+    }
+
+    /// The mix ended, and a tap on a tune starts it there.
+    func testASeekAfterTheEnd() async {
+        await tapTrack()
+        linkComes()
+        await assertPlays()
+        player.seek(to: 59.5)
+        await eventually("not at the end") { player.idle && player.paused }
+        player.seek(to: 20)
+        player.setPaused(false)
+        await eventually("no link asked for") { links.asked == 2 }
+        linkComes()
+        await assertPlays(from: 20)
+    }
+
     /// The headphones' and Control Center's toggle is the same command as the lock screen's.
     func testTheLockScreensPause() async throws {
         for command in [LockScreenCommand.pause, .toggle] {
@@ -221,5 +301,18 @@ final class PauseWhileLoadingTests: XCTestCase {
         assertPaused()
         linkComes()
         try await assertLoadedAndSilent()
+    }
+
+    /// Task 561: the queue moves the loading track. mpv gets the track that follows its new place.
+    func testAReorderWhileTheLinkLoads() async {
+        let items = (1...3).map { QueueItem(track: LocalFallbackTests.track($0), artwork: nil) }
+        player.play(items, at: 2, from: "Test")
+        await eventually("the link was asked for") { links.asked == 1 }
+        player.editQueue { $0 = [items[2], items[0], items[1]] }
+        links.answer(.success(file))
+        await eventually("the next link was asked for") { links.asked == 2 }
+        links.answer(.success(file))
+        await eventually("the next track is ready") { player.loaded == [0, 1] }
+        XCTAssertEqual(player.current?.id, items[2].id)
     }
 }

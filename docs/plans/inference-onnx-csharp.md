@@ -95,7 +95,7 @@ concurrency limit; the pool never holds more workers than that.
 ### ONNX Runtime settings
 
 One `InferenceSession` per process, shared by all workers (`Run` is thread-safe). `IntraOpNumThreads = 1`
-(parallelism comes from workers), `ORT_ENABLE_ALL`, batch 16 (as fast as 64, much less activation memory).
+(parallelism comes from workers), `ORT_ENABLE_ALL`, batch 4 for EffNet and 1 for MusiCNN on the CPU (as fast as 16 and 12, much less activation memory).
 Memory arena: a setting, `Inference:CpuMemoryArena` (default off). With it on, ONNX Runtime kept ~1.1 GB
 committed after a 10-worker run; off, 70–80 MB, with no measurable slowdown in that run. The default is settled by
 the full library re-scan in phase 2.

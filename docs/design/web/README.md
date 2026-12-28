@@ -85,6 +85,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
 - **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
+- **Mixes row:** under Artists, with the waveform glyph. It opens the Mixes page. Without the sidebar, the Playlists page has a Mixes tile beside its Tracks tile.
 - Active nav row: the Tile fill (`.08` dark, `rgba(17,24,33,.07)` light) with brand text (`#FF8A7F` dark, `#7C403C` light). Hover is the Row hover fill.
 - **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists. A lit pinned row has the Tile fill, and its name keeps the text colour.
 - While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph).
@@ -330,10 +331,11 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Numbers restart per disc, from each track's own track number. Play order is disc, then track (the server's `sortIndex`).
   - Narrow (<768): the same header, inside the list, scrolling with it. It is never sticky.
 - **Two columns:** the artist page's "Your most played" has two columns of rows with art, column gap 48, the album name as the second line.
-- **Dragging tracks** (mouse or pen; touch never starts a drag): a track row, or the player bar's title and cover, dragged onto a playlist in the sidebar joins it at the end, with Add to playlist's toast and Undo. A row that is one of the picked ones takes them all, in list order. While a mix plays the player bar gives the mix; a mix's rows give their own track.
+- **Dragging tracks** (mouse or pen; touch never starts a drag): a track row, or the player bar's title and cover, dragged onto a playlist in the sidebar joins it at the end (on the open playlist's page also in between), with Add to playlist's toast and Undo. A row that is one of the picked ones takes them all, in list order. While a mix plays the player bar gives the mix; a mix's rows give their own track.
   - In the hand: a 44px chip, 12 right of and below the pointer: padding 0 16 0 8, r12, at most 280 wide, a 30px cover (r4), 12, then the title 13/600 with "…", or "4 tracks". Web: the Dialog fill with the menu edge, drawn by the browser. Desktop: the menu surface.
   - Desktop: the chip hides while the pointer is outside the window.
   - The playlist under the pointer: the Tile fill and an inset 2px accent ring. Letting go anywhere else, or Esc, changes nothing.
+  - **The open playlist's page** takes them too. In its list the reorder's drop line marks the gap nearest the pointer, and they go in there. Anywhere else on the page (the header, More like this) the line is at the end, and they go there. It scrolls near its top and bottom. It doesn't take its own rows again, and offline it takes nothing.
   - Favourites and Recently played go to .4 during a drag. Letting go on one shows the toast "Tracks can only go to playlists."
   - Offline the playlists go to .4 too and take nothing. Over any of these rows the toast says why: "You’re offline" / "You can change playlists when you’re back online." on desktop, "Can’t reach the server." on the web.
   - A long list scrolls within 40px of its top and bottom.
@@ -404,7 +406,7 @@ A right column on mouse layouts, 360px until its edge is dragged (see Bar widths
   - Rows use the Queue row menu: Remove from queue, Go to album, and Play next moves the item.
 - **More like this** (17/22) with the ∞ autoplay toggle and its tracks. The header has 16 above and 4 below, padding 0 12. The ∞ toggle is 32px.
   - A clicked track plays from More like this and never joins the queue.
-  - 10 rows, then the "Show more" pill (+10, up to 90). It is the playlist page's Show more pill.
+  - 10 rows, then the "Show more" link (+10, up to 90). It is the playlist page's Show more.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
 - **Empty lines** (15/20 secondary, padding 4 12, at the rows' left edge):
   - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
@@ -542,7 +544,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Segment pills** (search scopes, Favourites, the artist page's types): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
 - **Segmented control** (Appearance): a group with padding 2, gap 2, full radius, the Pill fill. Each segment is 30 tall, padding 0 12, full radius, 13/600. The selected one uses the Selected segment colours.
 - **Grid/list switch:** a group with padding 2, gap 2, full radius, the Row hover fill. Each button is 32px. The selected one has the Pill fill with the glass pill edge and a text-colour glyph. The other has a secondary glyph. The sort button is 36px with the glyph in the text colour.
-- **Show more:** a 40px pill in the Pill fill with the glass pill edge, padding 0 24, 15/600, left-aligned, 8 under the rows.
+- **Show more:** a link as See all (15/20, 600, text colour; on the web underlined on hover), left-aligned, 8 under the rows, with 8 above and below the text to click.
 
 ### Cover tile (no cover and loading)
 
@@ -732,6 +734,7 @@ The Discography page is gone: its old address opens the artist page.
 - **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. On phones the pills scroll sideways. Desktop keeps the sort and the switch in the top bar, and the pills above the types. Once the pills scroll under the top bar, a 56px pill bar (the ground and a hairline) with the same pills stays under it, and the small bar goes under the pill bar.
 - **A pick keeps the bar in place:** a pill, See all, the sort or the view while the bar is stuck scrolls the page so the bar stays where it is, over the start of the new list.
 - **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order. Pills: All, then one per type the artist has, segment pill style. A type with no releases gets no pill and no section. Compilations the artist is on go under Appears in, mini albums under EPs. Fewer than 2 types: no pills. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release. A picked type shows only its releases, without a heading. The active pill again does nothing.
+- **Mixes** come last, with a pill: the artist's tracks that are in Mixes, as the Mixes page's rows (list) or as covers with the length under the title (grid). The sort orders them too. A release with nothing but mixes shows only there; it stays on the Albums page. A cover opens the tracklist, or the album without one.
 - **List (the default):** one line per release, then all its tracks. Releases and types are 72 apart (phones 48).
   - The line: the 128px cover (phones 88), r8. Beside it, 20 apart: the title, 28/36 700 (phones 20/26), its top at the cover's top edge; under it the line, 13/18 secondary, "2015 · 26 tracks · 2 h 12 min". At the cover's bottom edge, the icons: Play (a 36px glass circle), Shuffle, heart and ···, 36px each, secondary, 4 apart. A hairline 16 below the cover.
   - Phones leave out the icons and show a 44px glass Play circle at the right of the line, under the thumb. A tap on the cover or title opens the album.
@@ -759,7 +762,7 @@ The Discography page is gone: its old address opens the artist page.
   - Keyboard: Alt+↑ and Alt+↓ move the focused row one place. Focus stays on it. The row's description ends with "Move: Alt+Up or Alt+Down."
   - The new order shows at once, then saves. The move names the entry, so a track that is there twice moves the right copy. A failed save puts back the server's order, with the toast "Couldn’t move <title>".
   - Offline (desktop): the glyph shows at .4. A drag or Alt+↑/↓ moves nothing and shows "You’re offline" / "You can change playlists when you’re back online."
-  - The queue keeps its order. More like this rows never reorder.
+  - The queue follows the new order when it was started from this playlist, and the playing track goes on. Web: also when another device plays it (not with shuffle on). More like this rows never reorder.
 - **A track that is gone** (its music folder was removed or its drive is unplugged), here and in Favourites: its row stays in its place at .4, with the empty cover tile, the title, the artist and the length. The tooltip, a tap and a click on desktop say "The music folder this track belongs to is gone.", or "This track’s file is gone." when only its file is.
   - It never plays: Play, Shuffle and Next take the other tracks. It can’t be picked. Its menu has "Remove from playlist" alone, in Favourites "Remove from favourites".
   - The details line counts every row. With only such rows Play and Shuffle are off, the header has the note tile and the coral wash, and More like this is hidden.
@@ -773,7 +776,7 @@ The Discography page is gone: its old address opens the artist page.
   - Refresh loads a new list. ✓ rows go and the list is back to 10 rows.
   - A track hidden from recommendations leaves the list at once.
   - The + glyph is 16px. The added circle is the Accent fill with an on-accent ✓ (`#10141A` dark, white light). Hovered rows get the Row hover fill.
-  - 10 rows, then the Show more pill (+50, until every track that fits the playlist is there).
+  - 10 rows, then the Show more link (+50, until every track that fits the playlist is there).
   - Empty: "Coral hasn’t analysed these tracks yet." (15/20 secondary).
 - **New playlist:** opened from Playlists' "New playlist" pill and from Add to playlist › New playlist. A 72px tile (r8, the Tile fill, the note glyph in the secondary colour, 16 from the field) sits next to the "Playlist name" field. Create stays disabled until the name has text. Opened from Add to playlist, the track goes into the new playlist and the toast reads "Added to <name>". After Create from the Playlists page, open the new playlist.
 - **Rename:** the same dialog, titled "Rename playlist", with the 72px mosaic (36px quarters), the field prefilled and all of it selected, and Save.
@@ -781,7 +784,7 @@ The Discography page is gone: its old address opens the artist page.
 
 ### Playlists
 
-- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile.
+- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile, and a Mixes tile after it.
 - Tile: 80 tall, padding 0 16, gap 16, r12, the Pill fill with the glass pill edge. A 48px icon tile (r8), the name 17/22 600, a 13px secondary line, and a chevron in the secondary colour at the right.
   - Favourites: a `#FF6B5E` tile with a white heart. Line: "86 tracks · 14 albums · 9 artists".
   - Recently played: a Tile-fill tile, no second line.
@@ -824,10 +827,18 @@ The Discography page is gone: its old address opens the artist page.
 - **Clear** empties Up next only. The page then shows the playing track and the Up next empty line.
 - Once the last track ends with autoplay off, the player bar stays, paused on that track.
 
+### Mixes
+
+The tracks the server counts as mixes: 30 minutes or longer, and what the user added.
+- The h1 and "363 mixes" (13, as on Tracks). Then "Find in mixes" (title, artist and album) at the left, and the pills All and With a tracklist at the right (phones: under the field).
+- **Sort:** Recently added (the default), Longest, Title, Artist. Recently added is the album's date, as on Albums.
+- **Rows:** the 52px cover row. After the artist: "38 of 41 tracks known", which opens the tracklist, "Finding the tracks" while Coral looks, "No tracks found", or "Make a tracklist". A long artist is cut, never what follows it.
+- **Track menus** have Remove from Mixes for a track in Mixes, and Add to Mixes for another one over 15 minutes. The toast has Undo.
+
 ### Mix page
 
 A long track can have a tracklist. Its page is like the album page: `/mixes/<track>` on the web.
-- **Header:** the cover, the title and the artist as on an album. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
+- **Header:** the cover, the title and the artist as on an album; the artist opens the artist page. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
 - **Rows:** the 52px row with the start time first (64 wide, 13px secondary, tabular), a 40px cover, the title and artist, then key and BPM when they are on. A click on the time edits it: Enter saves, Esc leaves, the arrows move it by a second, with Shift by ten.
   - "ID - ID" stands for a tune nobody knows, in the secondary colour, with no cover.
   - "w/" stands in place of the time for a tune played over the one before.
@@ -837,7 +848,7 @@ A long track can have a tracklist. Its page is like the album page: `/mixes/<tra
 - **Nothing found:** one "ID - ID" row and an empty line under it.
 - **Dialogs** (Choose track, Change track, Import, Export): 720 wide, at most 760 tall and 32 clear of the window's top and bottom.
 - **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
-- **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
+- **Tracklist panel:** the panel beside the player, while a mix with lines plays. Its header has two titles, "Tracklist" and "Up next" (22/28 700, 16 between them; 17 when the panel is narrower than 340). The one that shows has the text colour, the other is at .5, and .8 on hover. A mix starts with Tracklist. Up next stays once picked, until the mix ends. Below the last line, "After this mix" (17/22, 24 above, 4 below) has the next queued track; nothing queued, no heading. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
 - **Offer** on the album page: a card in the look of "Can’t reach the server" with the sparkle glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more. "This looks like a mix. Coral can detect the tracks if they are in your library."
   - **While Coral looks**, the same card stays with the spinner in place of the glyph, "Go to tracklist" and no ×: "Finding the tracks in this mix. This can take a few minutes. Coral can only find tracks that are in your library." It also says "Waiting for another mix to finish." or "Coral is still learning your library." Several mixes on an album: one card with their number and no button.
     - After the first 5 minutes of the mix the card counts, with the spinner: "12 tracks found so far. 45% of the mix searched." (one mix only). The tracklist's page says the same.

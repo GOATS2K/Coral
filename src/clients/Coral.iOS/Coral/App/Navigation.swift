@@ -27,13 +27,15 @@ final class Navigation {
     var toast: Toast?
     /// An album or playlist page's art is behind the status bar (see HeroStatusBar).
     var heroStatusBar = false
-    var queueNotice: QueueNotice?
+    /// Only one of these two is open: a new one closes the other.
+    var queueNotice: QueueNotice? { didSet { if queueNotice != nil { mixNotice = nil } } }
+    var mixNotice: MixNotice? { didSet { if mixNotice != nil { queueNotice = nil } } }
     /// The offline info sheet is open.
     var offlineInfo = false
     /// New playlist and Add to playlist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
-    /// Track details (key, BPM, mood), from a track menu or Now playing's More options.
+    /// Track details (key, BPM, mood, file), from a track menu or Now playing's More options.
     var trackDetails: Track?
     /// A track's Download when New downloads is Ask: the quality sheet.
     var downloadTrack: Track?
@@ -44,7 +46,7 @@ final class Navigation {
     /// Each tab's navigation stack, search's too. The dictionary never changes, only the stacks in it.
     let stacks: [Section: TabPath] = Dictionary(uniqueKeysWithValues: Section.allCases.map { ($0, TabPath()) })
     init() {
-        // The Library tab opens where the user was, also after a new launch: Albums, Artists, Tracks, Labels, Genres or Years.
+        // The Library tab opens where the user was, also after a new launch: Albums, Artists, Tracks, Mixes, Labels, Genres or Years.
         let library = stacks[.library]!
         if let r = UserDefaults.standard.string(forKey: "libraryPage").flatMap(Route.init(remembered:)) { library.routes = [r] }
         library.kept = { UserDefaults.standard.set($0?.remembered, forKey: "libraryPage") }
@@ -72,7 +74,7 @@ final class Navigation {
         tab = .home
         accountOpen = false; settingsOpensDownloads = false; settingsOpensFolders = false; nowPlayingOpen = false; offlineInfo = false
         newPlaylist = nil; addToPlaylist = nil; trackDetails = nil; downloadTrack = nil
-        toast = nil; queueNotice = nil
+        toast = nil; queueNotice = nil; mixNotice = nil
         heroStatusBar = false
     }
 }
@@ -87,20 +89,22 @@ enum Route: Hashable {
     case recentlyAdded
     /// One of the user's playlists.
     case userPlaylist(String)
+    /// A mix's tracklist, by its track.
+    case mix(String)
     // The Library tab's pages.
-    case albums, artists, labels, genres, years, downloaded
+    case albums, artists, mixes, labels, genres, years, downloaded
     /// A label, genre or year, or the compilations, with its name.
     case group(GroupKey, String)
 
     /// A page of the Library tab in the tab's own colours, with no cover of its own.
     var isLibraryPage: Bool {
         switch self {
-        case .albums, .artists, .labels, .genres, .years, .downloaded, .group: true
+        case .albums, .artists, .mixes, .labels, .genres, .years, .downloaded, .group: true
         default: false
         }
     }
 
-    private static let rememberedPages: [String: Route] = ["albums": .albums, "artists": .artists, "tracks": .tracks, "labels": .labels, "genres": .genres, "years": .years]
+    private static let rememberedPages: [String: Route] = ["albums": .albums, "artists": .artists, "tracks": .tracks, "mixes": .mixes, "labels": .labels, "genres": .genres, "years": .years]
     /// The Library pages the tab reopens after a launch.
     init?(remembered: String) {
         guard let r = Self.rememberedPages[remembered] else { return nil }

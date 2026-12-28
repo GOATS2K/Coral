@@ -10,9 +10,16 @@ name: server-image
 # tags: :latest and :sha-<short>. Only main pushes, so unmerged code never becomes latest. The build cache is in the
 # same package as :cache-amd64 and :cache-arm64 (registry caches: no 10 GB limit, unlike the Actions cache).
 #
-# The Release workflow calls it on a tag, with Coral's Last.fm key: then the tags are :<version> and :release. The key
+# The Release workflow calls it on a tag, with Coral's Last.fm key: then the tag is :<version>, and that workflow points
+# :release at it when it publishes. The key
 # comes in as Docker build secrets, so no layer history and no build argument has it. That run writes no build cache:
 # the cache is public, and main's image must not get the key from it.
+#
+# ffmpeg and ffprobe are Coral's own, the verified Linux build of libmpv.yml. It is cached by a hash of
+# src/tools/libmpv-build, so a run with no change there compiles nothing. On a tag, the Release run already has it.
+#
+# Each image is checked (check-image.sh) before it gets a tag. A pull request that changes how the image is made builds
+# and checks it too, and pushes nothing.
 on:
   workflow_call:
     inputs:
@@ -38,12 +45,29 @@ on:
       - 'VERSION'
       - 'Directory.Build.props'
       - 'Directory.Build.targets'
+      - 'src/tools/libmpv-build/**'
+      - 'src/tools/licenses/**'
       - '.github/workflows/server-image.yml'
+      - '.github/workflows/libmpv.yml'
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'src/tools/libmpv-build/**'
+      - 'src/tools/licenses/**'
+      - 'src/server/Coral.Api/Packaging/**'
+      - '.github/workflows/server-image.yml'
+      - '.github/workflows/libmpv.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
+
+# A new commit on a pull request stops its older run. Every other run has a group of its own, so nothing stops or queues
+# a run of main or a release.
+concurrency:
+  group: server-image-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/goats2k/coral
@@ -52,20 +76,46 @@ env:
   LICENSES: Apache-2.0
 
 jobs:
+  # The same call as the Release workflow's libmpv-linux job, which has run before this on a tag. A run can't upload an
+  # artifact twice.
+  libmpv:
+    if: ${{ !inputs.release }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/libmpv.yml
+    with:
+      platform: linux
+
   build:
+    needs: libmpv
+    if: ${{ !cancelled() && (needs.libmpv.result == 'success' || inputs.release) }}
     strategy:
       matrix:
         include:
-          - { platform: linux/amd64, runner: ubuntu-24.04, arch: amd64 }
-          - { platform: linux/arm64, runner: ubuntu-24.04-arm, arch: arm64 }
+          - { platform: linux/amd64, runner: ubuntu-24.04, arch: amd64, rid: linux-x64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, arch: arm64, rid: linux-arm64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A pull request's merge commit and its parents, for the changed files.
+          fetch-depth: 2
+          # The job's token can push the image, and the scripts the job runs come from the branch: keep it out of .git.
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: ${{ runner.temp }}/libmpv
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-media-linux
+          path: ${{ runner.temp }}/test-media
       # Settings › About shows the commit and its date; the Docker build has no .git, so they go in as build args.
       - id: commit
         run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -80,6 +130,8 @@ jobs:
           file: Dockerfile
           platforms: ${{ matrix.platform }}
           pull: true
+          # In place of the Dockerfile's programs stage, which would compile them.
+          build-contexts: programs=${{ runner.temp }}/libmpv/programs
           build-args: |
             CORAL_COMMIT=${{ github.sha }}
             CORAL_COMMIT_DATE=${{ steps.commit.outputs.date }}
@@ -93,15 +145,46 @@ jobs:
             org.opencontainers.image.description=${{ env.DESCRIPTION }}
             org.opencontainers.image.licenses=${{ env.LICENSES }}
             org.opencontainers.image.revision=${{ github.sha }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
+          # Pushed by digest, without a tag: nobody pulls it before the check below and merge. A pull request keeps it here.
+          outputs: ${{ github.event_name == 'pull_request' && 'type=docker,name=coral:check' || format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true', env.IMAGE) }}
           # The build cache lives in ghcr.io next to the image (tags cache-amd64, cache-arm64), out of the repo's 10 GB
           # Actions cache. Each run overwrites its tag. mode=max keeps the build stages' layers too.
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
-          cache-to: ${{ !inputs.release && format('type=registry,ref={0}:cache-{1},mode=max,image-manifest=true,oci-mediatypes=true', env.IMAGE, matrix.arch) || '' }}
-      - run: |
+          cache-to: ${{ !inputs.release && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-{1},mode=max,image-manifest=true,oci-mediatypes=true', env.IMAGE, matrix.arch) || '' }}
+      - name: Check the image
+        env:
+          PUSHED: ${{ github.event_name != 'pull_request' && format('{0}@{1}', env.IMAGE, steps.build.outputs.digest) || '' }}
+          LASTFM: ${{ inputs.release && secrets.LASTFM_API_KEY != '' && secrets.LASTFM_SHARED_SECRET != '' && 'yes' || 'no' }}
+        run: |
+          if [ -n "$PUSHED" ]; then docker pull -q "$PUSHED" && docker tag "$PUSHED" coral:check; fi
+          src/server/Coral.Api/Packaging/check-image.sh coral:check "$RUNNER_TEMP/libmpv/programs" \
+            "$RUNNER_TEMP/test-media" "$LASTFM"
+      - name: Size, next to main's image
+        if: github.event_name == 'pull_request'
+        run: |
+          docker pull -q "$IMAGE:latest"
+          mb() { awk '{ printf "%.0f MB", $1 / 1000000 }'; }
+          for image in "$IMAGE:latest" coral:check; do
+            id=$(docker create "$image")
+            docker export "$id" -o image.tar
+            echo "${{ matrix.arch }}, $image: $(stat -c %s image.tar | mb) unpacked, $(gzip -c image.tar | wc -c | mb) compressed  " >> "$GITHUB_STEP_SUMMARY"
+            docker rm "$id"
+          done
+          cat "$GITHUB_STEP_SUMMARY"
+      # What `docker build .` does by hand, where nothing gives it the programs. Only when their build changed.
+      - name: Build the programs in Docker
+        if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src/tools/libmpv-build; then echo "src/tools/libmpv-build has not changed."; exit 0; fi
+          docker buildx build --target programs --output "$RUNNER_TEMP/programs" .
+          "$RUNNER_TEMP/programs/ffmpeg" -hide_banner -version
+          ls "$RUNNER_TEMP/programs/licenses"
+      - if: github.event_name != 'pull_request'
+        run: |
           mkdir -p /tmp/digests
           touch "/tmp/digests/$(echo '${{ steps.build.outputs.digest }}' | sed 's/^sha256://')"
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: digests-${{ matrix.arch }}
           path: /tmp/digests/*
@@ -110,6 +193,8 @@ jobs:
 
   merge:
     needs: build
+    # Spelled out: on a tag the libmpv job is skipped, and a job after a skipped one is skipped too by default.
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -131,7 +216,7 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: |
           if [ -n "$RELEASE" ]; then
-            tags=(-t "$IMAGE:$RELEASE" -t "$IMAGE:release")
+            tags=(-t "$IMAGE:$RELEASE")
           else
             tags=(-t "$IMAGE:sha-${SHA::7}")
             if [ "$REF" = refs/heads/main ]; then tags+=(-t "$IMAGE:latest"); fi

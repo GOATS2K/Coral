@@ -113,7 +113,7 @@ internal sealed partial class DragFiles(DownloadStore downloads, DownloadFiles f
         var stop = run.Stop.Token;
         var original = downloads.Original(track.Id);
         TrackFileInfoDto? server = null;
-        try { server = await api.TrackFileInfo(track.Id, stop); }
+        try { server = await api.TrackFileNow(track.Id, stop); }
         catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; }
         // Offline a download is given when it is the file the server spoke of then
         catch (CoralApiException e) when (e.Unreachable && original is { Planned.Count: > 0 }) { Guard.Log($"file of track {track.Id}", e); }

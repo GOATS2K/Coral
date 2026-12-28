@@ -107,7 +107,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     /// <summary>
     /// DuckDB's memory cap. Its default is 80% of the machine's memory, and the database now stays open, so the blocks
     /// it has read stay in memory up to this cap. Measured on 28,000 embeddings (a 418 MB file): one playlist search
-    /// fits in 512 MB, but two at once next to album recommendations and embedding writes needed 1 GB.
+    /// needs about 500 MB, and two at once went over 1 GB, so searches take turns (<see cref="InTurn{T}"/>).
     /// </summary>
     internal const string MemoryLimit = "1GB";
 
@@ -117,6 +117,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         _connectionString = $"Data Source={databasePath};memory_limit={memoryLimit}";
         _logger = logger;
         _fingerprintWriter = WriteFingerprintsAsync();
+        _searcher = RunSearchesAsync();
     }
 
     /// <summary>
@@ -137,6 +138,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         _connectionString = connection;
         _logger = logger;
         _fingerprintWriter = WriteFingerprintsAsync();
+        _searcher = RunSearchesAsync();
     }
 
     private async Task<WriteLock> LockWritesAsync()
@@ -450,7 +452,10 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     }
 
     public async Task<List<(Guid TrackId, double Distance)>> GetSimilarTracksAsync(
-        Guid trackId, int limit = 100, double maxDistance = 0.2)
+        Guid trackId, int limit = 100, double maxDistance = 0.2) =>
+        await InTurn(() => FindSimilarTracks(trackId, limit, maxDistance));
+
+    private async Task<List<(Guid TrackId, double Distance)>> FindSimilarTracks(Guid trackId, int limit, double maxDistance)
     {
         using var connection = Connection();
         await connection.OpenAsync();
@@ -517,7 +522,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             _logger.LogWarning("No embedding found for track {TrackId}", missing);
         if (seeds.Count == 0) return results;
 
-        var search = await Search(seeds, rowCount, limit, maxDistance, centre: null);
+        var search = await InTurn(() => Search(seeds, rowCount, limit, maxDistance, centre: null));
         foreach (var (seed, similar) in search.BySeed)
             results[seed] = similar;
         return results;
@@ -528,7 +533,42 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     {
         if (seeds.Count == 0) return new SeededSearch(new Dictionary<Guid, List<SimilarTrack>>(), new Dictionary<Guid, double>());
         var rowCount = await OnOwnThread(RowCount);
-        return await Search(seeds.Select(s => new Seed(s.Key, s.Value)).ToList(), rowCount, limit, maxDistance, centre);
+        return await InTurn(() => Search(seeds.Select(s => new Seed(s.Key, s.Value)).ToList(), rowCount, limit, maxDistance, centre));
+    }
+
+    /// <summary>The searches that wait, run one at a time by <see cref="RunSearchesAsync"/>.</summary>
+    private readonly Channel<Func<Task>> _searches =
+        Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
+
+    private readonly Task _searcher;
+
+    /// <summary>
+    /// Each search holds copies of its seeds' vectors. A few at once (skipping through tracks starts one for each) went
+    /// over <see cref="MemoryLimit"/>, and then all of them failed.
+    /// </summary>
+    private async Task<T> InTurn<T>(Func<Task<T>> search)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_searches.Writer.TryWrite(Run)) throw new ObjectDisposedException(nameof(EmbeddingService));
+        return await done.Task;
+
+        async Task Run()
+        {
+            try
+            {
+                done.SetResult(await search());
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }
+    }
+
+    private async Task RunSearchesAsync()
+    {
+        await Task.Yield();
+        await foreach (var search in _searches.Reader.ReadAllAsync()) await search();
     }
 
     /// <summary>
@@ -810,7 +850,8 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     public void Dispose()
     {
         _fingerprintWrites.Writer.TryComplete();
-        _fingerprintWriter.Wait();
+        _searches.Writer.TryComplete();
+        Task.WaitAll(_fingerprintWriter, _searcher);
         _keepOpen?.Dispose();
         _keepOpen = null;
     }

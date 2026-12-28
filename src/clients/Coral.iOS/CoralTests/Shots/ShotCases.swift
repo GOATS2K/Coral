@@ -5,18 +5,35 @@ import SwiftUI
 /// Each case is shot in light and dark, so a case should not set its own colour scheme.
 enum ShotCases {
     struct Case {
-        let name: String
+        private(set) var name: String
         let view: @MainActor () -> AnyView
+        /// Shot with the largest text.
+        private(set) var largest = false
         init(_ name: String, _ view: @escaping @MainActor @Sendable () -> some View) {
             self.name = name
             self.view = { AnyView(view()) }
         }
+        var atLargest: Case { var c = self; c.name += "-largest"; c.largest = true; return c }
     }
 
-    @MainActor static let all: [Case] = [
+    /// Every case, and `<name>-largest` for the ones whose layout changes with the largest text.
+    @MainActor static let all: [Case] = {
+        let boards = LargeTextDesign.Board.Screen.allCases.map { s in Case(s.rawValue) { LargeTextDesign.Board(screen: s) } }
+        let others: Set = ["track-details", "track-details-estimated", "mini-player-playing", "up-next-after", "artists-a-z", "tracks-title", "playlist-page",
+                           "downloads-page"]
+        return cases + boards + (boards + cases.filter { others.contains($0.name) }).map(\.atLargest)
+    }()
+
+    @MainActor private static let cases: [Case] = [
         Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
+        Case("track-details-file-admin") { file(TrackDetailsDesign.admin) },
+        Case("track-details-file-user") { file(TrackDetailsDesign.user) },
+        Case("track-details-file-long-name") { file(TrackDetailsDesign.longName, of: TrackDetailsDesign.aac) },
+        Case("track-details-file-offline") { file(nil) },
+        Case("track-details-file-large-text") { file(TrackDetailsDesign.longName, of: TrackDetailsDesign.aac, size: .accessibility5) },
+        Case("track-details-file-large-text-no-spaces") { file(TrackDetailsDesign.noSpaces, size: .accessibility5) },
         Case("wash") { WashDesign.Board() },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
         Case("up-next-before") { UpNextDesign.Board(c: .before) },
@@ -65,6 +82,9 @@ enum ShotCases {
         Case("library") { LibraryDesign.Board() },
         Case("library-largest") { LibraryDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("library-older-server") { LibraryDesign.Board(olderServer: true) },
+        Case("library-mixes") { LibraryDesign.Board(.mixes) },
+        Case("library-mixes-none") { LibraryDesign.Board(.mixes, mixes: []) },
+        Case("library-mixes-largest") { LibraryDesign.Board(.mixes).dynamicTypeSize(.accessibility5) },
         Case("library-labels") { LibraryDesign.Board(.labels) },
         Case("library-label") { LibraryDesign.Board(LibraryDesign.label) },
         Case("library-label-largest") { LibraryDesign.Board(LibraryDesign.label).dynamicTypeSize(.accessibility5) },
@@ -86,6 +106,10 @@ enum ShotCases {
         Case("empty-artists-user") { EmptyLibraryDesign.Board(.artists, role: .user) },
         Case("empty-home-largest") { EmptyLibraryDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("empty-home-user-largest") { EmptyLibraryDesign.Board(role: .user).dynamicTypeSize(.accessibility5) },
+        Case("mix-states") { MixDesign.Board() },
+        Case("mix-over-an-hour") { MixDesign.Board(tunes: MixDesign.longTunes) },
+        Case("mix-over-an-hour-largest") { MixDesign.Board(tunes: MixDesign.longTunes).dynamicTypeSize(.accessibility5) },
+        Case("mix-states-largest") { MixDesign.Board().dynamicTypeSize(.accessibility5) },
         Case("album-day") { AlbumPageDesign.Board(c: .day) },
         Case("album-month") { AlbumPageDesign.Board(c: .month) },
         Case("album-year") { AlbumPageDesign.Board(c: .year) },
@@ -93,6 +117,11 @@ enum ShotCases {
         Case("album-large") { AlbumPageDesign.Board(c: .large) },
         Case("album-largest") { AlbumPageDesign.Board(c: .largest) },
     ]
+
+    /// Track details scrolled to its end, with this answer from the server.
+    static func file(_ info: Components.Schemas.TrackFileInfoDto?, of track: Track = TrackDetailsDesign.full, size: DynamicTypeSize = .large) -> some View {
+        sheet(TrackDetailsSheet(track: track, artwork: nil, info: info).defaultScrollAnchor(.bottom).dynamicTypeSize(size))
+    }
 
     /// Shows `content` as a sheet over the app's ground colour.
     static func sheet(_ content: some View) -> some View {

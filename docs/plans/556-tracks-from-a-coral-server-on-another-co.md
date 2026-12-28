@@ -149,7 +149,8 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
 - `Services/DownloadTransfer.cs`, `DownloadList.cs`: `FetchResult.Failed` says when the disk is full. A saved original gets the server's time.
 - `Services/DownloadFiles.cs`: a copy to another drive keeps the time.
 - `Services/DownloadModels.cs`, `DownloadStore`: `FileName` in an entry, and the original of a track.
-- `Api/CoralApi.cs`: `TrackFileInfo`. Its answer is never saved for offline use, or an old one would hide a change.
+- `Api/CoralApi.cs`: `TrackFileNow`, the `file-info` call that never takes a saved answer, or an old one would hide a change. Track details keeps
+  `TrackFileInfo`, which shows the saved answer offline.
 - Server: `ModifiedAt` in `TrackFileInfoDto` and `TracksController`, `FileName` and `FileModifiedAt` in `DownloadTrackDto` and `TrackDeliveryService`. Then `openapi.json`, `schema.d.ts` and `Models.g.cs` as the tools write them.
   Added fields need no new `VERSION`: 2.1.0 is not released yet.
 - `docs/design/web/README.md`: "Into other apps" and Downloads.

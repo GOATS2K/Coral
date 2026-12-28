@@ -96,6 +96,15 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </DataTemplate>
+                  <!-- The artist's mixes, as on the Mixes page. -->
+                  <DataTemplate DataType="vm:MixRows">
+                    <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,0">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </DataTemplate>
                   <!-- Releases 72 apart; the last one's 72 is the type's gap. -->
                   <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseSlot Margin="0,0,0,72" /></DataTemplate>
                 </ItemsControl.DataTemplates>

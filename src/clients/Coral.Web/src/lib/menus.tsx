@@ -8,7 +8,7 @@ import { albumsAtom, indexAtom, queueAtom, userAtom, type QueueItem } from '../s
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog, openTrackDetails } from '../state/dialog'
 import { showToast } from '../state/toast'
-import { canHaveTracklist, findAgain, hasTracklist, makeTracklists, removeTracklist } from './mixes'
+import { canHaveTracklist, findAgain, hasTracklist, inMixes, makeTracklists, markMix, removeTracklist } from './mixes'
 import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { trackArtwork } from './albums'
@@ -57,15 +57,16 @@ function addFailed(e: unknown) {
 }
 
 /**
- * Adds at the end, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
+ * Adds at the end, or from the place `at` on, then "Added to <name>" with Undo. Undo takes out only the entries this add made, then calls
  * `onUndo`. True once the server has them.
  */
-export async function addTracksToPlaylist(playlistId: string, name: string, tracks: Track[], onUndo?: () => void) {
+export async function addTracksToPlaylist(playlistId: string, name: string, tracks: Track[], onUndo?: () => void, at?: number) {
   if (!tracks.length) return false
   try {
-    const p = await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds: tracks.map((t) => t.id) } }))
-    // The server appends: this add's entries are the last ones, by position.
-    const added = [...p.tracks].sort((a, b) => a.position - b.position).slice(-tracks.length).map((x) => x.id)
+    const p = await get(api.POST('/api/playlists/{playlistId}/tracks', { params: { path: { playlistId } }, body: { trackIds: tracks.map((t) => t.id), position: at } }))
+    // Without a place the server appends: this add's entries are the last ones, by position.
+    const byPosition = [...p.tracks].sort((a, b) => a.position - b.position)
+    const added = (at === undefined ? byPosition.slice(-tracks.length) : byPosition.filter((x) => x.position >= at && x.position < at + tracks.length)).map((x) => x.id)
     void playlistChanged()
     showToast({
       text: `Added to ${name}`, artwork: artworkOf(tracks[0]),
@@ -161,7 +162,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       !opts.mixPage && tracklistItem(t),
     ]),
   ]
-  groups.push(compact([trackDetailsItem(t), editTagsItem([t]), analyseTrackItem(t)]))
+  groups.push(compact([trackDetailsItem(t), editTagsItem([t]), analyseTrackItem(t), !opts.mixPage && mixesItem(t)]))
   groups.push([recommendItem(t)])
   if (opts.mixPage) {
     groups.push([
@@ -194,6 +195,11 @@ export function goneMenu(t: GoneTrack, playlistId?: string): MenuSpec {
 function tracklistItem(t: Track): MenuItem | false {
   if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Waveform />, onSelect: () => go(`/mixes/${t.id}`) }
   return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Sparkle />, onSelect: () => void makeTracklists([t]) }
+}
+
+function mixesItem(t: Track): MenuItem | false {
+  if (inMixes(t)) return { label: 'Remove from Mixes', icon: <I.Minus />, onSelect: () => void markMix(t, false) }
+  return canHaveTracklist(t) && { label: 'Add to Mixes', icon: <I.Plus />, onSelect: () => void markMix(t, true) }
 }
 
 /** Hide the track from recommendations, or recommend it again when it is hidden. */

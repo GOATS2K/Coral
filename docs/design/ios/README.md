@@ -85,6 +85,21 @@ All text is SF Pro through Dynamic Type. Sizes below are at the default size.
   "EP · 2022" and "Main Artist · 2023".
 - One line for titles in rows and cards. Notices and footnotes wrap.
 
+### Larger Text
+
+At the accessibility text sizes (AX1 to AX5), on an iPhone SE too, everything can be read and reached (`Coral/UI/LargeText.swift`):
+- What stands beside each other goes under each other: a row's value under its title, a button under its text, Shuffle
+  under Play, a sheet's title under its buttons.
+- A Settings row with an icon has the icon and the chevron on a line of their own, and the title across the row. Words stay
+  whole. "Hidden from recommendations" stops growing at AX3.
+- Text wraps. A row has a minimum height, never a fixed one.
+- A menu or sheet higher than the screen scrolls. It is never higher than its content, so a tap below it closes it. The
+  download sheet's button stays in view, and so do the buttons of New playlist and Add folder above the keyboard.
+- With a title in the page bar, back is only its chevron, in a 44pt target.
+- These keep a fixed size, because their place does: the account circle's initial (15pt), the A to Z letters (11pt), the mini
+  player's text (it stops at xxLarge). Touch and hold shows the circle and the mini player's title large.
+- Shoot a changed screen with the largest text: `<name>-largest` in `ShotCases`, with `CORAL_SHOT_SIZE=375x667`.
+
 ## Colour
 
 Every colour follows light and dark on its own. Values are hex, or white/ink with an opacity. "Ink" is #111821.
@@ -236,9 +251,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   1. Play next (`text.line.first.and.arrowtriangle.forward`), Add to queue
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
-  2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
+  2. Go to album, Go to tracklist (`waveform`, a mix that has one), then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
      submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
-  3. Track details (`pianokeys`), in its own group. It opens the Track details sheet.
+  3. Track details (`pianokeys`), in its own group. It opens the Track details sheet. Under it Remove from Mixes
+     (`minus.circle`) for a track in Mixes, or Add to Mixes (`plus.circle`) for another one over 15 minutes.
   4. Don't recommend this track (`circle.slash`), or Recommend this track again (`sparkles`).
   5. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
@@ -252,7 +268,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Album menu**: Add to queue, Download (Stop download while it downloads, Remove download when it is on the phone),
   then "Go to <artist name>". A compilation has no Go to.
 - **Playlist menu**: Edit, Add to queue, Delete playlist.
-- **Sort menus** (Artists, Albums, Playlists): a 250pt glass menu under the button, 44pt rows with a check on the
+- **Sort menus** (Artists, Albums, Playlists): a 250pt glass menu under the button (as wide as the page at the accessibility sizes), rows of at least 44pt with a check on the
   current one, over the page dimmed by rgba(4,6,9,.25) (a faint ink scrim on light). Albums: Recently added (default),
   Title, Artist, Year, Recently played. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
   is a checkbox in its own section above the sort options. While it is on, the sort button is a filled accent
@@ -278,8 +294,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   ("8A · A minor"), and "BPM" ("174"), in monospaced digits. "Unknown" when the track has none. An estimated value
   starts with "≈" and the card's footer reads "≈ Estimated by Coral.". Then "Mood": a card with Aggressive, Relaxed,
   Happy, Valence and Energy (only the ones the track has), each with a 96 × 6pt meter (track token, accent fill) and
-  the percent. Valence and energy show their place on the 1 to 9 scale. No mood at all: "Not analysed yet.". Key,
-  BPM and mood show only here: rows, the mini player and Now playing leave them out. iOS has no key notation setting.
+  the percent. Valence and energy show their place on the 1 to 9 scale. No mood at all: "Not analysed yet.". Then
+  "File": a card with Format ("FLAC · Lossless"), Bitrate, Sample rate, Bit depth, Channels, Size, Audio MD5 (FLAC),
+  Filename and Folder (admins). Audio MD5, Filename and Folder go under their label and wrap, with no added hyphens. A
+  value Coral doesn't know has no row. Offline, or without an answer, the card ends at Channels. Key, BPM, mood and the
+  file show only here: rows, the mini player and Now playing leave them out. iOS has no key notation setting.
 - **Rename this iPhone**: a large title, one field with a clear button, the hint "Your other devices show this
   name in Play on.", and a full-width accent Save. An empty name goes back to the device's own name. A failure reads
   "Couldn’t rename this iPhone. Try again." under the field.
@@ -354,8 +373,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
     and comes back when analysis does. ✕ closes it for good on this phone, per server. Not offline.
 
 ### Library
-- The overview has Home's header. Then three glass tiles (radius 16, at least 124pt, 12pt apart): Albums and Artists side by
-  side, Tracks across the page. Each has its name (headline), its count (subheadline, dim), and three covers fanned out in
+- The overview has Home's header. Then four glass tiles (radius 16, at least 124pt, 12pt apart), two across: Albums, Artists,
+  Tracks, Mixes. A server without Mixes has no tile for it, and Tracks takes the row. Each has its name (headline), its count (subheadline, dim), and three covers fanned out in
   the bottom right corner (64pt; artists 54pt and round). At the accessibility sizes the tiles stand under each other.
 - The counts are what the pages list, also with Downloaded only. Offline, Tracks counts the downloaded tracks.
 - **Labels**: a rail of 132pt mosaics with the 20 biggest labels, and "See all 17". Offline, labels with music on the
@@ -363,9 +382,15 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Then 64pt rows with a 44pt cover or glyph tile: Compilations, Genres, Years ("1978 to 2022"), Favourites, Recently
   played, Downloads ("Nothing on this iPhone"). A row with nothing in it drops out, except the last three.
 - The tab opens where the user was. After a new start it opens the page under the overview (Albums, Artists, Tracks,
-  Labels, Genres or Years). A second tap on the tab goes to the overview.
-- **Its pages** (Albums, Artists, Labels, Genres, Years, Compilations, Downloads, and one label, genre or year) sit on the
+  Mixes, Labels, Genres or Years). A second tap on the tab goes to the overview.
+- **Its pages** (Albums, Artists, Mixes, Labels, Genres, Years, Compilations, Downloads, and one label, genre or year) sit on the
   tab's ground with the playing cover's glow: "‹ Library", the large title, which moves into the frosted bar, the content.
+- **Mixes**: tracks of 30 minutes or more, and what the user added, longest first. 80pt rows with a 64pt cover, the title on
+  two lines, "FD · 1 h 15 min" and the track menu. Swipe left to Remove. Offline, mixes that aren't on the phone are
+  greyed. Empty: "Tracks of 30 minutes or more appear here."
+  - After Remove, a Glass notice: "Removed from Mixes", "Still in your library." and Undo. When the album has more mixes, "Remove 2
+    more from this album" under a hairline. It stays 4 seconds, or 8 with that line. Undo brings all of them back.
+  - Only one notice shows at a time: this one and the short Glass notices ("Added to Mixes", "Added to queue") close each other.
 - **Labels**: "Find in labels", the most albums first or by name (then with the A to Z rail, from 31 labels on). No match:
   "No label matches “abc”."
 - **A label**: "4 albums · 2007 to 2013", Play and Shuffle, then its releases under their years, newest or oldest first,
@@ -426,11 +451,28 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
   saturn again." with Downloads and Try again pills.
 
+### Mix page
+- As the album page: the cover, the title, ♡, the artist, "Mix · 1 h · 29 of 34 tracks known · 5 maybe" (a Maybe is never
+  counted as known), Play and the download circle. No Shuffle. It opens from "Go to tracklist" in a track menu and from the
+  player's bar.
+- Then the tune rows, each with the track menu when the tune is in the library. A Maybe's menu starts with "This is right".
+  A tap plays the mix from there.
+- **While Coral looks**, a glass card (radius 16) above the rows has the ring, a line (subheadline semibold) and a second one in
+  dim: "12 tracks found so far." / "45% of the mix searched.". A search that failed has `exclamationmark.circle` and Try again.
+- **Nothing found**: one "ID - ID" row, and "Coral found no tracks from your library." under it.
+- **The tracklist isn't on the phone yet**: the ring, the page error or the offline notice of the album page, under Play. When
+  the mix itself is on the phone: "The tracklist opens when Coral can reach saturn again."
+- "Remove from Mixes" closes the page. The notice with Undo stays.
+- Offline, a mix that isn't on the phone keeps its rows, greyed. "Maybe?" says "You’re offline" / "You can change tracklists
+  when you’re back online."
+
 ### Playlist page
 - As the album page, with the mosaic cover and "Playlist · 15 tracks · 1 h 4 min". Rows are artwork rows with a
   40pt cover.
 - Edit (from ···): the title becomes a field with a pencil, rows get drag handles (two 14pt lines, 6pt apart, 2pt
   stroke). No red remove circles. Swipe removes.
+- A reorder shows at once, and the queue that plays this playlist follows it: the tracks below the playing one come
+  next. Added tracks keep their place, and a shuffled queue stays. A failed save puts back the playlist and the queue.
 - More like this under the tracks, each row with a + that adds it (a check once added), and a refresh.
 - Offline: no +, Edit hidden, "Playlist · 3 of 15 tracks downloaded", greyed rows as on the album page.
 
@@ -490,6 +532,22 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Scrolled: a frosted compact bar with the cover, title and artist, a flat 44pt pause, and a 3pt progress line under
   it.
 - Offline: More like this is hidden.
+
+- **A mix with a tracklist**: the title, artist, cover and ♡ are those of the tune playing now. The bar's title is the mix's
+  name, and it opens the mix's page.
+  - The seek bar has a 2pt gap where each tune begins. Next, Previous and a swipe on the cover go from tune to tune; after
+    the last tune the queue moves on.
+  - "Maybe?" stands before the artist when Coral isn't sure: a pill (radius 4, the track token, caption2 semibold). A tap
+    says that the tune is right. With several matches it reads "Maybe" and takes no tap.
+  - "ID - ID" is a tune nobody knows, in the secondary colour, with the mix's cover and no ♡.
+  - A tune played over the one before ("w/", only when the server says so): "Artist · w/ Artist – Title" under the title.
+  - "Tracklist" takes the place of More like this. It starts one tune before the playing one, with "Show earlier" above. What
+    has played is at .5. Up next is left out when nothing follows the mix.
+  - The mini player and the scrolled bar show "Artist · Mix".
+- **Tune row** (here and on the mix's page): 64pt, the start time (footnote, monospaced digits; "w/" for a tune over the one
+  before), a 44pt cover (radius 8), the title (body) over the artist (subheadline). The playing one has the bars and the accent.
+  In one mix every row's time column is as wide as the mix's longest time ("1:05:15"), so the covers, titles and hairlines
+  line up. At the accessibility sizes the title goes under the time and the cover.
 
 ### Queue
 - Opened from "See all" on Up next. The queue's mosaic heads the list and scrolls away. Then a frosted 91pt bar
@@ -608,6 +666,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The page has a warm glow from the top over the ground, with the dot grid.
 
 ### Lock screen, Control Center and CarPlay
+- In a mix with a tracklist they show the tune playing now: its title, artist and cover, with the mix's name as the album. For
+  "ID - ID" they show the mix. Next and Previous go from tune to tune.
 - The system Now Playing controls show the cover, title and artist. A cover with no art uses a #2A3039 to #1A1F26
   gradient with music notes at 36% of the width in #9AA3AE.
 - Headphones out pauses. No message.

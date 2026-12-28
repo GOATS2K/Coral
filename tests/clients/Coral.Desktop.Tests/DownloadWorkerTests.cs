@@ -308,8 +308,12 @@ public sealed class DownloadWorkerTests : IDisposable
         Assert.Equal(item.Entries.Count, _links.Asked.Count);
     }
 
-    /// <summary>The move is done and saved.</summary>
-    private Task MoveEnded() => Until(() => Saved() is { MovingFrom: [], Deleting: [] });
+    /// <summary>The move is done, saved and shown: the list is saved a moment before the store shows it.</summary>
+    private async Task MoveEnded()
+    {
+        await Until(() => Saved() is { MovingFrom: [], Deleting: [] });
+        await _store!.Look();
+    }
 
     /// <summary>Holds the worker at the <paramref name="n"/>th call of this kind.</summary>
     private Gate HoldAt(string call, int n = 1)
@@ -344,6 +348,7 @@ public sealed class DownloadWorkerTests : IDisposable
         var gate = HoldAt(otherDrive ? "copy" : "move", 2);
         start.Open.Set();
         await Until(() => gate.Reached.IsSet);
+        await store.Look(); // the round that started the second one has shown the first
         // One has moved. Each plays from where it is.
         Assert.All(item.Entries, e => Assert.Equal([1, 2, 3, 4], File.ReadAllBytes(store.Local(e.Track.Id)!)));
         Assert.Single(item.Entries, e => store.Local(e.Track.Id)!.StartsWith(Elsewhere));

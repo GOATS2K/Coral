@@ -252,14 +252,27 @@ i.split .yr { flex: none; white-space: pre; }
 .tr.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tr.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tr.dragging { opacity: .4; }
+/* A playlist's row can move: the glyph shows on hover, and its space is always there, so nothing moves. */
+.tr .grip { display: none; }
+@media (min-width: 768px) and (pointer: fine) {
+  .tr .grip { display: flex; flex: none; margin-left: 2px; color: var(--secondary); cursor: grab; visibility: hidden; }
+  .tr:hover .grip, .tr.moving .grip { visibility: visible; }
+}
+.tr.moving { background: var(--row-hover); }
+/* Tracks dragged over the open playlist: where they go. The list has a line of its own, so the greyed rows need none. */
+.own-rows { position: relative; }
+.drop-line { position: absolute; left: 12px; right: 12px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; }
 /* Playlist More like this: 48 above (the track list's margin), the + circle that turns ✓ once added. */
 .recs .h2 { align-items: center; }
 .recs .tracks { margin-bottom: 0; }
+/* Show more: a link as See all, with room around it to click. */
+.showmore { padding: 8px 0; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); }
+.showmore:hover { text-decoration: underline; }
 .recs .showmore { margin-top: 8px; }
 .tr .rec-add { width: 32px; height: 32px; color: var(--text); }
 .tr .rec-add.added { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 :root[data-theme='light'] .tr .rec-add.added { color: #fff; }
-.on-wash .tr .n, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .bpm, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
+.on-wash .tr .n, .on-wash .tr .grip, .on-wash .tr .d, .on-wash .tr .k, .on-wash .tr .bpm, .on-wash .tr .more, .on-wash .tr .t i, .on-wash .tracks .disc { color: var(--wash-secondary); }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; width: 14px; justify-content: center; }
 .bars span { width: 3px; background: var(--accent); border-radius: 1px; animation: bar 0.9s ease-in-out infinite alternate; }
@@ -325,6 +338,14 @@ i.split .yr { flex: none; white-space: pre; }
 .np .panel { position: relative; padding: 16px 12px 24px; }
 .np .np-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; margin-bottom: 4px; }
 .np .np-head h2 { flex: 1; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
+.np .np-titles { flex: 1; display: flex; gap: 16px; }
+.np .np-titles h2 { flex: none; }
+.np .np-titles button { font: inherit; letter-spacing: inherit; color: var(--text); opacity: .5; }
+.np .np-titles button:hover { opacity: .8; }
+.np .np-titles button[aria-pressed='true'] { opacity: 1; }
+/* A panel dragged narrow has no room for both titles beside See all. */
+.np { container: np / inline-size; }
+@container np (max-width: 339px) { .np .np-titles h2 { font-size: 17px; } }
 .np .np-head a { margin-right: 4px; font-size: 15px; font-weight: 600; color: var(--text); }
 .np .np-head .ib { color: var(--text); background: var(--pill); }
 .np .h2 { padding: 0 12px; margin: 24px 0 4px; }
@@ -349,6 +370,12 @@ i.split .yr { flex: none; white-space: pre; }
 .top-result i { font-style: normal; font-size: 13px; color: var(--secondary); }
 
 /* MARK: Playlists */
+/* A long artist gives way, never what the row offers after it. */
+.mix-rows .tr .t > i { display: flex; }
+.mix-rows .tr .t > i > :not(.ell) { flex: none; }
+.mix-rows .tr .sep { margin: 0 4px; }
+.mix-rows .tr .make { font: inherit; color: inherit; }
+.mix-rows .tr .make:hover { text-decoration: underline; }
 .lib-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 48px; }
 .lib-tile { display: flex; align-items: center; gap: 16px; height: 80px; padding: 0 16px; border-radius: 12px; background: var(--pill); box-shadow: var(--pill-edge); }
 .lib-tile:hover { text-decoration: none; filter: brightness(1.08); }
@@ -358,7 +385,7 @@ i.split .yr { flex: none; white-space: pre; }
 .lib-tile i { display: block; font-style: normal; font-size: 13px; color: var(--wash-secondary); }
 .lib-tile .chev { margin-left: auto; color: var(--secondary); }
 /* With the wide sidebar Tracks is a sidebar row, so its card goes. */
-@media (min-width: 1024px) { .app:not([data-rail]) .lib-tile.tracks-tile { display: none; } }
+@media (min-width: 1024px) { .app:not([data-rail]) .lib-tile.narrow-tile { display: none; } }
 
 /* MARK: states */
 .status { padding: 24px 0; color: var(--secondary); font-size: 15px; }
@@ -931,6 +958,7 @@ div.art-tile { container-type: inline-size; }
 .card-button:disabled { cursor: default; }
 .card-button:disabled > .label { opacity: .4; }
 .card-button:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+.spinner { animation: spin .8s linear infinite; }
 .spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* Card keyboard focus (shared with desktop): a 2px ring around the artwork only, offset 2,
@@ -1363,7 +1391,7 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
 .tl-page .tl-rows { overflow: visible; }
 .tl-page .tr { padding-left: 4px; } .tl-page .tr .d { display: none; }
 .tl-panel .tl-rows { margin: 0; overflow: visible; }
-.tl-panel .tr { padding: 0 4px; gap: 10px; } .tl-panel .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
+.tl-panel .tl-rows .tr { padding: 0 4px; gap: 10px; } .tl-panel .tl-rows .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
 .tl-done { opacity: .5; } .tl-done:hover { opacity: 1; }
 .now .tl-now { display: block; max-width: 100%; text-align: left; font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) { .tracklist .tr .more { margin-left: 4px; } .tracklist .tr .bpm { width: auto; } }

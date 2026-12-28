@@ -137,6 +137,34 @@ public partial class IndexerServiceTests
         Assert.Null(await ArtworkColourOf(await AlbumIdOf(odd)));
     }
 
+    [Theory]
+    [InlineData("")] // a loose file gets an album tag
+    [InlineData("Night Drives")]
+    public async Task ScanLibrary_AChangedAlbumTag_KeepsTheAddedDate_ANewFileIsNew(string album)
+    {
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var night = CopyTestFile(Path.Combine(root, "Downloads"), 0, "night.flac");
+        await Tag(night, album, "Invented DJ", "", "Night Drive", null);
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        var before = await AlbumIdOf(night);
+        var added = new DateTime(2024, 3, 3, 0, 0, 0, DateTimeKind.Utc);
+        await TestDatabase.Context.Albums.Where(a => a.Id == before).ExecuteUpdateAsync(s => s.SetProperty(a => a.CreatedAt, added));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        await Tag(night, "Night Drive (Bootleg)", "Invented DJ", "Invented DJ", "Night Drive", null);
+        var harbour = CopyTestFile(Path.Combine(root, "Harbour"), 1, "harbour.flac");
+        await Tag(harbour, "Harbour", "Invented Band", "Invented Band", "Shore", null);
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal("Night Drive (Bootleg)", await AlbumNameOf(night));
+        Assert.NotEqual(before, await AlbumIdOf(night));
+        Assert.Equal(added, await AddedDateOf(await AlbumIdOf(night)));
+        Assert.True(await AddedDateOf(await AlbumIdOf(harbour)) > added);
+    }
+
     [Fact]
     public async Task ScanLibrary_ANewLooseFile_SplitsTheOthersOut_KeepingPlaysPlaylistsFavouritesAndTheAddedDate()
     {

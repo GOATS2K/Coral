@@ -48,7 +48,7 @@ public sealed class DragFilesTests : IDisposable
     /// <summary>Downloads the track, as the Download menu does.</summary>
     private async Task Download(string quality = "original", bool named = true, DownloadScope scope = DownloadScope.Track)
     {
-        var info = await _api.TrackFileInfo(_track.Id);
+        var info = await _api.TrackFileNow(_track.Id);
         _api.Sync(scope, _track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new SyncJobDto
         {
             Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.Now, Scope = Enum.Parse<SyncJobScope>(scope.ToString()), ScopeId = _track.Id, Delivery = "original", Quality = quality, Status = SyncJobStatus.Ready,
@@ -237,7 +237,7 @@ public sealed class DragFilesTests : IDisposable
     public async Task ATrackTheServerNoLongerHasIsLeftOutAndTheOrderStays()
     {
         var (gone, second, lost) = (Make.Track("Gone"), Make.Track("Second", artist: "Burial"), Make.Track("Lost"));
-        _api.TrackFileInfo(gone.Id, Arg.Any<CancellationToken>()).Returns<TrackFileInfoDto>(_ => throw new CoralApiException(new ApiError { Error = "x" }, HttpStatusCode.NotFound));
+        _api.TrackFileNow(gone.Id, Arg.Any<CancellationToken>()).Returns<TrackFileInfoDto>(_ => throw new CoralApiException(new ApiError { Error = "x" }, HttpStatusCode.NotFound));
         _server.Put(second, "01 - Second.flac", "second");
         Assert.Equal(["01 - Second.flac", "02 - Archangel.flac"], (await Get(second, gone, _track, second)).Select(Path.GetFileName));
 

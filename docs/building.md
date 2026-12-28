@@ -25,6 +25,10 @@ libmpv package. On Windows, [build Coral's own version](../src/tools/libmpv-buil
 
 **iOS app**: see [its README](../src/clients/Coral.iOS/README.md).
 
+**Docker image**
+
+Run `docker build .` in the repo. The first build also builds FFmpeg. This takes about 5 more minutes.
+
 **Tests**
 
 ```bash

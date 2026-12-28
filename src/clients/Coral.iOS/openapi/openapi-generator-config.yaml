@@ -46,8 +46,11 @@ filter:
     - MostPlayedAlbums
     - RecentlyAddedAlbums
     - TrackPage
+    - TrackFileInfo
     - Shuffle
     - GroupTracks
+    - MixTracks
+    - MarkMixes
     - SyncArtist
     - GetPlaylists
     - CreatePlaylist
@@ -72,3 +75,7 @@ filter:
     - ExcludeTrack
     - IncludeTrack
     - ServerVersion
+    - Mixes
+    - Mix
+    - FindTracksAgain
+    - SaveTunes

@@ -34,7 +34,7 @@ internal sealed class RemoteFiles(ICoralApi api) : HttpMessageHandler
     public void Put(SimpleTrackDto track, string name, string bytes, DateTimeOffset? at)
     {
         _files[track.Id] = new(name, System.Text.Encoding.UTF8.GetBytes(bytes), at);
-        api.TrackFileInfo(track.Id, Arg.Any<CancellationToken>()).Returns(_ =>
+        api.TrackFileNow(track.Id, Arg.Any<CancellationToken>()).Returns(_ =>
         {
             if (Away) throw CoralApiException.UnreachableServer(new HttpRequestException("away"));
             var f = Of(track.Id);

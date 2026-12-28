@@ -165,6 +165,7 @@ public sealed partial class ShellViewModel
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
         if (EditTagsEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t]), null, AlbumArt(t.Album.Id, "Original")) is { } edit) menu.Add(edit);
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseTrack(t).Forget()));
+        if (MixesEntry(t) is { } mixes) menu.Add(mixes);
         menu.Add(RecommendEntry(t));
         if (inQueue)
         {
@@ -474,8 +475,15 @@ public sealed partial class ShellViewModel
         await ShowTrackFile(first.Id, cover);
     }
 
-    /// <summary>Track details: key, BPM and mood from the track the list already loaded (no request).</summary>
-    public void ShowTrackDetails(SimpleTrackDto t) => Modal = new TrackDetailsDialog(t, AlbumArt(t.Album.Id), TrackInfo.Notation);
+    /// <summary>Track details, from the track the list already loaded. The file's name and size follow from the server.</summary>
+    public void ShowTrackDetails(SimpleTrackDto t)
+    {
+        var details = new TrackDetailsDialog(t, AlbumArt(t.Album.Id), TrackInfo.Notation);
+        Modal = details;
+        if (!Offline && Api is { } api) LoadFile(details, api).Forget();
+    }
+
+    private static async Task LoadFile(TrackDetailsDialog details, ICoralApi api) => details.File = await api.TrackFileInfo(details.Track.Id);
 
     /// <summary>Analyse again: admins, online, and tracks from 1 to 15 minutes (the server analyses only those).</summary>
     private bool CanAnalyse(SimpleTrackDto t) => IsAdmin && !Offline && t.DurationInSeconds is >= 60 and <= 15 * 60;
@@ -520,17 +528,21 @@ public sealed partial class ShellViewModel
                 if (tracks.Count > 0) Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Album, a.Id));
                 break;
             case PlaylistTarget p:
-                var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
-                if (list.Count > 0) Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id), p.Id);
+                var list = (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => QueueItem.Of(t, p.Id)).ToList();
+                if (list.Count > 0) Player.Play(list, 0, new PlaybackContext(PlaybackContextKind.Playlist, p.Id));
+                break;
+            case TrackTarget t:
+                Play([t.Track], 0, null);
                 break;
         }
     });
 
-    /// <summary>Whether playback started from this album or playlist (its card's play circle then shows pause).</summary>
-    public bool IsPlayingFrom(MenuTarget? target) => Player.Context is { } c && target switch
+    /// <summary>Whether playback started from this album or playlist, or the mix plays (its card's play circle then shows pause).</summary>
+    public bool IsPlayingFrom(MenuTarget? target) => target switch
     {
-        AlbumTarget a => c.Kind == PlaybackContextKind.Album && c.Id == a.Id,
-        PlaylistTarget p => c.Kind == PlaybackContextKind.Playlist && c.Id == p.Id,
+        AlbumTarget a => Player.Context is { Kind: PlaybackContextKind.Album } c && c.Id == a.Id,
+        PlaylistTarget p => Player.Context is { Kind: PlaybackContextKind.Playlist } c && c.Id == p.Id,
+        TrackTarget t => Player.Current?.Track.Id == t.Track.Id,
         _ => false,
     };
 
@@ -544,12 +556,12 @@ public sealed partial class ShellViewModel
     internal static IReadOnlyList<SimpleTrackDto> SortedAlbumTracks(AlbumDto a) =>
         a.Tracks.AlbumOrder();
 
-    private async Task AddToPlaylist(Guid playlistId, string name, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks) => await Guarded(async () =>
+    private async Task AddToPlaylist(Guid playlistId, string name, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks, int? position = null) => await Guarded(async () =>
     {
         var list = await tracks();
         if (list.Count == 0) return;
         var before = (await Api!.Playlist(playlistId)).Tracks.Select(t => t.Id).ToHashSet();
-        var after = await Api!.AddToPlaylist(playlistId, list.Select(t => t.Id).ToList());
+        var after = await Api!.AddToPlaylist(playlistId, list.Select(t => t.Id).ToList(), position: position);
         var added = after.Tracks.Where(t => !before.Contains(t.Id)).Select(t => t.Id).ToList();
         await LoadSidebar();
         RefreshPlaylistPage(playlistId);

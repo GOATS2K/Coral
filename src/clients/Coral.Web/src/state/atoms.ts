@@ -26,6 +26,10 @@ export interface QueueItem {
   track: Track
   /** Added by autoplay (More like this), not by the user. */
   auto?: boolean
+  /** Put in by Play next, Add to queue or a drop: it isn't one of the playlist's tracks when the playlist is reordered. Stays on this device. */
+  added?: boolean
+  /** Its entry in the playlist (playlistTrackId), once that was reordered: tells two copies of a track apart. Stays on this device. */
+  entryId?: string
   /** The playlist it was queued from, for play logging. */
   playlistId?: string | null
   /** The track it was recommended from (a More like this click, autoplay or a radio), for play logging. */
@@ -97,6 +101,7 @@ export const albumsSortAtom = atomWithStorage('coral.albums.sort', 'added')
 export const artistViewAtom = atomWithStorage<View>('coral.artist.view', 'list')
 export const discographySortAtom = atomWithStorage('coral.discography.sort', 'newest')
 export const artistsSortAtom = atomWithStorage('coral.artists.sort', 'name')
+export const mixesSortAtom = atomWithStorage('coral.mixes.sort', 'added')
 export const tracksSortAtom = atomWithStorage('coral.tracks.sort', 'title')
 export const playlistsSortAtom = atomWithStorage('coral.playlists.sort', 'changed')
 /** One streaming quality on big screens: original, or AAC at a bitrate for lossless sources. */

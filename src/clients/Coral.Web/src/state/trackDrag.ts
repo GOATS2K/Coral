@@ -3,9 +3,14 @@ import type { DragEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { Track } from '../api/client'
 
-/** Tracks dragged to a playlist: what is in the hand, the sidebar row (its link) under it, and whether the rail's list is open. */
-export interface TrackDrag { tracks: Track[]; over?: string; list?: boolean }
+/**
+ * Tracks dragged to a playlist: what is in the hand, the sidebar row (its link) under it, whether the rail's list is
+ * open, the playlist whose rows they are with the pressed row's entry there, and the place in the open playlist's list.
+ */
+export interface TrackDrag { tracks: Track[]; over?: string; list?: boolean; from?: string; entry?: string; place?: number }
 export const trackDragAtom = atom<TrackDrag | null>(null)
+/** The entry of the open playlist that is dragged. */
+export const movingEntryAtom = atom((get) => get(trackDragAtom)?.entry)
 const store = getDefaultStore()
 
 /** Where the button went down: a drag names its row, and its row alone. */
@@ -32,10 +37,10 @@ export function startTrackDrag(e: DragEvent, tracks: Track[], keep = false) {
 
 const edge = 40
 /** Near the top or bottom of the playlists they scroll. Chromium does it as well, Firefox doesn't. */
-export function scrollNearEdge(e: DragEvent) {
+export function scrollNearEdge(e: DragEvent, el: Element = e.currentTarget) {
   if (!store.get(trackDragAtom)) return
-  const { top, bottom } = e.currentTarget.getBoundingClientRect()
-  e.currentTarget.scrollTop += Math.min(0, e.clientY - top - edge) / 2 + Math.max(0, e.clientY - bottom + edge) / 2
+  const { top, bottom } = el.getBoundingClientRect()
+  el.scrollTop += Math.min(0, e.clientY - top - edge) / 2 + Math.max(0, e.clientY - bottom + edge) / 2
 }
 
 if (typeof document !== 'undefined') {

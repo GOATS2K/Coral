@@ -635,6 +635,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand] private void GoAlbums() => Navigate(new AlbumsPageViewModel(this));
     [RelayCommand] private void GoFavourites() => Navigate(new FavouritesPageViewModel(this));
     [RelayCommand] private void GoRecentlyPlayed() => Navigate(new RecentlyPlayedPageViewModel(this));
+    [RelayCommand] private void GoMixes() => Navigate(new MixesPageViewModel(this));
     [RelayCommand] private void GoTracks() => Navigate(new TracksPageViewModel(this));
     [RelayCommand] private void OpenSidebarPlaylist(SidebarPlaylist p) => OpenPlaylist(p.Playlist.Id, p.Name);
     public void OpenPlaylist(Guid id, string name) => Navigate(new PlaylistPageViewModel(this, id, name));
@@ -771,8 +772,8 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     /// <summary>Plays tracks with each one's album cover.</summary>
-    public void Play(IReadOnlyList<SimpleTrackDto> tracks, int start, PlaybackContext? context, Guid? playlist = null) =>
-        Player.Play(tracks, t => null, start, context, playlist);
+    public void Play(IReadOnlyList<SimpleTrackDto> tracks, int start, PlaybackContext? context) =>
+        Player.Play(tracks, t => null, start, context);
 
     /// <summary>The queue holds at most this many tracks of a long list (Tracks, Search) from the clicked row on.</summary>
     public const int QueueMax = 500;

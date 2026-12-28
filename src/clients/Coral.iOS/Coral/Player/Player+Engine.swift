@@ -12,7 +12,8 @@ extension Player {
         return repeatAll ? 0 : nil
     }
 
-    func load(_ i: Int, at start: Double = 0, play: Bool = true) {
+    /// `takenOver`: carried on from another device, which logged the play.
+    func load(_ i: Int, at start: Double = 0, play: Bool = true, takenOver: Bool = false) {
         guard queue.indices.contains(i) else { return }
         // Another track, or the same one again: the play before ends here.
         endPlay()
@@ -27,6 +28,8 @@ extension Player {
         wantsPlay = play
         paused = !play
         index = i
+        startsAt = start
+        self.takenOver = takenOver
         position = start
         duration = Double(queue[i].track.durationInSeconds)
         error = nil
@@ -49,8 +52,10 @@ extension Player {
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url
             TrackTiming.mark("mpv loadfile")
+            // A seek can have come while the link loaded.
+            let start = startsAt ?? start
+            givenStart = start
             mpv.expect(from: start)
-            // TakeOver: carry on where the other device was.
             mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
             // Pause or Play can have come while the link loaded.
             mpv.setPause(!wantsPlay)
@@ -58,15 +63,15 @@ extension Player {
             // be unpaused, so the state is set here rather than waiting for an event that won't come. Set again: an
             // event from before this load can have changed it.
             paused = !wantsPlay
-            loaded = [i]
+            // The queue can have been reordered while the link loaded: the track's place now.
+            loaded = index.map { [$0] } ?? []
             appendNext(gen)
             prefetchAhead()
         }
         app?.catalog.remember(item.track)
         played.insert(item.track.id)
         lineUpAuto()
-        // A track picked up part-way from another device was logged there.
-        if start == 0 { startPlay(item) }
+        if !takenOver { startPlay(item) }
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
@@ -173,7 +178,7 @@ extension Player {
             let gen = generation
             Task { @MainActor in
                 try? await Task.sleep(for: retryDelay)
-                if gen == generation, error != nil, let i = index { load(i, play: wantsPlay) }
+                if gen == generation, error != nil, let i = index { load(i, at: startsAt ?? 0, play: wantsPlay, takenOver: takenOver) }
             }
             return nil
         } catch {
@@ -229,12 +234,18 @@ extension Player {
             }
         case .fileLoaded:
             buffering = false
+            if let to = startsAt, !loaded.isEmpty {
+                startsAt = nil; takenOver = false; idle = false
+                // A seek that came after mpv got the link, which mpv refuses before the file is there.
+                if to != givenStart { seekMPV(to: to) }
+            }
         case .endFile(let err):
             if let err {
                 // Can't play: plain copy; the raw mpv error goes to the log only.
                 error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
                 canSkipError = true
                 buffering = false
+                startsAt = nil; takenOver = false
                 Log.player.error("mpv end-file error: \(err, privacy: .public)")
                 endPlay()
                 if let t = current?.track {

@@ -41,7 +41,7 @@ struct NowPlayingView: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .top) {
-                Wash(glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
+                Wash(glow: app.api?.url(player.showing?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
                      settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
                     // The Queue and the Equaliser cover it but leave it in the window: stop its dot grid.
                     .environment(\.dotGridPaused, queueOpen || eqOpen)
@@ -116,9 +116,9 @@ struct NowPlayingView: View {
     /// The cover, 24pt in from each edge (radius 14, a soft shadow). Paused, it shrinks to 94%.
     /// Swiped sideways, the covers of the tracks before and after it come in from the sides (`CoverSwipe`).
     private func art(_ w: CGFloat) -> some View {
-        let item = player.current
-        let n = player.neighbours
-        let url = { (q: QueueItem?) in q.map { ImageStore.fullSize($0.artwork, api: app.api, offline: app.reachability.offline) } }
+        let item = player.showing
+        let n = player.showingNeighbours
+        let url = { (q: NowShowing?) in q.map { ImageStore.fullSize($0.artwork, api: app.api, offline: app.reachability.offline) } }
         return CoverSwipe(width: w, current: item.map { .init(id: $0.id, url: url($0) ?? nil) },
                           previous: n.previous.map { .init(id: $0.id, url: url($0) ?? nil) },
                           next: n.next.map { .init(id: $0.id, url: url($0) ?? nil) },
@@ -126,7 +126,7 @@ struct NowPlayingView: View {
                           crossfade: reduceMotion ? 0.2 : 0.24,
                           goNext: { player.next() }, goPrevious: { player.previous(restart: false) })
             .accessibilityElement()
-            .accessibilityLabel(item.map { "Cover of \($0.track.album.name)" } ?? "")
+            .accessibilityLabel(item.map { "Cover of \($0.coverName)" } ?? "")
     }
 
     /// The top bar's height under the status bar.
@@ -156,14 +156,14 @@ struct NowPlayingView: View {
         .overlay {
             let route = sourceRoute
             Button { if let route { openSource(route) } } label: {
-                Text(player.source).font(.headline).lineLimit(1)
+                Text(player.playingFrom).font(.headline).lineLimit(1)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 48)
             .frame(maxWidth: .infinity)
-            .accessibilityLabel("Playing from \(player.source)")
+            .accessibilityLabel("Playing from \(player.playingFrom)")
             .accessibilityHint(route == nil ? "" : "Opens it")
-            .accessibilityHidden(player.source.isEmpty)
+            .accessibilityHidden(player.playingFrom.isEmpty)
         }
         // Over the cover the bar reads as on album pages: the art scrim and light glyphs.
         .foregroundStyle(artUnderBar ? Theme.onArt : Theme.fg)
@@ -190,8 +190,7 @@ struct NowPlayingView: View {
 
     /// The artist line under the title opens the artist: one credited artist goes straight there, several open a
     /// list of them with their roles, as Go to artist in the track menu.
-    @ViewBuilder private func artistLink(_ label: some View, _ track: Track?) -> some View {
-        let artists = track?.creditedArtists ?? []
+    @ViewBuilder private func artistLink(_ label: some View, _ artists: [TrackArtist]) -> some View {
         if artists.count == 1, let a = artists.first {
             Button { goToArtist(a) } label: { label }.buttonStyle(.plain).accessibilityHint("Opens the artist")
         } else if artists.count > 1 {
@@ -209,6 +208,7 @@ struct NowPlayingView: View {
     /// The page the queue was started from: the album, playlist, artist, Favourites or Tracks. A radio has no page:
     /// its track's album, as "Playing from" does.
     private var sourceRoute: Route? {
+        if let mix = player.playingMix { return .mix(mix.trackId) }
         guard let c = player.context else { return nil }
         switch c.kind {
         case .album: return .album(c.id)
@@ -217,6 +217,7 @@ struct NowPlayingView: View {
         case .radio: return player.current.map { .album($0.track.album.id) }
         case .favourites: return .playlist
         case .tracks: return .tracks
+        case .mixes: return .mixes
         case .group(let key): return .group(key, player.source)
         }
     }
@@ -245,7 +246,7 @@ struct NowPlayingView: View {
         // An album without a cover flies its no-cover tile.
         let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image
         // The old cover stays in the bar until the copy lands on it (the copy's completion swaps it under it).
-        barHold = app.api?.url(player.current?.artwork?.small)
+        barHold = app.api?.url(player.showing?.artwork?.small)
         lighting?.nextChange = MoreLikeThisTap.settle
         flight = CoverFlight.Request(image: img, from: rect, to: barArt)
         // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
@@ -261,10 +262,10 @@ struct NowPlayingView: View {
     }
 
     private var compactHeader: some View {
-        let item = player.current
+        let item = player.showing
         // The cover is held until the copy lands; the title, artist and progress change when it
         // takes off: out over 120 ms (ease-in), in over 180 ms (ease-out) from 120 ms.
-        let shown: (id: UUID?, title: String, artist: String) = (item?.id, item?.track.title ?? "", item?.track.artistLine ?? "")
+        let shown = Swap(item)
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button { app.nav.nowPlayingOpen = false } label: {
@@ -278,10 +279,14 @@ struct NowPlayingView: View {
                             .frame(width: 40, height: 40)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { barArt = $0 }
                         // The old title and artist go up 6pt and out (150 ms); the new come up from 6pt (220 ms, +120 ms).
-                        SwapFade(value: Swap(id: shown.id, title: shown.title, artist: shown.artist), lift: 6) { v in
+                        SwapFade(value: shown, lift: 6) { v in
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(v.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(v.artist).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                                    .foregroundStyle(v.unknown ? accent.secondary : Theme.fg)
+                                HStack(spacing: 6) {
+                                    if v.maybe { MaybePill() }
+                                    Text(v.line).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                                }
                             }
                         }
                         Spacer(minLength: 0)
@@ -314,35 +319,47 @@ struct NowPlayingView: View {
 
     @ViewBuilder private var panel: some View {
         let item = player.current
+        let showing = player.showing
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 // A track change: the old title and artist fade out (120 ms ease-in), then the new fade in
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
-                SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
+                SwapFade(value: Swap(showing)) { v in
                     VStack(alignment: .leading, spacing: 2) {
                         // A title too long for the line scrolls (`Marquee`) or wraps: Settings › Appearance.
                         Group {
                             if app.settings.nowPlayingTitle == .wrap {
-                                Text(v.title).font(.title2.weight(.bold)).tracking(-0.4).lineLimit(2)
+                                Text(v.heading).font(.title2.weight(.bold)).tracking(-0.4).lineLimit(2)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
-                                Marquee(text: v.title) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
+                                Marquee(text: v.heading) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
                             }
                         }
+                        .foregroundStyle(v.headingUnknown ? accent.secondary : Theme.fg)
                         .accessibilityIdentifier("np-title")
-                        artistLink(Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), item?.track)
+                        HStack(spacing: 6) {
+                            if v.maybe {
+                                MaybePill(confirm: v.confirms.map { id in { withAnimation(Theme.ease) { if let mix = player.playingMix { app.tracklists.confirm(id, in: mix.trackId) } } } })
+                            }
+                            // The mix's name is at the top. "ID - ID" has no artist: the empty line keeps the controls still.
+                            artistLink(Text(v.detail.isEmpty ? " " : v.detail).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), showing?.artists ?? [])
+                                .accessibilityHidden(v.detail.isEmpty)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
-                if let t = item?.track {
+                if item != nil {
                     HStack(spacing: 0) {
-                        let fav = app.favourites.track(t)
-                        Button { toggleFavourite(t, fav) } label: {
+                        // In a mix the heart is the tune's. A tune that isn't in the library: no heart, but its space stays.
+                        let target = showing?.favourite
+                        let fav = target.map { app.favourites.isOn($0) } ?? false
+                        Button { if let target { app.favourites.set(.track, target.id, !fav) } } label: {
                             Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
                                 .foregroundStyle(fav ? accent.coral : Theme.fg).frame(width: 44, height: 44)
                         }
                         .buttonStyle(IconButtonStyle())
                         .accessibilityLabel(fav ? "Remove from favourites" : "Add to favourites")
+                        .opacity(target == nil ? 0 : 1).disabled(target == nil).accessibilityHidden(target == nil)
                     }
                     .padding(.top, -6).padding(.trailing, -10)
                 }
@@ -461,7 +478,8 @@ struct NowPlayingView: View {
         // Nothing of the user's after the playing track, and More like this plays next (a More like this track
         // plays, or autoplay is on): no Up next at all.
         let fromSimilar = autoplaying || (player.autoplay && player.repeatMode == .off && !app.reachability.offline)
-        let showUpNext = !(fromSimilar && start >= mine.count)
+        // In a mix with nothing after it the tracklist comes first too.
+        let showUpNext = !((fromSimilar || player.playingMix != nil) && start >= mine.count)
         return LazyVStack(alignment: .leading, spacing: 0) {
             if showUpNext { listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } }) }
             if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
@@ -478,8 +496,11 @@ struct NowPlayingView: View {
                     .accessibilityIdentifier("upnext-row")
                     .modifier(SwipeToRemove(enabled: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
-            // Offline, More like this is hidden (it's the server's).
-            if !app.reachability.offline {
+            // In a mix its tracklist takes the place of More like this.
+            if let mix = player.playingMix {
+                MixTracklistSection(list: mix).padding(.top, showUpNext ? 16 : 0)
+            } else if !app.reachability.offline {
+                // Offline, More like this is hidden (it's the server's).
                 HStack(alignment: .center) {
                     Text("More like this").font(.headline)
                     Spacer()
@@ -539,7 +560,5 @@ struct NowPlayingView: View {
         .accessibilityLabel(text)
         .accessibilityHint("Opens the album")
     }
-
-    private func toggleFavourite(_ t: Track, _ fav: Bool) { app.favourites.set(.track, t.id, !fav) }
 
 }

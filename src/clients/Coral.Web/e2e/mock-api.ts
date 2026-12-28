@@ -199,6 +199,13 @@ function mixRoutes(server: MockServer): Routes {
   return [
     ['GET', new RegExp(`^/api/albums/${mixAlbum.id}$`), () => ({ json: mixAlbum })],
     ['GET', /^\/api\/mixes$/, () => ({ json: { mixes: server.mix ? [{ trackId: mixTrack.id, state: server.mix.state }] : [], suggested: server.mix || server.offerHidden ? [] : [mixTrack.id], inMixes: server.offerHidden && !server.mix ? [] : [mixTrack.id] } satisfies S['MixListDto'] })],
+    ['PUT', /^\/api\/mixes\/tracks$/, (_, body) => {
+      const { trackIds, isMix } = body as S['MixMarkDto']
+      server.mixes = isMix ? [...server.mixes, mixTrack] : server.mixes.filter((t) => !trackIds.includes(t.id))
+      server.offerHidden = !isMix
+      return { json: { changed: trackIds, more: [] } satisfies S['MixMarkedDto'] }
+    }],
+    ['GET', /^\/api\/mixes\/tracks$/, () => ({ json: { total: server.mixes.length, tracks: server.mixes } satisfies S['MixPageDto'] })],
     ['GET', /^\/api\/mixes\/([^/]+)$/, () => server.mix ? { json: server.mix } : { status: 404 }],
     ['POST', /^\/api\/mixes$/, () => { server.mix = server.removedMix ?? mixOf([], { state: 'Searching' }); return { status: 202 } }],
     ['POST', /^\/api\/mixes\/([^/]+)\/find$/, () => { server.mix = { ...server.mix!, state: 'Searching' }; return { status: 202 } }],
@@ -280,8 +287,17 @@ function playlistRoutes(): Routes {
     ['GET', /^\/api\/playlists\/([^/]+)$/, (m) => found(m[1]) ? { json: p } : { status: 404 }],
     ['POST', /^\/api\/playlists\/([^/]+)\/tracks$/, (m, body) => {
       if (!found(m[1])) return { status: 404 }
-      const { trackIds } = body as S['AddPlaylistTracksRequest']
-      p.tracks.push(...trackIds.map((id, i) => entry(id, p.tracks.length + i)))
+      const { trackIds, position } = body as S['AddPlaylistTracksRequest']
+      const at = position ?? p.tracks.length
+      p.tracks.splice(at, 0, ...trackIds.map((id) => entry(id, at)))
+      p.tracks.forEach((t, i) => { t.position = i })
+      return { json: settle(p) }
+    }],
+    ['PUT', /^\/api\/playlists\/([^/]+)\/tracks\/([^/]+)\/position$/, (m, body) => {
+      const from = p.tracks.findIndex((t) => t.id === m[2])
+      if (!found(m[1]) || from < 0) return { status: 404 }
+      p.tracks.splice((body as S['SetPlaylistTrackPositionRequest']).position, 0, ...p.tracks.splice(from, 1))
+      p.tracks.forEach((t, i) => { t.position = i })
       return { json: settle(p) }
     }],
     ['DELETE', /^\/api\/playlists\/([^/]+)\/tracks\/([^/]+)$/, (m) => {
@@ -506,6 +522,8 @@ export class MockServer {
   mix: S['MixDto'] | null = null
   removedMix: S['MixDto'] | null = null
   offerHidden = false
+  /** The Mixes page, longest first. */
+  mixes: S['TrackDto'][] = []
   /** The saves of tracklists, in order. */
   saves: S['MixTunesUpdateDto'][] = []
   private add(re: RegExp) {

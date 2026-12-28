@@ -1,9 +1,9 @@
 import { useAtomValue } from 'jotai'
-import { Fragment, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router'
+import { Fragment } from 'react'
+import { Navigate, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
-import { andList, isCompilation, plural, totalLength } from '../lib/format'
+import { isCompilation, plural, totalLength } from '../lib/format'
 import { releaseDate, type ReleaseDateText } from '../lib/releaseDate'
 import { albumOrder, byDisc } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
@@ -12,7 +12,7 @@ import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { contextAtom, currentAtom, pausedAtom, userAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
-import { ArtistChooser } from '../ui/ArtistChooser'
+import { ArtistsLine } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
 import { openCover } from '../ui/CoverEditor'
 import { HeroButtons } from '../ui/Hero'
@@ -75,7 +75,6 @@ export function Album() {
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
-  const [chooser, setChooser] = useState(false)
 
   // An old id (the album was joined, split or retagged) answers with the album it leads to: show it under its own id
   if (album.data && album.data.id !== id) return <Navigate to={`/albums/${album.data.id}`} replace />
@@ -99,12 +98,7 @@ export function Album() {
         </button>
         <div className="meta">
           <h1>{a.name}</h1>
-          {compilation ? <span className="by">Various Artists</span> : a.artists.length > 1 ? (
-            <button className="by link" aria-haspopup="dialog" onClick={() => setChooser(true)}>{andList(a.artists.map((x) => x.name))}</button>
-          ) : (
-            <span className="by">{a.artists.map((ar) => <Link key={ar.id} to={`/artists/${ar.id}`}>{ar.name}</Link>)}</span>
-          )}
-          {chooser && <ArtistChooser artists={a.artists} onClose={() => setChooser(false)} />}
+          {compilation ? <span className="by">Various Artists</span> : <ArtistsLine artists={a.artists} />}
           <Details album={a} />
           <HeroButtons menu={() => albumMenu(a)}
             playing={playingHere && !paused}

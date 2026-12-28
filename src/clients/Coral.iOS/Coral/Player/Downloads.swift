@@ -380,6 +380,7 @@ final class Downloads {
         Task { await createJob(item.id) }
         // Its details and covers, for offline.
         Task { await app?.offlineLibrary.sync() }
+        Task { await app?.tracklists.keep() }
     }
 
     func retry(_ i: Item) {

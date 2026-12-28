@@ -12,7 +12,7 @@ import { clearPick, inPick, PickList, pickClick, pickedOf } from '../lib/picking
 import { selectionMenu } from '../lib/menus'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
-import { Bars, More, Play } from './icons'
+import { Bars, Handle, More, Play } from './icons'
 import { HoverTip } from './Tip'
 
 export interface TrackRowProps {
@@ -37,10 +37,12 @@ export interface TrackRowProps {
   clickToPlay?: boolean
   /** A row whose track is not in the library, or a choice in a dialog: it can't go to a playlist. */
   noDrag?: boolean
+  /** A row of the user's playlist: dragging it, or Alt+Up and Alt+Down, moves it. */
+  reorders?: boolean
 }
 
 /** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider. */
-export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay, noDrag }: TrackRowProps) {
+export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay, noDrag, reorders }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   const notation = useAtomValue(keyNotationAtom)
@@ -58,7 +60,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   const key = keyText(track, notation)
   const label = keyLabel(track, notation)
   // Screen readers hear the key and BPM in the row's description: the row's own label is the title.
-  const description = [showKey && label, showBpm && bpmLabel(track), menu && 'Actions: Shift+F10'].filter(Boolean).join('. ')
+  const description = [showKey && label, showBpm && bpmLabel(track), menu && 'Actions: Shift+F10', reorders && 'Move: Alt+Up or Alt+Down.'].filter(Boolean).join('. ')
   return (
     <div
       role="listitem"
@@ -109,6 +111,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
         <b className="ell">{track.title}</b>
         {subtitle && <i className="ell">{subtitle}</i>}
       </div>
+      {reorders && <span className="grip" title="Drag to reorder" aria-hidden="true"><Handle size={18} /></span>}
       {/* Wide screens only, when turned on in Settings: an empty cell keeps the column for a track with no value. */}
       {showKey && <HoverTip className={`k num ${notation}`} label={label}><span aria-hidden="true">{key}</span></HoverTip>}
       {showBpm && <span className="bpm num" aria-hidden="true">{bpmText(track)}</span>}

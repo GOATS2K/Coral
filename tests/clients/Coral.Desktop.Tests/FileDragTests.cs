@@ -329,6 +329,33 @@ public class FileDragTests : IDisposable
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(0, 1)] // no file here: only the mark, for the playlists
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    public async Task EveryDraggedItemIsAFile(int files, int items)
+    {
+        // macOS: Finder refuses the whole drag when one item is no file
+        var ui = await Open();
+        try
+        {
+            var data = new DataTransfer();
+            for (var i = 1; i <= files; i++)
+            {
+                var file = await ui.Window.StorageProvider.TryGetFileFromPathAsync(new Uri(PathOf($"Track {i}")));
+                data.Add(DataTransferItem.CreateFile(file!));
+            }
+            FileDrag.Mark(data);
+            Assert.Equal(items, data.Items.Count);
+            Assert.Equal(files, data.Items.Count(i => i.Formats.Contains(DataFormat.File)));
+            Assert.Single(data.Items, i => i.Formats.Any(f => f.Identifier == "coral-tracks"));
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task EscapeWithAMissingFileSaysNothing()
     {

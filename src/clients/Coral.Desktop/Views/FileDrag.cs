@@ -278,6 +278,15 @@ public sealed class FileDrag
         bool Held() => ReferenceEquals(shell.Dragged, dragged);
     }
 
+    /// <summary>
+    /// On the first file, when there is one: macOS drags each item as a thing of its own, and Finder takes none of them when one is no file.
+    /// </summary>
+    internal static void Mark(DataTransfer data)
+    {
+        if (data.Items.Count > 0) data.Items[0].Set(Marker, "tracks");
+        else data.Add(DataTransferItem.Create(Marker, "tracks"));
+    }
+
     private async Task<DataTransfer> DataOf(IReadOnlyList<string> files)
     {
         var data = new DataTransfer();
@@ -290,7 +299,7 @@ public sealed class FileDrag
 
     private Task SystemDrag(DataTransfer data, PointerEventArgs e)
     {
-        data.Add(DataTransferItem.Create(Marker, "tracks"));
+        Mark(data);
         _looking = false;
         // Only while Coral's tracks are dragged: files from other apps still find no place to drop on the window
         DragDrop.SetAllowDrop(_window, true);

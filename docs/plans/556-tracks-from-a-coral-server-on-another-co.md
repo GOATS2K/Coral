@@ -54,9 +54,12 @@ does not open an app. The other app has to be visible already.
 - **Windows and macOS, read only** in Avalonia's source. Windows: the mouse stays captured outside, and `DoDragDrop` reads the
   button's state, so a late start should work. macOS: the drag needs a mouse event. Without one Avalonia makes one up from the
   old position, so Coral waits for a move.
-- **Not tried:** Explorer, Finder, Ableton Live, a pen. This box has none of them. The first build step is only the late start,
+- **Tried by QA on a Mac**, into Finder: it refused every drag, because Coral's marker was an item of its own and macOS drags each
+  item as a separate thing. The marker now sits on the first file (`FileDrag.Mark`, the same as in the branch `fix/mac-drag-files-out`).
+  With that change one file, four picked files, a 19.6 MB FLAC on a slow connection and a 638 MB file arrived byte for byte.
+- **Not tried by the planner:** Explorer, Finder, Ableton Live, a pen. This box has none of them. The first build step is only the late start,
   tried by hand on Windows and macOS with a slow server (see Tests). If it fails there, the plan comes back to the user.
-  The build agent has no such computer, so this is still to do before the merge.
+  The build agent has no such computer. Finder is done (above). Windows and Ableton Live are still to do before the merge.
 - **Tried after the build**, the real app on X11 with the `coral` server and fetching switched on for the try: the chip outside the
   window, the late start, letting go early and the "Ready" toast, going back into the window.
 
@@ -158,6 +161,7 @@ A failure shows its toast at once and takes the chip away. The tracks stay in th
   name, reuse, a file edited on the server with the same size (a dragged one and a downloaded one) is fetched and goes to "(2)", the
   older file stays, an edit during the fetch, no `modifiedAt`, a download from before this, a file another app changed, names Windows can't store, a path in the name, a cut connection, full disk, Location gone,
   no half file under a real name in any of these, one fetch for the same track twice, sign out.
+- `EveryDraggedItemIsAFile` in `FileDragTests`, taken over from `fix/mac-drag-files-out`: no dragged item is without a file.
 - New `RemoteDragTests`, the real window with a server on another computer: no request after a press, click, reorder, hover or drop on a playlist. A fetch only after leaving
   the window. List order. Letting go early, then the second drag at once. Escape. Back into the window. Each toast. Nothing on Linux.
 - Run with them: `TrackDragTests` (553), `DownloadTests`, `DownloadListTests`, `DownloadWorkerTests`, `OfflineViewTests`, `ShowInExplorerTests`,

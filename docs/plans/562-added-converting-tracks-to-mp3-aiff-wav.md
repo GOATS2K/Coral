@@ -133,6 +133,8 @@ write a new one, as they do today for the tag editor. The audio's bytes are copi
   only in that last case (`{title?}` without a title).
 - **Text keeps a folder:** the " - " in `{year?} - {album?}` is no tag, so that folder is there also when both are empty.
 - **Reading (Fill from filename):** the tag and its text may be missing in the name. That tag then stays as it is.
+- **A wrong template never starts,** also one that leaves no file name (empty, or `{album}/`: "The template gives no file name.",
+  the tag editor's words). In the window Convert is off. A click on such a preset in the menu opens the window with it picked.
 - **Errors:** `{?}` gives "A {} has no tag name.", as `{}` does. `HasFolder` and `WriteError` split in the same way.
 
 New cases in `templates.json`, for a track with the title "Tide":

@@ -1174,7 +1174,7 @@ Convert › in a menu starts with a preset at once. "More…" opens the window. 
 - **Left (232):** the presets as nav rows (40 tall). The picked one has a ··· with Copy and Delete. "New preset" is at the bottom. Delete shows a toast with Undo. The last preset stays.
 - **Right:** one page that scrolls, in Settings' cards with 44px rows. Name; Format (a segmented control: MP3, AIFF, WAV, FLAC, ALAC, AAC), Quality or Bit depth, Lossy tracks; Folder, If a file exists, the template; Tags; Other files; When done. A change is kept at once.
 - **ID3 version** shows for MP3 and AIFF.
-- **Template:** the tag editor's field and its Templates menu. Under it "{album?} can be empty. {track? - } adds “ - ” only after a number.", or what is wrong with the template, in the error colour. Convert is then off.
+- **Template:** the tag editor's field and its Templates menu. Under it "{album?} can be empty. {track? - } adds “ - ” only after a number.", or what is wrong with the template, in the error colour. Convert is then off, and a click on that preset in the menu opens the window with it picked.
 - **New names:** as Tag to filename's list. Tracks with a problem come first, then four names, then "Show all 13".
 - **Files that exist** (If a file exists: Ask): "10 files exist already", with Cancel, Replace and Skip (the primary).
 - **Progress:** a toast that stays, "Converting · 5 of 13" with a bar and Cancel. Another toast takes its place for a moment.

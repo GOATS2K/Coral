@@ -58,12 +58,18 @@ public sealed class ConvertDialogTests
         Assert.Equal("Moon Band - Tide.m4a", Assert.Single(dialog.NewNames).Name);
     }
 
-    [Fact]
-    public void AWrongTemplateSaysWhy_AndNothingStarts()
+    [Theory]
+    [InlineData("{title", "A { has no }.")]
+    [InlineData("", "The template gives no file name.")]
+    [InlineData("  ", "The template gives no file name.")]
+    [InlineData("{album}/", "The template gives no file name.")]
+    [InlineData("{title}/..", "The template gives no file name.")]
+    [InlineData("{title}{album?/}", "The template gives no file name.")]
+    public void AWrongTemplateSaysWhy_AndNothingStarts(string template, string why)
     {
         var dialog = Dialog(Track("Tide"));
-        dialog.Template = "{title";
-        Assert.Equal(("A { has no }.", true, 0), (dialog.TemplateNote, dialog.TemplateIsWrong, dialog.NewNames.Count));
+        dialog.Template = template;
+        Assert.Equal((why, true, 0), (dialog.TemplateNote, dialog.TemplateIsWrong, dialog.NewNames.Count));
         Assert.False(dialog.ConvertCommand.CanExecute(null));
         dialog.Template = "{title}";
         Assert.True(dialog.ConvertCommand.CanExecute(null));
@@ -150,6 +156,33 @@ public sealed class ConvertDialogTests
         ask.SkipCommand.Execute(null);
         await Until(() => shell.Toast?.Text == "1 file converted. 1 skipped.");
         Assert.Null(shell.Modal);
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaTheory]
+    [InlineData("{title", "A { has no }.")]
+    [InlineData("{album}/", "The template gives no file name.")]
+    public async Task ABrokenPresetInTheMenu_OpensTheWindowOnIt_AndWritesNothing(string template, string why)
+    {
+        var folder = NewFolder();
+        var ui = await Shell(NewFolder(), folder);
+        var shell = ui.Shell;
+        // Typed halfway, then the window was closed
+        shell.SavePrefs(shell.Prefs with { ConvertPresets = [ConvertPreset.ReadyMade[0], new("Mine", ConvertFormat.Mp3, Vbr: 0, Folder: folder, Template: template)] });
+
+        shell.TrackMenu(new TrackTarget(Song)).First(m => m.Label == "Convert").Children!.First(c => c.Label == "Mine").Pick!();
+        await Until(() => shell.Modal is ConvertDialog);
+
+        var dialog = (ConvertDialog)shell.Modal!;
+        Assert.Equal(("Mine", why, true), (dialog.Name, dialog.TemplateNote, dialog.TemplateIsWrong));
+        Assert.False(dialog.ConvertCommand.CanExecute(null));
+        await ui.Api.DidNotReceive().ConvertTrack(Arg.Any<Guid>(), Arg.Any<ConvertPreset>(), Arg.Any<Stream>(), Arg.Any<CancellationToken>());
+        Assert.Empty(Directory.GetFileSystemEntries(folder));
+
+        // Put right in the window, it starts
+        dialog.Template = "{title}";
+        dialog.ConvertCommand.Execute(null);
+        await Until(() => shell.Toast?.Text == "2 files converted.");
+        Assert.Equal(["Low.mp3", "Tide.mp3"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]

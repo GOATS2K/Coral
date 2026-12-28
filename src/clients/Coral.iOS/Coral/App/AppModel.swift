@@ -163,7 +163,8 @@ final class AppModel {
             await playlists.load(); await loadLibrary()
         }
         reachability.mobileChanged = { [weak self] in self?.downloads.run() }
-        reachability.startMonitor()
+        // With a fake server the phone's real network says nothing: a late update would undo a test's `networkPath`.
+        if transport == nil { reachability.startMonitor() }
         favourites.app = self
         recommendations.app = self
         recommendations.store = store

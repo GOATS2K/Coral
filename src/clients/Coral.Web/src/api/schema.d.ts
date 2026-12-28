@@ -544,6 +544,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/convert/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The tags, the file name and the other files of the tracks to convert, in the order asked for. */
+        post: operations["ConvertTracks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/convert/tracks/{trackId}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Makes a track's new file and sends it. Closing the connection stops the work. */
+        get: operations["ConvertTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/convert/tracks/{trackId}/other/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A picture or a text next to the track, by its name. */
+        get: operations["ConvertOtherFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/convert/tracks/{trackId}/beside/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether an app's unfinished file is in the track's folder: the app is then about to write over the source. */
+        get: operations["IsBesideTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Devices": {
         parameters: {
             query?: never;
@@ -2463,6 +2531,23 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword?: string | null;
             newPassword: string;
+        };
+        /** @enum {string} */
+        ConvertFormat: "Mp3" | "Aiff" | "Wav" | "Flac" | "Alac" | "Aac";
+        ConvertTrackDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+            readable: boolean;
+            lossy: boolean;
+            tags: {
+                [key: string]: string;
+            };
+            otherFiles: string[];
+        };
+        ConvertTracksRequestDto: {
+            trackIds: string[];
+            otherFiles?: string[] | null;
         };
         /** @enum {string} */
         CoverTarget: "Files" | "Folder" | "Coral";
@@ -4615,6 +4700,148 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ConvertTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertTracksRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvertTrackDto"][];
+                };
+            };
+        };
+    };
+    ConvertTrack: {
+        parameters: {
+            query: {
+                Format: components["schemas"]["ConvertFormat"];
+                Vbr?: number;
+                Bitrate?: number;
+                Bits?: number;
+                CopyLossy?: boolean;
+                Tags?: boolean;
+                Cover?: boolean;
+                Id3?: number;
+            };
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ConvertOtherFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IsBesideTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -39,8 +39,13 @@ internal sealed class Id3Naming(int version) : TagNaming
         return (colon < 0 ? name : name[(colon + 1)..]).ToLowerInvariant();
     }
 
+    /// <summary>The key Convert writes lyrics under, as a USLT frame. No request can name it: a tag's name has no "=".</summary>
+    public const string Lyrics = "=lyrics";
+
     public override string NameForNew(string key)
     {
+        if (key == Lyrics)
+            return "USLT:";
         var id = key.ToUpperInvariant();
         return Id3Frames.IsTextFrame(id, Version) ? id : Txxx(id);
     }
@@ -274,6 +279,21 @@ internal sealed class Mp3File : ITagFormat
         return null;
     }
 
+    /// <summary>
+    /// The text of a USLT frame (ULT in 2.2), or null for any other. The tag editor leaves lyrics to other apps; Convert
+    /// takes them along.
+    /// </summary>
+    public static string? LyricsOf(AppDataEntry frame)
+    {
+        var header = frame.Name switch { "USLT" => 10, "ULT" => 6, _ => 0 };
+        // The encoding, a language of 3 letters, a description, the text
+        if (header == 0 || frame.Data.Length < header + 4 || frame.Data[header] is var encoding && encoding > 3)
+            return null;
+        var rest = frame.Data.AsSpan(header + 4);
+        var end = Terminator(encoding, rest);
+        return end < 0 ? null : Values(encoding, rest[(end + (encoding is 1 or 2 ? 2 : 1))..]);
+    }
+
     private static bool IsPicture(Frame frame, int version) => frame.Id == PictureId(version) && !frame.Opaque;
 
     private static string PictureId(int version) => version == 2 ? "PIC" : "APIC";
@@ -496,7 +516,7 @@ internal sealed class Mp3File : ITagFormat
         byte[] terminator = encoding == 1 ? [0, 0] : [0];
 
         var body = new List<byte> { encoding };
-        if (id is "COMM" or "COM")
+        if (id is "COMM" or "COM" or "USLT")
         {
             body.AddRange("eng"u8.ToArray());
             body.AddRange(Encode(description ?? ""));

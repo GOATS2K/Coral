@@ -123,6 +123,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(ShowsVolume));
+        OnPropertyChanged(nameof(ShowsBarVolume));
         OnPropertyChanged(nameof(IsElsewhere));
         OnPropertyChanged(nameof(Label));
         OnPropertyChanged(nameof(PlayingGlyph));
@@ -164,8 +165,18 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         return PlayOn(deviceId, playing: false);
     }
 
-    /// <summary>The player bar's volume: shown here, and on another device only if it has one.</summary>
+    /// <summary>There is a volume to change: here, and on another device only if it has one.</summary>
     public bool ShowsVolume => PlayingOn is not { } d || d.SupportsVolume;
+
+    /// <summary>The player bar has room for the volume. Without it, the menu shows it under the active device.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsBarVolume), nameof(Rows))]
+    private bool _barHasVolume = true;
+
+    public bool ShowsBarVolume => ShowsVolume && BarHasVolume;
+
+    /// <summary>The menu's volume row changes it.</summary>
+    public Player Player => _player;
 
     /// <summary>The device menu: this computer, then the active device, then the other online devices by when they last played, newest first. Offline devices aren't listed.</summary>
     public IReadOnlyList<DeviceRow> Rows
@@ -175,17 +186,19 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             var rows = new List<DeviceRow>
             {
                 new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null && _player.CanPlayHere,
-                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice),
+                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice, HasVolume: !BarHasVolume),
             };
             rows.AddRange(Devices
                 .Where(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline)
                 .OrderBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
                 .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
                 .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, CantPlay: false,
-                    IsConnecting: Connecting == d.Id)));
-            return rows;
+                    IsConnecting: Connecting == d.Id, HasVolume: !BarHasVolume && d.SupportsVolume)));
+            // The same list while nothing in it changed: new rows would end a drag of the volume at every report.
+            return _rows.SequenceEqual(rows) ? _rows : _rows = rows;
         }
     }
+    private List<DeviceRow> _rows = [];
 
     // MARK: Connection
 
@@ -254,7 +267,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             {
                 Connected = true;
                 Devices = snapshot.Devices;
+                // The server's numbers start again when it restarts: nothing from before counts as newer.
                 _revision = -1;
+                _queue = null;
+                _itemsRevision = -1;
                 Queue(snapshot.Queue);
                 State(snapshot.State);
                 var leftHere = _player.Remote is null && snapshot.State.ActiveDeviceId == ThisDevice;
@@ -807,11 +823,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
 }
 
-/// <summary>A row of the Play on menu (44px; the active one with ✓). The volume is in the player bar.</summary>
-public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting)
+/// <summary>A row of the Play on menu (44px; the active one with ✓, and its volume when the player bar has none).</summary>
+public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting, bool HasVolume)
 {
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
+    public bool ShowsVolume => IsActive && HasVolume;
+    public string VolumeLabel => $"Volume on {Name}";
     /// <summary>This computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
     public bool IsEnabled => !CantPlay;
 }

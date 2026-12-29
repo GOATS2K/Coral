@@ -23,6 +23,9 @@ final class Playlists {
     @ObservationIgnored weak var app: AppModel?
     /// By playlist: the moves being saved.
     @ObservationIgnored private var moves: [String: Moves] = [:]
+    /// By playlist: goes up when a change is sent and when it is answered. `open` drops an answer it asked for before
+    /// that: it can be older than the change, and would undo it on the page.
+    @ObservationIgnored private var changes: [String: Int] = [:]
 
     /// Moves in one playlist that are saved one after another, so the server gets them in order.
     private struct Moves {
@@ -108,9 +111,11 @@ final class Playlists {
     /// `open` with the request passed in (tests give their own).
     func open(_ id: String, fetch: @escaping @Sendable () async throws -> Playlist) async -> Playlist? {
         guard let app, !app.reachability.offline else { return local(id) }
+        let asked = changes[id]
         do {
             let p = Self.ordered(try await fetch())
-            received(p)
+            // The change's own answer is newer, and a change that failed asks again.
+            if changes[id] == asked { received(p) }
             return local(id)
         } catch {
             guard !Task.isCancelled else { return local(id) }
@@ -270,15 +275,20 @@ final class Playlists {
 
     private func change(_ id: String?, _ call: @escaping (Client) async throws -> Playlist) async -> Playlist? {
         guard let api = app?.api else { return nil }
+        if let id { changes[id, default: 0] += 1 }
         do {
             let p = Self.ordered(try await api.run(call))
+            changes[p.id, default: 0] += 1
             received(p)
             error = nil
             await load()
             return p
         } catch {
             self.error = error.localizedDescription
-            if let id { await open(id) }
+            if let id {
+                changes[id, default: 0] += 1
+                await open(id)
+            }
             return nil
         }
     }

@@ -10,6 +10,7 @@ using NSubstitute.ExceptionExtensions;
 namespace Coral.Desktop.Tests;
 
 /// <summary>Home's "Not played yet": albums the server's history has no play of, not on Home already, 6 at most.</summary>
+[Collection(nameof(Snapshots))]
 public class NotPlayedYetTests
 {
     private const string Row = "Not played yet";

@@ -49,6 +49,7 @@ public class DownloadTests : IDisposable
 
     public void Dispose()
     {
+        _store.Close(); // it may still be checking the folder
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
     }

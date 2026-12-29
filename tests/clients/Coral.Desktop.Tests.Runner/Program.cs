@@ -13,6 +13,8 @@ using Coral.Desktop.Views;
 // prints "box: ..." for a message box and "toast: ..." for each toast. RUNNER_RECORD is the system's record of a crash of
 // the run before.
 var how = args[0];
+// Windows writes its old code page to a pipe, which has no ’
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 MessageBox.Override = (title, text) =>
 {
     Console.WriteLine($"box: {title} | {text}");
@@ -55,7 +57,10 @@ void End(IClassicDesktopStyleApplicationLifetime desktop)
     {
         case "close": desktop.MainWindow!.Close(); break;
         case "thread": new Thread(() => throw new InvalidOperationException("test: another thread")).Start(); break;
-        case "abort": abort(); break;
+        case "abort":
+            if (OperatingSystem.IsWindows()) WindowsAbort();
+            else abort();
+            break;
         case "closing-error":
             desktop.MainWindow!.Closed += (_, _) => throw new InvalidOperationException("test: while closing");
             desktop.Shutdown();
@@ -74,6 +79,7 @@ void End(IClassicDesktopStyleApplicationLifetime desktop)
 
 // void abort(void) (stdlib.h): how native code ends a program.
 [DllImport("libc")] static extern void abort();
+[DllImport("ucrtbase", EntryPoint = "abort")] static extern void WindowsAbort();
 
 /// <summary>A control that fails each time it is drawn.</summary>
 internal sealed class NeverDraws : Avalonia.Controls.Control

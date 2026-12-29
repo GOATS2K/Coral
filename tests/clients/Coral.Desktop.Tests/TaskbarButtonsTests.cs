@@ -6,7 +6,7 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.Tests;
 
 /// <summary>Windows: the buttons under Coral's preview in the taskbar show the Player's state and drive the Player.</summary>
-[Collection(nameof(ConsoleError))]
+[Collection(nameof(Snapshots))]
 public class TaskbarButtonsTests
 {
     private sealed class FakeTaskbar : ITaskbar

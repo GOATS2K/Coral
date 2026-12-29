@@ -14,6 +14,7 @@ namespace Coral.Desktop.Tests;
 /// Sign out with a server that is slow, silent or answers an error: the sign-in page shows after 2 s at the latest, and
 /// the old session's late answers change nothing. The clock is a fake one, so no test waits 2 s.
 /// </summary>
+[Collection(nameof(Snapshots))]
 public class SignOutTests
 {
     private const string Server = "127.0.0.1:1";

@@ -125,7 +125,8 @@ public class AtlFileTests : IDisposable
     private static void AssertSameAsAtl(string path)
     {
         var expected = ReadOf(new ATL.Track(path));
-        var actual = ReadOf(AtlFile.Read(path));
+        // Reads the pictures too, which opens the file again: this Read closes it after them
+        var actual = AtlFile.Read(path, ReadOf);
         Assert.Equal(expected, actual);
     }
 

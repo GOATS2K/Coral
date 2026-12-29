@@ -440,9 +440,40 @@ public partial class TagEditorViewTests
         }
     }
 
-    /// <summary>A long save says how far it is; closing the editor doesn't stop it, and a toast takes the progress.</summary>
+    /// <summary>A save that fails opens the editor again, with what was typed and the reason.</summary>
     [AvaloniaFact]
-    public async Task ALongSaveSaysHowFarItIs_AndGoesOnWhenTheEditorCloses()
+    public async Task ASaveThatFailsOpensTheEditorAgain()
+    {
+        var api = Api();
+        var answer = new TaskCompletionSource<TagsSaveResultDto>();
+        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(_ => answer.Task);
+        var view = await ViewShell.Create(api, name: "tag-editor-failed");
+        var window = view.Window();
+        try
+        {
+            var editor = await OpenFromAlbumMenu(view.Shell, window);
+            Box(window, "Album").Text = "Made Up Album (Deluxe)";
+            await Pump(() => Confirm(window).IsEffectivelyEnabled);
+            _ = editor.ConfirmCommand.ExecuteAsync(null);
+            Assert.Null(view.Shell.Modal);
+
+            answer.SetException(new CoralApiException(new ApiError { Error = "The disk is full." }, System.Net.HttpStatusCode.Conflict));
+            await Pump(() => Texts(window).Contains("The disk is full."));
+            Assert.Same(editor, view.Shell.Modal);
+            Assert.Null(view.Shell.Toast);
+            Assert.Equal("Made Up Album (Deluxe)", Box(window, "Album").Text);
+            Assert.True(Confirm(window).IsEffectivelyEnabled);
+            Snap(window, "tag-editor-failed");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Save closes the editor; a long save says how far it is in a toast.</summary>
+    [AvaloniaFact]
+    public async Task SaveClosesTheEditor_AndALongSaveSaysHowFarItIs()
     {
         var api = Api();
         var answer = new TaskCompletionSource<TagsSaveResultDto>();
@@ -456,15 +487,9 @@ public partial class TagEditorViewTests
             Box(window, "Album").Text = "Made Up Album (Deluxe)";
             await Pump(() => Confirm(window).IsEffectivelyEnabled);
             _ = editor.ConfirmCommand.ExecuteAsync(null);
-            await Pump(() => editor.Saving == "Saving · 1 of 3");
-            Assert.Equal("Saving · 1 of 3", editor.Saving);
-            Assert.Contains("Saving · 1 of 3", Texts(window));
-            Snap(window, "tag-editor-saving");
-
-            // Esc: no question while it saves, and the toast shows how far it is
-            view.Shell.CloseModalCommand.Execute(null);
             Assert.Null(view.Shell.Modal);
-            await Pump(() => view.Shell.Toast?.HasProgress == true);
+            await Pump(() => view.Shell.Toast?.Text == "Saving · 1 of 3");
+            Snap(window, "tag-editor-saving");
             Assert.Equal("Saving · 1 of 3", view.Shell.Toast?.Text);
 
             answer.SetResult(Saved(3, File(1, FileOutcome.Saved), File(2, FileOutcome.Saved), File(3, FileOutcome.Saved)));

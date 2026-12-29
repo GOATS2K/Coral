@@ -720,7 +720,7 @@ public sealed partial class ShellViewModel
             or CoverDialog { Busy: true }) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // or a rename that runs goes on, and its progress moves to a toast
-        if (Modal is TagEditorDialog { AsksBeforeClosing: true } editor)
+        if (Modal is TagEditorDialog { HasChanges: true } editor)
         {
             Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
             return;

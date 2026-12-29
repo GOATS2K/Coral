@@ -49,7 +49,6 @@ public sealed partial class TagEditorDialog
     /// <summary>The server's last answer: while the user types, its line about the move and its spelling of the folders stay.</summary>
     private NamesCheckDto? _answer;
     private CancellationTokenSource? _checking;
-    private bool _renameRuns;
 
     /// <summary>Open: the list takes the place of the fields, which keep what was typed.</summary>
     [ObservableProperty]
@@ -70,9 +69,6 @@ public sealed partial class TagEditorDialog
 
     /// <summary>A rename has no place to choose.</summary>
     public bool ShowsSaveTo => !IsSaving && !Renaming;
-
-    /// <summary>Closing would lose what was typed. A tag save that runs has it already, a rename does not.</summary>
-    public bool AsksBeforeClosing => HasChanges && (!Busy || _renameRuns);
 
     /// <summary>The shell's toast and dialog after a rename.</summary>
     public Action<TagsSaveResultDto>? Renamed { get; init; }
@@ -245,10 +241,10 @@ public sealed partial class TagEditorDialog
     private async Task Rename()
     {
         var names = _checked!;
-        _renameRuns = Busy = true;
+        Busy = true;
         Error = null;
         using var stop = new CancellationTokenSource();
-        ShowProgress(names.Count, stop.Token).Forget();
+        ShowProgress(names.Count, TimeSpan.FromMilliseconds(300), stop.Token).Forget();
         try
         {
             var result = await _api.RenameFiles(names);
@@ -271,7 +267,7 @@ public sealed partial class TagEditorDialog
         finally
         {
             stop.Cancel();
-            _renameRuns = Busy = false;
+            Busy = false;
         }
     }
 }

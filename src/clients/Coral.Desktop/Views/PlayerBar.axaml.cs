@@ -76,8 +76,7 @@ public partial class PlayerBar : UserControl
     }
 
     /// <summary>
-    /// Room for everything down to the smallest window (768): the volume slider always shows. Under 848 the buttons
-    /// move closer together.
+    /// Room for everything down to the smallest window (768). Under 848 the buttons move closer together.
     /// </summary>
     private void Fit()
     {

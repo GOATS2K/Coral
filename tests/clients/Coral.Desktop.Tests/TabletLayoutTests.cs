@@ -143,8 +143,13 @@ public class TabletLayoutTests
             ui.Shell.Play(Enumerable.Range(1, 3).Select(i => Make.Track($"T{i}", AlbumId)).ToList(), 0, null);
             await Pump(() => ui.Shell.NowPlaying.ShowsBar);
             await Pump(() => false, 200);
+            // As on web: the volume is in the Play on menu, except on this computer's library, which has no such menu.
+            Assert.False(Shown(ui, "VolumeSlider"));
+            Assert.False(Shown(ui, "MuteButton"));
+            ui.Shell.OnThisComputer = true;
+            await Pump(() => Shown(ui, "VolumeSlider"));
             Assert.True(Shown(ui, "VolumeSlider"));
-            Assert.True(Shown(ui, "MuteButton"));
+            ui.Shell.OnThisComputer = false;
             await OpenAlbum(ui);
             Assert.Equal(180, ui.Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("headArt")).Bounds.Width, 1);
             ui.Shell.OpenSearch();

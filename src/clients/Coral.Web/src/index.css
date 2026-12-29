@@ -165,15 +165,15 @@ i.split .yr { flex: none; white-space: pre; }
 .wash { position: absolute; left: 0; right: 0; top: 0; height: var(--wash-h, 520px); pointer-events: none;
   background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 45%, var(--wash-2) 70%, var(--ground) 100%); transition: background .6s; }
 :root[data-theme='light'] .wash { background: linear-gradient(180deg, var(--wash-0) 0, var(--wash-1) 55%, var(--ground) 100%); }
-.wash-art { position: absolute; left: 0; right: 0; top: calc(var(--wash-h) * .25); height: calc(var(--wash-h) * .75); width: 100%; object-fit: cover; transform: rotate(180deg);
-  filter: blur(60px) saturate(1.8); mix-blend-mode: overlay; opacity: .5; pointer-events: none;
-  /* Turned 180°: the mask's start is drawn at the bottom. Its first 20% fades in so the box's drawn bottom edge has no step. */
-  mask-image: linear-gradient(180deg, transparent, #000 20%, #000 30%, transparent); }
+.wash-art { position: absolute; left: 0; right: 0; top: calc(var(--wash-h) * .25); height: calc(var(--wash-h) * .75);
+  mix-blend-mode: overlay; opacity: .5; pointer-events: none; mask-image: linear-gradient(180deg, transparent, #000 25%, #000 30%, transparent); }
+/* Three times the blur past the band on every side, as on Desktop: the blur's see-through rim stays outside. */
+.wash-art img { position: absolute; left: -180px; top: -180px; width: calc(100% + 360px); height: calc(100% + 360px); max-width: none; object-fit: cover;
+  transform: rotate(180deg); filter: blur(60px) saturate(1.8); }
 /* Light: the glow rises from 0 at its top edge to full at 60% of the header (at least 24px in), then
-   falls to 0 by the header's bottom, so there's no step at either edge and none under the track list. The image is
-   turned 180°, so its mask runs 0deg (from its own bottom, drawn at the top); stops are distances from the drawn top. */
+   falls to 0 by the header's bottom, so there's no step at either edge and none under the track list. */
 :root[data-theme='light'] .wash-art { --glow-at: calc(var(--glow-end, calc(var(--wash-h) * .5)) - var(--wash-h) * .25);
-  mask-image: linear-gradient(0deg, transparent 0, #000 max(24px, calc(var(--glow-end, calc(var(--wash-h) * .5)) * .6 - var(--wash-h) * .25)), transparent var(--glow-at)); }
+  mask-image: linear-gradient(180deg, transparent 0, #000 max(24px, calc(var(--glow-end, calc(var(--wash-h) * .5)) * .6 - var(--wash-h) * .25)), transparent var(--glow-at)); }
 .wash-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 
 .topbar { position: sticky; top: 0; z-index: 3; height: 64px; margin: 0 calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter) 0 24px; display: flex; align-items: center; gap: 8px; transition: background .2s, box-shadow .2s; }

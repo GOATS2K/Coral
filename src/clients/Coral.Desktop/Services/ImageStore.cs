@@ -100,7 +100,10 @@ public sealed class ImageStore
         }
     }
 
-    /// <summary>The cover's colours (hue picked from 80×80 pixels), or coral when it can't be read.</summary>
+    /// <summary>
+    /// The colours of a medium cover, or coral when it can't be read. It takes every third pixel, as web does: a browser
+    /// shrinks a picture another way, and that can give another colour.
+    /// </summary>
     public Task<CoverColors> Colors(Uri? url)
     {
         if (url is null) return Task.FromResult(CoverColors.None);
@@ -112,9 +115,13 @@ public sealed class ImageStore
 
     private async Task<CoverColors> ComputeColors(Uri url)
     {
-        var bmp = await Get(url, 80);
+        var bmp = await Get(url, 0);
         if (bmp is null) return CoverColors.None;
-        return await Task.Run(() => FromBitmap(bmp));
+        return await Task.Run(() =>
+        {
+            var width = bmp.PixelSize.Width;
+            return CoverColors.FromPixels(Pixels(bmp).Where((_, i) => i % width % 3 == 0 && i / width % 3 == 0).ToList());
+        });
     }
 
     private readonly Dictionary<string, Task<PlayColours?>> _dominant = [];
@@ -142,9 +149,7 @@ public sealed class ImageStore
         return await Task.Run(() => DominantColour.From(read.SelectMany(Pixels).ToList()));
     }
 
-    /// <summary>Reads the decoded (80px wide) cover's pixels; Skia decodes to BGRA or RGBA, premultiplied or not (opaque covers either way).</summary>
-    private static CoverColors FromBitmap(Bitmap bmp) => CoverColors.FromPixels(Pixels(bmp));
-
+    /// <summary>Reads the decoded cover's pixels; Skia decodes to BGRA or RGBA, premultiplied or not (opaque covers either way).</summary>
     private static List<Rgb> Pixels(Bitmap bmp)
     {
         var size = bmp.PixelSize;

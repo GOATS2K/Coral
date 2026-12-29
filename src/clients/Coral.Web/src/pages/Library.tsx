@@ -72,7 +72,7 @@ export function Playlist() {
   // A change made here (add, Undo, remove, rename) refreshes this query. The old playlist stays until the answer comes, so the page keeps its scroll.
   const playlist = useServer(keys.playlist(id), () => get(api.GET('/api/playlists/{playlistId}', { params: { path: { playlistId: id } } })))
   const p = playlist.data?.id === id ? playlist.data : undefined
-  const style = useCoverStyle(art(p?.artworks.find((a) => a.small), 'small'))
+  const style = useCoverStyle(art(p?.artworks.find((a) => a.medium), 'medium'))
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
   const drop = usePlaylistDrop({ id, name: p?.name ?? '' }, p && rowsOf(p).map((r) => r.id))
@@ -84,7 +84,7 @@ export function Playlist() {
   const here = context?.kind === 'playlist' && context.id === p.id
   if (!tracks.length && !gone.length) return <EmptyPlaylist p={p} />
   return (
-    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.small), 'small')} style={style} drop={drop}>
+    <Page title={p.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(p.artworks.find((a) => a.medium), 'medium')} style={style} drop={drop}>
       <div className="hero top">
         {tracks.length ? <div className="art mosaic-art"><Mosaic artworks={p.artworks} /></div> : <div className="art note-art" aria-hidden="true"><I.Note size={72} /></div>}
         <div className="meta">

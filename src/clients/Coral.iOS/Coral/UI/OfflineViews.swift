@@ -364,7 +364,7 @@ struct RemoteBannerView: View {
         LargeTextStack(spacing: 12) {
             Image(systemName: b.serverGone ? "icloud.slash" : deviceSymbol(b.kind)).font(.system(size: 20))
             VStack(alignment: .leading, spacing: 0) {
-                Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : b.action == .resume ? 3 : 2)
                 if let d = b.detail {
                     Text(d).font(.footnote).foregroundStyle(light ? Color(UIColor(hex: 0x4F5A67)) : Color(UIColor(hex: 0xC9D0D8)))
                 }

@@ -96,7 +96,8 @@ extension RemoteControl {
     /// The player changed here: report it (once per burst of changes) while this iPhone is the player.
     func localChanged(queue changedQueue: Bool) {
         if changedQueue { queueDirty = true }
-        if !player.isRemote, !player.mirroring, !player.paused { forgetPlayback() }
+        // Music started here. `paused` alone doesn't say so: mpv reports "not paused" when it starts, with nothing playing.
+        if let lost, !player.isRemote, !player.paused, let played = player.playedAt, played > lost.at { forgetPlayback() }
         guard !player.isRemote, !player.mirroring, connected, !reportPending else { return }
         if !player.paused, banner?.sticky == true { banner = nil }
         reportPending = true

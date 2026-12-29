@@ -7,7 +7,7 @@ namespace Coral.Desktop.Services;
 /// Downloads (as iOS Downloads.swift): albums, playlists, artists and tracks kept on this computer to play
 /// when the server can't be reached. Downloading creates a sync job on the server (POST /api/downloads/{scope}/{id}),
 /// which plans each track at one quality and gives it a signed link. Files are &lt;Location&gt;/&lt;trackId&gt;.&lt;container&gt;;
-/// the list is downloads.json in the app-data folder.
+/// the list is downloads.db in the app-data folder.
 /// This is the window's side: it sends commands to the <see cref="DownloadWorker"/>, which owns the list and the files on
 /// background threads, and answers from the newest <see cref="DownloadSnapshot"/>. It has no lock and does no work on the
 /// disk. A command's task ends once its change is saved and can be read here.

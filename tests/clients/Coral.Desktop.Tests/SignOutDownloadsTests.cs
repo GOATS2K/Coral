@@ -24,7 +24,6 @@ public class SignOutDownloadsTests : IDisposable
     private readonly string _root = TestTemp.Dir("sign-out-downloads").FullName;
     private readonly Server _server = new();
     private string Music => Path.Combine(_root, "music");
-    private string Index => Path.Combine(_root, "downloads.json");
 
     public SignOutDownloadsTests() => DownloadStore.LocationRetry = TimeSpan.FromMilliseconds(100);
 
@@ -120,7 +119,7 @@ public class SignOutDownloadsTests : IDisposable
     {
         ShellViewModel? shell = null;
         var player = new Player(new FakeEngine(), () => shell?.Api) { Autoplay = false };
-        var store = new DownloadStore(() => shell?.Api, Music, new WatchedFiles(_root) { Saved = index => _saved = index }, _server, TimeProvider.System) { DeleteRetry = TimeSpan.FromMilliseconds(100) };
+        var store = new DownloadStore(() => shell?.Api, Music, new WatchedFiles(_root) { Saved = index => _saved = index, CantSave = () => _full ? "This computer is out of space." : null }, _server, TimeProvider.System) { DeleteRetry = TimeSpan.FromMilliseconds(100) };
         shell = new ShellViewModel(player, new SessionStore(_root), null, new PreferencesStore(_root), store) { ApiHandler = _server };
         shell.SignIn.Handler = _server;
         return shell;
@@ -556,17 +555,13 @@ public class SignOutDownloadsTests : IDisposable
 
     // MARK: A full disk
 
-    /// <summary>downloads.json can't be written: the file it is written to first has no space, or has one again.</summary>
-    private void DiskIsFull(bool full)
-    {
-        if (full) File.CreateSymbolicLink(Index + ".tmp", "/dev/full");
-        else File.Delete(Index + ".tmp");
-    }
+    private volatile bool _full;
+    /// <summary>The list can't be saved, or can again.</summary>
+    private void DiskIsFull(bool full) => _full = full;
 
     [AvaloniaFact]
     public async Task AFullDiskKeepsEverythingAndSaysSo()
     {
-        if (!OperatingSystem.IsLinux()) return; // /dev/full
         var shell = await WithDownloads();
         await shell.SignOutHereCommand.ExecuteAsync(null);
         var question = Assert.IsType<ConfirmDialog>(shell.Modal);
@@ -591,7 +586,6 @@ public class SignOutDownloadsTests : IDisposable
     [AvaloniaFact]
     public async Task AFullDiskKeepsAnotherAccountOut()
     {
-        if (!OperatingSystem.IsLinux()) return;
         var shell = await WithDownloads();
         await ServerSignsOut(shell);
         DiskIsFull(true);
@@ -608,7 +602,6 @@ public class SignOutDownloadsTests : IDisposable
     [AvaloniaFact]
     public async Task ANewDownloadWaitsUntilTheListIsSaved()
     {
-        if (!OperatingSystem.IsLinux()) return;
         var shell = await WithDownloads(tracks: 1);
         var album = _server.Albums.Keys.Single();
         var locked = true;
@@ -750,12 +743,16 @@ public class SignOutDownloadsTests : IDisposable
 
     // MARK: Whose downloads: an app updated from a version that saved no owner
 
-    /// <summary>What an older version leaves: the same list without an owner.</summary>
-    private void ForgetOwner() =>
-        File.WriteAllText(Index, JsonSerializer.Serialize(JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Index), CoralApi.Json)! with { Owner = null, Deleting = null }, CoralApi.Json));
+    /// <summary>What an older version leaves: the same list without an owner, in downloads.json.</summary>
+    private void ForgetOwner()
+    {
+        var list = new DownloadFiles(_root).Load() with { Owner = null, Deleting = null };
+        File.Delete(Path.Combine(_root, "downloads.db"));
+        File.WriteAllText(Path.Combine(_root, "downloads.json"), JsonSerializer.Serialize(list, CoralApi.Json));
+    }
 
     private volatile DownloadIndex? _saved;
-    /// <summary>How many files downloads.json, as an app last saved it, still has to delete.</summary>
+    /// <summary>How many files the list, as an app last saved it, still has to delete.</summary>
     private int DeletingInIndex() => _saved!.Deleting!.Count;
 
     [AvaloniaFact]
@@ -764,7 +761,7 @@ public class SignOutDownloadsTests : IDisposable
         await WithDownloads();
         ForgetOwner();
         DownloadOwner? saved = null;
-        _server.First = () => saved = JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Index), CoralApi.Json)!.Owner;
+        _server.First = () => saved = _saved!.Owner;
         var shell = App();
         await shell.Start();
         await Until(() => saved is not null);

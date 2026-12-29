@@ -17,7 +17,7 @@ public sealed record DownloadEntry(SimpleTrackDto Track, string? Container = nul
     string? Link = null, string? Error = null, string? SearchText = null)
 {
     /// <summary>
-    /// The status once the file is saved: downloads.json then says what's on disk, with the file's size, which is the
+    /// The status once the file is saved: the saved list then says what's on disk, with the file's size, which is the
     /// truth while the folder can't be read (else a restart with the drive away turns them back into downloads).
     /// </summary>
     public const string Downloaded = "Downloaded";

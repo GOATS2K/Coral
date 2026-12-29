@@ -31,6 +31,8 @@ public class CrashTests
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         start.Environment[AppData.Variable] = data ?? _data;
         start.Environment["CORAL_Paths__Data"] = Path.Combine(_data, "server");

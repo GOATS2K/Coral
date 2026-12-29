@@ -55,7 +55,7 @@ enum MixDesign {
 
         var body: some View {
             let two = [Track(MixDesign.track("mix-a", "Summer Mix", seconds: 3_600)), Track(MixDesign.track("mix-b", "Winter Mix", seconds: 3_600))]
-            ScrollView { MixOffer(album: "design", tracks: two).padding(.horizontal, 16) }
+            ScrollView { MixOffer(tracks: two).padding(.horizontal, 16) }
                 .background(Theme.ground)
                 .environment(app)
                 .onAppear {

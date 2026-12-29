@@ -208,11 +208,11 @@ final class CoralAPI: Sendable {
         return URLSessionTransport(configuration: .init(session: URLSession(configuration: config)))
     }()
 
-    /// The playback hub's WebSocket address. Native clients sign in with the access token in the query string.
-    func hubURL() -> URL? {
+    /// The WebSocket address of a hub: "playback" or "library". Native clients sign in with the access token in the query string.
+    func hubURL(_ hub: String) -> URL? {
         guard var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
         c.scheme = c.scheme == "https" ? "wss" : "ws"
-        c.path = (c.path.hasSuffix("/") ? String(c.path.dropLast()) : c.path) + "/hubs/playback"
+        c.path = (c.path.hasSuffix("/") ? String(c.path.dropLast()) : c.path) + "/hubs/\(hub)"
         c.queryItems = [URLQueryItem(name: "access_token", value: tokens.access)]
         return c.url
     }

@@ -45,8 +45,9 @@ final class TracksServer: ClientTransport {
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         let call = Call(operation: operationID, find: value("find"), sort: value("sort"), offset: value("offset").flatMap { Int($0) }, limit: value("limit").flatMap { Int($0) })
         state.withLock { $0.calls.append(call) }
-        while state.withLock({ $0.held.contains(operationID) }) { try await Task.sleep(for: .milliseconds(5)) }
+        // What the server read when the call came in: a held answer is an old one.
         let now = state.withLock { $0 }
+        while state.withLock({ $0.held.contains(operationID) }) { try await Task.sleep(for: .milliseconds(5)) }
         if now.failing.contains(operationID) { throw URLError(.cannotConnectToHost) }
         if let status = now.refused[operationID] {
             return (HTTPResponse(status: .init(code: status), headerFields: [.contentType: "application/json"]), HTTPBody(#"{"error":"No."}"#))
@@ -183,7 +184,7 @@ class TracksTestCase: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for o in ["TrackPage", "Shuffle", "GroupTracks", "MixTracks", "Mix", "SaveTunes"] { server.release(o) }
+        for o in ["TrackPage", "Shuffle", "GroupTracks", "MixTracks", "Mix", "SaveTunes", "Mixes", "MakeTracklists"] { server.release(o) }
         if app.api != nil { app.sessionEnded() }
         app = nil; player = nil
         UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)

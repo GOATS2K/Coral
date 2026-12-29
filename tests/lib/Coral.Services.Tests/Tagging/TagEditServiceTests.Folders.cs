@@ -744,11 +744,15 @@ public partial class TagEditServiceTests
         var outside = Directory.CreateDirectory(_root + "-outside").FullName;
         try
         {
-            Directory.CreateSymbolicLink(At("Out"), outside);
+            var inner = Directory.CreateDirectory(Path.Combine(outside, "Sub", "Inner")).FullName;
+            Directory.CreateSymbolicLink(At("Out"), Path.GetDirectoryName(inner)!);
+            // Links whose own path goes through the one that leads out
+            Directory.CreateSymbolicLink(At("Through"), At("Out/Inner"));
+            Directory.CreateSymbolicLink(At("Up"), At("Out") + "/..");
             var before = await Capture();
             Directory.CreateSymbolicLink(At("Drive"), "/nowhere/drive");
 
-            foreach (var folder in new[] { "Out", "Out/New" })
+            foreach (var folder in new[] { "Out", "Out/New", "Through", "Through/New", "Up" })
             {
                 Assert.Equal(NameProblem.Unreachable, (await CheckMove(service, new Go(track.Id, "a.flac", folder))).Problems[track.Id]);
                 Assert.Equal(TagEditService.UnreachableReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", folder))).Results).Reason);
@@ -763,7 +767,8 @@ public partial class TagEditServiceTests
             Assert.Equal("Windows cannot use the name Aux/a.flac.", Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Aux"))).Results).Reason);
             Assert.Equal(TagEditService.UnreachableReason, Assert.Single((await Move(service, new Go(track.Id, "a.flac", "Drive/New"))).Results).Reason);
 
-            Assert.Empty(Directory.EnumerateFileSystemEntries(outside));
+            Assert.Empty(Directory.EnumerateFiles(outside, "*", SearchOption.AllDirectories));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(inner));
             File.Delete(At("Drive"));
             Assert.True(before.SameAs(await Capture()));
         }

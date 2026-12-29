@@ -18,8 +18,6 @@ namespace Coral.Services.Tests;
 /// The fake encoder runs <c>sort</c> and the test decides when each job starts writing and when it ends,
 /// so nothing here waits on time. Needs no FFmpeg; writes to the test run's scratch data folder.
 /// </summary>
-// Not beside the convert tests: a new TranscoderService deletes the conversions in the shared data folder
-[Collection(nameof(DatabaseCollection))]
 public class TranscoderServiceConcurrencyTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);

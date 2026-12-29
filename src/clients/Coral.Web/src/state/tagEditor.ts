@@ -12,6 +12,8 @@ export type TagEditorRequest = {
   files: TagFile[]
   /** Where changes go: into the files, or only in Coral. Remembered per user on the server. */
   saveTo?: 'files' | 'coral'
+  /** A save that failed, with what was typed for it: the editor opens again with both. */
+  failed?: { error: string; typed: Record<string, string>; added: { name: string; value: string }[] }
 }
 
 /**
@@ -29,6 +31,7 @@ export type NotSaved = {
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)
 export function openTagEditor(r: TagEditorRequest | null) { getDefaultStore().set(tagEditorAtom, r) }
+export const tagEditorIsOpen = () => getDefaultStore().get(tagEditorAtom) !== null
 
 export const notSavedAtom = atom<NotSaved | null>(null)
 export function showNotSaved(n: NotSaved | null) { getDefaultStore().set(notSavedAtom, n) }

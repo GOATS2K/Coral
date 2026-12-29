@@ -65,7 +65,7 @@ final class RemoteControl {
     @ObservationIgnored private(set) var thisDevice = ""
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored let player: Player
-    @ObservationIgnored var hub: PlaybackHub?
+    @ObservationIgnored var hub: HubClient?
     var state: HubState?
     @ObservationIgnored var queue: HubQueue?
     @ObservationIgnored var revision: Int64 = -1
@@ -117,19 +117,19 @@ final class RemoteControl {
     /// Signed in: connect to the playback hub as this device and stay connected.
     func connect(api: CoralAPI) {
         disconnect()
-        let hub = PlaybackHub { [weak self] in
+        let hub = HubClient { [weak self] in
             guard let api = self?.app?.api, let self else { return nil }
             // Which device this session is, from the server (a stored id can be from another sign-in). Being a
             // request, it also refreshes a lapsed access token before the WebSocket carries it.
             guard await self.findThisDevice(api) else { return nil }
-            return api.hubURL()
+            return api.hubURL("playback")
         }
         listen(to: hub)
         self.hub = hub
         hub.start()
     }
 
-    private func listen(to hub: PlaybackHub) {
+    private func listen(to hub: HubClient) {
         hub.onConnected = { [weak self] in Task { await self?.register() } }
         hub.onDisconnected = { [weak self] in self?.disconnected() }
         hub.onMessage = { [weak self] target, args in self?.receive(target, args) }
@@ -190,7 +190,7 @@ final class RemoteControl {
 
     #if DEBUG
     /// Tests: on this hub, registered.
-    func connectedForTesting(_ hub: PlaybackHub) { self.hub = hub; connected = true; listen(to: hub) }
+    func connectedForTesting(_ hub: HubClient) { self.hub = hub; connected = true; listen(to: hub) }
     #endif
 
     /// Back in the foreground: a suspended socket is gone, so reconnect now.
@@ -216,7 +216,7 @@ final class RemoteControl {
         guard let hub else { return }
         do {
             let data = try await hub.invoke("Register", true, false)
-            let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
+            let snapshot = try HubClient.decoder.decode(HubSnapshot.self, from: data)
             guard hub === self.hub else { return }
             connected = true
             app?.reachability.hubConnected = true
@@ -274,7 +274,7 @@ final class RemoteControl {
     private func apply(_ target: String, _ args: [Data]) throws {
         func read<T: Decodable>() throws -> T {
             guard let first = args.first else { throw HubError(message: "no argument") }
-            return try PlaybackHub.decoder.decode(T.self, from: first)
+            return try HubClient.decoder.decode(T.self, from: first)
         }
         guard let message = HubMessage(rawValue: target) else { throw HubError(message: "unknown message") }
         switch message {

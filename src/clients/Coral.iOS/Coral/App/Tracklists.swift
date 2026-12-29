@@ -51,9 +51,11 @@ final class Tracklists {
     private(set) var errors: [String: String] = [:]
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private let store: LibraryStore?
-    /// Bumped by a change: a load that began before it asks again.
+    /// Bumped by a change, here or told by the hub: a load that began before it asks again.
     @ObservationIgnored private var changes = 0
-    /// One save after another: each starts from the revision the one before left.
+    /// The mixes the hub told of, until they are loaded again.
+    @ObservationIgnored private var changed: Set<String> = []
+    /// One change after another: a save starts from the revision the one before left.
     @ObservationIgnored private var saving: Task<Void, Never>?
 
     init(store: LibraryStore?) { self.store = store }
@@ -77,9 +79,11 @@ final class Tracklists {
     /// Which mixes have a tracklist, and how far a search is.
     func loadList() async {
         guard let app, let api = app.api else { return }
+        let before = changes
         do {
             let all = try await api.run { try await $0.mixes().ok.body.json }
             guard app.api === api else { return }
+            guard before == changes else { return await loadList() }
             let ended = all.mixes.filter { $0.state == .ready && listed[$0.trackId]?.state.working == true }.map(\.trackId)
             show(listed: all.mixes)
             if suggested != Set(all.suggested) { suggested = Set(all.suggested) }
@@ -113,22 +117,51 @@ final class Tracklists {
     /// The user has seen what the searches found.
     func seen(_ ids: [String]) { for id in ids where found[id] != nil { found[id] = nil } }
 
-    /// Loads what the phone needs by itself: the tracklists of the downloaded mixes and of the playing one.
+    /// Loads what the phone needs by itself: the tracklists of the downloaded mixes and of the playing one, and the loaded
+    /// ones in another state now.
     func keep() async {
         guard let app else { return }
         var wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.id))
         if let playing = app.player?.current?.track.id { wanted.insert(playing) }
-        for (id, mix) in listed where wanted.contains(id) && mixes[id]?.state != mix.state { await load(id) }
+        for (id, mix) in listed where (wanted.contains(id) || mixes[id] != nil) && mixes[id]?.state != mix.state { await load(id) }
     }
 
-    /// Coral looks for the tunes of any mix.
-    var searching: Bool { listed.values.contains { $0.state.working } }
-
-    /// While Coral looks for tunes: the end of a search shows as a notice, and the playing mix gets its tracklist (`keep`).
-    /// Every 10 s, or faster for a page that counts along. Runs until its task is cancelled or the searches ended.
-    func follow(every: Duration = Poll.idleEvery) async {
-        while searching {
-            do { try await Task.sleep(for: every) } catch { return }
+    /// Follows the server's library hub until its task is cancelled. The list loads again with each connection: the hub
+    /// doesn't repeat what it told while the phone was away.
+    func listen(to hub: HubClient? = nil) async {
+        guard let api = app?.api else { return }
+        let hub = hub ?? HubClient("library hub") { [weak self] in
+            // Being a request, it also refreshes a lapsed access token before the WebSocket carries it.
+            await self?.loadList()
+            return api.hubURL("library")
+        }
+        // Messages that come during a load share the next one.
+        let (news, told) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        hub.onConnected = { [weak self] in
+            self?.changes += 1
+            told.yield()
+        }
+        hub.onMessage = { [weak self] target, args in
+            guard let self, let id = args.first.flatMap({ try? HubClient.decoder.decode(String.self, from: $0) }) else { return }
+            switch target {
+            case "MixChanged":
+                changes += 1
+                changed.insert(id)
+                told.yield()
+            case "MixMoved":
+                guard listed[id]?.state == .searching, args.count > 1 else { return }
+                listed[id]?.progress = try? HubClient.decoder.decode(Components.Schemas.MixProgressDto.self, from: args[1])
+            default: break
+            }
+        }
+        hub.start()
+        defer { hub.stop() }
+        for await _ in news {
+            // The phone's own change loads the lists itself.
+            await saving?.value
+            let ids = changed
+            changed = []
+            for id in ids where mixes[id] != nil { await load(id) }
             await loadList()
         }
     }
@@ -176,29 +209,45 @@ final class Tracklists {
     /// Sign out.
     func reset() {
         changes += 1
-        mixes = [:]; listed = [:]; errors = [:]; suggested = []; found = [:]
+        mixes = [:]; listed = [:]; errors = [:]; suggested = []; found = [:]; changed = []
         store?.send(.clearTracklists)
     }
 
     // MARK: Making
 
-    /// Coral looks for the tunes. One mix opens its page, where the work shows.
+    /// What is on screen.
+    private struct Place: Equatable {
+        let tab: Section, path: [Route], nowPlaying: Bool, account: Bool
+        @MainActor init(_ nav: Navigation) { tab = nav.tab; path = nav.path; nowPlaying = nav.nowPlayingOpen; account = nav.accountOpen }
+    }
+
+    /// Coral looks for the tunes. One mix opens its page, where the work shows, unless the user went elsewhere meanwhile.
     func make(_ ids: [String]) {
-        change("Can’t make a tracklist. Try again.") { api in
+        guard let nav = app?.nav else { return }
+        let place = Place(nav)
+        change("Can’t make a tracklist. Try again.") { [self] api in
             _ = try await api.run { try await $0.makeTracklists(body: .json(ids)).accepted }
-        } done: { [self] in
-            guard ids.count == 1 else { return notice("Finding the tracks in \(ids.count) mixes") }
             // The page has the mix to show, also when it wasn't in Mixes.
-            await load(ids[0])
-            open(ids[0])
+            if ids.count == 1 { await load(ids[0]) }
+        } done: { [self] in
+            if ids.count > 1 { notice("Finding the tracks in \(ids.count) mixes") } else if Place(nav) == place { open(ids[0]) }
         }
     }
 
-    /// × on the offer.
+    /// × on the offer. When only some could be hidden, the card still offers the others.
     func hideOffer(_ ids: [String]) {
+        var hidden: [String] = []
         change { api in
-            for id in ids { _ = try await api.run { try await $0.removeTracklist(path: .init(trackId: id)).noContent } }
-        } done: { [self] in notice("Hidden", .offerAgain(ids)) }
+            do {
+                for id in ids {
+                    _ = try await api.run { try await $0.removeTracklist(path: .init(trackId: id)).noContent }
+                    hidden.append(id)
+                }
+            } catch {
+                if hidden.isEmpty { throw error }
+                Log.library.error("offer not hidden: \(error.localizedDescription, privacy: .public)")
+            }
+        } done: { [self] in notice("Hidden", .offerAgain(hidden)) }
     }
 
     /// The server keeps the lines: Undo brings them back.
@@ -233,15 +282,19 @@ final class Tracklists {
 
     /// Changes which mixes have a tracklist, then loads the lists: a tracklist puts its track in Mixes.
     private func change(_ failure: String = "Couldn’t save the tracklist. Try again.", _ call: @escaping (CoralAPI) async throws -> Void,
-                        done: @escaping () async -> Void = {}) {
+                        done: @escaping () -> Void = {}) {
         guard let app, let api = app.api, !explainOffline() else { return }
-        Task {
+        let before = saving
+        saving = Task {
+            await before?.value
+            guard app.api === api else { return }
             do {
                 try await call(api)
                 guard app.api === api else { return }
                 changes += 1
                 await loadList()
-                await done()
+                guard app.api === api else { return }
+                done()
                 await app.mixes.load()
             } catch {
                 guard app.api === api else { return }
@@ -265,7 +318,9 @@ final class Tracklists {
 
     /// The change shows at once, and goes back when the server refuses it. `saved`: the notice after it, with Undo.
     private func edit(_ tune: String, in id: String, saved text: String? = nil, _ change: @escaping (inout MixTune) -> Void) {
-        guard let app, let api = app.api, !explainOffline(), let old = mixes[id]?.tunes.first(where: { $0.id == tune }) else { return }
+        guard let app, let api = app.api, !explainOffline() else { return }
+        // A search or another device replaced the line while a menu or a sheet was open.
+        guard let old = mixes[id]?.tunes.first(where: { $0.id == tune }) else { return notice("The tracklist changed. Try again.") }
         set(tune, in: id, change)
         let before = saving
         saving = Task {
@@ -332,7 +387,7 @@ final class Tracklists {
         } catch {
             guard app.api === api else { return }
             Log.library.error("find again failed: \(error.localizedDescription, privacy: .public)")
-            notice("Couldn’t save the tracklist. Try again.")
+            notice("Couldn’t look for the tracks. Try again.")
         }
     }
 

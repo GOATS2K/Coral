@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class HubMessageTests: XCTestCase {
     /// A hub that counts what it is asked and answers Register.
-    private final class Hub: PlaybackHub {
+    private final class Hub: HubClient {
         var calls: [(target: String, args: [any Encodable])] = []
         var snapshot = "null"
         override var fresh: Bool { true }

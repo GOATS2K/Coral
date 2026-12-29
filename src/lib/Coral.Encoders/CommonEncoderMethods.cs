@@ -49,6 +49,15 @@ public static class CommonEncoderMethods
         _ => ["-sample_fmt", s32, "-bits_per_raw_sample", "24"],
     };
 
+    /// <summary>
+    /// FFmpeg arguments that keep AAC at 48 kHz or less (88.2 kHz becomes 44.1). More makes the file worse for its
+    /// size, and Apple's encoder refuses it.
+    /// </summary>
+    public static string[] AacSampleRate(TranscodingJobRequest request) =>
+        request.SourceTrack.AudioFile.AudioMetadata is { SampleRate: > 48000 and var rate }
+            ? ["-ar", rate % 44100 == 0 ? "44100" : "48000"]
+            : [];
+
     /// <summary>FFmpeg arguments that read the source from the request's start. It jumps there: an hour in takes no longer.</summary>
     public static string[] Source(TranscodingJobRequest request) =>
         [.. request.Start > 0 ? ["-ss", $"{request.Start}"] : Array.Empty<string>(), "-i", request.SourceTrack.AudioFile.FilePath];

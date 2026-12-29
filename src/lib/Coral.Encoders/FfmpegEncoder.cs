@@ -42,6 +42,10 @@ public abstract class FfmpegEncoder : IEncoder
         {
             args.AddRange(["-ar", request.Format is OutputFormat.AAC or OutputFormat.MP3 ? "44100" : "88200"]);
         }
+        else if (request.Format == OutputFormat.AAC)
+        {
+            args.AddRange(CommonEncoderMethods.AacSampleRate(request));
+        }
 
         if (request.Output == TranscodeOutput.Hls)
         {

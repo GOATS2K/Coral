@@ -40,6 +40,7 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        MacApp.UseSrgb();
         // Before Avalonia makes its own ("About Avalonia"); MacMenu fills it in once there is a window.
         if (OperatingSystem.IsMacOS()) NativeMenu.SetMenu(this, MacMenu.AppMenu());
     }

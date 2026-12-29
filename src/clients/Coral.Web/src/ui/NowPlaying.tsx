@@ -5,7 +5,7 @@ import { trackArtists } from '../lib/albums'
 import { queueMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import type { Track } from '../api/client'
-import { autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, moreLikeThisForAtom, nowPlayingOpenAtom, queueAtom } from '../state/atoms'
+import { autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, moreLikeThisForAtom, nowPlayingOpenAtom, queueAtom, repeatAtom } from '../state/atoms'
 import * as I from './icons'
 import { TrackRow } from './TrackRow'
 import { EmptyLine } from './States'
@@ -39,6 +39,14 @@ export function AfterMix() {
       <div role="list"><TrackRow track={next.track} playing={false} subtitle={trackArtists(next.track)} onPlay={() => engine.playIndex(index + 1)} menu={() => queueMenu(next)} /></div>
     </>
   )
+}
+
+/** Nothing after the playing track. More like this plays only with repeat off, and goes on from the queue's last track. */
+export function UpNextEmpty() {
+  const last = useAtomValue(queueAtom).at(-1)
+  const autoplay = useAtomValue(autoplayAtom)
+  const repeat = useAtomValue(repeatAtom)
+  return <EmptyLine>{last && autoplay && repeat === 'off' ? `The queue is empty, playing more like ${last.track.title}.` : 'The queue is empty.'}</EmptyLine>
 }
 
 export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
@@ -96,7 +104,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
           <>
             <div role="list" className={drag?.rec && !upNext.length ? 'drop-empty' : undefined}
               onDragOver={(e) => { if (drag) { e.preventDefault(); if (!upNext.length && drag.over !== 0) setDrag({ ...drag, over: 0, after: false }) } }} onDrop={drop}>
-              {!upNext.length && <EmptyLine>Nothing up next.</EmptyLine>}
+              {!upNext.length && <UpNextEmpty />}
               {upNext.map((q, i) => (
                 <TrackRow key={q.key} track={q.track} playing={false} subtitle={trackArtists(q.track)} onPlay={() => engine.playIndex(index + 1 + i)} menu={() => queueMenu(q)}
                   className={dragClass(i)}

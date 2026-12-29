@@ -189,7 +189,8 @@ i.split .yr { flex: none; white-space: pre; }
 .h2 h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
 .h2 a, .h2 button.link { font-size: 15px; font-weight: 600; flex: none; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 24px; row-gap: 24px; }
-.cards.one-row { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; }
+/* The other rows have no height, but a browser can still draw the top edge of their covers: the clip cuts that pixel. */
+.cards.one-row { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; clip-path: inset(0 0 1px); }
 .card { min-width: 0; display: block; }
 .card:hover { text-decoration: none; }
 .card b:hover { text-decoration: underline; }

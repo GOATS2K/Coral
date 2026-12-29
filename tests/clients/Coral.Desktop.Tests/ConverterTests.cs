@@ -196,9 +196,14 @@ public sealed class ConverterTests : IDisposable
     [InlineData("server", "Can’t reach the server.")]
     public async Task WhenNothingCanBeWrittenAnyMore_ItEndsWithOneReason(string gone, string reason)
     {
-        var calls = 0;
-        if (gone == "server") _api.ConvertTrack(Arg.Any<Guid>(), Arg.Any<ConvertPreset>(), Arg.Any<Stream>(), Arg.Any<CancellationToken>())
-            .Returns(_ => throw CoralApiException.UnreachableServer(new HttpRequestException("gone")));
+        int calls = 0, fetches = 0;
+        // The first file fails at once. The others wait for the stop, so a busy computer can't get through all of them first.
+        _api.ConvertTrack(Arg.Any<Guid>(), Arg.Any<ConvertPreset>(), Arg.Any<Stream>(), Arg.Any<CancellationToken>()).Returns(async ci =>
+        {
+            if (Interlocked.Increment(ref fetches) > 1) await Task.Delay(TimeSpan.FromSeconds(10), ci.ArgAt<CancellationToken>(3));
+            if (gone == "server") throw CoralApiException.UnreachableServer(new HttpRequestException("gone"));
+            await ci.ArgAt<Stream>(2).WriteAsync("new"u8.ToArray());
+        });
         var converter = new Converter
         {
             Create = path =>

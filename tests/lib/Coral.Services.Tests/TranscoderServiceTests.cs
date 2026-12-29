@@ -18,8 +18,6 @@ namespace Coral.Services.Tests;
 /// directories, so it only runs when the user points CORAL_Paths__Data at a scratch directory (the test run sets its own
 /// otherwise; see TestEnvironment).
 /// </summary>
-// Not beside the convert tests: a new TranscoderService deletes the conversions in the shared data folder
-[Collection(nameof(DatabaseCollection))]
 public class TranscoderServiceTests : IDisposable
 {
     private readonly string _workDirectory = Path.Combine(Path.GetTempPath(), $"coral-transcoder-tests-{Guid.NewGuid()}");

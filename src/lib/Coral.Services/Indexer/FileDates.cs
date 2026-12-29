@@ -13,9 +13,9 @@ public static class FileDates
     private static readonly TimeSpan Skew = TimeSpan.FromDays(1);
 
     /// <summary>
-    /// The older of the created and modified dates, or null when neither is from 1995 up to now. A copied file has a new
-    /// created date and its old modified date. On Linux without a birth time, .NET gives the older of the change and
-    /// modify times as the created date.
+    /// The older of the created and modified dates, or null when neither is from 1995 up to now. A copied file has its
+    /// old modified date and a new created date, though a Mac can keep the old one. On Linux without a birth time, .NET
+    /// gives the older of the change and modify times as the created date.
     /// </summary>
     public static DateTime? Added(DateTime createdUtc, DateTime modifiedUtc, DateTime nowUtc)
     {

@@ -15,10 +15,19 @@ struct RemoteBanner: Identifiable, Equatable {
     let kind: HubDeviceKind
     let title: String
     var detail: String?
-    var action: String?
+    var action: Action?
     var sticky = false
     /// For went offline: the device that dropped, so its coming back clears the banner.
     var deviceId: String?
+    /// About the server, so with its symbol in place of the device's.
+    var serverGone = false
+
+    enum Action: String { case playHere = "Play here", resume = "Resume playback" }
+
+    static func wentOffline(_ device: PlaybackDevice) -> RemoteBanner {
+        RemoteBanner(kind: device.kind, title: "\(device.name) went offline", detail: "Continue here from where it stopped.",
+                     action: .playHere, sticky: true, deviceId: device.id)
+    }
 }
 
 /// Runs `action` on the main actor once `duration` has passed. The app waits in real time (`VolumeTimers.real`);
@@ -101,6 +110,14 @@ final class RemoteControl {
     /// `SilentSessionRule.reconnectLimit` after it.
     @ObservationIgnored private(set) var droppedAt: Date?
 
+    /// What another device played when the server went away (RemoteControl+Resume).
+    @ObservationIgnored var lost: LostPlayback?
+    /// The music is starting again there.
+    @ObservationIgnored var resuming = false
+    @ObservationIgnored var resumeVersion = 0
+    /// Waits for the resume (real time in the app, a fake in the tests).
+    @ObservationIgnored var resumeTimer: VolumeTimer = VolumeTimers.real
+
     /// The messages that couldn't be read, by name. The state was asked for again once for each: not again until one of
     /// that name can be read, or the hub is back after a drop.
     @ObservationIgnored private var unreadable: Set<String> = []
@@ -142,6 +159,7 @@ final class RemoteControl {
         hub?.stop()
         hub = nil
         disconnected()
+        forgetPlayback()
         waiting = []
         // Signed out: no reconnect is coming, so the silence ends now, and the other device's track leaves the lock
         // screen too.
@@ -230,6 +248,7 @@ final class RemoteControl {
             queueChanged(snapshot.queue)
             droppedAt = nil
             stateChanged(s)
+            if !again { serverIsBack(s) }
             sendWaiting()
             updateSilence()
             if again { return }
@@ -244,6 +263,7 @@ final class RemoteControl {
     }
 
     func disconnected() {
+        keepPlayback()
         connected = false
         unreadable = []
         app?.reachability.hubConnected = false

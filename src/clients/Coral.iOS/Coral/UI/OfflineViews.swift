@@ -347,7 +347,7 @@ struct EmptyBlockPill: View {
 }
 
 /// Transfer failed, Went offline and the one-track problem: an opaque card 180pt up the screen with the
-/// device's glyph, a title and a line, and for WentOffline a Play here pill. Sticky banners stay until something
+/// device's glyph, a title and a line, and a Play here or Resume playback pill. Sticky banners stay until something
 /// plays; the others go after four seconds. Tap to dismiss.
 struct RemoteBannerView: View {
     @Environment(RemoteControl.self) private var remote
@@ -362,7 +362,7 @@ struct RemoteBannerView: View {
     /// The glyph, the text and Play here; under each other at the accessibility sizes.
     private func message(_ b: RemoteBanner, _ light: Bool) -> some View {
         LargeTextStack(spacing: 12) {
-            Image(systemName: deviceSymbol(b.kind)).font(.system(size: 20))
+            Image(systemName: b.serverGone ? "icloud.slash" : deviceSymbol(b.kind)).font(.system(size: 20))
             VStack(alignment: .leading, spacing: 0) {
                 Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 if let d = b.detail {
@@ -372,8 +372,8 @@ struct RemoteBannerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
             if let action = b.action {
-                Button { withAnimation(Theme.ease) { remote.playHere() } } label: {
-                    Text(action).font(.subheadline.weight(.semibold))
+                Button { withAnimation(Theme.ease) { action == .resume ? remote.resumePlayback() : remote.playHere() } } label: {
+                    Text(action.rawValue).font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.onCoral)
                         .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 34)
                         .background(Capsule().fill(accent.coral))
@@ -415,7 +415,7 @@ struct RemoteBannerView: View {
                 await NoticeStay.wait(.seconds(4))
                 if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
             }
-            // A tap dismisses a passing banner; went offline only goes with Play here or a swipe.
+            // A tap dismisses a passing banner; a sticky one only goes with its pill or a swipe.
             .onTapGesture { if !b.sticky { withAnimation(Theme.ease) { remote.banner = nil } } }
             .gesture(DragGesture(minimumDistance: 20).onEnded { g in
                 if abs(g.translation.width) > 60 || g.translation.height > 40 { withAnimation(Theme.ease) { remote.banner = nil } }

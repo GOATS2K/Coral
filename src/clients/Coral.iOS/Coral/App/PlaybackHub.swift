@@ -177,7 +177,7 @@ class PlaybackHub {
     private var running: Task<Void, Never>?
     private var pending: [String: CheckedContinuation<Data, Error>] = [:]
     private var nextId = 0
-    private var lastHeard = Date()
+    private(set) var lastHeard = Date()
     private(set) var connected = false
     /// Heard from the server recently (it pings every 15 s). False right after the app was suspended.
     var fresh: Bool { connected && Date().timeIntervalSince(lastHeard) < 20 }

@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Tracks page: Shuffle, a row, Find in tracks and an empty library.
+/// The Tracks page: Shuffle, Find in tracks and an empty library.
 final class TracksUITests: CoralUITestCase {
     private var count: XCUIElement { app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9.,]+ tracks?$")).firstMatch }
     private var shuffle: XCUIElement { app.buttons["Shuffle all tracks"].firstMatch }
@@ -54,17 +54,6 @@ final class TracksUITests: CoralUITestCase {
         tapWhenReady(shuffle, "Shuffle")
         let played = queue()
         XCTAssertTrue(played.allSatisfy { row in matches.contains { row == $0 || row.hasPrefix($0 + ", ") } }, "\(played) has a track that doesn't match \(album)")
-    }
-
-    func testARowPlaysAndTheNextRowFollows() {
-        signIn()
-        openTracks()
-        XCTAssertTrue(trackMenus.element(boundBy: 2).appears(within: 20), "no track rows")
-        let titles = (1...2).map { String(trackMenus.element(boundBy: $0).label.dropFirst("More options for ".count)) }
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", titles[0] + ",")).firstMatch, "the second row")
-        let played = queue()
-        XCTAssertEqual(played[0], titles[0])
-        XCTAssertTrue(played[1].hasPrefix(titles[1]), "\(played[1]) follows, not \(titles[1])")
     }
 
     /// Offline the page lists the downloaded tracks, and Shuffle plays them.

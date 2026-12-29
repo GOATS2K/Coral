@@ -21,12 +21,13 @@ namespace Coral.Services.Tests;
 public class TranscoderServiceConcurrencyTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    /// <summary>Each test's own: a new service deletes the conversions it finds in its folder.</summary>
+    private readonly string _data = Path.Combine(ApplicationConfiguration.AppData, $"transcoder-{Guid.NewGuid():N}");
     private readonly List<TranscoderService> _services = new();
 
     public TranscoderServiceConcurrencyTests()
     {
         Directory.CreateDirectory(ApplicationConfiguration.HLSDirectory);
-        Directory.CreateDirectory(ApplicationConfiguration.TranscodeDirectory);
     }
 
     public void Dispose()
@@ -101,6 +102,7 @@ public class TranscoderServiceConcurrencyTests : IDisposable
         factory.GetEncoder(Arg.Any<OutputFormat>()).Returns(encoder);
         var config = new ServerConfiguration
         {
+            Paths = new PathSettings { Data = _data },
             Transcoding = new TranscodingSettings { AbandonedStreamSeconds = 3600 }
         };
         var service = new TranscoderService(factory, NullLogger<TranscoderService>.Instance, Options.Create(config), workers);

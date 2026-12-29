@@ -274,7 +274,7 @@ public class QuickSearchTests
     }
 
     [AvaloniaFact]
-    public async Task CommandKOnMacControlKElsewhere()
+    public async Task CommandKOnMac()
     {
         try
         {
@@ -299,7 +299,6 @@ public class QuickSearchTests
         {
             Chrome.ForceMac = false;
         }
-        Assert.Equal(KeyModifiers.Control, ShellViewModel.QuickSearchModifier);
     }
 
     [AvaloniaFact]

@@ -85,9 +85,9 @@ public class ConvertViewTests
             await Save(window, $"convert-exist-{theme}.png");
             shell.Modal = null;
 
-            shell.ShowToast(new ToastViewModel(null, "Converting · 5 of 13", null) { Icon = Icons.Convert, Sticky = true, Progress = 5 / 13.0, Pill = "Cancel", PillAction = () => { }, QuietPill = true });
+            shell.ShowToast(new ToastViewModel(null, "Converting · 5 of 13", null) { Icon = Icons.Convert, Sticky = true, Progress = 5 / 13.0, Pill = "Cancel", PillAction = () => { } });
             await Save(window, $"convert-progress-{theme}.png");
-            shell.ShowToast(new ToastViewModel(null, "13 files converted.", null) { Icon = Icons.Convert, Pill = "Open folder", PillAction = () => { }, QuietPill = true });
+            shell.ShowToast(new ToastViewModel(null, "13 files converted.", null) { Icon = Icons.Convert, Pill = "Open folder", PillAction = () => { } });
             await Save(window, $"convert-done-{theme}.png");
             shell.Toast = null;
 

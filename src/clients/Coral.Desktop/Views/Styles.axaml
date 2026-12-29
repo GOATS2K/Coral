@@ -776,33 +776,37 @@
   <Style Selector="Border.toast.overBar">
     <Setter Property="Margin" Value="0,0,0,108" />
   </Style>
-  <!-- One line with a glyph and a pill ("Something went wrong.", Show log): the banner's sides in a 48px toast. -->
-  <Style Selector="Border.toast.withPill">
-    <Setter Property="Padding" Value="16,8,8,8" />
-  </Style>
-  <Style Selector="Border.toast.withUndo">
+  <Style Selector="Border.toast.withAction">
     <Setter Property="Padding" Value="8,8,4,8" />
+  </Style>
+  <!-- One line with a glyph: the banner's left side in a 48px toast. -->
+  <Style Selector="Border.toast.withIcon">
+    <Setter Property="Padding" Value="16,8" />
+  </Style>
+  <Style Selector="Border.toast.withIcon.withAction">
+    <Setter Property="Padding" Value="16,8,4,8" />
   </Style>
   <Style Selector="Border.toast.banner">
     <Setter Property="Padding" Value="16,12,16,12" />
   </Style>
-  <Style Selector="Border.toast.banner.withPill">
-    <Setter Property="Padding" Value="16,12,12,12" />
+  <Style Selector="Border.toast.banner.withAction">
+    <Setter Property="Padding" Value="16,12,4,12" />
   </Style>
   <!-- The "can't play audio" banner keeps its second line on one line. -->
   <Style Selector="Border.toast.wide">
     <Setter Property="MaxWidth" Value="560" />
   </Style>
-  <!-- Undo: a text button, 32 tall, padding 0 12, r8, in the accent text colour. -->
-  <Style Selector="Button.undo">
+  <!-- A toast's button (Undo, Play here): a text button, 32 tall, padding 0 12, r8, in the accent text colour. -->
+  <Style Selector="Button.toastAction">
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Page.AccentText}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.undo:pointerover">
+  <Style Selector="Button.toastAction:pointerover">
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
 
@@ -1272,22 +1276,6 @@
   </Style>
   <Style Selector="Button.deviceRow.active c|Icon.glyph">
     <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
-  </Style>
-  <!-- Banner pill ("Play here"): 32px, accent fill. -->
-  <Style Selector="Button.bannerPill">
-    <Setter Property="Height" Value="32" />
-    <Setter Property="Padding" Value="16,0" />
-    <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
-    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <!-- "Play on…": the quiet pill; after .bannerPill so it wins. -->
-  <Style Selector="Button.bannerPill.quiet">
-    <Setter Property="Background" Value="{DynamicResource Pill}" />
-    <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
   <Style Selector="FlyoutPresenter.coral">
     <Setter Property="Background" Value="Transparent" />

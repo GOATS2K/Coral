@@ -145,6 +145,8 @@ i.split .yr { flex: none; white-space: pre; }
 .rail a { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 60px; border-radius: 12px; flex: none; }
 .rail a:hover { text-decoration: none; background: var(--row-hover); }
 .rail a[aria-current='page'] { background: var(--tile); }
+/* Inside the item: the scrolling list would cut it off. */
+.rail a:focus-visible { outline-offset: -2px; }
 .rail-items { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .rail-nav, .rail-list { display: flex; flex-direction: column; gap: 2px; }
 .rail-nav { flex: none; }

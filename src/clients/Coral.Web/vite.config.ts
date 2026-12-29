@@ -16,9 +16,12 @@ console.info(`API proxy → ${api}`)
 // which Coral trusts like its own pages. Outside kiruna the browser's Origin goes through as is.
 const kiruna = process.env.KIRUNA === '1'
 const origin = kiruna ? { headers: { origin: new URL(api).origin } } : {}
+// For a server on this computer the Host header stays the address the browser opened, so it matches the page's Origin.
+// Coral then trusts the page for signing in without a password, also from another device on the network.
+const changeOrigin = kiruna || !['localhost', '127.0.0.1'].includes(new URL(api).hostname)
 const proxy = {
-  '/api': { target: api, changeOrigin: true, ...origin },
-  '/hubs': { target: api, changeOrigin: true, ws: true, ...origin },
+  '/api': { target: api, changeOrigin, ...origin },
+  '/hubs': { target: api, changeOrigin, ws: true, ...origin },
 }
 
 // Settings › About: the app's version (the repo's VERSION file, shared with the server and Coral.Desktop), its commit

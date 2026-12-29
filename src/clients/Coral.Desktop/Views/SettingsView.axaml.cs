@@ -1,7 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -16,7 +18,17 @@ public partial class SettingsView : UserControl
         {
             if (DataContext is SettingsPageViewModel { FocusLibrary: true })
                 Dispatcher.UIThread.Post(() => LibraryButton.Focus(NavigationMethod.Tab));
+            // Opened from the update bubble: About at the top, 16 under the top bar (64, or 92 on Windows).
+            if (DataContext is SettingsPageViewModel { ShowAbout: true })
+                Dispatcher.UIThread.Post(ScrollToAbout, DispatcherPriority.Loaded);
         };
+    }
+
+    private void ScrollToAbout()
+    {
+        if (this.FindAncestorOfType<ScrollViewer>() is not { } scroller) return;
+        if (AboutGroup.TranslatePoint(default, scroller) is { } place)
+            scroller.Offset = scroller.Offset.WithY(scroller.Offset.Y + place.Y - 108);
     }
 
     /// <summary>Streaming quality's ⌄: the app menu with a checkmark column, right edges aligned.</summary>

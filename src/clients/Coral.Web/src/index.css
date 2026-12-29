@@ -139,13 +139,21 @@ i.split .yr { flex: none; white-space: pre; }
 .account { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 4px 0 8px; margin-top: 8px; font-size: 13px; font-weight: 600; }
 .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--avatar-ink); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
 
+.avatar-tip { position: relative; display: flex; flex: none; }
+.avatar-tip .tip { font-weight: 400; }
+.avatar-link, .avatar-link:hover { display: block; border-radius: 50%; text-decoration: none; }
+.avatar-box { position: relative; display: block; }
+/* An update: a 12px bubble at the avatar's top right, with a 2px gap cut out of the circle, so it fits every ground. */
+.avatar-box.update .avatar { mask: radial-gradient(circle at calc(100% - 2px) 2px, transparent 7.75px, #000 8.25px); }
+.update-bubble { position: absolute; right: -4px; top: -4px; width: 12px; height: 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--brand-text); color: var(--avatar-ink); }
+
 /* Tablet rail */
 .rail { display: none; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px; background: var(--sidebar); box-shadow: inset -1px 0 0 var(--hairline); }
 .rail > img { width: 36px; height: 36px; margin: 4px 0 16px; }
 .rail a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 60px; height: 56px; border-radius: 12px; font-size: 10px; font-weight: 600; }
 .rail a:hover { text-decoration: none; background: var(--row-hover); }
 .rail a[aria-current='page'] { background: var(--tile); color: var(--brand-text); }
-.rail .avatar { margin-top: auto; }
 .rail a.open { background: var(--row-hover); }
 /* The rail's playlists while tracks are dragged: beside the rail, the first row level with the Playlists item. */
 .rail-list { position: absolute; z-index: 13; left: 84px; top: 248px; max-height: calc(100% - 256px); width: 232px; padding: 8px; border-radius: 12px; overflow-y: auto; scrollbar-width: none;
@@ -557,7 +565,8 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .page { padding-bottom: 180px; }
   .topbar { display: none; }
   .narrow-title { display: flex; position: relative; height: 52px; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; margin: 0 -16px 12px; }
-  .narrow-title .avatar { position: absolute; right: 16px; width: 32px; height: 32px; font-size: 15px; }
+  .narrow-title .avatar-tip { position: absolute; right: 16px; }
+  .narrow-title .avatar { width: 32px; height: 32px; font-size: 15px; }
   .narrow-title .back { position: absolute; left: 12px; background: var(--pill); }
   .page-title { display: none; }
   .cards { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; }
@@ -689,6 +698,8 @@ dialog.dlg.files { width: 520px; margin-top: 120px; }
 .sidebar .gear[aria-current='page'] { background: var(--tile); color: var(--brand-text); }
 .set-col { max-width: 640px; }
 .set-card { border-radius: 12px; background: var(--set-card); overflow: hidden; margin: 0 0 32px; }
+/* Clear of the top bar when the avatar's bubble opens it. */
+#about { scroll-margin-top: 80px; }
 .set-group > h2 { margin: 0 0 12px; font-size: 17px; line-height: 22px; font-weight: 600; }
 :root[data-theme='light'] .set-card { box-shadow: inset 0 0 0 1px var(--hairline); }
 .set-group > .set-card + .set-footer { margin-top: -24px; }
@@ -745,7 +756,6 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .stepper { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--pill); }
 .stepper button { width: 40px; height: 30px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
 .stepper button:hover:not(:disabled) { background: var(--row-hover); }
-.narrow-title a.avatar { text-decoration: none; }
 @media (max-width: 767px) {
   dialog.dlg { margin: auto; }
   .set-col { max-width: none; }
@@ -1456,11 +1466,9 @@ button.tl-maybe:hover { background: var(--tile); box-shadow: inset 0 0 0 1px var
 .edge:hover::after { opacity: .5; transition-delay: .15s; }
 .edge:active::after, .edge:focus-visible::after { opacity: 1; transition-delay: 0s; }
 body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
-.rail a.avatar {
-  width: 28px; height: 28px; margin-bottom: 8px; border-radius: 50%;
-  font-size: 13px; font-weight: 700; color: var(--avatar-ink); background: var(--brand);
-}
-.rail a.avatar:hover { box-shadow: 0 0 0 3px var(--row-hover); }
+.rail .avatar-tip { margin: auto 0 8px; }
+.rail a.avatar-link { display: block; width: 28px; height: 28px; border-radius: 50%; }
+.rail a.avatar-link:hover, .account .avatar-link:hover { box-shadow: 0 0 0 3px var(--row-hover); }
 /* While an edge is dragged, cards outside the window, buttons that only show on hover and blur are left out: a long
    page follows the mouse. */
 .cards > * { contain-intrinsic-size: auto 230px; }

@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
 import { signOut } from '../lib/signOut'
@@ -31,9 +31,9 @@ function Card({ children, className }: { children: ReactNode; className?: string
   return <div className={`set-card${className ? ` ${className}` : ''}`}>{children}</div>
 }
 
-function Group({ title, children, footer }: { title: string; children: ReactNode; footer?: string }) {
+function Group({ title, children, footer, id }: { title: string; children: ReactNode; footer?: string; id?: string }) {
   return (
-    <section className="set-group">
+    <section className="set-group" id={id}>
       <h2>{title}</h2>
       {children}
       {footer && <p className="set-footer">{footer}</p>}
@@ -108,7 +108,7 @@ const serverVersion = (): Promise<ServerAbout> => get(api.GET('/api/Version')).t
 /** `update`: the newest release when it is newer than the server; a line under the About card then names it. */
 function AboutGroup({ app, server, update }: { app: string; server: string; update?: string }) {
   return (
-    <Group title="About">
+    <Group title="About" id="about">
       <Card className="about">
         <div className="set-row"><span className="title">App</span><span className="value num">{app}</span></div>
         <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
@@ -132,6 +132,9 @@ export function Settings() {
   const devices = useServer(keys.devices, () => get(api.GET('/api/Devices')))
   const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { enabled: admin })
   const analysis = useServer(keys.soundAnalysis, () => get(api.GET('/api/sound-analysis')), { enabled: admin })
+  // The avatar's update bubble opens Settings at About. Here, since Page starts at the top before this runs.
+  const { hash, key } = useLocation()
+  useEffect(() => { if (hash === '#about') document.getElementById('about')?.scrollIntoView() }, [hash, key])
   const names = useArtistNames(admin)
   const hiddenCount = useServer(keys.excluded, loadExcluded).data?.length
   // gcTime 0: both load again on every open of Settings, as before (a checkout in dev or a server update shows).

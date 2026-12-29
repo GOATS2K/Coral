@@ -45,7 +45,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
     public TrackColumns TrackInfo { get; }
 
-    /// <summary>Settings › Updates and the quiet notice on the Settings gear (task 438).</summary>
+    /// <summary>Settings › Updates and the bubble on the user's initial circle.</summary>
     public UpdatesViewModel Updates { get; } = new() { Current = BuildInfo.Of(typeof(ShellViewModel).Assembly).Version };
 
     /// <summary>
@@ -723,6 +723,7 @@ public sealed partial class ShellViewModel : ObservableObject
         menu.Add(new("Recently played", Theme.Icons.Clock, () => GoRecentlyPlayed()));
         if (HasDownloads) menu.Add(new("Downloads", Theme.Icons.Download, () => GoDownloads()));
         menu.Add(MenuEntry.Separator);
+        if (Updates.HasNotice) menu.Add(new("Update available", Theme.Icons.ArrowUp, () => GoUpdate()));
         menu.Add(new("Settings", Theme.Icons.Settings, () => GoSettings()));
         return menu;
     }

@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { usePlaylists } from '../api/queries'
 import { userAtom } from '../state/atoms'
 import { scrollNearEdge, trackDragAtom } from '../state/trackDrag'
+import { AccountAvatar, SettingsAvatar } from './Avatar'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
 import { SearchField } from './SearchField'
@@ -48,7 +49,7 @@ export function Sidebar() {
         ))}
       </div>
       <div className="account">
-        <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>
+        <AccountAvatar />
         <span className="ell">{user?.username}</span>
         <NavLink to="/settings" className="ib dim gear" aria-label="Settings" style={{ marginLeft: 'auto' }}><I.Gear size={20} /></NavLink>
       </div>
@@ -57,7 +58,6 @@ export function Sidebar() {
 }
 
 export function Rail() {
-  const user = useAtomValue(userAtom)
   const [drag, setDrag] = useAtom(trackDragAtom)
   return (
     <nav className="rail" aria-label="Library">
@@ -68,7 +68,7 @@ export function Rail() {
           {({ isActive }) => <><Icon size={22} active={isActive} /><span>{label}</span></>}
         </NavLink>
       ))}
-      <Link to="/settings" className="avatar" aria-label="Settings" title="Settings">{user?.username[0]?.toUpperCase()}</Link>
+      <SettingsAvatar tip />
       <RailPlaylists />
     </nav>
   )
@@ -116,7 +116,6 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
   const [scrolled, setScrolled] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const user = useAtomValue(userAtom)
   useEffect(() => {
     const el = ref.current?.closest('.content')
     if (!el) return
@@ -162,7 +161,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
         {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
         {actions && <div className="narrow-actions">{actions}</div>}
-        {title === 'Home' && <Link to="/settings" className="avatar" aria-label="Settings">{user?.username[0]?.toUpperCase()}</Link>}
+        {title === 'Home' && <SettingsAvatar />}
       </div>
       <div style={{ position: 'relative' }}><OfflineCard />{children}</div>
     </div>

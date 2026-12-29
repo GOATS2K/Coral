@@ -118,17 +118,25 @@
 
           <!-- Account: initial circle, username, Settings. -->
           <DockPanel DockPanel.Dock="Bottom" Height="44" Margin="8,8,4,0">
-            <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
-              <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
+            <!-- With an update the circle has a bubble and opens Settings at About. Without one it is a picture. -->
+            <Panel DockPanel.Dock="Left" Width="28" Height="28">
+              <Border Classes="initial" Classes.update="{Binding Updates.HasNotice}">
+                <TextBlock Text="{Binding Initial}" />
+              </Border>
+              <Button Name="AccountUpdate" Classes="plain" CornerRadius="14" ToolTip.Tip="Update available" ToolTip.Placement="TopEdgeAlignedLeft" ToolTip.VerticalOffset="-8" AutomationProperties.Name="Update available"
+                      Command="{Binding GoUpdateCommand}" IsVisible="{Binding Updates.HasNotice}">
+                <Panel Width="28" Height="28" Background="Transparent">
+                  <Panel Classes="updateBubble" IsVisible="{Binding Updates.HasNotice}">
+                    <Ellipse Fill="{DynamicResource BrandNav}" />
+                    <c:Icon Data="{x:Static t:Icons.ArrowUp}" Size="10" StrokeWidth="3" Foreground="{DynamicResource AvatarText}" />
+                  </Panel>
+                </Panel>
+              </Button>
+            </Panel>
             <Button DockPanel.Dock="Right" Classes="plain ib dim" ToolTip.Tip="Settings" Command="{Binding GoSettingsCommand}"
-                    AutomationProperties.Name="{Binding Updates.SettingsName}"
+                    AutomationProperties.Name="Settings"
                     Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Settings}}">
-              <Panel>
-                <c:Icon Data="{x:Static t:Icons.Settings}" Size="20" />
-                <!-- The quiet update notice (task 438). -->
-                <Ellipse Classes="updateDot" Margin="0,-5,-5,0" IsVisible="{Binding Updates.HasNotice}" />
-              </Panel>
+              <c:Icon Data="{x:Static t:Icons.Settings}" Size="20" />
             </Button>
             <TextBlock Text="{Binding Username}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
           </DockPanel>
@@ -165,13 +173,16 @@
       <Border Name="Rail" Grid.Row="0" Grid.Column="0" IsVisible="{Binding RailShown}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <DockPanel Name="RailPanel" Margin="8,52,8,16">
           <Image Name="RailLogo" DockPanel.Dock="Top" Source="avares://Coral.Desktop/Assets/logo.png" Width="36" Height="36" Margin="0,4,0,16" />
-          <Button Name="RailAccount" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Classes="plain rail" ToolTip.Tip="More" AutomationProperties.Name="More"
+          <Button Name="RailAccount" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Classes="plain rail" ToolTip.Tip="{Binding Updates.MoreTip}" ToolTip.Placement="TopEdgeAlignedLeft" ToolTip.VerticalOffset="-8" AutomationProperties.Name="{Binding Updates.MoreName}"
                   Classes.active="{Binding RailMenuLit}">
-            <Panel Width="32" Height="32">
-              <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
-                <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Panel Width="28" Height="28">
+              <Border Classes="initial" Classes.update="{Binding Updates.HasNotice}">
+                <TextBlock Text="{Binding Initial}" />
               </Border>
-              <Ellipse Classes="updateDot" Margin="0,-2,-2,0" IsVisible="{Binding Updates.HasNotice}" />
+              <Panel Classes="updateBubble" IsVisible="{Binding Updates.HasNotice}">
+                <Ellipse Fill="{DynamicResource BrandNav}" />
+                <c:Icon Data="{x:Static t:Icons.ArrowUp}" Size="10" StrokeWidth="3" Foreground="{DynamicResource AvatarText}" />
+              </Panel>
             </Panel>
           </Button>
           <StackPanel Spacing="4" HorizontalAlignment="Center">

@@ -149,7 +149,7 @@ public static class UpdateText
 }
 
 /// <summary>
-/// Settings › Updates and the quiet notice on the Settings gear. Services/UpdateController.cs sets the fields on the
+/// Settings › Updates and the bubble on the user's initial circle. Services/UpdateController.cs sets the fields on the
 /// UI thread and runs the pill (docs/plans/438-the-desktop-app-checks-for-updates-when.md).
 /// </summary>
 public sealed partial class UpdatesViewModel : ObservableObject
@@ -159,7 +159,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(PillLabel), nameof(HasPill), nameof(IsError), nameof(IsChecking),
-        nameof(IsDownloading), nameof(IsUpToDate), nameof(IsReady), nameof(HasNotes), nameof(HasNotice), nameof(SettingsName))]
+        nameof(IsDownloading), nameof(IsUpToDate), nameof(IsReady), nameof(HasNotes), nameof(HasNotice), nameof(MoreTip), nameof(MoreName))]
     private UpdateState _state;
 
     /// <summary>The newest release ("0.3.0"), when there is one.</summary>
@@ -190,10 +190,16 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [RelayCommand] private void Pill() => Act?.Invoke();
 
-    /// <summary>The Settings gear's accessible name: it says when there is an update.</summary>
-    public string SettingsName => HasNotice ? "Settings, update available" : "Settings";
+    /// <summary>The server on another machine has an update this user should see. The built-in server never does: it is this app's update.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotice), nameof(MoreTip), nameof(MoreName))] private bool _serverHasUpdate;
 
-    /// <summary>The quiet notice: a dot on the Settings gear (and the tablet rail's initial circle).</summary>
-    public bool HasNotice => State is UpdateState.Available or UpdateState.Ready or UpdateState.NeedsNewerServer
+    /// <summary>The rail's initial circle opens the More menu; its tooltip says when there is an update.</summary>
+    public string MoreTip => HasNotice ? "Update available" : "More";
+
+    /// <summary>The rail's initial circle for screen readers.</summary>
+    public string MoreName => HasNotice ? "More, update available" : "More";
+
+    /// <summary>The bubble on the user's initial circle: an update for this app or for the server.</summary>
+    public bool HasNotice => ServerHasUpdate || State is UpdateState.Available or UpdateState.Ready or UpdateState.NeedsNewerServer
         or UpdateState.CantUpdateHere;
 }

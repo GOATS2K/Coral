@@ -79,7 +79,34 @@ jobs:
           exit 1
         }
     - name: Test
-      run: dotnet test --no-build --verbosity normal
+      run: dotnet test --no-build --verbosity normal --filter "FullyQualifiedName!~Coral.Desktop.Tests."
+
+  # Coral.Desktop.Tests draws one test at a time and takes longer than all the others together, so three machines share
+  # it by the first letter of the test's class. A class that is in neither of the first two parts is in the third.
+  desktop-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        classes: [ABCDEFG, MNOPQRS, others]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+    - name: Build
+      run: dotnet build tests/clients/Coral.Desktop.Tests -p:SkipFrontendBuild=true
+    - name: Test
+      env:
+        CLASSES: ${{ matrix.classes }}
+      run: |
+        if [ "$CLASSES" = others ]; then
+          filter=$(printf '&FullyQualifiedName!~Coral.Desktop.Tests.%s' A B C D E F G M N O P Q R S)
+        else
+          filter=$(printf '|FullyQualifiedName~Coral.Desktop.Tests.%s' $(fold -w1 <<< "$CLASSES"))
+        fi
+        dotnet test tests/clients/Coral.Desktop.Tests --no-build --verbosity normal --filter "${filter:1}"
 
   web:
     # Coral.Web: a broken build or a lint error fails CI (the .NET build only bundles the web app on publish).

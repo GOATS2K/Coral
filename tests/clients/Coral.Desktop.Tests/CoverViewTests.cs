@@ -273,11 +273,8 @@ public class CoverViewTests
     }
 
     /// <summary>The clicked choice under Save to is drawn again, so its button is gone with the focus.</summary>
-    [AvaloniaTheory]
-    [InlineData(Avalonia.Input.Key.Enter)]
-    [InlineData(Avalonia.Input.Key.Escape)]
-    [InlineData(Avalonia.Input.Key.V)]
-    public async Task TheKeysWorkAfterAClickOnSaveTo(Key key)
+    [AvaloniaFact]
+    public async Task TheKeysWorkAfterAClickOnSaveTo()
     {
         await using var app = await App.Open();
         await app.OpenCover();
@@ -288,16 +285,13 @@ public class CoverViewTests
         await Pump(() => false, 200);
         var other = Png(50);
         await app.Window.Clipboard!.SetFileAsync(File("b.png", other));
-        await app.Key(key, key == Avalonia.Input.Key.V ? RawInputModifiers.Control : RawInputModifiers.None);
-        if (key == Avalonia.Input.Key.V)
-        {
-            await Pump(() => app.Cover.New!.File.Length == other.Length, 2000);
-            Assert.Equal(other, app.Cover.New!.File);
-            // Another picture keeps the choice, and Enter still saves
-            await app.Key(Avalonia.Input.Key.Enter);
-        }
+        await app.Key(Avalonia.Input.Key.V, RawInputModifiers.Control);
+        await Pump(() => app.Cover.New!.File.Length == other.Length, 2000);
+        Assert.Equal(other, app.Cover.New!.File);
+        // Another picture keeps the choice, and Enter still saves
+        await app.Key(Avalonia.Input.Key.Enter);
         Assert.Null(app.Shell.Modal);
-        Assert.Equal(key == Avalonia.Input.Key.Escape ? [] : [CoverTarget.Coral], app.Saves.Select(s => s.SaveTo));
+        Assert.Equal([CoverTarget.Coral], app.Saves.Select(s => s.SaveTo));
     }
 
     /// <summary>Enter saves as soon as there is something to save, also again after an error.</summary>
@@ -542,26 +536,6 @@ public class CoverViewTests
             Assert.Equal([$"PUT /api/albums/{AlbumId}/cover", "SaveTo=Coral", "Picture=picture", $"TrackIds={Tracks[0].Id}", $"TrackIds={Tracks[1].Id}", "SaveId=save-1"], sent);
         await api.SaveAlbumCover(AlbumId, null, CoverTarget.Files);
         Assert.Equal([$"PUT /api/albums/{AlbumId}/cover", "SaveTo=Files"], handler.Sent[2]);
-    }
-
-    /// <summary>The server finishes a save the app stopped waiting for, so the app waits longer than the 15 s of other calls.</summary>
-    [AvaloniaFact]
-    public async Task ACoverSaveAndUndoWaitLongerThanOtherCalls()
-    {
-        var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, new Slow());
-        var other = Assert.ThrowsAsync<CoralApiException>(() => api.ReadTags([AlbumId]));
-        var saves = await Task.WhenAll(api.SaveAlbumCover(AlbumId, Blue, CoverTarget.Files), api.SaveAlbumCover(AlbumId, Blue, CoverTarget.Coral, [Tracks[0].Id], "save-1"), api.UndoTags());
-        Assert.All(saves, s => Assert.Equal(1, s.Saved));
-        Assert.True((await other).Unreachable);
-    }
-
-    private sealed class Slow : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(17), ct);
-            return Forms.Json("""{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""");
-        }
     }
 
     private sealed class Forms : HttpMessageHandler

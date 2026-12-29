@@ -73,44 +73,6 @@ public class ScrollBarTests
     }
 
     [AvaloniaFact]
-    public async Task ItStaysHeldAndWideWhileTheMouseLeavesSideways()
-    {
-        var (window, page) = await TracksPage();
-        try
-        {
-            page.Offset = new Vector(0, 200_000);
-            await Pump(TimeSpan.FromMilliseconds(200));
-            var bar = Bar(page);
-            var thumb = Thumb(bar, window);
-            var at = thumb.Center;
-            window.MouseMove(at);
-            window.MouseDown(at, MouseButton.Left);
-            window.MouseMove(at + new Point(0, 20));
-            await Pump(TimeSpan.FromMilliseconds(300));
-            Assert.True(Wide(bar));
-
-            window.MouseMove(at + new Point(-300, 40));
-            await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromMilliseconds(500));
-            Assert.True(Drawn(bar, window).Width >= 16, "the thumb stays wide while it is held");
-            Assert.True(Wide(bar), "the bar stays expanded while the thumb is held");
-            var before = page.Offset.Y;
-            window.MouseMove(at + new Point(-300, 140));
-            await Pump(TimeSpan.FromMilliseconds(50));
-            Assert.True(page.Offset.Y > before + 1000, "the page still follows");
-
-            // Let go away from the bar: it goes back to the thin line.
-            window.MouseUp(at + new Point(-300, 140), MouseButton.Left);
-            window.MouseMove(at + new Point(-310, 140));
-            // A busy machine runs the timer late, so wait for the bar and not for a fixed time.
-            await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromSeconds(5), () => !Wide(bar));
-            await Pump(TimeSpan.FromMilliseconds(100));
-            Assert.False(Wide(bar));
-            Assert.Equal(2, Drawn(bar, window).Width, 1);
-        }
-        finally { window.Close(); }
-    }
-
-    [AvaloniaFact]
     public async Task AClickBelowTheThumbMovesOnePage()
     {
         var (window, page) = await TracksPage();

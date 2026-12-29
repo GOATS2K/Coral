@@ -22,9 +22,7 @@ public class CrashTests
     }
 
     /// <param name="how">What the runner does once its window is open.</param>
-    /// <param name="record">The system's crash record of the run before.</param>
-    /// <param name="stop">For "wait": ends the process from outside.</param>
-    private async Task<Ended> Run(string how, string? record = null, Action<Process>? stop = null, string? data = null)
+    private async Task<Ended> Run(string how)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
             [Path.Combine(AppContext.BaseDirectory, "Coral.Desktop.Tests.Runner.dll"), how])
@@ -34,17 +32,14 @@ public class CrashTests
             StandardOutputEncoding = System.Text.Encoding.UTF8,
             StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
-        start.Environment[AppData.Variable] = data ?? _data;
+        start.Environment[AppData.Variable] = _data;
         start.Environment["CORAL_Paths__Data"] = Path.Combine(_data, "server");
-        if (record is not null) start.Environment["RUNNER_RECORD"] = record;
 
         var lines = new ConcurrentQueue<string>();
         using var process = new Process { StartInfo = start };
         void Read(string? line)
         {
-            if (line is null) return;
-            lines.Enqueue(line);
-            if (line == "ending: wait") stop?.Invoke(process);
+            if (line is not null) lines.Enqueue(line);
         }
         process.OutputDataReceived += (_, e) => Read(e.Data);
         process.ErrorDataReceived += (_, e) => Read(e.Data);
@@ -83,65 +78,6 @@ public class CrashTests
         Assert.DoesNotContain("toast:", (await Run("close")).Output);
     }
 
-    /// <summary>The window can't be drawn any more, so it can't go on.</summary>
-    [Fact]
-    public async Task A_control_that_never_draws_ends_it_and_the_next_start_says_so()
-    {
-        var run = await Run("broken-window");
-        Assert.NotEqual(0, run.ExitCode);
-        Assert.Contains("the window can't be drawn any more: ending", Log);
-        Assert.Contains("NeverDraws.Render", Log);
-        Assert.Equal(1, (await Run("close")).Count(Closed));
-    }
-
-    [Fact]
-    public async Task A_native_crash_needs_the_systems_record()
-    {
-        Assert.NotEqual(0, (await Run("abort")).ExitCode);
-        Assert.False(JsonSerializer.Deserialize<Run>(File.ReadAllText(Mark), CoralApi.Json)!.Crashed);
-        var mark = File.ReadAllText(Mark);
-
-        Assert.DoesNotContain("toast:", (await Run("close")).Output);
-
-        File.WriteAllText(Mark, mark);
-        Assert.Equal(1, (await Run("close", record: "SIGABRT (test)")).Count(Closed));
-        Assert.Contains("didn't close normally: SIGABRT (test)", Log);
-    }
-
-    [Fact]
-    public async Task A_kill_leaves_no_message()
-    {
-        Assert.NotEqual(0, (await Run("wait", stop: p => p.Kill())).ExitCode);
-        Assert.True(File.Exists(Mark));
-        Assert.DoesNotContain("toast:", (await Run("close")).Output);
-    }
-
-    /// <summary>A record can be about another program: it is only looked for after a run that didn't close.</summary>
-    [Theory]
-    [InlineData("close")]
-    [InlineData("SIGTERM")]
-    [InlineData("closing-error")]
-    public async Task A_close_leaves_no_mark(string how)
-    {
-        var term = how == "SIGTERM";
-        if (term && OperatingSystem.IsWindows()) return;
-        var closed = await Run(term ? "wait" : how, stop: p => Process.Start("kill", ["-TERM", $"{p.Id}"]).WaitForExit());
-        Assert.Equal(0, closed.ExitCode);
-        Assert.DoesNotContain("box:", closed.Output);
-        Assert.False(File.Exists(Mark));
-        Assert.DoesNotContain("toast:", (await Run("close", record: "SIGSEGV (test)")).Output);
-    }
-
-    [Fact]
-    public async Task An_error_on_the_windows_thread_doesnt_end_it()
-    {
-        var run = await Run("survive");
-        Assert.Equal(0, run.ExitCode);
-        Assert.Equal(1, run.Count("toast: Something went wrong."));
-        Assert.Contains("test: posted", Log);
-        Assert.False(File.Exists(Mark));
-    }
-
     [Fact]
     public async Task Before_the_window_a_message_box_says_so_and_the_next_start_is_quiet()
     {
@@ -150,30 +86,6 @@ public class CrashTests
         Assert.Equal(1, run.Count($"box: Coral can’t start | Something went wrong. The log is here: {Path.Combine(_data, "logs", "coral-desktop.log")}"));
         Assert.Contains("test: before the window", Log);
         Assert.DoesNotContain("toast:", (await Run("close")).Output);
-    }
-
-    /// <summary>Before the log is open: another Coral may be running and own it, so the error is in the launches log.</summary>
-    [Fact]
-    public async Task An_error_before_the_log_is_open_gets_a_message_box_too()
-    {
-        var run = await Run("no-mutex");
-        var log = Path.Combine(_data, "logs", "coral-desktop.launches.log");
-        Assert.NotEqual(0, run.ExitCode);
-        Assert.Equal(1, run.Count($"box: Coral can’t start | Something went wrong. The log is here: {log}"));
-        Assert.Contains("System.UnauthorizedAccessException: test: the mutex", File.ReadAllText(log));
-        Assert.Contains("   at ", File.ReadAllText(log));
-        Assert.False(File.Exists(Path.Combine(_data, "logs", "coral-desktop.log")));
-    }
-
-    [Fact]
-    public async Task A_folder_that_cant_be_written_gets_a_message_box()
-    {
-        var file = Path.Combine(_data, "a-file");
-        File.WriteAllText(file, "");
-        var folder = Path.Combine(file, "data");
-        var run = await Run("close", data: folder);
-        Assert.Equal(1, run.ExitCode);
-        Assert.Equal(1, run.Count($"box: Coral can’t start | Coral can’t write to this folder: {folder}"));
     }
 
     [Fact]

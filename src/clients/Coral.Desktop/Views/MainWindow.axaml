@@ -169,12 +169,12 @@
       </Border>
 
       <!-- Tablet (under 1024 wide), or the sidebar pulled in: the 76px icon rail in the sidebar's place, with the same tint and hairline.
-           Home, Artists, Albums, Playlists, Search; the initial circle at the bottom opens the rest and Settings. -->
+           Home, Artists, Albums, Playlists, Search; the initial circle at the bottom opens Settings. -->
       <Border Name="Rail" Grid.Row="0" Grid.Column="0" IsVisible="{Binding RailShown}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <DockPanel Name="RailPanel" Margin="8,52,8,16">
           <Image Name="RailLogo" DockPanel.Dock="Top" Source="avares://Coral.Desktop/Assets/logo.png" Width="36" Height="36" Margin="0,4,0,16" />
-          <Button Name="RailAccount" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Classes="plain rail" ToolTip.Tip="{Binding Updates.MoreTip}" ToolTip.Placement="TopEdgeAlignedLeft" ToolTip.VerticalOffset="-8" AutomationProperties.Name="{Binding Updates.MoreName}"
-                  Classes.active="{Binding RailMenuLit}">
+          <Button Name="RailAccount" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Classes="plain rail" ToolTip.Tip="{Binding Updates.SettingsTip}" ToolTip.Placement="TopEdgeAlignedLeft" ToolTip.VerticalOffset="-8" AutomationProperties.Name="{Binding Updates.SettingsName}"
+                  Command="{Binding GoAccountCommand}" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Settings}}">
             <Panel Width="28" Height="28">
               <Border Classes="initial" Classes.update="{Binding Updates.HasNotice}">
                 <TextBlock Text="{Binding Initial}" />

@@ -742,7 +742,7 @@ public class UpdateTests : IDisposable
         var run = Start(updater, new UpdateControllerOptions { Daily = true, FirstCheck = TimeSpan.FromMilliseconds(10), Every = TimeSpan.FromHours(1) });
         await Until(() => run.View.State == UpdateState.Available);
         Assert.True(run.View.HasNotice);
-        Assert.Equal("Update available", run.View.MoreTip);
+        Assert.Equal("Settings, update available", run.View.SettingsName);
         await Task.Delay(100);
         Assert.Equal(0, downloads);
         await run.Controller.DisposeAsync();

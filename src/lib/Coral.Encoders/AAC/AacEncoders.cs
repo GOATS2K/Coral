@@ -104,6 +104,7 @@ public class Qaac : IEncoder
         .. FfmpegInput.AudioFilesOnly,
         .. CommonEncoderMethods.Source(request),
         "-map", "0:a:0", // audio only: drop embedded artwork
+        .. CommonEncoderMethods.AacSampleRate(request),
         "-f", "wav", "-c:a", "pcm_f32le", "-",
     ]);
 }

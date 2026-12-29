@@ -98,6 +98,9 @@ const topLevel = ['/', '/artists', '/albums', '/playlists', '/search']
 
 export type WashKind = 'none' | 'plain' | 'cover'
 
+/** Browsers without the Navigation API don't say, so there Forward always looks ready. */
+const canGoForward = () => (window as { navigation?: { canGoForward: boolean } }).navigation?.canGoForward ?? true
+
 /**
  * A page inside the content column: the Wash (plain, or with the blurred upside-down cover for Album, Artist and
  * Queue), the dot grid, and the top bar that frosts once content scrolls under it.
@@ -152,7 +155,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
       <div className="dots" aria-hidden="true" />
       <div className={`topbar${scrolled ? ' scrolled' : ''}`}>
         <button className="ib" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>
-        <button className="ib" aria-label="Forward" onClick={() => void navigate(1)}><I.Forward /></button>
+        <button className="ib" aria-label="Forward" disabled={!canGoForward()} onClick={() => void navigate(1)}><I.Forward /></button>
         <div className="actions">{actions}</div>
       </div>
       <div className="narrow-title">

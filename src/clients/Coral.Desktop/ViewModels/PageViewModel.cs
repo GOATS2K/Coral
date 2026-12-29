@@ -35,7 +35,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>The sidebar row this page belongs to.</summary>
     public virtual NavSection Section => NavSection.None;
 
-    /// <summary>The page's own cover lights its Wash and pills; null follows the playing cover.</summary>
+    /// <summary>The page's own cover lights its Wash and pills; null follows the playing cover. The small one, as on web: another size can give another colour.</summary>
     public virtual Uri? LightingCover => null;
 
     /// <summary>Whether the page draws the Wash behind its top.</summary>
@@ -357,7 +357,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>The page's cover became known after loading: relight its Wash if it's still on screen.</summary>
     protected void Relight()
     {
-        if (Shell.CurrentPage == this) Shell.Lighting?.SetPage(LightingCover);
+        if (Shell.CurrentPage == this) Shell.Lighting?.SetPage(LightingCover, HasWash);
     }
 
     /// <summary>The player's queue or playing track changed.</summary>

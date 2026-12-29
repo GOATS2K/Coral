@@ -396,7 +396,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         // All of them are there: the page is as high as 3,000 albums in the new columns.
         var grid = ui.Window.GetVisualDescendants().OfType<CardGrid>().First(g => g.IsEffectivelyVisible);
         var tile = grid.Children[0].Bounds;
-        Assert.Equal(Math.Ceiling(3000.0 / ui.Shell.CardColumns) * (tile.Height + 24), grid.Bounds.Height, 1.0 * 3000 / ui.Shell.CardColumns);
+        Assert.Equal(Math.Ceiling(3000.0 / ui.Shell.CardColumns) * (tile.Height + 32), grid.Bounds.Height, 1.0 * 3000 / ui.Shell.CardColumns);
         Assert.Equal(ui.Shell.CardColumns, grid.Children.Count(c => c.Bounds.Y == 0));
         // Scrolled far down, the cards there show, in order.
         ui.Find<ScrollViewer>("Scroller").Offset = new Vector(0, grid.Bounds.Height / 2);

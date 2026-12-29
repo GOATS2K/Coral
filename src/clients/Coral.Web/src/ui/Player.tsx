@@ -2,7 +2,7 @@ import { usePlaylists } from '../api/queries'
 import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
-import { trackArtwork } from '../lib/albums'
+import { trackArtists, trackArtwork } from '../lib/albums'
 import { duration, timeWidth } from '../lib/format'
 import { playerMenu } from '../lib/menus'
 import { playingFrom } from '../lib/playingFrom'
@@ -143,7 +143,7 @@ export function MiniPlayer() {
         <b className="ell">{tune ? tuneTitle(tune) : t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
           : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), t.title].filter(Boolean).join(' · ')}</>
-          : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
+          : trackArtists(t)}</i>
       </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>
       <button className="ib lg" aria-label="Next track" onClick={() => engine.next()}><I.Next size={20} /></button>

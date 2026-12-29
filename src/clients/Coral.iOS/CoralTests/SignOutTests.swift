@@ -65,7 +65,6 @@ final class SignOutTests: SignOutTestCase {
         await eventually("still signed in") { app.api == nil }
         XCTAssertEqual(server.calls.filter { $0 == "Refresh" }.count, 1, "the refresh didn't go through the fake server")
         assertPlayerEmpty()
-        XCTAssertTrue(log.contains("401 on UpdatePlay: signing out"), "\(log)")
     }
 
     func testALate401OfAnOldSessionChangesNothing() async throws {

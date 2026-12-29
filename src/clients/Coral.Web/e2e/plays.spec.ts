@@ -128,12 +128,13 @@ test('seeks: a seek forward adds nothing, a seek back adds the time heard again'
   await engine(page, 'playTracks', [t], 0)
   await expect.poll(() => plays.posts().length).toBe(1)
   const { id } = plays.posts()[0]
-  await engineAt(page, 1.6, 'seek', 0)
+  // Each seek can lose the time since the last timeupdate, up to 0.25 s: 3.8 leaves room for both
+  await engineAt(page, 1.75, 'seek', 0)
   await expect.poll(() => audioTime(page)).toBeLessThan(1)
-  await engineAt(page, 1.6, 'seek', 3)
+  await engineAt(page, 1.75, 'seek', 3)
   await expect.poll(() => audioTime(page)).toBeGreaterThanOrEqual(3)
   await engineAt(page, 3.3, 'pause')
-  // 1.6 + 1.6 + 0.3 heard, at the position 3.3.
+  // 1.75 + 1.75 + 0.3 heard, at the position 3.3.
   await expect.poll(() => plays.seconds(id)).toBe(3)
 })
 

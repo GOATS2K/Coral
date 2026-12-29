@@ -233,7 +233,7 @@ public class DownloadListTests
         w.List.Deleted([], w.Now);
         Assert.Equal(w.Now + DownloadStore.LocationRetry, w.List.WakeAt(w.Now));
 
-        // Gone, but downloads.json can't say so yet: the path stays taken.
+        // Gone, but the saved list can't say so yet: the path stays taken.
         w.Now += DownloadStore.LocationRetry;
         job = Assert.IsType<DeleteJob>(w.Next());
         w.Disk.Clear();

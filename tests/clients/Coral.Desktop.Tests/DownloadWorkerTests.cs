@@ -22,10 +22,11 @@ internal sealed class WatchedFiles(string directory) : DownloadFiles(directory)
     public Action<string>? Before { get; set; }
 
     /// <summary>
-    /// Told of each list the app has saved. Tests read the list from here: Windows doesn't let them read downloads.json
-    /// while the app writes it.
+    /// Told of each list the app has saved.
     /// </summary>
     public Action<DownloadIndex>? Saved { get; init; }
+    /// <summary>Why the list can't be saved now, such as a full disk.</summary>
+    public Func<string?>? CantSave { get; init; }
 
     /// <summary>A move goes to another drive: it copies.</summary>
     public bool OtherDrive { get; set; }
@@ -42,7 +43,7 @@ internal sealed class WatchedFiles(string directory) : DownloadFiles(directory)
     public override string? Save(DownloadIndex index)
     {
         Note("save");
-        if (base.Save(index) is { } problem) return problem;
+        if ((CantSave?.Invoke() ?? base.Save(index)) is { } problem) return problem;
         Saved?.Invoke(index);
         return null;
     }
@@ -158,7 +159,7 @@ public sealed class DownloadWorkerTests : IDisposable
     }
 
     private static bool IsDownloaded(DownloadStore store, DownloadItem item) => store.State(item.Scope, item.ScopeId) == DownloadState.Downloaded;
-    /// <summary>downloads.json, as the app last saved it.</summary>
+    /// <summary>The list, as the app last saved it.</summary>
     private DownloadIndex Saved() => _saved!;
     private volatile DownloadIndex? _saved;
 

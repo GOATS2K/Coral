@@ -58,6 +58,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 or nameof(Player.Starting))
                 LocalChanged();
             if (e.PropertyName is nameof(Player.Current) or nameof(Player.CanPlayHere)) OnPropertyChanged(nameof(Rows));
+            // The user moved on to music here: the device that was lost doesn't start again.
+            if (e.PropertyName is nameof(Player.Paused) && _lost is not null && _player is { Remote: null, Mirroring: false, Playing: true })
+            {
+                _lost = null;
+                DismissBanner?.Invoke();
+            }
         };
         _player.QueueChanged += (_, _) =>
         {
@@ -100,6 +106,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// </summary>
     private PlaybackDeviceDto? _lost;
     private long _lostAt;
+
+    /// <summary>The server restarted since. If it only lost this computer, it knows better: the music there ended.</summary>
+    private bool _restarted;
     private int _lostVersion;
 
     /// <summary>The device the music is being carried on at, not picked by the user.</summary>
@@ -288,6 +297,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 Connected = true;
                 Devices = snapshot.Devices;
                 // The server's numbers start again when it restarts: nothing from before counts as newer.
+                _restarted |= snapshot.State.Revision < _revision;
                 _revision = -1;
                 _queue = null;
                 _itemsRevision = -1;
@@ -330,6 +340,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             {
                 _lost = device;
                 _lostAt = Stopwatch.GetTimestamp();
+                _restarted = false;
                 Notify?.Invoke(new Banner(Theme.Icons.CloudOff, "Can’t reach your Coral server", ""));
             }
             _player.Remote = null;
@@ -353,7 +364,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 return;
             }
             _lost = null;
-            if (Stopwatch.GetElapsedTime(_lostAt) > ResumesWithin)
+            if (!_restarted || Stopwatch.GetElapsedTime(_lostAt) > ResumesWithin)
             {
                 Stopped(device);
                 return;
@@ -733,7 +744,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             await Task.Delay(ConnectingFor);
             OnUi(() =>
             {
-                if (version == _connectingVersion && Connecting == deviceId) Connecting = null;
+                if (version != _connectingVersion || Connecting != deviceId) return;
+                if (_resuming?.Id == deviceId) Failed(deviceId, TransferFailureReason.Timeout);
+                Connecting = null;
             });
         }
     }
@@ -750,9 +763,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         // Only the device that asked hears about it.
         if (Connecting != deviceId) return;
         Connecting = null;
-        if (_resuming is { } resuming && resuming.Id == deviceId)
+        var resuming = _resuming;
+        _resuming = null;
+        if (resuming?.Id == deviceId)
         {
-            _resuming = null;
             Stopped(resuming);
             return;
         }

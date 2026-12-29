@@ -85,8 +85,8 @@ public class ReleaseDateTests
     [AvaloniaFact]
     public async Task TheAlbumPageShowsTheDateAndSaysTheFullMonth()
     {
-        var before = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        var before = ReleaseDate.SystemCulture;
+        ReleaseDate.SystemCulture = CultureInfo.GetCultureInfo("en-US");
         try
         {
             var root = Path.Combine(TestTemp.Root, "coral-release-date", Guid.NewGuid().ToString("N"));
@@ -114,7 +114,7 @@ public class ReleaseDateTests
         }
         finally
         {
-            CultureInfo.CurrentCulture = before;
+            ReleaseDate.SystemCulture = before;
         }
     }
 

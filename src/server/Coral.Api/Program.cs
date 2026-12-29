@@ -1,9 +1,12 @@
+using System.Globalization;
 using Coral.Api;
 using Coral.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
 // The standalone server. The desktop app hosts the same server in-process (CoralHost.StartEmbedded).
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
 WebApplication app;
 try
 {

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Coral.TestProviders;
 
 /// <summary>
@@ -18,6 +20,8 @@ public static class TestEnvironment
     {
         if (_initialised) return;
         _initialised = true;
+        // As the server does at its start.
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 
         UserSetDataFolder = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(DataVariable));
         if (UserSetDataFolder) return;

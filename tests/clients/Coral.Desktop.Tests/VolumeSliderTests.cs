@@ -17,6 +17,7 @@ namespace Coral.Desktop.Tests;
 /// The player bar's volume slider changes the sound while it is dragged, and with the mouse wheel. The position bar
 /// still seeks once, when the user lets go.
 /// </summary>
+[Collection(nameof(Snapshots))]
 public class VolumeSliderTests
 {
     private sealed record Ui(ViewShell Shell, MainWindow Window, FakeEngine Engine, Bar Volume, Bar Position)

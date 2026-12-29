@@ -12,6 +12,7 @@ namespace Coral.Desktop.Tests;
 /// Enter while setup shows belongs to setup: the hidden sign-in page's default button must not run Submit, which would
 /// open a new step 1 and drop what the user typed.
 /// </summary>
+[Collection(nameof(Snapshots))]
 public class SetupEnterTests
 {
     [AvaloniaTheory]

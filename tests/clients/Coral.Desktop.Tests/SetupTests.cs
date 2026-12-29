@@ -12,6 +12,7 @@ namespace Coral.Desktop.Tests;
 /// Setup in the app (task 414): the sign-in page offers it, step 1 creates the admin account, step 2 adds folders.
 /// A fake server answers status, register, music folders and system info; the shell's own API uses it too.
 /// </summary>
+[Collection(nameof(Snapshots))]
 public class SetupTests
 {
     /// <summary>Nothing listens here (the hub fails fast); HTTP goes to the fake server.</summary>

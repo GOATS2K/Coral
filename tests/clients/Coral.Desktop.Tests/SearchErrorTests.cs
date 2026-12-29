@@ -7,6 +7,7 @@ using NSubstitute.ExceptionExtensions;
 namespace Coral.Desktop.Tests;
 
 /// <summary>A search that fails says so on the page, and the next one that works takes the message away.</summary>
+[Collection(nameof(Snapshots))]
 public class SearchErrorTests
 {
     [AvaloniaFact]

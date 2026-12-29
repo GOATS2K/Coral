@@ -366,6 +366,48 @@ public class PlayerTests
         Assert.Equal(0, _player.Position);
     }
 
+    /// <summary>mpv says that a track ended when its server goes away in the middle of it.</summary>
+    [Fact]
+    public void ATrackThatIsCutOff_CarriesOnWhereItWas()
+    {
+        _player.Play(_tracks, _ => null);
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.TimePos(50));
+        _engine.Calls.Clear();
+
+        _player.Handle(new EngineEvent.EndFile(null));
+        _player.Handle(new EngineEvent.FileLoaded());
+
+        Assert.Equal(0, _player.Index);
+        Assert.Contains($"replace {Path(0)}", _engine.Calls);
+        Assert.Contains("seek 50", _engine.Calls);
+
+        // It ends there again: the file is that short.
+        _player.Handle(new EngineEvent.EndFile(null));
+        _player.Handle(new EngineEvent.PlaylistPos(1));
+        Assert.Equal(1, _player.Index);
+    }
+
+    /// <summary>The server is away when the next track's link is asked for, and back when its turn comes.</summary>
+    [Fact]
+    public void NoLinkForTheNextTrack_LetsThisOnePlayToItsEnd()
+    {
+        var link = _api.Stream(_tracks[1].Id, "", "").Result;
+        _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => throw new CoralApiException(new ApiError { Error = "away" }), _ => link);
+        _player.Play(_tracks, _ => null);
+        _player.Handle(new EngineEvent.FileLoaded());
+        Assert.DoesNotContain("stop", _engine.Calls);
+        Assert.Null(_player.Error);
+
+        _player.Handle(new EngineEvent.TimePos(_player.Duration));
+        _player.Handle(new EngineEvent.EndFile(null));
+        _player.Handle(new EngineEvent.Idle(true));
+
+        Assert.Equal(1, _player.Index);
+        Assert.Equal($"replace {Path(1)}", _engine.Calls.Last(c => c.StartsWith("replace")));
+    }
+
     [Fact]
     public void Toggle_AfterIdle_ReloadsTheTrack()
     {

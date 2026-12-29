@@ -131,8 +131,9 @@ final class DownloadsUITests: CoralUITestCase {
 
     /// Screenshots: the download Live Activity in a fixed state (-uitest-live-demo, CORAL_TEST_LIVE_WAITING for the
     /// waiting state, or CORAL_TEST_LIVE_STALE for the stale state), on the Home Screen's Dynamic Island and the Lock
-    /// Screen.
+    /// Screen. Only when asked for, with CORAL_TEST_LIVE_SHOTS=1: it makes pictures of a demo download and checks little.
     func testLiveActivityShots() throws {
+        guard env["CORAL_TEST_LIVE_SHOTS"] == "1" else { throw XCTSkip("Makes screenshots only. Set CORAL_TEST_LIVE_SHOTS=1.") }
         let waiting = env["CORAL_TEST_LIVE_WAITING"] == "1", stale = env["CORAL_TEST_LIVE_STALE"] == "1"
         let tag = stale ? "live-stale" : waiting ? "live-waiting" : "live"
         app.terminate()

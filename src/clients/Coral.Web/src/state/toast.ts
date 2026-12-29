@@ -9,7 +9,7 @@ export interface Toast {
   title?: string
   artwork?: Artwork | null
   undo?: () => void
-  /** Play on banners: a glyph, a second line, an accent pill, and staying until acted on. */
+  /** Play on banners: a glyph, a second line, a button, and staying until acted on. */
   icon?: ReactNode
   detail?: string
   action?: { label: string; onClick: () => void }

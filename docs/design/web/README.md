@@ -201,7 +201,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - **Hue** comes from the cover: pick by area × colourfulness, ignoring near-black and near-white. With no colourful area, fall back to coral (hue 5). A release without a cover uses coral too, the same as when nothing is playing.
 - **Light accent L** starts at 36% and drops in 0.5% steps until it reaches 4.5:1 against the light Wash top `hsl(h 32% 84%)`. That leaves 36% for reds, blues and purples, and goes down to about 30% for yellows and greens (hues roughly 30–195). White on the fill then passes for every hue too.
 - **Playing row text, light:** the playing track's title and bars start at hsl(h 35% 36%) and drop in 0.25% lightness steps until relative luminance is at most 0.11. Yellow, green and cyan covers then clear 5:1 on the light surfaces. Reds and blues stay as they are.
-- Accent pills (Play here, Save) always take the cover accent. They never use a fixed coral.
+- Accent pills (Save) always take the cover accent. They never use a fixed coral.
 
 ### Washes
 
@@ -453,18 +453,17 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 
 - **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: the same, centred on the window over Play, also while the Up next panel is open. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
   - The cover at 30px (r4), the text 15/600 on one line, and an action in accent text.
-  - Padding 0 4 0 8 with Undo, 0 16 0 8 without. Gap 12. Radius 12.
-  - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
-  - Undo: a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
+  - Padding: 8 left of a cover, 16 left of a glyph or text. 4 right of a button, 16 without one. Gap 12. Radius 12.
+  - Surface: dark, the floating glass (`rgba(28,33,40,.42)`); light, the menu surface (`rgba(246,248,250,.92)`), so the button's accent text keeps 4.5:1 over any cover. Both blur 14 saturate 1.8, with the floating glass's edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
+  - The button (Undo, "Play here", "Show log" and every other one): a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
   - Desktop: the menu surface replaces the floating glass (see "Colour"). A desktop toast can wrap to two lines, so it keeps 8 above and below the content.
   - Web: a toast with an action (Undo) lasts 8 seconds. One without lasts 4. Desktop: 4 seconds with an action or a second line, 2.5 without. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
   - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
-  - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
+  - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 4 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's surface. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
-  - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
-  - Desktop: a toast with a glyph and a pill can have one line ("Something went wrong."). It is 48px high with the banner's sides: padding 8 8 8 16.
+  - The button is the toast's text button.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
 
 ### Dialogs
@@ -977,11 +976,11 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Track lists, the Up next panel and the Queue show the remote state as usual.
   - The music keeps playing where it was. The old device stops only once the new one has started.
 - **Banners** (with the kind glyph):
-  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a "Play here" button. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
   - **Server gone while another device plays (desktop):** "Can’t reach your Coral server", with the cloud-slash glyph, title only. The player bar shows paused, and nothing starts here by itself. When the server is back:
     - The device still plays: it is shown and controlled as before.
     - It doesn't: it carries on from where it stopped, with no banner. That takes 5 s, in case it is still playing.
-    - It couldn't, the server was gone for more than 10 minutes, or the server never restarted (only this computer lost it, and the music there ended since): "<device> stopped playing", title only, with a "Resume playback" pill that plays there. It stays like the one above.
+    - It couldn't, the server was gone for more than 10 minutes, or the server never restarted (only this computer lost it, and the music there ended since): "<device> stopped playing", title only, with a "Resume playback" button that plays there. It stays like the one above.
     - It isn't back: the "went offline" banner above. If it comes back later, it carries on.
     - Once music plays on this computer, the other device is forgotten.
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
@@ -1231,9 +1230,9 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
 - **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar stays as it is. The banner shows:
   - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." For LoadFailed: "Coral can’t load libmpv. …". For StartFailed: "Coral can’t start libmpv. …".
   - On Linux: "Coral can’t find libmpv. Install it with your package manager." When it loads but fails on Linux: "Coral can’t load libmpv. Install it with your package manager." ("Update it" for the older-version reason).
-  - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
+  - When another device is online, it has a "Play on…" button that opens the Play on menu. With no other device online, there's no button.
   - It shows again on each attempt and goes away like the other banners.
-- **Where "Play on…" opens:** the device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing. The player bar stays hidden until something plays.
+- **Where "Play on…" opens:** the device menu (280px) anchors to the button, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing. The player bar stays hidden until something plays.
 - **Picking a device there** plays what the user tried to play (the album, playlist or tracks, from the track they picked) on that device. The menu and banner then close, and the player bar appears in remote mode.
 - **While another device plays,** the controls drive that device as usual.
 - **Play on menu:** "This computer" stays first, disabled at .4 with "Can’t play" (13px secondary) at the row's right end, so the user can see why. The other online devices work as usual. Picking one plays there (`Transfer` with `play: true`).
@@ -1255,7 +1254,7 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
 ### Errors
 
 For an error nobody expected. A failed click has its own words ("Couldn’t reach the server.").
-- All three are toasts with the 20px warning glyph and a "Show log" pill in the Pill fill, which shows coral-desktop.log selected in its folder. No stack traces on screen.
+- All three are toasts with the 20px warning glyph and a "Show log" button, which shows coral-desktop.log selected in its folder. No stack traces on screen.
 - **Error in the window:** "Something went wrong." for 4 seconds. The app goes on. The same error shows it once per run.
 - **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays on this computer (another device’s music leaves it). A kill or a power cut shows nothing.
 - **Settings can’t be read:** "Coral can’t read your settings" / "Coral now uses the default settings.". It stays the same way.

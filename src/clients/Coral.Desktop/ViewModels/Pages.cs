@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -372,7 +373,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             : DetailsLine(a, fullMonth);
 
     private static string ReleaseDateText(AlbumDto a, bool fullMonth) =>
-        ReleaseDate.Of(a)?.Text(System.Globalization.CultureInfo.CurrentCulture, fullMonth) ?? "";
+        ReleaseDate.Of(a)?.Text(SystemCulture.Current, fullMonth) ?? "";
 
     private void DetailsChanged()
     {
@@ -985,7 +986,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         IEnumerable<PlaylistSummaryDto> sorted = CurrentSort switch
         {
             "Recently added" => _playlists.OrderByDescending(p => p.CreatedAt),
-            "Name" => _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Name" => _playlists.OrderBy(p => p.Name, Grid.Text),
             _ => _playlists.OrderByDescending(p => p.UpdatedAt),
         };
         Playlists.ShowInstead(sorted.Where(p => Shows(new PlaylistTarget(p.Id, p.Name))).Select(p =>

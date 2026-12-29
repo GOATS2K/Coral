@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace Coral.Desktop.Tests;
@@ -20,6 +21,8 @@ public static class TestTemp
     internal static void Init()
     {
         Sweep();
+        // As Program does at the start.
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         // Coral's configuration is process-wide: a built-in server started by a test never opens the real data folder.
         Environment.SetEnvironmentVariable("CORAL_Paths__Data", Path.Combine(Root, "coral-data"));
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>

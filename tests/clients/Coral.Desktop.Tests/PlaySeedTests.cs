@@ -10,6 +10,7 @@ namespace Coral.Desktop.Tests;
 /// The recommendation seed each play sends with POST api/history/plays (task 400, the fields of #399): seedTrackId for
 /// More like this, autoplay and a track radio, seedPlaylistId for a playlist's suggestions, never both.
 /// </summary>
+[Collection(nameof(Snapshots))]
 public class PlaySeedTests
 {
     private readonly ICoralApi _api = Make.Api();
@@ -23,6 +24,8 @@ public class PlaySeedTests
         {
             Api = _api,
         };
+        // A row asks this store, shared by all tests, if it can play: another test may have left an offline one.
+        DownloadStore.Current = _shell.Downloads;
     }
 
     private List<LogPlayRequest> Logs => _api.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ICoralApi.LogPlay))

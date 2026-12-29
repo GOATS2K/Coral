@@ -465,7 +465,7 @@ public sealed partial class MixPageViewModel : PageViewModel
         Tracklist.Show(mix);
         Tracklist.Follow();
         OnPropertyChanged(string.Empty);
-        if (first) Shell.Lighting?.SetPage(LightingCover);
+        if (first) Relight();
     }
 
     public override void PlayerChanged()

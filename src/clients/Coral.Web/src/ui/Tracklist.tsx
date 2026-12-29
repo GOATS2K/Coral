@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { api, art, get, type Schemas, type Track } from '../api/client'
 import * as engine from '../player/engine'
-import { trackArtwork } from '../lib/albums'
+import { trackArtists, trackArtwork } from '../lib/albums'
 import { totalLength } from '../lib/format'
 import { useCoverStyle } from '../lib/hooks'
 import { trackMenu } from '../lib/menus'
@@ -198,10 +198,10 @@ function MixView({ mix }: { mix: Mix }) {
   const maybe = maybeTunes(tunes)
   const here = useAtomValue(currentAtom)?.track.id === track.id
   const paused = useAtomValue(pausedAtom)
-  const style = useCoverStyle(art(cover, 'small'))
+  const style = useCoverStyle(art(cover, 'medium'))
   const main = track.artists.filter((a) => a.role === 'Main')
   return (
-    <Page title={track.title} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(cover, 'small')} style={style}>
+    <Page title={track.title} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(cover, 'medium')} style={style}>
       <div className="hero top tl-hero">
         <Cover artwork={cover} alt={`Cover of ${track.title}`} className="art" />
         <div className="meta">
@@ -328,7 +328,7 @@ function Pick({ mix, tune, done }: { mix: Mix; tune: Tune; done: () => void }) {
         {shown && <h3 className="tl-group">{matchCount(tune)}</h3>}
         {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay noDrag onPlay={() => pick(t)}
           trail={shown && !tune.maybe && <span className="tl-check">{t.id === tune.track?.id && <span role="img" aria-label="Chosen"><I.Check size={18} /></span>}</span>}
-          subtitle={`${t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ')} · ${t.album.name}`} />)}
+          subtitle={`${trackArtists(t)} · ${t.album.name}`} />)}
       </div>
     </Dialog>
   )

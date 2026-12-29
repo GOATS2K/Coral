@@ -71,7 +71,7 @@ export function Album() {
   const mainArtist = a?.artists[0]
   // "More by" reads the artist page's query, so the artist page then opens at once.
   const artist = useServer(keys.artist(mainArtist?.id ?? ''), () => loadArtist(mainArtist?.id ?? ''), { enabled: !!mainArtist })
-  const style = useCoverStyle(art(a?.artworks, 'small'))
+  const style = useCoverStyle(art(a?.artworks, 'medium'))
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
@@ -89,7 +89,7 @@ export function Album() {
   const isPlaying = (trackId: string) => current?.track.id === trackId && (playingHere || current.track.album.id === a.id)
 
   return (
-    <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'small')} style={style}>
+    <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'medium')} style={style}>
       <div className="hero top">
         <button type="button" className="art hero-cover" aria-label={`Cover of ${a.name}`} onClick={() => void openCover(a)}
           onDragOver={(e) => { if (admin && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.currentTarget.classList.add('over') } }} onDragLeave={(e) => e.currentTarget.classList.remove('over')}

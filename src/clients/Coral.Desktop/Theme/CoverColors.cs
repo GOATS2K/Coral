@@ -149,7 +149,7 @@ public readonly record struct CoverColors(double Hue, double Saturation)
     }
 
     /// <summary>
-    /// The cover's hue, from 80×80 RGB pixels: median cut into 8 boxes, then the box with the best
+    /// The cover's hue, from its pixels (ImageStore.Colors): median cut into 8 boxes, then the box with the best
     /// area^0.6 × colourfulness, ignoring near-black, near-white and grey boxes. With none, the biggest box's.
     /// </summary>
     public static CoverColors FromPixels(IReadOnlyList<Rgb> pixels)
@@ -158,7 +158,8 @@ public readonly record struct CoverColors(double Hue, double Saturation)
         var boxes = new List<List<Rgb>> { pixels.ToList() };
         while (boxes.Count < 8)
         {
-            boxes.Sort((a, b) => b.Count.CompareTo(a.Count));
+            // OrderBy, not Sort: equal ones keep their order, as on web, or a flat cover gets another colour there.
+            boxes = boxes.OrderByDescending(b => b.Count).ToList();
             int? index = null, channel = null;
             for (var i = 0; i < boxes.Count; i++)
             {
@@ -172,9 +173,8 @@ public readonly record struct CoverColors(double Hue, double Saturation)
                 }
             }
             if (index is not { } ix || channel is not { } ch) break;
-            var box = boxes[ix];
+            var box = boxes[ix].OrderBy(p => Channel(p, ch)).ToList();
             boxes.RemoveAt(ix);
-            box.Sort((a, b) => Channel(a, ch).CompareTo(Channel(b, ch)));
             boxes.Add(box[..(box.Count / 2)]);
             boxes.Add(box[(box.Count / 2)..]);
         }

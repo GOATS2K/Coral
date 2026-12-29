@@ -93,7 +93,7 @@ function ArtistPage({ place }: { place: string }) {
   })
   const a = artist.data?.id === id ? artist.data : undefined
   const releases = newest(a?.releases ?? [])
-  const style = useCoverStyle(art(releases.find((r) => r.artworks)?.artworks, 'small'))
+  const style = useCoverStyle(art(releases.find((r) => r.artworks)?.artworks, 'medium'))
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
@@ -195,7 +195,7 @@ function ArtistPage({ place }: { place: string }) {
     .map(([id, one]) => plural(groups.find((g) => g.id === id)?.list.length ?? 0, one)).filter((t) => !t.startsWith('0 ')).join(' · ')
 
   return (
-    <Page title={a.name} restoreScroll={back?.scroll} narrowTitle="" wash="cover" washHeight={600} coverUrl={art(releases.find((r) => r.artworks)?.artworks, 'small')} style={style}>
+    <Page title={a.name} restoreScroll={back?.scroll} narrowTitle="" wash="cover" washHeight={600} coverUrl={art(releases.find((r) => r.artworks)?.artworks, 'medium')} style={style}>
       <div ref={hero} className="hero artist-hero">
         <div className="meta">
           <h1>{a.name}</h1>

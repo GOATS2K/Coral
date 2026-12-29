@@ -46,6 +46,8 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 {
     public override double WashHeight => 520;
     public override string Heading => "Home";
+    /// <summary>A row shows as many as fit: up to 12, as on web.</summary>
+    private const int RowCards = 12;
     public override string? LoadingText => "Loading your library…";
     public override NavSection Section => NavSection.Home;
     public ObservableCollection<CardSection> Sections { get; } = [];
@@ -203,7 +205,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     protected override async Task Load()
     {
         var recent = Api.RecentlyAddedAlbums();
-        var most = Api.MostPlayedAlbums(6);
+        var most = Api.MostPlayedAlbums(RowCards);
         var forYou = Api.AlbumRecommendations(12);
         var playlists = Api.Playlists();
         var me = Api.Me();
@@ -233,11 +235,11 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             var list = cards.ToList();
             if (list.Count > 0) sections.Add(new CardSection(title, list, seeAll, openAll));
         }
-        var recentShown = recentAlbums.Take(6).ToList();
-        var mostShown = most.Result.Take(6).ToList();
+        var recentShown = recentAlbums.Take(RowCards).ToList();
+        var mostShown = most.Result;
         Add("Recently added", recentShown.Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
         Add("Most played", mostShown.Select(a => Shell.AlbumCard(a)));
-        var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
+        var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).ToList();
         sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
             emptyLine: "Play a few albums. New music like them appears here."));
         // The first load shows these at once. Later ones wait for the rest, so no row goes away and comes back.
@@ -247,7 +249,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             var shown = recentShown.Concat(mostShown).Concat(newToYou).Select(a => a.Id).ToHashSet();
             Add("Not played yet", NotPlayedYet(all.Result, played.Result, shown, Shell.SampleSeed).Select(a => Shell.AlbumCard(a)));
         }
-        Add("Playlists", playlists.Result.Take(6).Select(p =>
+        Add("Playlists", playlists.Result.Take(RowCards).Select(p =>
             new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
             {
                 Target = new PlaylistTarget(p.Id, p.Name),
@@ -257,7 +259,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     }
 
     /// <summary>
-    /// "Not played yet": 6 albums with a cover that aren't in the history's album entries or already on Home, in the
+    /// "Not played yet": up to 12 albums with a cover that aren't in the history's album entries or already on Home, in the
     /// order of a random key per album from <paramref name="seed"/>. The same seed keeps the order; a key per album
     /// keeps the others in place when one drops out.
     /// </summary>
@@ -266,7 +268,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     {
         var played = history.Where(h => h.Kind == RecentlyPlayedKind.Album).Select(h => h.Id).ToHashSet();
         return all.Where(a => a.Artworks is not null && !played.Contains(a.Id) && !shown.Contains(a.Id))
-            .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(6).ToList();
+            .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(RowCards).ToList();
     }
 
     private static int _loggedFirstLoad;
@@ -507,7 +509,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         try
         {
             var similar = await Api.RecommendationsForAlbum(Id);
-            var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
+            var cards = similar.Where(r => r.Album.Id != Id).Select(r => Shell.AlbumCard(r.Album)).ToList();
             _similar = cards.Count > 0 ? new CardSection("Sonically similar", cards) { ServerOnly = true } : null;
             ShowSections();
         }

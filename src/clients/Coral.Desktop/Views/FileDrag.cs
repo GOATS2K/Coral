@@ -30,7 +30,6 @@ public sealed class FileDrag
     private readonly Avalonia.Controls.Grid _frame;
     private readonly Canvas _layer;
     private readonly Border _chip;
-    private readonly Button _railItem;
     private readonly ScrollViewer _scroller;
     /// <summary>Scrolls a long list while the pointer stays near its edge: a still pointer sends nothing on Linux.</summary>
     private readonly DispatcherTimer _edgeScroll = new() { Interval = TimeSpan.FromMilliseconds(16) };
@@ -57,7 +56,6 @@ public sealed class FileDrag
         _frame = window.FindControl<Avalonia.Controls.Grid>("Frame")!;
         _layer = window.FindControl<Canvas>("DragLayer")!;
         _chip = window.FindControl<Border>("DragChip")!;
-        _railItem = window.FindControl<Button>("RailPlaylistsItem")!;
         _scroller = window.FindControl<ScrollViewer>("Scroller")!;
         _edgeScroll.Tick += (_, _) => ScrollNearEdge();
         window.AddHandler(InputElement.PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -211,7 +209,6 @@ public sealed class FileDrag
         _edgeScroll.Stop();
         Light(null);
         OverPage(null);
-        shell.RailPlaylistsOpen = false;
         shell.Dragged = null;
     }
 
@@ -273,7 +270,6 @@ public sealed class FileDrag
         Canvas.SetTop(_chip, at.Y + 12);
         var under = Under();
         var button = under?.FindAncestorOfType<Button>(includeSelf: true);
-        if (button == _railItem) Shell!.RailPlaylistsOpen = true;
         Light(button?.Classes.Contains("pl") == true ? button : null);
         var onPage = _over is null && under is not null && _scroller.IsVisualAncestorOf(under) && Shell is { Dragged: { } dragged } shell && shell.PageTakes(dragged);
         OverPage(onPage ? _scroller.GetVisualDescendants().OfType<PlaylistView>().FirstOrDefault() : null);

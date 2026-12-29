@@ -1739,6 +1739,7 @@ public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewM
         Shell.Player.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Player.Paused)) OnPropertyChanged(nameof(ShowsPause));
+            if (e.PropertyName is nameof(Player.Autoplay) or nameof(Player.Repeat)) OnPropertyChanged(nameof(UpNextEmpty));
         };
         PlayerChanged();
         return Task.CompletedTask;

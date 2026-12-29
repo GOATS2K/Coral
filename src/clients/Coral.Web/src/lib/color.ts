@@ -1,6 +1,6 @@
 /**
  * Cover colours, ported from the iOS app (Images.swift coverColors, Theme.swift CoverColors) so every client tints
- * the same way: a median cut of an 80×80 copy, scored by area^0.6 × (0.08 + chroma), ignoring near-black/white/grey.
+ * the same way: a median cut of the cover, scored by area^0.6 × (0.08 + chroma), ignoring near-black/white/grey.
  * With no colourful area the hue falls back to coral (5).
  */
 export interface CoverColors {
@@ -57,7 +57,10 @@ function pick(pixels: RGB[]): CoverColors {
 
 const cache = new Map<string, Promise<CoverColors>>()
 
-/** Reads a cover (same-origin, so the canvas isn't tainted) and picks its colours. */
+/**
+ * Reads a medium cover (same-origin, so the canvas isn't tainted) and picks its colours. It takes every third pixel, as
+ * Desktop does: each shrinks a picture its own way, and that can give another colour.
+ */
 export function coverColors(url: string | undefined): Promise<CoverColors> {
   if (!url) return Promise.resolve(coral)
   let p = cache.get(url)
@@ -66,17 +69,19 @@ export function coverColors(url: string | undefined): Promise<CoverColors> {
       const img = new Image()
       img.decoding = 'async'
       img.onload = () => {
-        const n = 80
         const canvas = document.createElement('canvas')
-        canvas.width = n
-        canvas.height = n
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (!ctx) return resolve(coral)
-        ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(img, 0, 0, n, n)
-        const data = ctx.getImageData(0, 0, n, n).data
+        ctx.drawImage(img, 0, 0)
+        const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height)
         const px: RGB[] = []
-        for (let i = 0; i < data.length; i += 4) px.push([data[i] / 255, data[i + 1] / 255, data[i + 2] / 255])
+        for (let y = 0; y < height; y += 3)
+          for (let x = 0; x < width; x += 3) {
+            const i = (y * width + x) * 4
+            px.push([data[i] / 255, data[i + 1] / 255, data[i + 2] / 255])
+          }
         resolve(pick(px))
       }
       img.onerror = () => resolve(coral)
@@ -147,11 +152,7 @@ export function coverVars(c: CoverColors, light: boolean): Record<string, string
     }
   }
   const l = Math.max(0.66, lightnessAtLeast(h, 0.85, 0.21))
-  const sats = [0.4, 0.36, 0.3]
-  const hues = [h, h - 2, h - 6]
-  const caps = [0.075, 0.055, 0.032]
-  const ls = [0.35, 0.31, 0.23]
-  const wash = hues.map((hh, i) => hsl(hh, sats[i], Math.min(ls[i], lightnessAtMost(hh, sats[i], caps[i]))))
+  const wash = [0.075, 0.055, 0.032].map((cap) => hsl(h, 0.4, lightnessAtMost(h, 0.4, cap)))
   return {
     '--accent': hsl(h, 0.85, l),
     '--accent-ink': '#10141A',

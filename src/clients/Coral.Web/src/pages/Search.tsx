@@ -2,7 +2,7 @@ import { useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { api, get, type Schemas, type SimpleAlbum, type Track } from '../api/client'
-import { rememberAlbums } from '../lib/albums'
+import { rememberAlbums, trackArtists } from '../lib/albums'
 import { artistLine, plural } from '../lib/format'
 import { keys } from '../api/queries'
 import { useServer } from '../lib/hooks'
@@ -282,7 +282,7 @@ function TopResult({ top, q }: { top: Schemas['SearchTopResult'], q: string }) {
       <button type="button" className="top-result" aria-label={`Top result: ${t.title}, Track`}
         onClick={() => engine.playTracks([t], 0, { kind: 'search', id: q })}>
         <Cover artwork={t.album.artworks} alt={`Cover of ${t.album.name}`} className="tile" size="small" />
-        <span><b className="ell">{t.title}</b><i className="ell">Track · {t.artists.map((a) => a.name).join(', ')}</i></span>
+        <span><b className="ell">{t.title}</b><i className="ell">Track · {trackArtists(t)}</i></span>
       </button>
     )
   }

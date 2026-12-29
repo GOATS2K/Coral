@@ -47,7 +47,7 @@ export const keys = {
   mostPlayedAlbums: ['library', 'history', 'most-played-albums'] as const,
   newToYou: ['library', 'history', 'new-to-you'] as const,
   recent: ['library', 'history', 'recent'] as const,
-  artists: (sort: string) => ['library', 'artists', sort] as const,
+  artists: ['library', 'artists'] as const,
   tracks: ['library', 'tracks'] as const,
   search: (q: string, filter: string) => ['library', 'search', q, filter] as const,
   quickSearch: (q: string) => ['library', 'quick-search', q] as const,

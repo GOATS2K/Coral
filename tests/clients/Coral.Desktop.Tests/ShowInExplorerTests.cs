@@ -62,7 +62,7 @@ public class ShowInExplorerTests : IDisposable
     public void EveryTrackMenuAndTheAlbumMenuHaveIt()
     {
         var t = Make.Track("A");
-        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Convert", "Add to favourites", "—", "Go to album", "Go to artist", "—", "Track details", Label, "Edit tags", "Analyse again", "Don’t recommend this track"],
+        Assert.Equal(["Play next", "Add to queue", "Start radio", "Add to playlist", "Convert", "Add to favourites", "—", "Go to album", "Go to artist", "—", "Track details", Label, "Edit tags", "Analyse again", "—", "Don’t recommend this track"],
             Labels(_shell.TrackMenu(new TrackTarget(t))));
         Assert.Contains(Label, Labels(_shell.TrackMenu(new TrackTarget(t, QueueId: Guid.NewGuid()))));
         Assert.Contains(Label, Labels(_shell.TrackMenu(new TrackTarget(t, PlaylistId: Guid.NewGuid(), PlaylistTrackId: Guid.NewGuid()))));

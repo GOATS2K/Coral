@@ -21,18 +21,19 @@ public sealed class Lighting
     private CoverColors? _page;
     private Uri? _nowUrl, _pageUrl;
     private bool _pageOwn;
+    private bool _pageWash = true;
     private readonly Dictionary<string, CoverBrushes> _brushes = [];
     private DispatcherTimer? _tween;
 
     /// <summary>The brushes published under one prefix; a tween changes their colours, so bindings stay put.</summary>
-    private sealed record CoverBrushes(SolidColorBrush Fill, SolidColorBrush Glow, SolidColorBrush Text, SolidColorBrush Playing,
+    private sealed record CoverBrushes(SolidColorBrush Fill, SolidColorBrush Text, SolidColorBrush Playing,
         SolidColorBrush Secondary, LinearGradientBrush Wash, LinearGradientBrush EvenWash);
 
     /// <summary>The colours behind one prefix's brushes.</summary>
-    private sealed record CoverPalette(Color Fill, Color Glow, Color Text, Color Playing, Color Secondary, IReadOnlyList<Color> Wash,
+    private sealed record CoverPalette(Color Fill, Color Text, Color Playing, Color Secondary, IReadOnlyList<Color> Wash,
         IReadOnlyList<Color> EvenWash)
     {
-        public static CoverPalette Of(CoverBrushes b) => new(b.Fill.Color, b.Glow.Color, b.Text.Color, b.Playing.Color, b.Secondary.Color,
+        public static CoverPalette Of(CoverBrushes b) => new(b.Fill.Color, b.Text.Color, b.Playing.Color, b.Secondary.Color,
             b.Wash.GradientStops.Select(s => s.Color).ToList(), b.EvenWash.GradientStops.Select(s => s.Color).ToList());
     }
 
@@ -67,7 +68,12 @@ public sealed class Lighting
     }
 
     /// <summary>The open page's cover; null makes the page follow the playing cover.</summary>
-    public void SetPage(Uri? cover) => ShowPage(cover).Forget();
+    /// <param name="wash">Without a Wash the page's secondary text stays grey.</param>
+    public void SetPage(Uri? cover, bool wash)
+    {
+        _pageWash = wash;
+        ShowPage(cover).Forget();
+    }
 
     private async Task ShowPage(Uri? cover)
     {
@@ -101,6 +107,9 @@ public sealed class Lighting
         foreach (var target in targets)
         {
             var to = PaletteOf(target.Colours, light);
+            if (target.Prefix == "Page" && !_pageWash) to = to with { Secondary = Grey() };
+            // Shadows can't be tweened in place: a track change swaps it.
+            _app.Resources[$"{target.Prefix}.AccentGlow"] = Glow(target.Colours, light);
             if (target.Animate && !Motion.Reduced && _brushes.TryGetValue(target.Prefix, out var b) && b.Wash.GradientStops.Count == to.Wash.Count)
                 moves.Add(new Move(b, CoverPalette.Of(b), to));
             else
@@ -109,11 +118,18 @@ public sealed class Lighting
         if (moves.Count > 0) Tween(moves);
     }
 
+    /// <summary>The theme's own secondary colour.</summary>
+    private Color Grey() => _app.TryGetResource("Secondary", _app.ActualThemeVariant, out var r) && r is ISolidColorBrush b ? b.Color : Colors.Gray;
+
+    /// <summary>The glow under accent pills: 0 6px 18px hsla(h, 60%, 50%, .3), light .18.</summary>
+    private static BoxShadows Glow(CoverColors c, bool light) =>
+        new(new BoxShadow { OffsetY = 6, Blur = 18, Color = CoverColors.Hsl(c.Hue, 0.6, 0.5, light ? (byte)46 : (byte)77) });
+
     private static CoverPalette PaletteOf(CoverColors c, bool light)
     {
         var fill = c.AccentFill(light);
         var wash = c.Wash(light);
-        return new CoverPalette(fill, Color.FromArgb(light ? (byte)77 : (byte)89, fill.R, fill.G, fill.B), c.AccentText(light),
+        return new CoverPalette(fill, c.AccentText(light),
             c.PlayingText(light), c.SecondaryOnWash(light), wash.Select(s => s.Color).ToList(), Even(wash, light));
     }
 
@@ -146,12 +162,11 @@ public sealed class Lighting
         for (var i = 0; i < p.Wash.Count; i++) wash.GradientStops.Add(new GradientStop(p.Wash[i], offsets[i]));
         var even = new LinearGradientBrush { StartPoint = wash.StartPoint, EndPoint = wash.EndPoint };
         for (var i = 0; i < p.EvenWash.Count; i++) even.GradientStops.Add(new GradientStop(p.EvenWash[i], EvenOffsets[i]));
-        var b = new CoverBrushes(new SolidColorBrush(p.Fill), new SolidColorBrush(p.Glow), new SolidColorBrush(p.Text),
+        var b = new CoverBrushes(new SolidColorBrush(p.Fill), new SolidColorBrush(p.Text),
             new SolidColorBrush(p.Playing), new SolidColorBrush(p.Secondary), wash, even);
         _brushes[prefix] = b;
         var r = _app.Resources;
         r[$"{prefix}.AccentFill"] = b.Fill;
-        r[$"{prefix}.AccentGlow"] = b.Glow;
         r[$"{prefix}.AccentText"] = b.Text;
         r[$"{prefix}.PlayingText"] = b.Playing;
         r[$"{prefix}.Secondary"] = b.Secondary;
@@ -170,7 +185,6 @@ public sealed class Lighting
             foreach (var (b, from, to) in moves)
             {
                 b.Fill.Color = Mix(from.Fill, to.Fill, e);
-                b.Glow.Color = Mix(from.Glow, to.Glow, e);
                 b.Text.Color = Mix(from.Text, to.Text, e);
                 b.Playing.Color = Mix(from.Playing, to.Playing, e);
                 b.Secondary.Color = Mix(from.Secondary, to.Secondary, e);

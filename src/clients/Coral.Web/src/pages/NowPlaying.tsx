@@ -21,6 +21,7 @@ import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PlayOnButton } from '../ui/PlayOn'
 import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
+import { UpNextEmpty } from '../ui/NowPlaying'
 import { playerKnownAtom } from '../state/remote'
 import { tuneArtist, tuneNowAtom, tuneTitle } from '../state/tracklist'
 
@@ -133,7 +134,7 @@ export function NowPlayingPage() {
               ))}
               {sentinel}
             </div>
-            {index + 1 >= queue.length && <EmptyLine>{autoplay ? 'Nothing up next. More like this plays after this track.' : 'Nothing up next.'}</EmptyLine>}
+            {index + 1 >= queue.length && <UpNextEmpty />}
           </>
         )}
         <div className="h2" style={{ alignItems: 'center' }}>

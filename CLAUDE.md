@@ -100,8 +100,16 @@ Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.
 The user's rule: there are no "known test failures". Every failing test gets fixed.
 - It counts on every system (Windows, macOS, Linux), and also when the test fails only now and then. CI runs the .NET tests on Linux only, so a green check doesn't show the others.
 - "It also fails on main" is a reason to fix it, never an explanation to leave in a pull request.
+- Ask first if the test is worth having (see below). If it isn't, remove it and say why in the pull request.
 - Find the cause, then fix the code, the test, or the setup it needs. Don't skip the test, retry it or give it longer waits to make it pass.
 - When the fix doesn't belong in your pull request, open its own right away and link it.
+
+### Fewer tests, not more
+
+The user's rule: rather remove tests, and be careful about what is tested, than add tests for rare edge cases.
+- A test is worth having when a user would notice, or lose music or data, if what it checks broke.
+- A bug fix gets one test, of what the user saw. Not one for each variant or timing.
+- Don't test what only a developer sees: exact log lines, constants, private steps. Pictures for a design review are made on request and don't run in CI.
 
 ### Browser tests and looking at pages (Playwright)
 

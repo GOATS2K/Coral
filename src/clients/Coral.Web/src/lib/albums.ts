@@ -1,6 +1,7 @@
 import { getDefaultStore } from 'jotai'
 import { api, get, type SimpleAlbum, type Track } from '../api/client'
 import { albumsAtom } from '../state/atoms'
+import { andList } from './format'
 
 const store = getDefaultStore()
 
@@ -25,10 +26,10 @@ export function trackArtwork(t: Track, albums: Map<string, SimpleAlbum>) {
   return albums.get(t.album.id)?.artworks ?? undefined
 }
 
-/** Main artists for a track's subtitle ("Lenzman", "LSB, DRS"). */
+/** Main artists for a track's subtitle ("Lenzman", "LSB & DRS"). */
 export function trackArtists(t: Track) {
   const main = t.artists.filter((a) => a.role === 'Main')
-  return (main.length ? main : t.artists).map((a) => a.name).join(', ')
+  return andList((main.length ? main : t.artists).map((a) => a.name))
 }
 
 /** For loaders: remembers the albums and passes them on. */

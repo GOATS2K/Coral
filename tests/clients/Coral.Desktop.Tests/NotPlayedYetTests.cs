@@ -9,7 +9,7 @@ using NSubstitute.ExceptionExtensions;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>Home's "Not played yet": albums the server's history has no play of, not on Home already, 6 at most.</summary>
+/// <summary>Home's "Not played yet": albums the server's history has no play of, not on Home already, 12 at most.</summary>
 [Collection(nameof(Snapshots))]
 public class NotPlayedYetTests
 {
@@ -95,30 +95,30 @@ public class NotPlayedYetTests
     [AvaloniaFact]
     public async Task LeavesOutAlbumsOnHomeAndSitsAfterNewToYou()
     {
-        var recent = Enumerable.Range(0, 7).Select(i => Album($"Recent {i}")).ToList();
+        var recent = Enumerable.Range(0, 13).Select(i => Album($"Recent {i}")).ToList();
         // In Most played, with plays older than the 100 recent entries: not in the history it reads.
-        var most = Enumerable.Range(0, 7).Select(i => Album($"Most {i}")).ToList();
-        var forYou = Enumerable.Range(0, 7).Select(i => Album($"New {i}")).ToList();
+        var most = Enumerable.Range(0, 13).Select(i => Album($"Most {i}")).ToList();
+        var forYou = Enumerable.Range(0, 13).Select(i => Album($"New {i}")).ToList();
         var other = Album("Other");
         var all = recent.Concat(most).Concat(forYou).Append(other).ToList();
         var ui = await ViewShell.Create(Api(all, recent, most: most, newToYou: forYou), name: "not-played");
 
         var home = await Home(ui.Shell);
 
-        // Only the 7th of each row is left: Home shows 6 cards per row.
-        Assert.Equal(["Most 6", "New 6", "Other", "Recent 6"], Names(home)!.Order());
+        // Only the 13th of Recently added is left: Home shows 12 of them, and all it gets for the other rows.
+        Assert.Equal(["Other", "Recent 12"], Names(home)!.Order());
         Assert.Equal(["Recently added", "Most played", "New to you", Row], home.Sections.Select(s => s.Title));
     }
 
     [AvaloniaFact]
-    public async Task ShowsSixAtMost()
+    public async Task ShowsTwelveAtMost()
     {
         var all = Enumerable.Range(0, 20).Select(i => Album($"Album {i}")).ToList();
         var ui = await ViewShell.Create(Api(all, [all[0]]), name: "not-played");
 
         var home = await Home(ui.Shell);
 
-        Assert.Equal(6, Names(home)!.Count);
+        Assert.Equal(12, Names(home)!.Count);
         Assert.DoesNotContain("Album 0", Names(home)!);
     }
 
@@ -163,7 +163,7 @@ public class NotPlayedYetTests
         var before = HomePageViewModel.NotPlayedYet(all, [], new HashSet<Guid>(), 7);
         var after = HomePageViewModel.NotPlayedYet(all, [Played(before[2])], new HashSet<Guid>(), 7);
 
-        Assert.Equal(before.Where((_, i) => i != 2), after.Take(5));
+        Assert.Equal(before.Where((_, i) => i != 2), after.Take(11));
         Assert.DoesNotContain(before[2], after);
     }
 
@@ -212,7 +212,7 @@ public class NotPlayedYetTests
             var cache = Path.Combine(TestTemp.Root, "coral-not-played-cache", Guid.NewGuid().ToString("N"));
             var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler, cache);
             await api.RecentlyAddedAlbums();
-            await api.MostPlayedAlbums(6);
+            await api.MostPlayedAlbums(12);
             await api.AlbumRecommendations(12);
             await api.Playlists();
             if (rowCached)

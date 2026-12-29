@@ -281,7 +281,7 @@
                   </Button>
                 </StackPanel>
               </Border>
-              <Button AutomationProperties.Name="New playlist" Classes="plain pill" Height="36" Padding="16,0,20,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
+              <Button AutomationProperties.Name="New playlist" Classes="plain pill" Height="36" Padding="12,0,16,0" FontSize="13" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
                       Opacity="{Binding Offline, Converter={x:Static c:Converters.DimWhen}}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <c:Icon Data="{x:Static t:Icons.Plus}" Size="18" StrokeWidth="2" />

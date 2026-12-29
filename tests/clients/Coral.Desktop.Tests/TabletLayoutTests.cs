@@ -118,14 +118,14 @@ public class TabletLayoutTests
             ui.Shell.Navigate(page);
             await Pump(() => !page.IsLoading && ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Any());
             await Pump(() => false, 200);
-            Button Card(string name) => ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Single()
-                .GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            Assert.True(Card("Favourites").IsEffectivelyVisible);
-            Assert.False(Card("Tracks").IsEffectivelyVisible);
+            Button? Card(string name) => ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Single()
+                .GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            Assert.NotNull(Card("Favourites"));
+            Assert.Null(Card("Tracks"));
 
             await Resize(ui, 1023);
             AssertTablet(ui, true);
-            Assert.True(Card("Tracks").IsEffectivelyVisible);
+            Assert.NotNull(Card("Tracks"));
         }
         finally
         {

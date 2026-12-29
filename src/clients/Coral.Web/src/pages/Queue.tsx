@@ -30,7 +30,7 @@ export function Queue() {
     if (covers.length === 4) break
   }
   const length = queue.reduce((s, q) => s + q.track.durationInSeconds, 0)
-  const playingCover = current ? art(trackArtwork(current.track, albums), 'small') : undefined
+  const playingCover = current ? art(trackArtwork(current.track, albums), 'medium') : undefined
 
   const drop = () => {
     if (!drag) return

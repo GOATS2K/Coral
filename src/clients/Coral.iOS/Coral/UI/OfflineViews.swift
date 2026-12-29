@@ -373,13 +373,13 @@ struct RemoteBannerView: View {
             .layoutPriority(1)
             if let action = b.action {
                 Button { withAnimation(Theme.ease) { action == .resume ? remote.resumePlayback() : remote.playHere() } } label: {
-                    Text(action.rawValue).font(.subheadline.weight(.semibold))
+                    Text(action.rawValue).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(Theme.onCoral)
                         .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 34)
                         .background(Capsule().fill(accent.coral))
                 }
                 .buttonStyle(.plain)
-                .fixedSize()
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
             }
         }
     }

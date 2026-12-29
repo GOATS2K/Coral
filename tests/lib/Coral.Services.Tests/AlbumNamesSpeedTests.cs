@@ -111,11 +111,11 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
             INSERT INTO AudioMetadata (Id, Bitrate, Codec, SampleRate, CreatedAt, UpdatedAt) VALUES ({Id("99999999", "0")}, 900, 'FLAC', 44100, {now}, {now});
             INSERT INTO Albums (Id, Name, GroupKey, IsCompilation, ReleaseYear, SearchText, Type, LabelId, CreatedAt, UpdatedAt)
                 SELECT {Id("EEEEEEEE", "n")}, CASE WHEN n < {LooseFolders} THEN 'Folder ' || n ELSE 'Album ' || n END,
-                    CASE WHEN n < {LooseFolders} THEN 'dir:' || lower($root) || '/folder ' || n ELSE 'aa:artist ' || (n % {Artists}) END, 0, 2000,
+                    CASE WHEN n < {LooseFolders} THEN 'dir:' || lower($root) || $slash || 'folder ' || n ELSE 'aa:artist ' || (n % {Artists}) END, 0, 2000,
                     'album ' || n, 3, CASE WHEN n < {LooseFolders} THEN NULL ELSE {Id("AAAAAAAA", "n")} END, {now}, {now} FROM Numbers WHERE n < {Albums};
             INSERT INTO AudioFiles (Id, AudioMetadataId, FilePath, FileSizeInBytes, LibraryId, CreatedAt, UpdatedAt)
                 SELECT {Id("FFFFFFFF", "n")}, {Id("99999999", "0")},
-                    $root || CASE WHEN n < {LooseFiles} THEN '/Folder ' || {looseAlbum} || '/' || n || '.flac' ELSE '/Named/Album ' || {namedAlbum} || '/' || n || '.flac' END,
+                    $root || CASE WHEN n < {LooseFiles} THEN $slash || 'Folder ' || {looseAlbum} || $slash || n || '.flac' ELSE $slash || 'Named' || $slash || 'Album ' || {namedAlbum} || $slash || n || '.flac' END,
                     '20000', '{library.ToString().ToUpperInvariant()}', {now}, {now} FROM Numbers WHERE n < {Tracks};
             INSERT INTO Tracks (Id, AlbumId, AudioFileId, ArtistTag, DurationInSeconds, GenreId, OwnAlbumName, OwnAlbumTagged, OwnGroupKey, OwnIsCompilation, OwnLabelId, OwnReleaseYear, SearchText, SortIndex, Title, CreatedAt, UpdatedAt)
                 SELECT {Id("77777777", "n")}, a.Id, {Id("FFFFFFFF", "n")}, 'Artist ' || {artist}, 200, {Id("BBBBBBBB", "n")}, a.Name, n >= {LooseFiles}, a.GroupKey, 0,
@@ -127,6 +127,7 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
                 SELECT DISTINCT t.AlbumId, l.ArtistsId, 0 FROM Tracks t JOIN ArtistWithRoleTrack l ON l.TracksId = t.Id WHERE t.Id LIKE '77777777-%';
             """;
         fill.Parameters.AddWithValue("$root", root);
+        fill.Parameters.AddWithValue("$slash", Path.DirectorySeparatorChar.ToString());
         await fill.ExecuteNonQueryAsync();
     }
 
@@ -199,7 +200,10 @@ public class AlbumNamesSpeedTests(ITestOutputHelper output)
 
                 output.WriteLine($"{choice}: {changing.Elapsed.TotalSeconds:F1} s, {statements.All.Values.Sum(s => s.Runs)} queries");
                 foreach (var (text, statement) in statements.All.OrderByDescending(s => s.Value.Time).Take(12))
-                    output.WriteLine($"  {statement.Runs} x, {statement.Time.TotalMilliseconds:F0} ms: {text.ReplaceLineEndings(" ")[..Math.Min(text.Length, 260)]}\n    {statement.Plan}");
+                {
+                    var line = text.ReplaceLineEndings(" ");
+                    output.WriteLine($"  {statement.Runs} x, {statement.Time.TotalMilliseconds:F0} ms: {line[..Math.Min(line.Length, 260)]}\n    {statement.Plan}");
+                }
                 Assert.False(await database.Context.MusicLibraries.Where(l => l.Id == libraryId).Select(l => l.AlbumNamesPending).SingleAsync());
                 var albums = await database.Context.Tracks.Where(t => t.AudioFile.LibraryId == libraryId).Select(t => t.AlbumId).Distinct().CountAsync();
                 Assert.Equal(counts.AlbumsWithOtherChoice, albums);

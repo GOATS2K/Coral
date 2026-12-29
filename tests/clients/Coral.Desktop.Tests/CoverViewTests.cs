@@ -29,6 +29,7 @@ public class CoverViewTests
 {
     private static readonly Guid AlbumId = Guid.NewGuid();
     private static readonly List<SimpleTrackDto> Tracks = [.. new[] { "One", "Two", "Three" }.Select(t => Make.Track(t, AlbumId))];
+    // Drawn by Avalonia, so every test here is an AvaloniaFact: a plain Fact that ran first failed the whole class
     private static readonly byte[] Blue = Png(40);
 
     private static byte[] Png(int size)
@@ -315,7 +316,7 @@ public class CoverViewTests
         Assert.Equal(2, app.Saves.Count);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task ThePickersFileIsTheFirstPicture()
     {
         var storage = Substitute.For<IStorageProvider>();
@@ -529,7 +530,7 @@ public class CoverViewTests
     }
 
     /// <summary>The real client: PUT with a form, made again after a 401.</summary>
-    [Fact]
+    [AvaloniaFact]
     public async Task ASaveSendsTheFormAgainAfterANewToken()
     {
         var handler = new Forms();
@@ -544,7 +545,7 @@ public class CoverViewTests
     }
 
     /// <summary>The server finishes a save the app stopped waiting for, so the app waits longer than the 15 s of other calls.</summary>
-    [Fact]
+    [AvaloniaFact]
     public async Task ACoverSaveAndUndoWaitLongerThanOtherCalls()
     {
         var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, new Slow());

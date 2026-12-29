@@ -11,6 +11,7 @@ using SkiaSharp;
 namespace Coral.Desktop.Tests;
 
 /// <summary>A spinner's arc turns around the middle of its own circle, measured on the rendered pixels.</summary>
+[Collection(nameof(Snapshots))]
 public class SpinnerTests
 {
     [AvaloniaFact]

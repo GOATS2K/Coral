@@ -1,6 +1,6 @@
 using System.IO.Enumeration;
 using System.Text.RegularExpressions;
-using Coral.Configuration;
+using Coral.Configuration.Models;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.EncodingModels;
@@ -13,6 +13,7 @@ using Coral.Services.Tagging;
 using LibraryPaths = Coral.Services.Tagging.LibraryPaths;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Coral.Services.Converting;
 
@@ -30,6 +31,7 @@ public partial class ConvertService(
     ITrackDeliveryService delivery,
     ITranscoderService transcoder,
     IArtworkService artwork,
+    IOptions<ServerConfiguration> config,
     ILogger<ConvertService> logger)
 {
     /// <summary>What an app may fetch from a track's folder besides the music.</summary>
@@ -205,8 +207,9 @@ public partial class ConvertService(
     private string Write(string path, TagChanges changes, Guid id)
     {
         var format = TagFormats.For(path)!;
-        var target = Path.Combine(ApplicationConfiguration.TranscodeDirectory, $"{TranscoderService.ConversionPrefix}{id:N}-tags{Path.GetExtension(path)}");
-        Directory.CreateDirectory(ApplicationConfiguration.TranscodeDirectory);
+        var directory = config.Value.Paths.TranscodeDirectory;
+        var target = Path.Combine(directory, $"{TranscoderService.ConversionPrefix}{id:N}-tags{Path.GetExtension(path)}");
+        Directory.CreateDirectory(directory);
         try
         {
             using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);

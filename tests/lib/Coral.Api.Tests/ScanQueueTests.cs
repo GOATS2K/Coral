@@ -93,7 +93,9 @@ public sealed class ScanQueueTests : IAsyncDisposable
         }
     }
 
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    /// <summary>Each context opens its own connection, as in Coral: the worker and the test can't use one at the same time.</summary>
+    private readonly string _database = $"Data Source=scan-queue-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly SqliteConnection _connection; // the database lives as long as this
     private readonly ServiceProvider _services;
     private readonly Client _client = new();
     private readonly HeldListing _listing = new();
@@ -106,6 +108,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     public ScanQueueTests()
     {
         _undo = new TagUndoStore(_undoFolder);
+        _connection = new SqliteConnection(_database);
         _connection.Open();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
         hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(_client);
@@ -117,7 +120,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
 
         _services = new ServiceCollection()
             .AddLogging()
-            .AddDbContext<CoralDbContext>(o => o.UseSqlite(_connection))
+            .AddDbContext<CoralDbContext>(o => o.UseSqlite(_database))
             .AddSingleton(hub)
             .AddSingleton<LibraryHubAdmins>()
             .AddSingleton<ScanReporter>()

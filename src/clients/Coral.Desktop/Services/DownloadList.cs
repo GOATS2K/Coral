@@ -114,12 +114,12 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     public bool Offline { get; set; }
     /// <summary>The file being fetched, until <see cref="Fetched"/>.</summary>
     public FetchJob? Fetching { get; private set; }
-    /// <summary>The list differs from downloads.json.</summary>
+    /// <summary>The list differs from the saved one.</summary>
     public bool Unsaved { get; set; }
     /// <summary>The first wait before a file that couldn't be deleted is tried again; then <see cref="DownloadStore.LocationRetry"/>.</summary>
     public TimeSpan DeleteRetry { get; set; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>What downloads.json holds.</summary>
+    /// <summary>What is saved.</summary>
     public DownloadIndex Index => new(Items, _deleting.ToList(), Owner, _chosen, _movingFrom);
     public bool HoldsDownloads => Items.Any(i => i.Entries.Any(e => e.Status == DownloadEntry.Downloaded));
 
@@ -152,7 +152,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     private bool Has(string folder, string name) => _names.GetValueOrDefault(folder)?.Contains(name) == true && !IsGoing(Path.Combine(folder, name));
 
     /// <summary>
-    /// The folder is away, or wasn't read yet: what downloads.json records as saved, and what was last seen there, counts.
+    /// The folder is away, or wasn't read yet: what the list records as downloaded, and what was last seen there, counts.
     /// So finished downloads don't turn back into downloads.
     /// </summary>
     private bool MayHave(string folder, DownloadEntry e) => _names.GetValueOrDefault(folder) is null && Path.Combine(folder, NameOf(e)) is var file

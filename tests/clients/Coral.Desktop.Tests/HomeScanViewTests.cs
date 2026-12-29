@@ -10,6 +10,7 @@ using NSubstitute;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The scan card on Home follows what the library hub tells.</summary>
+[Collection(nameof(Snapshots))]
 public class HomeScanViewTests
 {
     private sealed class FakeLibraryHub : ILibraryHub

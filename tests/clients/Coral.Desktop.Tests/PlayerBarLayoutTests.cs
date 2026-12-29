@@ -8,6 +8,7 @@ using Coral.Desktop.Views;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The transport stays in the middle of the player bar, at every width and with every text beside it.</summary>
+[Collection(nameof(Snapshots))]
 public class PlayerBarLayoutTests
 {
     [AvaloniaFact]
@@ -39,7 +40,7 @@ public class PlayerBarLayoutTests
                 if (left < end - 1 || right > window.Bounds.Width - 15) off.Add($"{window.Bounds.Width:0} wide: the right group is at {left:0} to {right:0}, the controls end at {end:0}");
                 var buttons = Named(bar, "Buttons").GetVisualChildren().OfType<Control>().ToList();
                 if (buttons[^1].TranslatePoint(new Point(buttons[^1].Bounds.Width, 0), window)!.Value.X > end + 1) off.Add($"{window.Bounds.Width:0} wide: the buttons don't fit");
-                if (!Named(bar, "VolumeSlider").IsEffectivelyVisible) off.Add($"{window.Bounds.Width:0} wide: no volume slider");
+                if (Named(bar, "VolumeSlider").IsEffectivelyVisible == ui.Shell.Tablet) off.Add($"{window.Bounds.Width:0} wide: volume slider {!ui.Shell.Tablet} expected");
                 if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } shots && width is (768 or 900 or 1863))
                 {
                     Directory.CreateDirectory(shots);

@@ -159,12 +159,12 @@ struct HubError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// A SignalR client for the playback hub: the JSON hub protocol over one WebSocket, signed in with the access
+/// A SignalR client for one of the server's hubs: the JSON hub protocol over one WebSocket, signed in with the access
 /// token in the query string (as the contract asks of native clients). It skips negotiation, which ASP.NET Core
 /// allows for WebSocket-only clients. Reconnects on its own (0, 2, 5, then every 10 s) until stopped.
 /// Not final: the tests of `RemoteControl.leave()` record its calls.
 @MainActor
-class PlaybackHub {
+class HubClient {
     /// A server-to-client call: the method name and its arguments, each still JSON.
     var onMessage: ((String, [Data]) -> Void)?
     /// Text from the server that is no hub message.
@@ -172,6 +172,7 @@ class PlaybackHub {
     var onConnected: (() -> Void)?
     var onDisconnected: (() -> Void)?
 
+    private let name: String
     private let url: () async -> URL?
     private var socket: URLSessionWebSocketTask?
     private var running: Task<Void, Never>?
@@ -199,7 +200,9 @@ class PlaybackHub {
     private static let encoder = JSONEncoder()
 
     /// `url` gives the hub's WebSocket URL with a current access token, or nil when signed out.
-    init(url: @escaping () async -> URL?) {
+    /// `name` is for the log.
+    init(_ name: String = "playback hub", url: @escaping () async -> URL?) {
+        self.name = name
         self.url = url
     }
 
@@ -273,7 +276,7 @@ class PlaybackHub {
         let handshakeLimit = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.handshakeTimeout))
             guard !Task.isCancelled, let self, self.socket === socket, !self.connected else { return }
-            Log.hub.error("playback hub: no handshake after \(Int(Self.handshakeTimeout), privacy: .public) s")
+            Log.hub.error("\(self.name, privacy: .public): no handshake after \(Int(Self.handshakeTimeout), privacy: .public) s")
             socket.cancel(with: .goingAway, reason: nil)
         }
         defer { handshakeLimit.cancel() }
@@ -289,7 +292,7 @@ class PlaybackHub {
             }
             connected = true
             lastHeard = Date()
-            Log.hub.info("playback hub connected")
+            Log.hub.info("\(self.name, privacy: .public) connected")
             onConnected?()
             for p in parts.dropFirst() { handle(String(p)) }
             let pinging = Task { [weak self] in await self?.ping(socket) }
@@ -300,7 +303,7 @@ class PlaybackHub {
                 for p in frame.split(separator: Self.separator, omittingEmptySubsequences: true) { handle(String(p)) }
             }
         } catch {
-            Log.hub.error("playback hub: \(error.localizedDescription, privacy: .public)")
+            Log.hub.error("\(self.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
         let wasConnected = connected
         socket.cancel(with: .goingAway, reason: nil)
@@ -325,7 +328,7 @@ class PlaybackHub {
             try? await Task.sleep(for: .seconds(15))
             guard !Task.isCancelled else { return }
             if Date().timeIntervalSince(lastHeard) > 30 {
-                Log.hub.info("playback hub: nothing heard for 30 s")
+                Log.hub.info("\(self.name, privacy: .public): nothing heard for 30 s")
                 socket.cancel(with: .goingAway, reason: nil)
                 return
             }
@@ -360,7 +363,7 @@ class PlaybackHub {
             let result = obj["result"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
             c.resume(returning: result ?? Data("null".utf8))
         case 7: // close
-            if let error = obj["error"] as? String { Log.hub.error("playback hub closed: \(error, privacy: .public)") }
+            if let error = obj["error"] as? String { Log.hub.error("\(self.name, privacy: .public) closed: \(error, privacy: .public)") }
             socket?.cancel(with: .normalClosure, reason: nil)
         default: // 6 ping
             break
@@ -369,7 +372,7 @@ class PlaybackHub {
 }
 
 #if DEBUG
-extension PlaybackHub {
+extension HubClient {
     /// Tests: text as the socket gives it.
     func receiveForTesting(_ json: String) { handle(json) }
 }

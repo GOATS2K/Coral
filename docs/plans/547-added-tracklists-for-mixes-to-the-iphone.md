@@ -41,12 +41,11 @@ branch has it. The pictures were taken on the merged code. The client is generat
 - `GET /api/mixes` after each library load says which tracks have a tracklist. A menu then has "Go to tracklist".
 - `GET /api/mixes/{trackId}` when the mix's page opens, when the mix starts to play, and for a downloaded mix.
 - Each loaded mix is saved in the app's database, one row per mix. Sign out clears them. A failed load keeps the saved one.
-- The phone has no connection to the library hub. While Coral looks, the open page asks again every 2 seconds (`Poll`).
-  It also asks `GET /api/mixes`: the found count and the percent are only there.
-  It stops when the page isn't on screen: Coral in the background, another tab, the player or Settings over it.
-- The playing mix is followed too while Coral looks for its tunes, wherever the user is in Coral: `GET /api/mixes` every 10
-  seconds. When the search ends, the player gets the tracklist. In the background nothing is asked. Coming back to Coral
-  loads the list again.
+- The library hub (`/hubs/library`) tells when a mix changed (`MixChanged`) and how far its search is (`MixMoved`). The phone
+  is on it while Coral is on screen. After `MixChanged` it asks for the list again, and for the mix when it is loaded. It asks
+  for the list with each connection, because the hub doesn't repeat what it told before.
+- The hub doesn't tell how much of the library Coral has learned. While Coral learns, the mix's open page asks for the mix
+  every 2 seconds (`Poll`).
 - An older server answers 404: no tracklists, and the app is as today.
 - It takes the place of the design's file (`CORAL_DEBUG_MIX`, `loadDesign`) and of `confirmed`. The design's own types give
   way to the generated ones.

@@ -35,7 +35,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 | Region | Spec |
 |---|---|
-| Sidebar | 240px, and 200 to 420 or the 76px rail when its edge is dragged (see Bar widths). Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
+| Sidebar | 240px, and 200 to 420 or the 76px rail when its edge is dragged (see Bar widths). Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Mixes / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
 | Top bar | 64px over the content: back/forward circles 36px, and page actions (sort, New playlist) on the right. Transparent at rest. Frosted with a hairline once content scrolls under it. |
 | Player bar | 88px, full window width, frosted glass with a top hairline. Left (300px): art, title, artist, ···. Centre (520px): controls and the seek bar. Right (300px): Play on, Up next, volume, expand. |
 | Up next panel | 360px on the right, and 300 to 560 when its edge is dragged. Opened by the Up next toggle. Content reflows to 4 cards per row at 360. |
@@ -46,7 +46,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Breakpoints
 
 - **Desktop (≥1024):** the layout above. The sidebar has an edge to drag, and from 1100 Up next has one too.
-- **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and the player bar drops volume: it moves to the Play on menu. The Search page shows its own search field.
+- **Tablet (768–1023):** A 76px icon rail with the same items replaces the sidebar, and the player bar drops volume: it moves to the Play on menu. The Search page shows its own search field.
 - **Narrow (<768):** the iOS layout: a floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
 
 ### Page frame
@@ -67,7 +67,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - The web keeps the widths per browser, the desktop in its preferences. A broken value gives the normal width, and one outside the limits the nearest allowed.
 - **The content keeps at least 420.** When both bars don't fit, Up next gives way first, down to 300, then the sidebar. In a window of 1100 with both at their widest: sidebar 380, content 420, Up next 300. The chosen widths stay saved and come back when there is room. A drag stops at the room there is and saves only the bar that is dragged. While the sidebar is dragged, Up next holds the width it shows, and takes its chosen width again when the mouse is let go. Only a sidebar pulled out of the rail can make it give way.
 - From 1024 to 1099 Up next is 360 with no edge. Under 1024 there are no edges, and the tablet and narrow layouts are as described below.
-- **With the rail in a wide window:** the Search page shows its own field and Playlists shows its Tracks tile, as at tablet width. The player bar and the page headers keep their wide form.
+- **With the rail in a wide window:** the Search page shows its own field, as at tablet width. The player bar and the page headers keep their wide form.
 - **While dragging** only the widths change, once per frame. The web leaves out blur, hover buttons and cards outside the window. The desktop has tiles only for the cards near the window.
 
 ### Content
@@ -84,8 +84,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - The brand row, the search field and the account row keep their height in a low window. The list of playlists gives way.
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
-- **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
-- **Mixes row:** under Artists, with the waveform glyph. It opens the Mixes page. Without the sidebar, the Playlists page has a Mixes tile beside its Tracks tile.
+- **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The narrow tab bar has no Tracks item.
+- **Mixes row:** under Artists, with the waveform glyph. It opens the Mixes page. The narrow tab bar has no Mixes item, so on phones the Playlists page has a Mixes tile beside its Tracks tile.
 - Active nav row: the Tile fill (`.08` dark, `rgba(17,24,33,.07)` light) with brand text (`#FF8A7F` dark, `#7C403C` light). Hover is the Row hover fill.
 - **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists. A lit pinned row has the Tile fill, and its name keeps the text colour.
 - While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph).
@@ -120,8 +120,12 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Tablet (834 wide)
 
-- The rail is 76 wide (88 in the desktop app on macOS, see "Tablet window"): padding 16 8, gap 4, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
-- Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom, in the colours of the sidebar's. On the web it is a link to Settings; the desktop's opens a menu (see "Tablet window").
+- The rail is 76 wide (88 in the desktop app on macOS, see "Tablet window"): padding 16 8, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
+- **Rail items:** everything in the sidebar, in its order, with its icons and the same item lit. Search, Home, Artists, Mixes, Albums, Tracks, Playlists, and Downloads where the sidebar has it: 60×48, r12, gap 2, the icon over a 10/600 label with 2 between. The active item uses the active nav colours. Desktop: while anything downloads, the 16px ring sits at the top right of Downloads.
+- **Rail playlists:** a hairline (margin 8 12), then Favourites, Recently played and the playlists: the sidebar's 32px pictures in 60×44, r12, gap 2. A lit one has the Tile fill. They scroll. The items above them stay.
+- **Names:** an item with no label shows its name in a tooltip, 8 right of the rail, after 500 ms. On the web also with keyboard focus.
+- **Low rail** (the window's height less the player bar): under 660 the items are 40 tall with no labels. Under 560 the items and the playlists scroll as one. The logo and the initial circle stay.
+- **Initial circle:** 28px at the bottom of the rail, in the colours of the sidebar's, in a 60×44 item, 8 above. It opens Settings, and its item has the Tile fill while Settings or one of its pages is open.
 - Content: padding 0 32, as on desktop. The top bar has padding 0 32 0 24.
 - Album header: 180px cover, gap 24, title 34/41, buttons level with the cover's bottom edge, 32 below the header.
 - Player bar: left group 240, centre 360, right group 240 with Up next and expand only, so Play stays in the window's centre.
@@ -341,7 +345,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Favourites and Recently played go to .4 during a drag. Letting go on one shows the toast "Tracks can only go to playlists."
   - Offline the playlists go to .4 too and take nothing. Over any of these rows the toast says why: "You’re offline" / "You can change playlists when you’re back online." on desktop, "Can’t reach the server." on the web.
   - A long list scrolls within 40px of its top and bottom.
-  - With the rail, dragging over its Playlists item opens the playlists beside it until the drag ends: 232 wide, padding 8, r12, 8 from the rail, the first row level with the item, the sidebar's pinned rows. The item takes the Row hover fill.
+  - The rail's playlists take them too, with the same ring (r12). The name shows at once, 8 right of the rail and level with the picture's top, clear of the chip.
   - Desktop: rows that change places (playlist rows, Up next and More like this in Now playing) do so in their list. The drag starts once the pointer is over the sidebar or the rail, or outside the window. Other rows start it after 8px. The Queue's handles only change places.
   - These never go to a playlist: a greyed row whose track is gone, a tune the library doesn't have, rows in dialogs.
   - **Into other apps** (desktop, where "Show in Explorer" is offered): the same drag gives the other app the music files, as a copy. The system shows its own drag pointer there. No file left: the toast "Can’t find this file." ("Can’t find these files.") once the pointer leaves the window. A playlist still takes the track.
@@ -782,7 +786,7 @@ The Discography page is gone: its old address opens the artist page.
 
 ### Playlists
 
-- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile, and a Mixes tile after it.
+- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. The sidebar and the rail have Tracks and Mixes, so the third column stays empty there. Narrow widths have a Tracks tile, and a Mixes tile after it.
 - Tile: 80 tall, padding 0 16, gap 16, r12, the Pill fill with the glass pill edge. A 48px icon tile (r8), the name 17/22 600, a 13px secondary line, and a chevron in the secondary colour at the right.
   - Favourites: a `#FF6B5E` tile with a white heart. Line: "86 tracks · 14 albums · 9 artists".
   - Recently played: a Tile-fill tile, no second line.
@@ -811,7 +815,7 @@ The Discography page is gone: its old address opens the artist page.
 
 - The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
 - The field is 36 tall, padding 0 12, r8, the Field fill, an 18px glyph and a 15px placeholder.
-- Reached from the sidebar's Tracks row (Playlists' Tracks tile at tablet and narrow widths).
+- Reached from the sidebar's Tracks row (Playlists' Tracks tile at narrow widths).
 - **Shuffle** with an empty field plays up to 500 random tracks from the library, in another order each time. Tracks over 20 minutes and hidden tracks are left out. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays exactly the tracks shown (up to 500), long and hidden ones included.
 - A click on a row plays from that row and the next 500 tracks of the list, in the same sort and Find. Previous goes back up to 100 rows. With the shuffle button on, the row plays first and the rest in random order. Play starts at the first row.
 - When Play or Shuffle fails, a toast says "Can’t play. Try again." or "Can’t shuffle. Try again."
@@ -1087,8 +1091,7 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above, with the rail also when the sidebar is pulled in. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
 - **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS, 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
 - **Rail width on macOS:** 88 instead of 76, so the traffic lights, which end at x 70, have room. They don't zoom, so it stays at least 88 real pixels at every zoom.
-- **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
-- **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.
+- **Initial circle:** its tooltip is "Settings", and its accessible name is the gear's.
 - **Search:** the rail's Search item opens the Search page with its own field focused. The field has the sidebar field's look, 8 below the top bar and 24 above the pills. Down in the empty field goes to the first recent search.
 - **Player bar:** the same controls as in a wide window, without the volume, which is in the Play on menu, in left and right groups of at least 268. Under 848 wide the groups are 252, the right group has no gaps, and the playback buttons are 12 apart. The Play on pill shows the device's name, and is at most 180 wide.
 - **Page headers** (album, playlist, artist, Queue): 180px art, 24 to the text, title 34/41.
@@ -1198,7 +1201,7 @@ With a server on another machine, when the server can't be reached.
 - Search under Tracks, Albums or Artists lists the results saved on this computer. The count is of the rows shown. The line under it, 13px in the same colour, reads "Offline. These are the saved results." All shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
 - If a page's data was never cached, show the page error with Downloads and Try again.
 - Everything restores in place on reconnect.
-- **Playlists page:** Favourites, Recently played and Tracks stay listed (Tracks as the sidebar row where the sidebar shows). Recently played and Tracks grey out when none of their tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
+- **Playlists page:** Favourites and Recently played stay listed. Recently played greys out when none of its tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
 - **Clicking a greyed item** shows a two-line toast (the banner layout) with a cloud-slash glyph:
   - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.";
   - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.";

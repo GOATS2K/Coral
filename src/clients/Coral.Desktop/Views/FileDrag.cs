@@ -31,6 +31,8 @@ public sealed class FileDrag
     private readonly Canvas _layer;
     private readonly Border _chip;
     private readonly ScrollViewer _scroller;
+    private readonly Border _sidebar;
+    private readonly Border _rail;
     /// <summary>Scrolls a long list while the pointer stays near its edge: a still pointer sends nothing on Linux.</summary>
     private readonly DispatcherTimer _edgeScroll = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
@@ -57,6 +59,8 @@ public sealed class FileDrag
         _layer = window.FindControl<Canvas>("DragLayer")!;
         _chip = window.FindControl<Border>("DragChip")!;
         _scroller = window.FindControl<ScrollViewer>("Scroller")!;
+        _sidebar = window.FindControl<Border>("Sidebar")!;
+        _rail = window.FindControl<Border>("Rail")!;
         _edgeScroll.Tick += (_, _) => ScrollNearEdge();
         window.AddHandler(InputElement.PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.PointerMovedEvent, OnMove, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -205,6 +209,7 @@ public sealed class FileDrag
     {
         _looking = false;
         _missing = null;
+        _left = false;
         _window.ClearValue(DragDrop.AllowDropProperty);
         _edgeScroll.Stop();
         Light(null);
@@ -290,16 +295,27 @@ public sealed class FileDrag
     {
         if (row == _over) return;
         if (_over?.DataContext is SidebarPlaylist before) before.IsDropTarget = false;
+        if (_over is not null) ShowName(_over, false);
         _over = row;
         if (row is null || Shell is not { } shell) return;
+        ShowName(row, true);
         if (shell.Offline) shell.ShowOfflinePlaylistChange();
         else if (row.DataContext is SidebarPlaylist playlist) playlist.IsDropTarget = true;
+    }
+
+    /// <summary>The rail shows only a row's picture: its name shows beside it, level with its top, clear of the chip.</summary>
+    private static void ShowName(Button row, bool show)
+    {
+        if (!row.Classes.Contains("railTile")) return;
+        if (show) ToolTip.SetVerticalOffset(row, -row.Bounds.Height / 2 * Zoom.Shared.Value);
+        else row.ClearValue(ToolTip.VerticalOffsetProperty);
+        ToolTip.SetIsOpen(row, show);
     }
 
     /// <summary>Near the top or bottom of the playlists, or of the open one's page, they scroll (faster the nearer the edge), and another row comes under the pointer.</summary>
     private void ScrollNearEdge()
     {
-        if ((_page is not null ? _scroller : _over?.FindAncestorOfType<ScrollViewer>()) is not { } list || _layer.TranslatePoint(_at, list) is not { Y: var y }) return;
+        if ((_page is not null ? _scroller : SidebarScroller()) is not { } list || _layer.TranslatePoint(_at, list) is not { Y: var y }) return;
         var h = list.Bounds.Height;
         var step = y < Edge ? -(Edge - y) / 4 : y > h - Edge ? (y - (h - Edge)) / 4 : 0;
         var to = Math.Clamp(list.Offset.Y + step, 0, Math.Max(0, list.Extent.Height - list.Viewport.Height));
@@ -308,4 +324,12 @@ public sealed class FileDrag
         list.UpdateLayout();
         Follow(_at);
     }
+
+    /// <summary>
+    /// What scrolls in the sidebar or the rail at the pointer: the list of playlists, or in a very low rail all its items. By place: between two rows
+    /// the pointer is over none, and the list goes on.
+    /// </summary>
+    private ScrollViewer? SidebarScroller() => _left ? null : new[] { _sidebar, _rail }.Where(bar => bar.IsEffectivelyVisible)
+        .SelectMany(bar => bar.GetVisualDescendants()).OfType<ScrollViewer>()
+        .FirstOrDefault(s => s.Extent.Height > s.Viewport.Height && _layer.TranslatePoint(_at, s) is { } at && new Rect(s.Bounds.Size).Contains(at));
 }

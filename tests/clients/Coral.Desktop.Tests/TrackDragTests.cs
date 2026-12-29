@@ -85,17 +85,16 @@ public class TrackDragTests : IDisposable
         public void NothingInTheHand()
         {
             Assert.Null(Shell.Dragged);
-            Assert.False(Shell.RailPlaylistsOpen);
             Assert.DoesNotContain(Shell.Playlists, p => p.IsDropTarget);
         }
         public void Dispose() => Window.Close();
     }
 
-    private async Task<Ui> Open(int width = 1280)
+    private async Task<Ui> Open(int width = 1280, int height = 1000)
     {
         var ui = await ViewShell.Create(_api, name: "track-drag");
         // High enough that the first playlists are clear of the list's bottom edge: a pointer resting there scrolls it
-        var window = ui.Window(width, 1000);
+        var window = ui.Window(width, height);
         ui.Shell.OpenPlaylist(_open.Id, "Set");
         await Pump(() => window.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("tr")) >= 6);
         return new Ui(ui.Shell, window);
@@ -373,15 +372,16 @@ public class TrackDragTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task TheRailOpensItsPlaylistsAndTheyTakeTheTrack()
+    public async Task APlaylistInTheRailShowsItsNameAndTakesTheTrack()
     {
         using var ui = await Open(1000);
         ui.Press(ui.Row("Track 4"), 200);
-        await ui.Move(ui.At(ui.Find(b => b.Name == "RailPlaylistsItem")));
-        Assert.True(ui.Shell.RailPlaylistsOpen);
-        await ui.Move(ui.At(ui.Pinned("List 1")));
+        var tile = ui.Pinned("List 1");
+        await ui.Move(ui.At(tile));
         Assert.True(ui.Playlist("List 1").IsDropTarget);
+        Assert.True(ToolTip.GetIsOpen(tile));
         await ui.LetGo();
+        Assert.False(ToolTip.GetIsOpen(tile));
         Assert.Equal(["List 1: Track 4"], _adds);
         ui.NothingInTheHand();
     }
@@ -390,9 +390,24 @@ public class TrackDragTests : IDisposable
     public async Task ALongListScrollsWhileThePointerStaysNearItsEdge()
     {
         using var ui = await Open();
-        var list = ui.Pinned("Favourites").FindAncestorOfType<ScrollViewer>()!;
+        await ScrollsToItsEnd(ui, ui.Pinned("Favourites").FindAncestorOfType<ScrollViewer>()!);
+    }
+
+    [AvaloniaFact]
+    public async Task InTheLowestWindowTheWholeRailScrolls()
+    {
+        using var ui = await Open(950, 640);
+        ((TrackRowViewModel)ui.Row("Track 1").DataContext!).PlayCommand.Execute(null); // the player bar takes its 88
+        await Pump(() => ui.Window.FindControl<Border>("Rail")!.Classes.Contains("lowest"));
+        await ScrollsToItsEnd(ui, ui.Find(b => b.Name == "RailSearch").FindAncestorOfType<ScrollViewer>()!);
+    }
+
+    private async Task ScrollsToItsEnd(Ui ui, ScrollViewer list)
+    {
+        ui.Row("Track 4").BringIntoView();
+        await Pump(() => false, 100);
         ui.Press(ui.Row("Track 4"), 200);
-        await ui.Move(list.TranslatePoint(new Point(60, list.Bounds.Height - 12), ui.Window)!.Value);
+        await ui.Move(list.TranslatePoint(new Point(list.Bounds.Width / 2, list.Bounds.Height - 12), ui.Window)!.Value);
         // To its end: while it scrolls, the next playlist can come under the pointer before the drop
         await Pump(() => list.Offset.Y >= list.Extent.Height - list.Viewport.Height, 20000);
         Assert.True(ui.Playlist("List 29").IsDropTarget);

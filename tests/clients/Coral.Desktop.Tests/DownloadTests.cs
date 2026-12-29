@@ -757,26 +757,20 @@ public class DownloadTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task RecentlyPlayedAndTracksGreyWhenNothingIsDownloaded()
+    public async Task RecentlyPlayedGreysWhenNothingIsDownloaded()
     {
         _api.FavoritesSummary(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new FavoritesSummaryDto { Tracks = 0, Albums = 0, Artists = 0 }));
         _api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         _api.RecentlyPlayed(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<RecentlyPlayedDto>>([]));
-        _api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SearchResult
-        {
-            Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 12,
-        }));
         var page = new PlaylistsPageViewModel(_shell);
         await page.EnsureLoaded();
-        Assert.Equal(["Favourites", "Recently played", "Tracks", "Mixes"], page.Library.Select(c => c.Title));
+        Assert.Equal(["Favourites", "Recently played"], page.Library.Select(c => c.Title));
         Assert.All(page.Library, c => Assert.False(c.Dimmed));
 
         _shell.Offline = true;
         Assert.False(page.Library[0].Dimmed);
         Assert.True(page.Library[1].Dimmed);
-        Assert.True(page.Library[2].Dimmed);
-        Assert.True(page.Library[3].Dimmed);
-        page.Library[2].OpenCommand.Execute(null);
+        page.Library[1].OpenCommand.Execute(null);
         Assert.Equal("Nothing here is downloaded", _shell.Toast?.Text);
     }
 }

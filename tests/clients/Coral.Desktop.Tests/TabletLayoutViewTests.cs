@@ -75,11 +75,6 @@ public class TabletLayoutViewTests
                         await Save(window, $"{os}-{t}-950-search.png", mac);
                         shell.GoHomeCommand.Execute(null);
                         await Settle(shell);
-                        window.FindControl<Button>("RailAccount")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                        await Pump(() => false, TimeSpan.FromMilliseconds(600));
-                        await Save(window, $"{os}-{t}-950-rail-menu.png", mac);
-                        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
-                        await Pump(() => false, TimeSpan.FromMilliseconds(300));
 
                         window.Width = 768;
                         window.Height = 640;

@@ -723,7 +723,6 @@ public sealed partial class ShellViewModel : ObservableObject
         menu.Add(new("Recently played", Theme.Icons.Clock, () => GoRecentlyPlayed()));
         if (HasDownloads) menu.Add(new("Downloads", Theme.Icons.Download, () => GoDownloads()));
         menu.Add(MenuEntry.Separator);
-        if (Updates.HasNotice) menu.Add(new("Update available", Theme.Icons.ArrowUp, () => GoUpdate()));
         menu.Add(new("Settings", Theme.Icons.Settings, () => GoSettings()));
         return menu;
     }

@@ -21,18 +21,29 @@ on hover and leads to where Settings names the update. Web and desktop match.
 - **Bubble:** 12px, in the brand text colour, with a 10px up arrow in the avatar's text colour. It sits 4 outside the
   avatar's top right. A 2px gap is cut out of the avatar, so it fits every background (sidebar, phone wash, Mica). The
   arrow gives it a meaning on phones, where nothing hovers.
-- It belongs to the avatar, so it moves with it. The avatar's place is unchanged. Task 566 has no branch here yet: when
-  it lands first, its place is kept in the merge.
-- **Hover:** "Update available", above the avatar, left edges aligned, 8 clear.
+- It belongs to the avatar, so it moves with it. The avatar's place is unchanged.
+- **Hover:** "Update available", above the avatar, left edges aligned, 8 clear. In the narrow sidebar it moves to the
+  avatar's right with task 566, as that task's other tooltips.
 
 | Where | A click with an update | Without an update |
 |---|---|---|
 | Full sidebar, both apps | Avatar: Settings, scrolled to About. The gear opens Settings at its top | The avatar is a picture, as now |
-| Narrow sidebar, web | Settings, scrolled to About | Settings, as now |
-| Narrow sidebar, desktop | The More menu, with "Update available" above Settings. It opens Settings at About | The menu, as now |
+| Narrow sidebar, both apps | Settings, scrolled to About | Settings. On desktop the More menu goes, as in task 566 |
 | Phone Home, web | Settings, scrolled to About | Settings, as now |
 
 About names the server's update. On desktop the Updates card, with Download, is right under it.
+
+## Task 566 lands first
+
+Its branch (`kiruna/566-the-narrow-sidebar-has-the-same-items-as`) puts Favourites, Recently played and Downloads in the
+rail, removes the desktop's More menu and makes the circle open Settings. Here the circle opens Settings too, so
+those pages need 566's rail items: this task merges after 566. The build starts by merging main with 566 in it.
+
+- `MainWindow.axaml`, `Shell.tsx` and `index.css` conflict. Keep 566's rail, its circle item (60 × 44) and its place. Put
+  this task's bubble, command and names on that circle.
+- 566 removes `RailMenu` and `RailMenuLit`. This branch no longer uses them and leaves the removal to 566.
+- 566's web rail tooltip shows an item's `aria-label`. The circle's tooltip must say "Update available", so it gets its
+  own tooltip text there.
 
 ## What is left to build
 
@@ -47,26 +58,25 @@ About names the server's update. On desktop the Updates card, with Download, is 
    user has scrolled.
 5. **Admins only for the server's update**, if approved (see Open questions).
 6. **`docs/design/web/README.md`:** "Update notice" moves from Desktop to the parts for both apps, with the rules above.
-   The rail's initial circle and the desktop's More menu get their lines.
+   The rail's initial circle gets its line for both apps. Task 566 removes the lines about the desktop's menu.
 
 ## Copy
 
 | Where | Before → after |
 |---|---|
 | Hover, full sidebar's avatar | — → "Update available" |
-| Hover, narrow sidebar's avatar, desktop | "More" → "Update available" (with an update) |
-| Hover, narrow sidebar's avatar, web | "Settings" → "Update available" (with an update) |
-| More menu, desktop | — → "Update available" |
+| Hover, narrow sidebar's avatar, desktop | "More" → "Settings", or "Update available" with an update |
+| Hover, narrow sidebar's avatar, web | "Settings" → "Update available" with an update |
 | Screen readers: full sidebar's avatar | — → "Update available" |
 | Screen readers: gear, desktop | "Settings, update available" → "Settings" |
-| Screen readers: narrow avatar, desktop | "More" → "More, update available" |
+| Screen readers: narrow avatar, desktop | "More" → "Settings", or "Settings, update available" with an update |
 | Screen readers: narrow and phone avatar, web | "Settings" → "Settings, update available" |
 
 ## Files
 
 - Web: `src/ui/Avatar.tsx` (new), `src/ui/Shell.tsx`, `src/ui/icons.tsx`, `src/index.css`, `src/pages/Settings.tsx`,
   `src/lib/version.ts` or `src/api/queries.ts` (the shared query), `src/state/atoms.ts` (the stand-in goes away).
-- Desktop: `Views/MainWindow.axaml`, `Views/Styles.axaml`, `Views/SettingsView.axaml(.cs)`, `ViewModels/Updates.cs`,
+- Desktop: `Views/MainWindow.axaml(.cs)`, `Views/Styles.axaml`, `Views/SettingsView.axaml(.cs)`, `ViewModels/Updates.cs`,
   `ViewModels/ShellViewModel.cs`, `ViewModels/Settings.cs`, `Theme/Icons.cs`.
 - `docs/design/web/README.md`.
 
@@ -75,14 +85,15 @@ About names the server's update. On desktop the Updates card, with Download, is 
 - Web, one new test in `e2e/settings.spec.ts`, on phone and desktop: a newer release shows the bubble, and a click opens
   Settings with the server's line in view. The existing "no update notice" tests also check that there is no bubble.
 - Desktop: one test that a newer server sets the bubble, and that the built-in server and (if approved) a user who isn't
-  an admin don't. `UpdateTests` checks the bubble through a download. `UpdatesViewTests` draws it in both sidebars.
+  an admin don't. In 566's `ResizableBarsTests` check that the circle opens Settings, an update makes it open at About.
+  `UpdateTests` checks the bubble through a download. `UpdatesViewTests` draws it in both sidebars.
 - Code that uses it: `UpdateTests`, `UpdatesViewTests`, `SettingsVersionTests`, `SettingsAboutViewTests`,
   `ButtonNameTests`, `TabletLayoutTests`, `ResizableBarsTests`; `settings.spec.ts`, `resizable-bars.spec.ts`,
   `app.spec.ts` (Firefox too for the look). PRs have checks, so the whole suite runs there.
 - By hand: both apps against the coral server again, with a newer release in the answer.
 
 With the design code of this commit, those desktop tests pass (127), and so do `settings.spec.ts` and
-`resizable-bars.spec.ts`. Two tests changed one line each, because the names they checked are gone.
+`resizable-bars.spec.ts`. One line of `UpdatesViewTests` changed, because the dot is now a bubble.
 
 ## Open questions
 
@@ -94,4 +105,4 @@ With the design code of this commit, those desktop tests pass (127), and so do `
 
 ## Size
 
-About 190 lines of app code: 120 in this commit, about 70 for the logic.
+About 190 lines of app code: about 120 in this commit, about 70 for the logic.

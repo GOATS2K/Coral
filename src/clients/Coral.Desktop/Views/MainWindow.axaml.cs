@@ -178,12 +178,6 @@ public partial class MainWindow : Window
         _placeSettled.Tick += (_, _) => NotePlace();
         Activated += (_, _) => Services.MacApp.RememberMenuBar();
         Deactivated += (_, _) => KeepMenuBar();
-        RailAccount.Click += (_, _) =>
-        {
-            if (Shell is not { } shell) return;
-            // Above the circle, left edges aligned, 8 clear of it.
-            MenuHost.Show(RailAccount, shell.RailMenu(), atPointer: false, width: 248, above: new Vector(0, 8));
-        };
         // The rail's Search item: the Search page with its own field focused.
         RailSearch.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(), Avalonia.Threading.DispatcherPriority.Loaded);
         WindowDrag.Attach(RailLogo);

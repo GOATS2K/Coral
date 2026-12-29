@@ -630,6 +630,14 @@ public sealed partial class ShellViewModel
     /// <summary>The bubble on the user's initial circle: Settings at About and Updates.</summary>
     [RelayCommand] private void GoUpdate() => Navigate(new SettingsPageViewModel(this) { ShowAbout = true });
 
+    /// <summary>The rail's initial circle: Settings, at About when there is an update.</summary>
+    [RelayCommand]
+    private void GoAccount()
+    {
+        if (Updates.HasNotice) GoUpdate();
+        else GoSettings();
+    }
+
     public static string RoleName(UserRole role) => role == UserRole.Admin ? "Admin" : "User";
 
     public void SetAppearance(Appearance a)

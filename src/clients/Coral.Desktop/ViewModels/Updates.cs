@@ -159,7 +159,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(PillLabel), nameof(HasPill), nameof(IsError), nameof(IsChecking),
-        nameof(IsDownloading), nameof(IsUpToDate), nameof(IsReady), nameof(HasNotes), nameof(HasNotice), nameof(MoreTip), nameof(MoreName))]
+        nameof(IsDownloading), nameof(IsUpToDate), nameof(IsReady), nameof(HasNotes), nameof(HasNotice), nameof(SettingsTip), nameof(SettingsName))]
     private UpdateState _state;
 
     /// <summary>The newest release ("0.3.0"), when there is one.</summary>
@@ -191,13 +191,13 @@ public sealed partial class UpdatesViewModel : ObservableObject
     [RelayCommand] private void Pill() => Act?.Invoke();
 
     /// <summary>The server on another machine has an update this user should see. The built-in server never does: it is this app's update.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotice), nameof(MoreTip), nameof(MoreName))] private bool _serverHasUpdate;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotice), nameof(SettingsTip), nameof(SettingsName))] private bool _serverHasUpdate;
 
-    /// <summary>The rail's initial circle opens the More menu; its tooltip says when there is an update.</summary>
-    public string MoreTip => HasNotice ? "Update available" : "More";
+    /// <summary>The tooltip of the rail's initial circle, which opens Settings.</summary>
+    public string SettingsTip => HasNotice ? "Update available" : "Settings";
 
     /// <summary>The rail's initial circle for screen readers.</summary>
-    public string MoreName => HasNotice ? "More, update available" : "More";
+    public string SettingsName => HasNotice ? "Settings, update available" : "Settings";
 
     /// <summary>The bubble on the user's initial circle: an update for this app or for the server.</summary>
     public bool HasNotice => ServerHasUpdate || State is UpdateState.Available or UpdateState.Ready or UpdateState.NeedsNewerServer

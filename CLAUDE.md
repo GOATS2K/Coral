@@ -95,6 +95,14 @@ folder; tests that need another folder start a child process.
 
 Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.TestProviders project for shared test utilities. Tests use in-memory SQLite for fast integration testing.
 
+### No known test failures
+
+The user's rule: there are no "known test failures". Every failing test gets fixed.
+- It counts on every system (Windows, macOS, Linux), and also when the test fails only now and then. CI runs the .NET tests on Linux only, so a green check doesn't show the others.
+- "It also fails on main" is a reason to fix it, never an explanation to leave in a pull request.
+- Find the cause, then fix the code, the test, or the setup it needs. Don't skip the test, retry it or give it longer waits to make it pass.
+- When the fix doesn't belong in your pull request, open its own right away and link it.
+
 ### Browser tests and looking at pages (Playwright)
 
 In Coral, agents use Playwright in place of kiruna-browse. kiruna-render stays for quick screenshots. Coral's agent image has Playwright's headless shell and Firefox, `playwright-cli` and Node. Its CLI config (`$PLAYWRIGHT_MCP_CONFIG`) opens the headless shell, and audio plays without a click.

@@ -252,6 +252,24 @@ public sealed partial class Player : ObservableObject
         new(Coral.Desktop.Api.PlaybackCommandKind.PlayTracks, TrackIds: items.Select(i => i.Track.Id).ToList(),
             StartIndex: Math.Clamp(start, 0, Math.Max(0, items.Count - 1)), Context: Hub(context));
 
+    /// <summary>False while the music is to carry on at another device, once the server is back.</summary>
+    public Func<bool> RetriesHere { get; set; } = () => true;
+
+    /// <summary>
+    /// The queue from where it is, as commands for a device that takes over with nothing. Shuffle goes off first, or it
+    /// would mix the rest again; the recommendations after the queue find themselves there.
+    /// </summary>
+    internal IReadOnlyList<Coral.Desktop.Api.PlaybackCommandDto> CarryOn()
+    {
+        var items = _queue.Where((q, i) => !q.Auto || i <= Index).ToList();
+        return
+        [
+            new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: false),
+            PlayTracks(items, Index ?? 0, Context),
+            new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(Position * 1000)),
+        ];
+    }
+
     private bool Send(Coral.Desktop.Api.PlaybackCommandDto command)
     {
         if (Remote is not { } remote) return false;
@@ -1047,12 +1065,12 @@ public sealed partial class Player : ObservableObject
             _engine.SetPause(true);
             Paused = true;
             Console.Error.WriteLine($"[Coral] no link for {track.Id} “{track.Title}”: {e.Message}");
-            if (e.Unreachable)
+            if (e.Unreachable && RetriesHere())
             {
                 var gen = _generation;
                 await Task.Delay(TimeSpan.FromSeconds(5));
                 // Where it was: music that came back paused at the start doesn't begin to play by itself.
-                if (gen == _generation && Error is not null && Index is { } i) Load(i, Position, play);
+                if (gen == _generation && Error is not null && RetriesHere() && Index is { } i) Load(i, Position, play);
             }
             return null;
         }

@@ -978,6 +978,12 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - The music keeps playing where it was. The old device stops only once the new one has started.
 - **Banners** (with the kind glyph):
   - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+  - **Server gone while another device plays (desktop):** "Can’t reach your Coral server", with the cloud-slash glyph, title only. The player bar shows paused, and nothing starts here by itself. When the server is back:
+    - The device still plays: it is shown and controlled as before.
+    - It doesn't: it carries on from where it stopped, with no banner. That takes 5 s, in case it is still playing.
+    - It couldn't, the server was gone for more than 10 minutes, or the server never restarted (only this computer lost it, and the music there ended since): "<device> stopped playing", title only, with a "Resume playback" pill that plays there. It stays like the one above.
+    - It isn't back: the "went offline" banner above. If it comes back later, it carries on.
+    - Once music plays on this computer, the other device is forgotten.
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
   - **Any other transfer failure** (other than Timeout, and NeedsUserGesture from a device that isn't a browser): "Couldn’t play on <device>" / "The music stayed on this browser." ("this computer" on desktop). If the music was playing on a third device, the line reads "The music stayed on <that device>." If nothing was playing anywhere (for example a pick from the can't-play banner), the banner is the title only.
   - **NeedsUserGesture** (browsers only; from any other device it uses the line above, or "Couldn’t play this on <device>" for a whole request): "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again." The same copy shows when a Play, PlayTracks or other command reaches a tab nobody has clicked, and that tab reports a NeedsUserGesture problem. It never falls through to "Nothing here is downloaded".

@@ -123,7 +123,7 @@
   <Style Selector="Button.pill">
     <Setter Property="Height" Value="40" />
     <Setter Property="CornerRadius" Value="20" />
-    <Setter Property="Padding" Value="16,0,24,0" />
+    <Setter Property="Padding" Value="16,0,20,0" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />

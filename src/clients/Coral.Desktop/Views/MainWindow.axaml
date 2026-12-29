@@ -281,7 +281,7 @@
                   </Button>
                 </StackPanel>
               </Border>
-              <Button AutomationProperties.Name="New playlist" Classes="plain pill" Height="36" Padding="16,0,24,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
+              <Button AutomationProperties.Name="New playlist" Classes="plain pill" Height="36" Padding="16,0,20,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
                       Opacity="{Binding Offline, Converter={x:Static c:Converters.DimWhen}}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <c:Icon Data="{x:Static t:Icons.Plus}" Size="18" StrokeWidth="2" />
@@ -316,9 +316,9 @@
       <c:BarEdge Name="UpNextEdge" Grid.Row="0" Grid.Column="2" Width="9" HorizontalAlignment="Left" Margin="-4,0,0,0"
                  Limits="{x:Static s:BarWidths.UpNext}" OnRight="True" AutomationProperties.Name="Width of Up next" />
 
-      <!-- Player bar: 88px, full width, glass with a top hairline. -->
+      <!-- Player bar: 88px, full width, glass over the ground with a top hairline. The system blur is behind the sidebar only. -->
       <!-- Hidden until something has been queued; then the content gives up 88px for good. -->
-      <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" IsVisible="{Binding NowPlaying.ShowsBar}" />
+      <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" Background="{DynamicResource Ground}" IsVisible="{Binding NowPlaying.ShowsBar}" />
     </Grid>
 
     <!-- Setting up a new server: its two steps over the shell (step 2 is signed in, and the GPU offer opens over it). -->

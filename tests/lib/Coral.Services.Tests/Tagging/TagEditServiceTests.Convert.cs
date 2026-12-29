@@ -26,13 +26,19 @@ public partial class TagEditServiceTests
 
     private readonly List<TranscoderService> _transcoders = [];
 
+    /// <summary>Each test's own folder for what Coral makes.</summary>
+    private readonly ServerConfiguration _config = new()
+    {
+        Paths = new PathSettings { Data = Path.Combine(ApplicationConfiguration.AppData, $"convert-{Guid.NewGuid():N}") },
+    };
+
     private ConvertService Converting(TagEditService tags)
     {
-        var transcoder = new TranscoderService(new EncoderFactory(), NullLogger<TranscoderService>.Instance, Options.Create(new ServerConfiguration()), 2);
+        var transcoder = new TranscoderService(new EncoderFactory(), NullLogger<TranscoderService>.Instance, Options.Create(_config), 2);
         _transcoders.Add(transcoder);
         var delivery = new TrackDeliveryService(TestDatabase.Context, transcoder, Substitute.For<IFavoritedMappingHelper>(), new SyncJobStore());
         return new ConvertService(TestDatabase.Context, tags, delivery, transcoder, new ArtworkService(TestDatabase.Context, NullLogger<ArtworkService>.Instance),
-            NullLogger<ConvertService>.Instance);
+            Options.Create(_config), NullLogger<ConvertService>.Instance);
     }
 
     private sealed record Loose(ConvertService Convert, string Path, Guid Id);
@@ -79,11 +85,11 @@ public partial class TagEditServiceTests
         return frames;
     }
 
-    private static void NoConversionsLeft() =>
-        Assert.Empty(Directory.Exists(ApplicationConfiguration.TranscodeDirectory) ? Directory.GetFiles(ApplicationConfiguration.TranscodeDirectory, "convert-*") : []);
+    private void NoConversionsLeft() =>
+        Assert.Empty(Directory.Exists(_config.Paths.TranscodeDirectory) ? Directory.GetFiles(_config.Paths.TranscodeDirectory, "convert-*") : []);
 
     /// <summary>Makes the file and keeps its bytes. Coral's own copy is deleted, as after a send; the source never changes.</summary>
-    private static async Task<string> Converted(ConvertService convert, Guid id, string source, ConvertOptionsDto options)
+    private async Task<string> Converted(ConvertService convert, Guid id, string source, ConvertOptionsDto options)
     {
         var before = await File.ReadAllBytesAsync(source);
         var file = await convert.Make(id, options, CancellationToken.None);

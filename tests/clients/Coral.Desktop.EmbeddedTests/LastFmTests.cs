@@ -1,5 +1,6 @@
 using Coral.Api.Tests;
 using Coral.Desktop.Api;
+using Coral.Services.LastFm;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Coral.Desktop.EmbeddedTests;
@@ -35,7 +36,8 @@ public class LastFmTests(FirstStart first)
     [Fact]
     public async Task ABuildWithoutAKey_HasNoLastFm()
     {
-        await using var local = Library.NewLocal();
+        // This build can have a key, as the releases do
+        await using var local = Library.NewLocal(services: s => s.AddSingleton(new LastFmKey(null, null)));
         Assert.True((await local.Start()).Ok);
         Assert.Equal(LastFmState.Unavailable, (await Library.Api(local).LastFm()).State);
     }

@@ -23,6 +23,8 @@ public class TranscoderServiceTests : IDisposable
     private readonly string _workDirectory = Path.Combine(Path.GetTempPath(), $"coral-transcoder-tests-{Guid.NewGuid()}");
     private readonly string _flacSource = Path.Combine(AppContext.BaseDirectory, "Content",
         "Mars - Who Discovered Me - 2023 - FLAC", "01 - Mars - Gallileo (feat. Copernicus) (NASA Remix).flac");
+    /// <summary>Each test's own: a new service deletes the conversions it finds in its folder.</summary>
+    private readonly string _data = Path.Combine(ApplicationConfiguration.AppData, $"transcoder-{Guid.NewGuid():N}");
     private readonly List<TranscoderService> _services = new();
 
     public TranscoderServiceTests()
@@ -45,7 +47,6 @@ public class TranscoderServiceTests : IDisposable
             "Set CORAL_Paths__Data to a scratch directory to run transcoder tests.");
         Ffmpeg.SkipUnlessInstalled();
         Directory.CreateDirectory(ApplicationConfiguration.HLSDirectory);
-        Directory.CreateDirectory(ApplicationConfiguration.TranscodeDirectory);
     }
 
     /// <summary>For the tests with a <see cref="SleepEncoder"/>, which runs a shell script.</summary>
@@ -59,6 +60,7 @@ public class TranscoderServiceTests : IDisposable
     {
         var config = new ServerConfiguration
         {
+            Paths = new PathSettings { Data = _data },
             Transcoding = new TranscodingSettings
             {
                 AbandonedStreamSeconds = abandonedStreamSeconds,

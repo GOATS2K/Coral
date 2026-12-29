@@ -8,7 +8,7 @@
              x:DataType="vm:PlaylistsPageViewModel">
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Playlists" Margin="0,0,0,24" />
-    <!-- Favourites / Recently played / Tracks / Mixes: 80px tiles, 16 apart. Tracks and Mixes only with the rail: the sidebar has their rows. -->
+    <!-- Favourites / Recently played: 80px tiles, 16 apart. The sidebar and the rail have Tracks and Mixes. -->
     <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,32">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
@@ -16,12 +16,7 @@
       <!-- On the container: the grid gives a shown one a place, also when the tile in it is hidden. -->
       <ItemsControl.Styles>
         <Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:LibraryCard">
-          <Setter Property="IsVisible">
-            <MultiBinding Converter="{x:Static BoolConverters.Or}">
-              <Binding Path="!SidebarRow" />
-              <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).RailShown" FallbackValue="False" />
-            </MultiBinding>
-          </Setter>
+          <Setter Property="IsVisible" Value="{Binding !SidebarRow}" />
         </Style>
       </ItemsControl.Styles>
       <ItemsControl.ItemTemplate>

@@ -46,7 +46,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Breakpoints
 
 - **Desktop (≥1024):** the layout above. The sidebar has an edge to drag, and from 1100 Up next has one too.
-- **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and on web the player bar drops volume. The Search page shows its own search field.
+- **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and the player bar drops volume: it moves to the Play on menu. The Search page shows its own search field.
 - **Narrow (<768):** the iOS layout: a floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
 
 ### Page frame
@@ -960,9 +960,9 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Rows: 44px, padding 0 12, r8, gap 12. A 22px kind glyph (browser, computer, phone, tablet) in the secondary colour, and the name 15/20 in the text colour.
   - Order: this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Web and desktop have no platform output picker, so nothing follows.
   - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour.
-  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it: its player bar has the slider at every width. If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
+  - Volume row: only where the player bar has no volume slider (below 1024), so there is always one slider. The desktop app on "Use this computer" has no Play on, so its player bar keeps the slider at every width. If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
   - Offline devices and remote-only devices (`canPlay` false) are not listed. There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
-  - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024 on web) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
+  - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
   - Connecting: clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
   - A failed transfer closes the menu before its banner shows.
 - **Narrow (<768, web):** Play on opens as a bottom sheet, as on iOS. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
@@ -1086,7 +1086,7 @@ From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it
 - **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
 - **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.
 - **Search:** the rail's Search item opens the Search page with its own field focused. The field has the sidebar field's look, 8 below the top bar and 24 above the pills. Down in the empty field goes to the first recent search.
-- **Player bar:** the same controls as in a wide window, with the 96px volume slider, in left and right groups of at least 268. Under 848 wide the groups are 252, the right group has no gaps, and the playback buttons are 12 apart. While another device plays, the Play on pill shows only its glyph.
+- **Player bar:** the same controls as in a wide window, without the volume, which is in the Play on menu, in left and right groups of at least 268. Under 848 wide the groups are 252, the right group has no gaps, and the playback buttons are 12 apart. The Play on pill shows the device's name, and is at most 180 wide.
 - **Page headers** (album, playlist, artist, Queue): 180px art, 24 to the text, title 34/41.
 - **Up next** lies over the content at the right with the panel shadow. The cards keep their columns.
 

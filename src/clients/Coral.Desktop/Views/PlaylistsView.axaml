@@ -13,16 +13,21 @@
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:LibraryCard">
-          <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,16" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                  Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
-          <Button.IsVisible>
+      <!-- On the container: the grid gives a shown one a place, also when the tile in it is hidden. -->
+      <ItemsControl.Styles>
+        <Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:LibraryCard">
+          <Setter Property="IsVisible">
             <MultiBinding Converter="{x:Static BoolConverters.Or}">
               <Binding Path="!SidebarRow" />
               <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).RailShown" FallbackValue="False" />
             </MultiBinding>
-          </Button.IsVisible>
+          </Setter>
+        </Style>
+      </ItemsControl.Styles>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:LibraryCard">
+          <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,16" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
           <!-- The Pill fill with the glass pill edge. -->
           <Border Height="80" CornerRadius="12" Background="{DynamicResource Pill}" BoxShadow="{DynamicResource PillEdge}" Padding="16,0">
             <DockPanel>

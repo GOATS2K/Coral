@@ -15,6 +15,8 @@ namespace Coral.Desktop.ViewModels;
 public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick = null)
 {
     public bool Destructive { get; init; }
+    /// <summary>The icon is filled: the heart of a favourite.</summary>
+    public bool Filled { get; init; }
     public bool IsSeparator { get; init; }
     public IReadOnlyList<MenuEntry>? Children { get; init; }
     public IReadOnlyList<Uri>? Mosaic { get; init; }
@@ -149,7 +151,7 @@ public sealed partial class ShellViewModel
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
         menu.Add(ConvertEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t])));
-        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()) { Filled = fav });
         menu.Add(MenuEntry.Separator);
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
@@ -167,6 +169,7 @@ public sealed partial class ShellViewModel
         if (EditTagsEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t]), null, AlbumArt(t.Album.Id, "Original")) is { } edit) menu.Add(edit);
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseTrack(t).Forget()));
         if (MixesEntry(t) is { } mixes) menu.Add(mixes);
+        menu.Add(MenuEntry.Separator);
         menu.Add(RecommendEntry(t));
         if (inQueue)
         {
@@ -198,7 +201,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
         if (TracklistEntry(t) is { } tracklist) menu.Add(tracklist);
-        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()) { Filled = fav });
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
         menu.Add(RecommendEntry(t));
@@ -263,7 +266,7 @@ public sealed partial class ShellViewModel
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             ConvertEntry(async () => SortedAlbumTracks(await Api!.Album(a.Id))),
-            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()),
+            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()) { Filled = fav },
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
         // Artist and no separator (each track's own artist is in its track menu).
@@ -290,7 +293,7 @@ public sealed partial class ShellViewModel
             new("Play next", Icons.PlayNext, () => QueueArtist(a.Id, next: true).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueueArtist(a.Id, next: false).Forget()),
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
-            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Artist, a.Id, !fav).Forget()),
+            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Artist, a.Id, !fav).Forget()) { Filled = fav },
             ..(IsAdmin && !Offline ? [MenuEntry.Separator, MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
         ];
     }

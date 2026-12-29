@@ -129,7 +129,7 @@
       </StackPanel>
     </Grid>
 
-    <StackPanel IsVisible="{Binding ShowAlbums}">
+    <StackPanel Margin="0,0,0,16" IsVisible="{Binding ShowAlbums}">
       <DockPanel Margin="0,0,0,16">
         <Button DockPanel.Dock="Right" Classes="plain seeAll" IsVisible="{Binding MoreAlbums}"
                 Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Albums}">See all</Button>

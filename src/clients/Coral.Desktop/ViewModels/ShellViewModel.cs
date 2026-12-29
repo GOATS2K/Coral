@@ -612,7 +612,7 @@ public sealed partial class ShellViewModel : ObservableObject
         CurrentPage = page;
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
-        Lighting?.SetPage(page.LightingCover);
+        Lighting?.SetPage(page.LightingCover, page.HasWash);
         // The field shows the page's text again on the way back to Search, and is empty elsewhere.
         var text = page is SearchPageViewModel { Query: var query } ? query : "";
         if (SearchText != text)

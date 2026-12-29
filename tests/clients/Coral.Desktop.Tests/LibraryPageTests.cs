@@ -1,4 +1,3 @@
-using System.Globalization;
 using Coral.Desktop.Api;
 using Coral.Desktop.ViewModels;
 using NSubstitute;
@@ -18,7 +17,6 @@ public class LibraryPageTests
     [Fact]
     public void RecentlyPlayedGroupsByDayWeekAndMonth()
     {
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-GB");
         var now = new DateTime(2026, 12, 4, 15, 0, 0); // a Friday
         Assert.Equal("Today", RecentlyPlayedPageViewModel.Group(now.AddHours(-3), now));
         Assert.Equal("Yesterday", RecentlyPlayedPageViewModel.Group(new DateTime(2026, 12, 3, 23, 0, 0), now));

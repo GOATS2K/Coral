@@ -372,7 +372,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             : DetailsLine(a, fullMonth);
 
     private static string ReleaseDateText(AlbumDto a, bool fullMonth) =>
-        ReleaseDate.Of(a)?.Text(System.Globalization.CultureInfo.CurrentCulture, fullMonth) ?? "";
+        ReleaseDate.Of(a)?.Text(ReleaseDate.SystemCulture, fullMonth) ?? "";
 
     private void DetailsChanged()
     {

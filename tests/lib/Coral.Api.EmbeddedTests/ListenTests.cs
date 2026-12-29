@@ -46,8 +46,8 @@ public class ListenTests
     [Fact]
     public async Task Network_GivesNoConnectionOnOtherIPv6Addresses()
     {
-        // Only IPv4 and ::1 listen, so a phone that tried a global IPv6 address goes on to IPv4. The system refuses the
-        // connection, or gives no answer (Tailscale on Windows). A machine without IPv6 has nothing to check.
+        // Only IPv4 and ::1 listen. A connection to another IPv6 address of this computer is refused by the system,
+        // so a phone that tried a global IPv6 address goes on to IPv4. A machine without IPv6 has nothing to check.
         var port = FreePort();
         await using var server = await StandaloneServer.Start(TestFolders.New("listen-ipv6"), Listen("Network", port));
         await StartLines(server);
@@ -61,9 +61,8 @@ public class ListenTests
         foreach (var address in ipv6)
         {
             using var client = new TcpClient(AddressFamily.InterNetworkV6);
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            var error = await Record.ExceptionAsync(() => client.ConnectAsync(address, port, limit.Token).AsTask());
-            Assert.True(error is OperationCanceledException or SocketException { SocketErrorCode: SocketError.ConnectionRefused }, $"{address}: {error?.Message ?? "connected"}");
+            var error = await Assert.ThrowsAsync<SocketException>(() => client.ConnectAsync(address, port));
+            Assert.Equal(SocketError.ConnectionRefused, error.SocketErrorCode);
         }
 
         if (Socket.OSSupportsIPv6 && ipv6.Count > 0)

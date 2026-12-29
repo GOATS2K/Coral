@@ -109,21 +109,22 @@ public class ZoomViewTests
     [AvaloniaFact]
     public async Task TheKeysZoomAlsoWhileTyping()
     {
+        var command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
         var (ui, window) = await Open(1440, 900);
         try
         {
-            window.KeyPressQwerty(PhysicalKey.Equal, RawInputModifiers.Control);
+            window.KeyPressQwerty(PhysicalKey.Equal, command);
             Pump();
             Assert.Equal(1.1, ui.Shell.ShownZoom);
-            window.KeyPressQwerty(PhysicalKey.NumPadAdd, RawInputModifiers.Control);
+            window.KeyPressQwerty(PhysicalKey.NumPadAdd, command);
             Pump();
             Assert.Equal(1.25, ui.Shell.ShownZoom);
             window.FindControl<TextBox>("Search")!.Focus();
-            window.KeyPressQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+            window.KeyPressQwerty(PhysicalKey.Minus, command);
             Pump();
             Assert.Equal(1.1, ui.Shell.ShownZoom);
             Assert.Equal("", ui.Shell.SearchText ?? "");
-            window.KeyPressQwerty(PhysicalKey.Digit0, RawInputModifiers.Control);
+            window.KeyPressQwerty(PhysicalKey.Digit0, command);
             Pump();
             Assert.Equal(1, ui.Shell.ShownZoom);
             Assert.Equal("100 %", ui.Shell.Toast?.Text);

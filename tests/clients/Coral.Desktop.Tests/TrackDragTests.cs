@@ -144,9 +144,10 @@ public class TrackDragTests : IDisposable
     public async Task PickedRowsAllGoInListOrderAndAPlainClickStillClearsThePick()
     {
         using var ui = await Open();
-        ui.Click(ui.Row("Track 2"), RawInputModifiers.Control);
+        var pick = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        ui.Click(ui.Row("Track 2"), pick);
         await Pump(() => false, 50); // the focus scrolls the page
-        ui.Click(ui.Row("Track 1"), RawInputModifiers.Control);
+        ui.Click(ui.Row("Track 1"), pick);
         await Pump(() => false, 50);
         Assert.Equal(2, ui.Shell.PickedRows.Count);
         ui.Press(ui.Row("Track 2"), 200);

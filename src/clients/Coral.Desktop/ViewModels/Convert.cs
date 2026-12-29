@@ -344,7 +344,7 @@ public sealed partial class ShellViewModel
             if (stop.IsCancellationRequested || Toast is not null && Toast != shown) return;
             ShowToast(shown = new ToastViewModel(null, $"Converting · {done} of {job.Names.Count}", null)
             {
-                Icon = Icons.Convert, Sticky = true, Progress = (double)done / job.Names.Count, Pill = "Cancel", PillAction = stop.Cancel, QuietPill = true,
+                Icon = Icons.Convert, Sticky = true, Progress = (double)done / job.Names.Count, Pill = "Cancel", PillAction = stop.Cancel,
             });
         });
         var result = await _converter.Run(job, Progress, stop.Token);
@@ -358,7 +358,7 @@ public sealed partial class ShellViewModel
         else
             ShowToast(new ToastViewModel(null, result.Stopped ? $"Stopped. {text}" : result.Skipped > 0 ? $"{text} {result.Skipped:N0} skipped." : text, null)
             {
-                Icon = Icons.Convert, Pill = open is null ? null : "Open folder", PillAction = open, QuietPill = true,
+                Icon = Icons.Convert, Pill = open is null ? null : "Open folder", PillAction = open,
             });
         if (job.Preset.OpenFolder && !result.Stopped) open?.Invoke();
     }

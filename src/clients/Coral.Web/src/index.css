@@ -510,15 +510,18 @@ i.split .yr { flex: none; white-space: pre; }
 .hero .by.link { text-align: left; font: inherit; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--text); }
 .hero .by.link:hover { text-decoration: underline; }
 .toast-lane { position: fixed; left: 0; right: 0; bottom: calc(var(--player-h) + 20px); z-index: 30; display: flex; justify-content: center; pointer-events: none; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px 0 8px; border-radius: 12px;
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; border-radius: 12px;
   background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }
-.toast:has(> .undo) { padding-right: 4px; }
+/* Light: the menu surface, so the button's accent text reads over any cover. */
+:root[data-theme='light'] .toast { background: var(--menu-bg); }
+.toast:has(> .toast-art) { padding-left: 8px; }
+.toast:has(> button) { padding-right: 4px; }
 .toast .toast-art { width: 30px; height: 30px; border-radius: 4px; object-fit: cover; flex: none; }
 .toast b { font-size: 15px; font-weight: 600; white-space: nowrap; }
 /* A line too long for the window (a long track title) ends in "…". */
 .toast:not(.banner) { max-width: calc(100% - 24px); }
 .toast:not(.banner) > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.toast .undo { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--accent-text); }
+.toast > button { flex: none; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--accent-text); }
 dialog.chooser { margin: auto; width: 400px; max-width: calc(100vw - 32px); padding: 0; border: 0; border-radius: 16px; color: var(--text);
   background: var(--dialog-bg); box-shadow: var(--menu-hairline), var(--shadow-4); }
 dialog.chooser::backdrop { background: var(--scrim); }
@@ -876,15 +879,13 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .toast .saving .bar, .te-progress .bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .toast .saving .bar span, .te-progress .bar span { display: block; height: 100%; background: var(--coral); border-radius: 2px; transition: width .3s; }
 .te-progress { font-size: 13px; line-height: 18px; color: var(--secondary); }
-.toast.banner { height: auto; padding: 12px 16px; border-radius: 12px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
-.toast.banner:has(> .toast-action) { padding-right: 12px; }
-.toast.banner .toast-icon { display: flex; color: var(--secondary); }
+.toast.banner { height: auto; padding-top: 12px; padding-bottom: 12px; border-radius: 12px; max-width: min(520px, calc(100% - 24px)); min-width: 0; }
+.toast .toast-icon { display: flex; color: var(--secondary); }
 .toast.banner .lines { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; flex: 1; }
 .toast.banner .lines b { line-height: 20px; }
 .toast.banner .lines b.wrap { white-space: normal; max-height: 40px; overflow: hidden; }
 .toast.banner .lines b.wrap .ttl { font: inherit; color: inherit; display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast.banner .lines span { font-size: 13px; line-height: 18px; color: var(--secondary); }
-.toast .toast-action { height: 32px; padding: 0 16px; margin-left: 8px; border-radius: 16px; font-size: 13px; font-weight: 600; background: var(--accent); color: var(--accent-ink); flex: none; }
 .playon-pill { height: 32px; padding: 0 12px 0 12px; border-radius: 16px; display: flex; align-items: center; gap: 8px; background: var(--pill);
   color: var(--accent-text); font-size: 13px; font-weight: 600; max-width: 180px; flex: none; }
 .playon-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

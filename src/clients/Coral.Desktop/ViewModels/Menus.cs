@@ -67,10 +67,11 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string Tail { get; init; } = "";
     public string Line => Text + Tail;
     public bool HasDetail => Detail is not null;
-    /// <summary>Play on banners: an accent pill ("Play here") and its action.</summary>
+    /// <summary>The button when it isn't Undo ("Play here", "Show log"), and its action.</summary>
     public string? Pill { get; init; }
     public Action? PillAction { get; init; }
     public bool HasPill => Pill is not null;
+    public bool HasAction => HasUndo || HasPill;
     /// <summary>Stays until acted on or taken away ("went offline"). Other toasts go by themselves (<see cref="ShellViewModel.Lifetime"/>).</summary>
     public bool Sticky { get; init; }
     /// <summary>
@@ -78,13 +79,11 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     /// hub takes those away (<see cref="ShellViewModel.DismissBanner"/>).
     /// </summary>
     public bool UntilMusicPlays { get; init; }
-    /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
+    /// <summary>The can't-play banner: the button opens the Play on menu, and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
     /// <summary>A bar under the text, from 0 to 1 (a save that runs), or null.</summary>
     public double? Progress { get; init; }
     public bool HasProgress => Progress is not null;
-    /// <summary>The pill in the Pill fill: it opens a menu, or it is "Show log".</summary>
-    public bool QuietPill { get => field || OpensMenu; init; }
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>
@@ -658,7 +657,7 @@ public sealed partial class ShellViewModel
     /// read, else 2.5.
     /// </summary>
     internal static TimeSpan Lifetime(ToastViewModel toast) =>
-        TimeSpan.FromSeconds(toast.HasUndo || toast.HasPill || toast.HasDetail ? 4 : 2.5);
+        TimeSpan.FromSeconds(toast.HasAction || toast.HasDetail ? 4 : 2.5);
 
     /// <summary>A Play on banner as a toast (two lines, the device glyph).</summary>
     public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>

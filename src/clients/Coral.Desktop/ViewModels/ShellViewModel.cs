@@ -685,6 +685,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _tablet;
 
+    partial void OnTabletChanged(bool value) => PlaceVolume();
+    partial void OnOnThisComputerChanged(bool value) => PlaceVolume();
+
+    /// <summary>The tablet layout has the volume in the Play on menu. The library on this computer has no such menu.</summary>
+    private void PlaceVolume() => PlayOn.BarHasVolume = !Tablet || OnThisComputer;
+
     /// <summary>The icon rail shows: the tablet layout, or the sidebar pulled in. Set by the main window.</summary>
     [ObservableProperty] private bool _railShown;
 

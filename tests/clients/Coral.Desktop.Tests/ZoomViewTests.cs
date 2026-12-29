@@ -358,6 +358,7 @@ public class ZoomViewTests
         prefs.Save(new Preferences(Zoom: 1.5));
         var ui = await ViewShell.Create(engine: engine, name: "zoom-view", preferences: prefs);
         var window = ui.Window();
+        window.Width = 1800; // 1200 at this zoom: wide enough for the slider in the player bar
         try
         {
             ui.Shell.Play([Make.Track("Need U", seconds: 200)], 0, null);

@@ -183,10 +183,10 @@
     </Setter>
     <Setter Property="Opacity" Value="1" />
   </Style>
-  <!-- Tablet rail items: 60×56, r12, the 22px icon over a 10/600 label, gap 2; active as the nav rows. -->
+  <!-- Rail items: 60×48, r12, the 22px icon over a 10/600 label, gap 2; active as the nav rows. In a low rail 40 tall with no label. -->
   <Style Selector="Button.rail">
     <Setter Property="Width" Value="60" />
-    <Setter Property="Height" Value="56" />
+    <Setter Property="Height" Value="48" />
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="FontSize" Value="10" />
@@ -235,8 +235,36 @@
   <Style Selector="Button.pl.noDrop, ItemsControl.noDrop Button.pl">
     <Setter Property="Opacity" Value="0.4" />
   </Style>
-  <Style Selector="Button.rail.open">
-    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  <!-- The rail's pinned rows: only their pictures. The tooltip has the name. -->
+  <Style Selector="Button.plain.pl.railTile">
+    <Setter Property="Width" Value="60" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.rail.account">
+    <Setter Property="Height" Value="44" />
+  </Style>
+  <Style Selector="Border#Rail Button">
+    <Setter Property="ToolTip.Placement" Value="Right" />
+    <Setter Property="ToolTip.HorizontalOffset"
+            Value="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=16}" />
+    <Setter Property="ToolTip.VerticalOffset" Value="0" />
+  </Style>
+  <Style Selector="Border#Rail:not(.low) StackPanel > Button.rail">
+    <Setter Property="ToolTip.ServiceEnabled" Value="False" />
+  </Style>
+  <Style Selector="Border#Rail.low StackPanel > Button.rail">
+    <Setter Property="Height" Value="40" />
+  </Style>
+  <Style Selector="Border#Rail.low StackPanel.railItem > TextBlock">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollViewer.railItems, Border#Rail.lowest ScrollViewer.railList">
+    <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ScrollViewer.railList, Border#Rail.lowest ScrollViewer.railItems">
+    <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
   </Style>
 
   <!-- 52px track rows; hover shows ▶ in the number column. -->

@@ -139,18 +139,32 @@ i.split .yr { flex: none; white-space: pre; }
 .account { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 4px 0 8px; margin-top: 8px; font-size: 13px; font-weight: 600; }
 .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--avatar-ink); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
 
-/* Tablet rail */
-.rail { display: none; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px; background: var(--sidebar); box-shadow: inset -1px 0 0 var(--hairline); }
-.rail > img { width: 36px; height: 36px; margin: 4px 0 16px; }
-.rail a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 60px; height: 56px; border-radius: 12px; font-size: 10px; font-weight: 600; }
+/* The rail: the narrow sidebar. The same items in the same order, and the list of playlists scrolls. */
+.rail { display: none; position: relative; z-index: 11; container: rail / size; flex-direction: column; align-items: center; padding: 16px 8px; background: var(--sidebar); box-shadow: inset -1px 0 0 var(--hairline); }
+.rail > img { width: 36px; height: 36px; margin: 4px 0 16px; flex: none; }
+.rail a { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 60px; border-radius: 12px; flex: none; }
 .rail a:hover { text-decoration: none; background: var(--row-hover); }
-.rail a[aria-current='page'] { background: var(--tile); color: var(--brand-text); }
-.rail .avatar { margin-top: auto; }
-.rail a.open { background: var(--row-hover); }
-/* The rail's playlists while tracks are dragged: beside the rail, the first row level with the Playlists item. */
-.rail-list { position: absolute; z-index: 13; left: 84px; top: 248px; max-height: calc(100% - 256px); width: 232px; padding: 8px; border-radius: 12px; overflow-y: auto; scrollbar-width: none;
-  display: flex; flex-direction: column; gap: 2px; background: var(--dialog-bg); box-shadow: var(--menu-shadow); }
-.rail .rail-list a { flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; height: 44px; border-radius: 8px; font-size: 13px; font-weight: 400; color: var(--text); }
+.rail a[aria-current='page'] { background: var(--tile); }
+/* Inside the item: the scrolling list would cut it off. */
+.rail a:focus-visible { outline-offset: -2px; }
+.rail-items { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rail-nav, .rail-list { display: flex; flex-direction: column; gap: 2px; }
+.rail-nav { flex: none; }
+.rail-nav a { gap: 2px; height: 48px; font-size: 10px; font-weight: 600; }
+.rail-nav a[aria-current='page'] { color: var(--brand-text); }
+.rail .side-sep { margin: 8px 12px; }
+.rail-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rail .pl { height: 44px; padding: 0; }
+/* Out of sight, still the item's name for screen readers. The tip beside the rail shows it. */
+.rail .pl .ell { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rail .rail-account { height: 44px; margin-top: 8px; }
+.rail > .tip { left: calc(100% + 8px); bottom: auto; transform: translateY(-50%); }
+/* A rail under 660 high: the names go. Under 560 it all scrolls as one. The query leaves out the padding (32). */
+@container rail (max-height: 627px) {
+  .rail-nav a { height: 40px; }
+  .rail-nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container rail (max-height: 527px) { .rail-list { flex: none; overflow: visible; } }
 /* What is in the hand. It is out of sight: the browser takes its picture. The padding keeps it clear of the pointer. */
 .drag-image { position: fixed; top: 0; left: -1000px; padding: 12px 0 0 12px; }
 .drag-chip { display: flex; align-items: center; gap: 12px; height: 44px; max-width: 280px; padding: 0 16px 0 8px; border-radius: 12px;
@@ -386,8 +400,8 @@ i.split .yr { flex: none; white-space: pre; }
 .lib-tile b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
 .lib-tile i { display: block; font-style: normal; font-size: 13px; color: var(--secondary); }
 .lib-tile .chev { margin-left: auto; color: var(--secondary); }
-/* With the wide sidebar Tracks is a sidebar row, so its card goes. */
-@media (min-width: 1024px) { .app:not([data-rail]) .lib-tile.narrow-tile { display: none; } }
+/* The sidebar and the rail have Tracks and Mixes, so their cards are for phones. */
+@media (min-width: 768px) { .lib-tile.narrow-tile { display: none; } }
 
 /* MARK: states */
 .status { padding: 24px 0; color: var(--secondary); font-size: 15px; }
@@ -1457,11 +1471,6 @@ button.tl-maybe:hover { background: var(--tile); box-shadow: inset 0 0 0 1px var
 .edge:hover::after { opacity: .5; transition-delay: .15s; }
 .edge:active::after, .edge:focus-visible::after { opacity: 1; transition-delay: 0s; }
 body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
-.rail a.avatar {
-  width: 28px; height: 28px; margin-bottom: 8px; border-radius: 50%;
-  font-size: 13px; font-weight: 700; color: var(--avatar-ink); background: var(--brand);
-}
-.rail a.avatar:hover { box-shadow: 0 0 0 3px var(--row-hover); }
 /* While an edge is dragged, cards outside the window, buttons that only show on hover and blur are left out: a long
    page follows the mouse. */
 .cards > * { contain-intrinsic-size: auto 230px; }

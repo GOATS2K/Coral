@@ -132,7 +132,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.True(ui.Shown("Rail"));
         Assert.False(ui.Shown("Sidebar"));
         Assert.False(ui.Shell.Tablet);
-        Assert.Equal(new Widths(76, 1204, 0), ui.Widths);
+        Assert.Equal(new Widths(MainWindow.RailWidth, 1280 - MainWindow.RailWidth, 0), ui.Widths);
         ui.Drag(ui.SidebarEdge, 160);
         Assert.True(ui.Shown("Sidebar"));
         Assert.Equal(236, ui.Widths.Sidebar);
@@ -182,7 +182,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         for (var i = 0; i < 4; i++) ui.Press(ui.SidebarEdge, PhysicalKey.ArrowLeft);
         Assert.Equal(200, ui.Widths.Sidebar);
         ui.Press(ui.SidebarEdge, PhysicalKey.ArrowLeft);
-        Assert.Equal(76, ui.Widths.Sidebar);
+        Assert.Equal(MainWindow.RailWidth, ui.Widths.Sidebar);
         ui.Press(ui.SidebarEdge, PhysicalKey.ArrowRight);
         Assert.Equal(200, ui.Widths.Sidebar);
         ui.Press(ui.UpNextEdge, PhysicalKey.ArrowLeft);
@@ -222,7 +222,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.False(ui.SidebarEdge.IsVisible);
         Assert.False(ui.UpNextEdge.IsVisible);
         // The tablet layout: Up next lies over the content.
-        Assert.Equal(new Widths(76, 924, 360), ui.Widths);
+        Assert.Equal(new Widths(MainWindow.RailWidth, 1000 - MainWindow.RailWidth, 360), ui.Widths);
         ui.Resize(1500);
         Assert.Equal(new Widths(420, 520, 560), ui.Widths);
     }

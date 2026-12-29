@@ -71,7 +71,11 @@ public class TabletLayoutTests
         Assert.Equal(tablet, ui.Shell.Tablet);
         Assert.Equal(tablet, Shown(ui, "Rail"));
         Assert.Equal(!tablet, Shown(ui, "Sidebar"));
-        Assert.Equal(tablet ? 76 : 240, ui.Find<Avalonia.Controls.Grid>("Frame").ColumnDefinitions[0].ActualWidth, 1);
+        Assert.Equal(tablet ? MainWindow.RailWidth : 240, ui.Find<Avalonia.Controls.Grid>("Frame").ColumnDefinitions[0].ActualWidth, 1);
+        if (!tablet) return;
+        // The initial circle is under the logo and the items, also in the wider rail of macOS.
+        var panel = ui.Find<DockPanel>("RailPanel");
+        Assert.Equal(panel.Bounds.Width / 2, ui.Find<Button>("RailAccount").Bounds.Center.X, 1.0);
     }
 
     [AvaloniaFact]

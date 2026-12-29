@@ -313,14 +313,21 @@ public partial class MainWindow : Window
         return new BarRoom(bar(shown), bar(shown) + content - Services.BarWidths.ContentMin);
     }
 
-    /// <summary>The widths of the sidebar and Up next. In the tablet layout: the rail's 76 and 360, with no edges.</summary>
+    /// <summary>
+    /// The rail's width as drawn. macOS keeps 88 real pixels of room for the traffic lights, which end at 70.
+    /// </summary>
+    internal static double RailWidth =>
+        Chrome.Mac ? Math.Max(Services.BarWidths.Sidebar.Narrow!.Value, 88 / Zoom.Shared.Value) : Services.BarWidths.Sidebar.Narrow!.Value;
+
+    /// <summary>The widths of the sidebar and Up next. In the tablet layout: the rail and 360, with no edges.</summary>
     private void ApplyBars()
     {
         if (Shell is not { } shell || ClientSize.Width <= 0) return;
         var narrow = Services.BarWidths.Sidebar.Narrow!.Value;
         var shown = shell.Tablet ? new Services.ShownBars(narrow, Services.BarWidths.UpNext.Normal) : ShownBars(shell);
-        ShowRail(shell, shown.Sidebar == narrow);
-        Frame.ColumnDefinitions[0].Width = new GridLength(shown.Sidebar);
+        var rail = shown.Sidebar == narrow;
+        ShowRail(shell, rail);
+        Frame.ColumnDefinitions[0].Width = new GridLength(rail ? RailWidth : shown.Sidebar);
         UpNextHost.Width = shown.UpNext;
         SidebarEdge.IsVisible = !shell.Tablet;
         UpNextEdge.IsVisible = shell.NowPlayingOpen && LayoutWidth >= Services.BarWidths.UpNextMovesFrom;
@@ -533,6 +540,7 @@ public partial class MainWindow : Window
             ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.PreferSystemChrome;
             ExtendClientAreaTitleBarHeightHint = 52;
             TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+            Services.MacApp.UseSidebarBlur(this);
             SidebarPanel.Margin = new Thickness(12, 52, 12, 16);
             RailPanel.Margin = new Thickness(8, 52, 8, 16);
         }

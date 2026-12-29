@@ -29,6 +29,7 @@ internal readonly partial record struct ObjCObject(IntPtr Handle)
     // MARK: Messages whose answer doesn't matter
 
     public void Call(string message) => Send(Handle, sel_registerName(message));
+    public void Call(string message, int argument) => SendInteger(Handle, sel_registerName(message), argument);
     public void Call(string message, ObjCObject argument) => SendObject(Handle, sel_registerName(message), argument.Handle);
     public void Call(string message, bool argument) => SendBool(Handle, sel_registerName(message), argument);
     public void Call(string message, ObjCObject first, ObjCObject second) => SendObjects(Handle, sel_registerName(message), first.Handle, second.Handle);

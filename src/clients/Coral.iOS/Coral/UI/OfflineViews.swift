@@ -143,12 +143,13 @@ struct QueueNoticeView: View {
                 Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
                     .frame(maxWidth: n.wide ? nil : 220, alignment: .leading)
                     .fixedSize(horizontal: n.wide, vertical: true)
-                if n.undo != nil || n.undoPlaylist != nil || n.undoRecommend != nil {
+                if n.undo != nil || n.undoPlaylist != nil || n.undoRecommend != nil || n.tracklist != nil {
                     (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
-                    Button("Undo") {
+                    Button(n.tracklist?.title ?? "Undo") {
                         if let undo = n.undo { player.removeItem(undo) }
                         if let add = n.undoPlaylist { Task { await app.playlists.undoAdd(add) } }
                         if let r = n.undoRecommend { app.recommendations.undo(r, player: player) }
+                        if let t = n.tracklist { app.tracklists.run(t) }
                         withAnimation(Theme.ease) { app.nav.queueNotice = nil }
                     }
                     .font(.subheadline).foregroundStyle(accent.litText)

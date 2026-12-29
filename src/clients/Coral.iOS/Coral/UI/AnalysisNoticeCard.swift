@@ -34,18 +34,20 @@ struct AnalysisNoticeCard: View {
     }
 }
 
-/// A 22pt ring with a 2.5pt line: the analysed part in the text colour over the track token.
-private struct AnalysisRing: View {
+/// A 22pt ring with a 2.5pt line: the part that is done in the text colour over the track token.
+struct AnalysisRing: View {
     let fraction: Double
+    /// 1, or how much larger the text beside it is.
+    var scale: CGFloat = 1
     var body: some View {
         ZStack {
-            Circle().stroke(Theme.track, lineWidth: 2.5)
+            Circle().stroke(Theme.track, lineWidth: 2.5 * scale)
             Circle().trim(from: 0, to: min(1, max(0, fraction)))
-                .stroke(Theme.fg, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .stroke(Theme.fg, style: StrokeStyle(lineWidth: 2.5 * scale, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
-        .frame(width: 19.5, height: 19.5)
-        .frame(width: 22, height: 22)
+        .frame(width: 19.5 * scale, height: 19.5 * scale)
+        .frame(width: 22 * scale, height: 22 * scale)
         .accessibilityHidden(true)
     }
 }

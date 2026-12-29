@@ -49,6 +49,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             case nameof(Player.Repeat):
                 OnPropertyChanged(nameof(RepeatOn));
                 OnPropertyChanged(nameof(RepeatOne));
+                OnPropertyChanged(nameof(UpNextEmpty));
                 break;
             case nameof(Player.Autoplay):
                 OnPropertyChanged(nameof(Autoplay));
@@ -305,8 +306,12 @@ public sealed partial class NowPlayingViewModel : ObservableObject
 
     /// <summary>Nothing queued after this track. With autoplay on, More like this carries on.</summary>
     public bool NoUpNext => HasTrack && !HasUpNext;
-    /// <summary>One line under the header; More like this follows.</summary>
-    public string UpNextEmpty => "Nothing up next.";
+    /// <summary>
+    /// One line under the header. More like this plays only with repeat off, and goes on from the last track the user queued.
+    /// </summary>
+    public string UpNextEmpty => Autoplay && !RepeatOn && Player.Queue.LastOrDefault(q => !q.Auto) is { } last
+        ? $"The queue is empty, playing more like {last.Track.Title}."
+        : "The queue is empty.";
 
     /// <summary>The recommendations came back empty: the track hasn't been analysed.</summary>
     public bool NoMoreLikeThis => HasTrack && !HasMoreLikeThis && Player.RecommendationsLoaded;
@@ -354,6 +359,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(HasUpNext));
         OnPropertyChanged(nameof(NoUpNext));
+        OnPropertyChanged(nameof(UpNextEmpty));
         OnPropertyChanged(nameof(AfterMix));
         RefreshRecommendations();
     }

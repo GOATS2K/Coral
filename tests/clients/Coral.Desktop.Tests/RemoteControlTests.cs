@@ -502,6 +502,38 @@ public class RemoteControlTests
         }
     }
 
+    /// <summary>The server and the device that played were both replaced: the server knows nothing, and the device is paused.</summary>
+    [AvaloniaFact]
+    public void MusicThatStoppedWithTheServerCarriesOnWhereItPlayed()
+    {
+        var s = PhonePlaying();
+        var wait = RemoteControl.LostFor;
+        RemoteControl.LostFor = TimeSpan.FromMilliseconds(1);
+        try
+        {
+            s.Hub.Events!.Disconnected(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Can’t reach your Coral server", Assert.Single(s.Banners).Title);
+
+            s.Hub.Snapshot = Snapshot(Devices(), null);
+            s.Hub.Events.Reconnected();
+            Until(() => s.Hub.Transfers.Count == 1);
+            Assert.Equal(Phone, s.Hub.Transfers[0].Device);
+            s.Hub.Events.StateChanged(State(1, Phone, null, playing: false));
+            Until(() => s.Hub.Commands.Count == 3);
+            Assert.Equal([PlaybackCommandKind.SetShuffle, PlaybackCommandKind.PlayTracks, PlaybackCommandKind.Seek], s.Hub.Commands.Select(c => c.Kind));
+            Assert.Equal(s.Items.Select(i => i.Track.Id), s.Hub.Commands[1].TrackIds);
+            Assert.Equal(1, s.Hub.Commands[1].StartIndex);
+            Assert.InRange(s.Hub.Commands[2].PositionMs!.Value, 30_000, 40_000);
+            Assert.DoesNotContain(s.Engine!.Calls, c => c.StartsWith("replace")); // nothing started here
+        }
+        finally
+        {
+            RemoteControl.LostFor = wait;
+            Done(s);
+        }
+    }
+
     /// <summary>
     /// A click on a real Play on menu row sends the transfer. Button raises Click before running its
     /// Command, and the menu used to close on Click, which dropped the pick. Clicks "This computer" while the phone plays.

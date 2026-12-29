@@ -405,7 +405,7 @@ A right column on mouse layouts, 360px until its edge is dragged (see Bar widths
   - 10 rows, then the "Show more" link (+10, up to 90). It is the playlist page's Show more.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
 - **Empty lines** (15/20 secondary, padding 4 12, at the rows' left edge):
-  - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
+  - Nothing queued after the current track: "The queue is empty." With autoplay on and repeat off: "The queue is empty, playing more like {title}.", with the title of the last track in the queue. When the queue has no track, no title. A long title wraps. Now playing and the Queue page show the same line.
   - No analysis for the track: "Similar tracks appear here after Coral analyses this track."
 - Contrast, measured on rendered pixels: track titles are 8.2:1 dark and 12:1 light.
 
@@ -978,6 +978,12 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - The music keeps playing where it was. The old device stops only once the new one has started.
 - **Banners** (with the kind glyph):
   - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+  - **Server gone while another device plays (desktop):** "Can’t reach your Coral server", with the cloud-slash glyph, title only. The player bar shows paused, and nothing starts here by itself. When the server is back:
+    - The device still plays: it is shown and controlled as before.
+    - It doesn't: it carries on from where it stopped, with no banner. That takes 5 s, in case it is still playing.
+    - It couldn't, the server was gone for more than 10 minutes, or the server never restarted (only this computer lost it, and the music there ended since): "<device> stopped playing", title only, with a "Resume playback" pill that plays there. It stays like the one above.
+    - It isn't back: the "went offline" banner above. If it comes back later, it carries on.
+    - Once music plays on this computer, the other device is forgotten.
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
   - **Any other transfer failure** (other than Timeout, and NeedsUserGesture from a device that isn't a browser): "Couldn’t play on <device>" / "The music stayed on this browser." ("this computer" on desktop). If the music was playing on a third device, the line reads "The music stayed on <that device>." If nothing was playing anywhere (for example a pick from the can't-play banner), the banner is the title only.
   - **NeedsUserGesture** (browsers only; from any other device it uses the line above, or "Couldn’t play this on <device>" for a whole request): "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again." The same copy shows when a Play, PlayTracks or other command reaches a tab nobody has clicked, and that tab reports a NeedsUserGesture problem. It never falls through to "Nothing here is downloaded".

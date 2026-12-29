@@ -8,6 +8,7 @@ using Coral.Desktop.Views;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The transport stays in the middle of the player bar, at every width and with every text beside it.</summary>
+[Collection(nameof(Snapshots))]
 public class PlayerBarLayoutTests
 {
     [AvaloniaFact]

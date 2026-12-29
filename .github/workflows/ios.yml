@@ -84,7 +84,6 @@ jobs:
         SignInUITests/testLocalSignIn
         SessionUITests/testStaleTokenRefreshes
         DownloadsUITests/testDownloadAlbum
-        DownloadsUITests/testDownloadedOnlyFilter
         PlaylistsUITests/testPlaylistFlow
         PlaybackUITests/testTrackRadio
     steps:

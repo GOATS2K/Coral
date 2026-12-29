@@ -510,11 +510,23 @@ class CoralUITestCase: XCTestCase {
             XCTAssertTrue(menu.appears(within: 5))
             menu.tap()
             let done = remove.appears(within: 3)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-            if done { _ = remove.disappears(within: 3); return true }
+            closeTrackMenu()
+            if done { return true }
             _ = remove.appears(within: 3)
         }
         return false
+    }
+
+    /// Closes a track's menu by tapping above it, and checks that it's gone. On a busy simulator the tap can be lost, and
+    /// the open menu then covers the page's back button (CI run 51568408602).
+    func closeTrackMenu() {
+        let item = app.buttons["Play next"].firstMatch
+        let closed = waitUntil(timeout: 10) {
+            if !item.exists { return true }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+            return item.disappears(within: 3)
+        }
+        XCTAssertTrue(closed, "the track's menu didn't close")
     }
 
     /// Online: downloads whole albums (Summer Sampler and Glass Hours on the scratch data), waiting for each.

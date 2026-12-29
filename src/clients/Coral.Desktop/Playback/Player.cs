@@ -881,6 +881,7 @@ public sealed partial class Player : ObservableObject
         Position = startAt;
         _pendingStart = startAt > 0 || !play ? new PendingStart(startAt, play) : null;
         _awaitingFile = true;
+        _cutAt = null;
         Duration = _queue[i].Track.DurationInSeconds;
         Error = null;
         Buffering = true;
@@ -896,7 +897,7 @@ public sealed partial class Player : ObservableObject
 
         async Task Start()
         {
-            var url = await StreamUrl(item.Track);
+            var url = await LinkToPlay(item.Track);
             if (url is null || gen != _generation) return;
             // Starting part-way or paused: hold it paused until the file has loaded, then seek (Handle, FileLoaded).
             var held = _pendingStart is not null;
@@ -921,7 +922,17 @@ public sealed partial class Player : ObservableObject
 
         async Task Append()
         {
-            var url = await StreamUrl(track);
+            Uri? url;
+            try
+            {
+                url = await Link(track);
+            }
+            catch (CoralApiException e)
+            {
+                // What plays now goes on. When it ends, the next track asks again (Handle, Idle).
+                Console.Error.WriteLine($"[Coral] no link yet for the next track {track.Id}: {e.Message}");
+                return;
+            }
             if (url is null || gen != _generation || Index != i || _loaded is not [var only] || only != i) return;
             _engine.Append(url);
             _loaded.Add(n);
@@ -1007,7 +1018,8 @@ public sealed partial class Player : ObservableObject
 
     private sealed record ItemRank(QueueItem Item, int Rank, int Offset);
 
-    private async Task<Uri?> StreamUrl(SimpleTrackDto track)
+    /// <summary>Where the track plays from: a file on this computer, or a link the server gives.</summary>
+    private async Task<Uri?> Link(SimpleTrackDto track)
     {
         _given.Remove(track.Id);
         if (LocalFile?.Invoke(track.Id) is { } file)
@@ -1027,18 +1039,24 @@ public sealed partial class Player : ObservableObject
             }
         }
         if (_api() is not { } api) return null;
+        // Original: the stored file, which mpv plays as is (any codec). A bitrate: AAC over HLS, encoded as it plays
+        // (the server only converts lossless sources), like the iOS app.
+        var stream = Bitrate is { } br
+            ? await api.Stream(track.Id, "hls:fmp4", $"aac:{br}")
+            : await api.Stream(track.Id, "original", "original");
+        return Rebase(ThisComputer?.RunningServer ?? api.Base, stream.Link);
+    }
+
+    /// <summary>The link of the track to play now. Without one the player stops and says why, and asks again when the server is away.</summary>
+    private async Task<Uri?> LinkToPlay(SimpleTrackDto track)
+    {
         try
         {
-            // Original: the stored file, which mpv plays as is (any codec). A bitrate: AAC over HLS, encoded as it plays
-            // (the server only converts lossless sources), like the iOS app.
-            var stream = Bitrate is { } br
-                ? await api.Stream(track.Id, "hls:fmp4", $"aac:{br}")
-                : await api.Stream(track.Id, "original", "original");
-            return Rebase(ThisComputer?.RunningServer ?? api.Base, stream.Link);
+            return await Link(track);
         }
         catch (CoralApiException e)
         {
-            Error = e.Unreachable ? "Can’t reach your Coral server. Retrying…" : e.Message;
+            Error = e.Unreachable ? ServerAway : e.Message;
             Buffering = false;
             var play = _pendingStart?.Play ?? (_awaitingFile || !Paused);
             // Nothing is playing now, so the transport shows Play, not a Pause stuck at 0:00 (the last track, if
@@ -1104,6 +1122,8 @@ public sealed partial class Player : ObservableObject
                 break;
             case EngineEvent.Buffering b:
                 Buffering = b.IsBuffering;
+                if (b.IsBuffering) SayWhyItWaits(_generation).Forget();
+                else if (Error == ServerAway) Error = null;
                 break;
             case EngineEvent.FileLoaded:
                 Buffering = false;
@@ -1123,8 +1143,14 @@ public sealed partial class Player : ObservableObject
                 break;
             case EngineEvent.Idle idle:
                 _idle = idle.IsIdle;
-                if (idle.IsIdle && _loaded.Count <= 1 && Index is not null && !Buffering && Error is null)
+                if (idle.IsIdle && _loaded.Count <= 1 && Index is { } last && !Buffering && Error is null)
                 {
+                    // The next track had no link while this one played.
+                    if (_ended && NextIndex(last) is { } next)
+                    {
+                        Load(next);
+                        break;
+                    }
                     // Played past the end of the queue.
                     _plays.End();
                     _engine.SetPause(true);
@@ -1132,11 +1158,13 @@ public sealed partial class Player : ObservableObject
                     Position = 0;
                 }
                 break;
-            case EngineEvent.EndFile { Error: not null } stale when _engine.IsReplaced(stale.Entry):
+            // Nothing is loaded while a track waits for its link.
+            case EngineEvent.EndFile { Error: not null } stale when _engine.IsReplaced(stale.Entry) || _loaded.Count == 0:
                 Console.Error.WriteLine($"[Coral] ignored an error from a replaced track: {stale.Error}");
                 break;
-            case EngineEvent.EndFile { Error: null } end when !_engine.IsReplaced(end.Entry):
-                _ended = true;
+            case EngineEvent.EndFile { Error: null } end when !_engine.IsReplaced(end.Entry) && _loaded.Count > 0:
+                if (WasCutOff) LoadFromCut();
+                else _ended = true;
                 break;
             case EngineEvent.EndFile { Error: { } err }:
                 // The next track's error can come before the engine says that it is on.
@@ -1162,6 +1190,47 @@ public sealed partial class Player : ObservableObject
                 AppendNext(_generation);
                 break;
         }
+    }
+
+    private const string ServerAway = "Can’t reach your Coral server. Retrying…";
+
+    /// <summary>
+    /// The music ran out in the middle of a track. mpv asks for the rest by itself and goes on when it comes, but it
+    /// doesn't say that the server is away.
+    /// </summary>
+    private async Task SayWhyItWaits(int gen)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(2), _time);
+        if (gen != _generation || !Buffering || Current is not { } current) return;
+        try
+        {
+            await Link(current.Track);
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] the music waits at {Position:0} s: {e.Message}");
+            if (e.Unreachable && gen == _generation && Buffering) Error = ServerAway;
+        }
+    }
+
+    /// <summary>Where the track was cut off last.</summary>
+    private double? _cutAt;
+
+    /// <summary>
+    /// The track ended well before its length: mpv says that it ended when the server went away. A file can also give a
+    /// wrong length, so a second end at the same place is the real one.
+    /// </summary>
+    private bool WasCutOff => !_awaitingFile && Duration - Position > 5 && !(_cutAt is { } at && Math.Abs(Position - at) < 2);
+
+    /// <summary>Plays on from where the track was cut off, as soon as the server gives a link again.</summary>
+    private void LoadFromCut()
+    {
+        var at = Position;
+        Console.Error.WriteLine($"[Coral] {Current?.Track.Id} was cut off at {at:0} of {Duration:0} s");
+        // The next track, which mpv goes on with, and its errors.
+        _engine.Stop();
+        Load(Index!.Value, at);
+        _cutAt = at;
     }
 
     /// <summary>A downloaded file didn't open. When it has moved, it plays from its new place.</summary>

@@ -152,6 +152,159 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertFalse(server.calls.contains { $0.operation == "SaveTunes" })
     }
 
+    // MARK: Making one
+
+    private func undo() throws { tracklists.run(try XCTUnwrap(app.nav.queueNotice?.tracklist)) }
+
+    func testMakingOneOpensItsPage() async {
+        mix.state = .searching; mix.tunes = []
+        server.setTracklists([])
+        server.setSuggested([id], making: [mix])
+        await tracklists.loadList()
+        XCTAssertEqual(tracklists.suggested, [id])
+        app.nav.nowPlayingOpen = true
+        tracklists.make([id])
+        await eventually("its page") { self.app.nav.path.last == .mix(self.id) }
+        XCTAssertFalse(app.nav.nowPlayingOpen)
+        XCTAssertTrue(tracklists.suggested.isEmpty)
+        XCTAssertEqual(tracklists.mixes[id]?.working, true)
+        XCTAssertNil(app.nav.queueNotice)
+    }
+
+    func testMakingTwoStaysOnThePage() async {
+        var other = mix!
+        other.track.id = "mix2"
+        server.setTracklists([])
+        server.setSuggested([id, "mix2"], making: [mix, other])
+        await tracklists.loadList()
+        tracklists.make([id, "mix2"])
+        await eventually("the notice") { self.app.nav.queueNotice?.text == "Finding the tracks in 2 mixes" }
+        XCTAssertTrue(app.nav.path.isEmpty)
+        XCTAssertTrue(tracklists.has("mix2"))
+    }
+
+    func testMakingOneThatFails() async {
+        server.refuse("MakeTracklists", 500)
+        tracklists.make([id])
+        await eventually("the notice") { self.app.nav.queueNotice?.text == "Can’t make a tracklist. Try again." }
+        XCTAssertTrue(app.nav.path.isEmpty)
+    }
+
+    func testOfflineNothingIsMade() async {
+        await goOffline()
+        tracklists.make([id])
+        XCTAssertEqual(app.nav.toast?.detail, "You can change tracklists when you’re back online.")
+        XCTAssertFalse(server.calls.contains { $0.operation == "MakeTracklists" })
+    }
+
+    func testAHiddenOfferComesBackWithUndo() async throws {
+        server.setTracklists([])
+        server.setSuggested([id])
+        await tracklists.loadList()
+        tracklists.hideOffer([id])
+        await eventually("hidden") { self.app.nav.queueNotice?.text == "Hidden" }
+        XCTAssertTrue(tracklists.suggested.isEmpty)
+        try undo()
+        await eventually("offered again") { self.tracklists.suggested == [self.id] }
+    }
+
+    func testARemovedTracklistComesBackWithUndo() async throws {
+        await tracklists.loadList()
+        await tracklists.load(id)
+        app.nav.path = [.mixes, .mix(id)]
+        tracklists.removeTracklist(mix)
+        await eventually("removed") { self.app.nav.queueNotice?.text == "Tracklist removed" }
+        XCTAssertEqual(app.nav.path, [.mixes])
+        XCTAssertFalse(tracklists.has(id))
+        try undo()
+        await eventually("back") { self.tracklists.has(self.id) }
+        XCTAssertEqual(app.nav.path, [.mixes], "Undo opens no page")
+    }
+
+    /// Tracks over 15 minutes, on a server that has Mixes.
+    func testWhichTracksCanGetOne() async {
+        let long = Track(MixDesign.track("long", "Long", seconds: 16 * 60)), short = Track(MixDesign.track("short", "Short"))
+        XCTAssertFalse(tracklists.canMake(long), "an older server")
+        app.mixes.design([])
+        XCTAssertTrue(tracklists.canMake(long))
+        XCTAssertFalse(tracklists.canMake(short))
+        await tracklists.loadList()
+        XCTAssertFalse(tracklists.canMake(Track(mix.track)), "it has one")
+    }
+
+    // MARK: A search that ends
+
+    private func endSearch(on page: [Route]) async {
+        var searched = mix!
+        searched.state = .searching; searched.tunes = []
+        server.setTracklists([searched])
+        await tracklists.loadList()
+        XCTAssertTrue(tracklists.searching)
+        app.nav.path = page
+        server.setTracklists([mix])
+        await tracklists.loadList()
+        XCTAssertFalse(tracklists.searching)
+    }
+
+    func testTheEndOfASearchIsANotice() async throws {
+        await endSearch(on: [])
+        XCTAssertEqual(app.nav.queueNotice?.text, "Scan complete.")
+        XCTAssertEqual(tracklists.found[id]?.text, "1 of 4 tracks found, 2 maybe.")
+        XCTAssertEqual(app.nav.queueNotice?.tracklist?.title, "Go to tracklist")
+        try undo()
+        XCTAssertEqual(app.nav.path, [.mix(id)])
+        XCTAssertTrue(tracklists.found.isEmpty, "seen")
+    }
+
+    /// The album's card says it, the mix's own page shows it.
+    func testTheEndOfASearchOnItsPages() async {
+        await endSearch(on: [.album(mix.track.album.id)])
+        XCTAssertNil(app.nav.queueNotice)
+        XCTAssertNotNil(tracklists.found[id])
+        tracklists.seen([id])
+        await endSearch(on: [.mix(id)])
+        XCTAssertNil(app.nav.queueNotice)
+        XCTAssertTrue(tracklists.found.isEmpty)
+    }
+
+    /// A tracklist that was ready when Coral opened isn't news.
+    func testAReadyTracklistIsNoNews() async {
+        await tracklists.loadList()
+        XCTAssertNil(app.nav.queueNotice)
+        XCTAssertTrue(tracklists.found.isEmpty)
+    }
+
+    // MARK: Choose track
+
+    func testChoosingATrackAndUndo() async throws {
+        let one = MixDesign.track("one", "Match One"), two = MixDesign.track("other", "Match Two")
+        mix.tunes[1] = MixDesign.tune(100, track: one, maybe: true, matches: [one, two])
+        server.setTracklists([mix])
+        await tracklists.load(id)
+        tracklists.choose(two, for: tunes[1].id, in: id)
+        XCTAssertEqual(tunes[1].name, "Match Two", "at once")
+        XCTAssertFalse(tunes[1].maybe)
+        await eventually("saved") { self.app.nav.queueNotice?.text == "Saved" }
+        XCTAssertEqual(server.tracklists[0].tunes[1].track?.id, "other")
+        XCTAssertTrue(server.tracklists[0].edited)
+        try undo()
+        await eventually("back") { self.server.tracklists[0].revision == 3 && self.tunes[1].name == "Match One" }
+        XCTAssertTrue(tunes[1].maybe)
+        XCTAssertFalse(server.tracklists[0].edited)
+    }
+
+    func testUndoAfterAnotherChange() async throws {
+        await tracklists.load(id)
+        tracklists.choose(try XCTUnwrap(tunes[1].matches.first), for: tunes[1].id, in: id)
+        await eventually("saved") { self.app.nav.queueNotice?.text == "Saved" }
+        let action = try XCTUnwrap(app.nav.queueNotice?.tracklist)
+        tracklists.confirm(tunes[2].id, in: id)
+        await eventually("the other change") { self.server.tracklists[0].revision == 3 }
+        tracklists.run(action)
+        await eventually("the notice") { self.app.nav.queueNotice?.text == "Couldn’t undo. The tracklist changed." }
+        XCTAssertFalse(server.tracklists[0].tunes[2].maybe)
+    }
+
     // MARK: The player and the lock screen
 
     func testThePlayingMixGetsItsTracklist() async {
@@ -176,7 +329,7 @@ final class TracklistsTests: TracksTestCase {
         playMix()
         await eventually("loaded") { self.tracklists.mixes[self.id] != nil }
         XCTAssertNil(player.playingMix)
-        let follow = Task { await tracklists.followPlaying(id, every: .milliseconds(20)) }
+        let follow = Task { await tracklists.follow(every: .milliseconds(20)) }
         let calls = asked
         await eventually("asks while Coral looks") { self.asked > calls + 2 }
         XCTAssertNil(player.playingMix)

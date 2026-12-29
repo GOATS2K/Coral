@@ -50,6 +50,24 @@ final class MixUITests: CoralUITestCase {
         XCTAssertTrue(tune.appears(within: 20), "its tracklist didn't come back")
     }
 
+    /// A tracklist is removed, and made again from the track's menu: its page opens. The server kept the lines.
+    func testATracklistIsMadeFromTheMenu() throws {
+        let mix = try mix()
+        signIn()
+        tapButton("Library")
+        tapWhenReady(app.buttons["library-mixes"].firstMatch, "Mixes")
+        openTracklist(mix.title)
+        let tune = button("\(mix.tunes[0].name), ")
+        XCTAssertTrue(tune.appears(within: 20), "the page doesn't list the tunes")
+        tapWhenReady(app.buttons["More options"].firstMatch, "the page's menu")
+        tapWhenReady(app.buttons["Remove tracklist"].firstMatch, "Remove tracklist")
+        XCTAssertTrue(app.staticTexts["Tracklist removed"].firstMatch.appears(within: 10), "no notice")
+        tapWhenReady(app.buttons["More options for \(mix.title)"].firstMatch, "the mix's menu")
+        tapWhenReady(app.buttons["Make a tracklist"].firstMatch, "Make a tracklist")
+        XCTAssertTrue(tune.appears(within: 20), "the tracklist's page didn't open")
+        settledShot("mix-made")
+    }
+
     func testATuneOfAMix() throws {
         let mix = try mix()
         signIn()

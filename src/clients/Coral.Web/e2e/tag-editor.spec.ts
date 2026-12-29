@@ -208,21 +208,29 @@ test('after an album change the app goes to the new album', async ({ page }) => 
   await expect(page).toHaveURL(new RegExp(`/albums/${to}$`))
 })
 
-test('a long save says how far it is, and goes on when the editor closes', async ({ page }) => {
+test('Save closes the editor, and a long save says how far it is', async ({ page }) => {
   let finish = () => {}
   const done = new Promise<void>((r) => { finish = r })
   await editor(page, async (body) => { await done; return all(body) }, () => ({ kind: 'Tags', done: 1, total: 3 }))
   await open(page)
   await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByRole('dialog').getByText('Saving · 1 of 3')).toBeVisible()
-
-  // Esc closes the editor without a question; the save goes on in a notice
-  await page.keyboard.press('Escape')
+  // The editor closes at once, and the save goes on in a notice
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('status').getByText('Saving · 1 of 3')).toBeVisible()
   finish()
   await expect(page.getByText('Saved 3 files.')).toBeVisible()
+})
+
+test('a save that fails opens the editor again with what was typed', async ({ page }) => {
+  await editor(page, all)
+  await page.route('**/api/tracks/tags', (route) => route.fulfill({ status: 409, json: { error: 'The disk is full.' } }))
+  await open(page)
+  await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('The disk is full.')
+  await expect(page.getByRole('textbox', { name: 'Genre', exact: true })).toHaveValue('Dub')
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
 })
 
 // MARK: Tag to filename

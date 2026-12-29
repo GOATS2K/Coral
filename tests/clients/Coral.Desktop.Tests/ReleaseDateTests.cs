@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
@@ -85,8 +86,8 @@ public class ReleaseDateTests
     [AvaloniaFact]
     public async Task TheAlbumPageShowsTheDateAndSaysTheFullMonth()
     {
-        var before = ReleaseDate.SystemCulture;
-        ReleaseDate.SystemCulture = CultureInfo.GetCultureInfo("en-US");
+        var before = SystemCulture.Current;
+        SystemCulture.Current = CultureInfo.GetCultureInfo("en-US");
         try
         {
             var root = Path.Combine(TestTemp.Root, "coral-release-date", Guid.NewGuid().ToString("N"));
@@ -114,7 +115,7 @@ public class ReleaseDateTests
         }
         finally
         {
-            ReleaseDate.SystemCulture = before;
+            SystemCulture.Current = before;
         }
     }
 

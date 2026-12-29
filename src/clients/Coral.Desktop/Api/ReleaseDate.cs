@@ -9,9 +9,6 @@ namespace Coral.Desktop.Api;
 /// </summary>
 public sealed partial record ReleaseDate(int Year, int? Month = null, int? Day = null)
 {
-    /// <summary>The system's culture, kept by Program before it sets the invariant one.</summary>
-    public static CultureInfo SystemCulture { get; set; } = CultureInfo.InvariantCulture;
-
     /// <summary>The album's date, or its year alone when the date can't be read; null without either.</summary>
     public static ReleaseDate? Of(AlbumDto a) => Parse(a.ReleaseDate) ?? (a.ReleaseYear > 0 ? new ReleaseDate(a.ReleaseYear) : null);
 

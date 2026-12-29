@@ -1,6 +1,5 @@
-using System.Globalization;
 using Avalonia;
-using Coral.Desktop.Api;
+using Coral.Configuration;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 using Velopack;
@@ -15,10 +14,7 @@ internal static class Program
     /// <param name="build">Coral.Desktop.Tests.Runner gives one that draws without a screen.</param>
     internal static void Run(string[] args, Func<AppBuilder> build)
     {
-        // Coral writes and reads numbers the same way on every system. Only release dates follow the system's language.
-        ReleaseDate.SystemCulture = CultureInfo.CurrentCulture;
-        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-
+        SystemCulture.UseInvariant();
         // Velopack first: its install and uninstall hooks run and exit here. A downloaded update is installed only
         // after the user clicks Restart (Settings › Updates), never by itself at a start.
         try

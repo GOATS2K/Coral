@@ -1,4 +1,5 @@
-﻿using Coral.Services.Helpers;
+﻿using Coral.Configuration;
+using Coral.Services.Helpers;
 using Coral.Services.Indexer;
 
 namespace Coral.Services
@@ -26,7 +27,7 @@ namespace Coral.Services
             try
             {
                 var folders = new DirectoryInfo(LibraryPaths.Normalize(path)).EnumerateDirectories()
-                    .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .OrderBy(d => d.Name, SystemCulture.Names)
                     .Select(d => d.FullName)
                     .ToList();
                 return new FolderListing(folders, null);

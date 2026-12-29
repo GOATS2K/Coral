@@ -48,6 +48,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// <summary>Opened from the "Can’t reach …" card: the Library row gets the keyboard focus.</summary>
     public bool FocusLibrary { get; init; }
 
+    /// <summary>Opened from the update bubble: the page starts at About, with Updates under it.</summary>
+    public bool ShowAbout { get; init; }
+
     [ObservableProperty] private string _username = "";
     [ObservableProperty] private string _accountLine = "";
     [ObservableProperty] private bool _isAdmin;
@@ -623,6 +626,9 @@ public sealed partial class ShellViewModel
 
     /// <summary>The "Can’t reach …" card and the Offline popover: Settings, with the focus on Library to switch.</summary>
     [RelayCommand] private void GoLibrarySettings() => Navigate(new SettingsPageViewModel(this) { FocusLibrary = true });
+
+    /// <summary>The bubble on the user's initial circle: Settings at About and Updates.</summary>
+    [RelayCommand] private void GoUpdate() => Navigate(new SettingsPageViewModel(this) { ShowAbout = true });
 
     public static string RoleName(UserRole role) => role == UserRole.Admin ? "Admin" : "User";
 

@@ -694,7 +694,7 @@ public sealed partial class ShellViewModel
     private async Task ExpireToast(int version)
     {
         if (Toast is not { } toast) return;
-        await Task.Delay(Lifetime(toast));
+        await Task.Delay(Lifetime(toast), Player.Time);
         if (version == _toastVersion && !_toastHovered) Toast = null;
     }
 

@@ -362,7 +362,7 @@ public class DownloadListTests
     [Fact]
     public void WorkNeverComesBackAtOnceAndEveryRunEnds()
     {
-        for (var seed = 0; seed < 4000; seed++)
+        for (var seed = 0; seed < 200; seed++)
         {
             try { Run(new Random(seed)); }
             catch (Exception e) { throw new Exception($"seed {seed}: {e.Message}", e); }

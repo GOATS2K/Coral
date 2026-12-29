@@ -26,7 +26,8 @@ public class UpdatesViewTests
     /// <summary>A theme and the file name suffix.</summary>
     private sealed record Theme(ThemeVariant Variant, string Name);
 
-    private static readonly Theme[] Themes = [new(ThemeVariant.Light, "light"), new(ThemeVariant.Dark, "dark")];
+    /// <summary>Both only for pictures: drawing takes long.</summary>
+    private static readonly Theme[] Themes = string.IsNullOrEmpty(Dir) ? [new(ThemeVariant.Dark, "dark")] : [new(ThemeVariant.Light, "light"), new(ThemeVariant.Dark, "dark")];
 
     // The titles of pull requests merged into main for the next release (its notes are built from them).
     private static readonly NoteSection[] Notes =

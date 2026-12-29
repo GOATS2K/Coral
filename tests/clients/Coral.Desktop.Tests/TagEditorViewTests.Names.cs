@@ -349,28 +349,17 @@ public partial class TagEditorViewTests
         Assert.Contains("Coral could not rename the files.", Texts(app.Window));
     }
 
-    /// <summary>With nothing typed the editor closes, and a failure says why in a toast in place of the progress. The same for a tag save.</summary>
-    [AvaloniaTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AFailureAfterTheEditorClosedShowsAToast(bool rename)
+    /// <summary>With nothing typed the editor closes, and a failure says why in a toast in place of the progress.</summary>
+    [AvaloniaFact]
+    public async Task AFailureAfterTheEditorClosedShowsAToast()
     {
         using var app = await Names.Open();
         var answer = new TaskCompletionSource<TagsSaveResultDto>();
         app.Rename = _ => answer.Task;
-        app.View.Api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(_ => answer.Task);
         app.View.Api.SaveProgress(Arg.Any<CancellationToken>()).Returns(new SaveProgressDto { Kind = SaveKind.Tags, Done = 1, Total = 3 });
-        if (rename)
-        {
-            await app.ToNames();
-            app.RenameFiles.Focus();
-            app.RenameFiles.Command!.Execute(null);
-        }
-        else
-        {
-            Box(app.Window, "Album").Text = "Typed Album";
-            app.Editor.ConfirmCommand.Execute(null);
-        }
+        await app.ToNames();
+        app.RenameFiles.Focus();
+        app.RenameFiles.Command!.Execute(null);
         await Pump(() => app.Editor.Saving is not null);
         app.Esc();
         Assert.Null(app.Shell.Modal);

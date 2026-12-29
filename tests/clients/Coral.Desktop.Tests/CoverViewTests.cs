@@ -459,7 +459,9 @@ public class CoverViewTests
         var saved = new TaskCompletionSource<TagsSaveResultDto>();
         app.Api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(saved.Task);
         var save = editor.ConfirmCommand.ExecuteAsync(null);
-        await app.OpenCover();
+        // Save closed the editor: the cover opens from the album's page
+        app.Shell.OpenCover(await app.Api.Album(AlbumId));
+        await Pump(() => app.Shell.Modal is CoverDialog);
         await app.Pick(Blue);
         var cover = app.Cover;
 

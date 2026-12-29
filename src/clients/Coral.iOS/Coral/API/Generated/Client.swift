@@ -3048,6 +3048,99 @@ internal struct Client: APIProtocol {
             }
         )
     }
+    /// Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background.
+    ///
+    /// - Remark: HTTP `POST /api/mixes`.
+    /// - Remark: Generated from `#/paths//api/mixes/post(MakeTracklists)`.
+    internal func makeTracklists(_ input: Operations.MakeTracklists.Input) async throws -> Operations.MakeTracklists.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.MakeTracklists.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/mixes",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 202:
+                    return .accepted(.init())
+                case 400:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.MakeTracklists.Output.BadRequest.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .badRequest(.init(body: body))
+                case 404:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.MakeTracklists.Output.NotFound.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .notFound(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
     ///
     /// - Remark: HTTP `GET /api/mixes/tracks`.
@@ -3319,6 +3412,92 @@ internal struct Client: APIProtocol {
             }
         )
     }
+    /// Removes a tracklist, or hides the offer to make one. The lines stay stored: making it again brings them back.
+    ///
+    /// - Remark: HTTP `DELETE /api/mixes/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/delete(RemoveTracklist)`.
+    internal func removeTracklist(_ input: Operations.RemoveTracklist.Input) async throws -> Operations.RemoveTracklist.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RemoveTracklist.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/mixes/{}",
+                    parameters: [
+                        input.path.trackId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                case 400:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.RemoveTracklist.Output.BadRequest.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .badRequest(.init(body: body))
+                case 404:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.RemoveTracklist.Output.NotFound.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .notFound(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// Looks for the tunes again. The lines a user set stay as they are.
     ///
     /// - Remark: HTTP `POST /api/mixes/{trackId}/find`.
@@ -3508,6 +3687,44 @@ internal struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .conflict(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// Undo for a hidden offer: the track is offered again.
+    ///
+    /// - Remark: HTTP `POST /api/mixes/{trackId}/offer`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/offer/post(OfferAgain)`.
+    internal func offerAgain(_ input: Operations.OfferAgain.Input) async throws -> Operations.OfferAgain.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.OfferAgain.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/mixes/{}/offer",
+                    parameters: [
+                        input.path.trackId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
                 default:
                     return .undocumented(
                         statusCode: response.status.code,

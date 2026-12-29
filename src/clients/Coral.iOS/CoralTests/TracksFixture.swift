@@ -7,7 +7,7 @@ import XCTest
 /// A server with `count` tracks, in the page's order ("Track 0000", …): answers trackPage and shuffle by their query.
 final class TracksServer: ClientTransport {
     struct Call: Equatable { var operation: String; var find: String?; var sort: String?; var offset: Int?; var limit: Int? }
-    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = []; var albums: [Album]?; var groups: [String] = []; var gone: String?; var mixes: [Track] = []; var allMixes: [Track] = []; var mixError: Int?; var tracklists: [Mix] = []; var refused: [String: Int] = [:] }
+    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = []; var albums: [Album]?; var groups: [String] = []; var gone: String?; var mixes: [Track] = []; var allMixes: [Track] = []; var mixError: Int?; var tracklists: [Mix] = []; var hiddenTracklists: [Mix] = []; var suggested: [String] = []; var refused: [String: Int] = [:] }
     private let state: Mutex<State>
     init(count: Int) { state = Mutex(State(count: count)) }
 
@@ -28,6 +28,8 @@ final class TracksServer: ClientTransport {
     /// The mixes with a tracklist.
     func setTracklists(_ all: [Mix]) { state.withLock { $0.tracklists = all } }
     var tracklists: [Mix] { state.withLock { $0.tracklists } }
+    /// The long tracks it offers a tracklist for, and the tracklists that come when they are made.
+    func setSuggested(_ ids: [String], making: [Mix] = []) { state.withLock { $0.suggested = ids; $0.hiddenTracklists = making } }
     /// From now on this operation answers with this status (nil: as before).
     func refuse(_ operation: String, _ status: Int?) { state.withLock { $0.refused[operation] = status } }
     func setHidden(_ ids: [String]) { state.withLock { $0.hidden = ids } }
@@ -71,7 +73,7 @@ final class TracksServer: ClientTransport {
         case "Mixes":
             data = try JSONEncoder().encode(Components.Schemas.MixListDto(mixes: now.tracklists.map { m in
                 .init(trackId: m.track.id, state: m.state, progress: m.state == .searching ? .init(percent: 45, found: 12) : nil)
-            }, suggested: [], inMixes: []))
+            }, suggested: now.suggested, inMixes: []))
         case "Mix", "SaveTunes":
             let id = request.path?.split(separator: "/").first { $0.hasPrefix("m") && $0 != "mixes" }.map(String.init)
             let update = if let body { try await JSONDecoder().decode(Components.Schemas.MixTunesUpdateDto.self, from: Data(collecting: body, upTo: 1 << 20)) } else { Components.Schemas.MixTunesUpdateDto?.none }
@@ -79,7 +81,13 @@ final class TracksServer: ClientTransport {
                 guard let i = s.tracklists.firstIndex(where: { $0.track.id == id }) else { return (nil, 404) }
                 if let update {
                     if update.revision != s.tracklists[i].revision { return (nil, 409) }
-                    for (k, t) in update.tunes.enumerated() { s.tracklists[i].tunes[k].maybe = t.maybe }
+                    for (k, t) in update.tunes.enumerated() {
+                        let line = s.tracklists[i].tunes[k]
+                        s.tracklists[i].tunes[k].maybe = t.maybe
+                        s.tracklists[i].tunes[k].title = t.title
+                        s.tracklists[i].tunes[k].track = (line.matches + [line.track].compactMap { $0 }).first { $0.id == t.trackId }
+                    }
+                    s.tracklists[i].edited = update.edited
                     s.tracklists[i].revision += 1
                 }
                 return (s.tracklists[i], 200)
@@ -90,6 +98,23 @@ final class TracksServer: ClientTransport {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             data = try encoder.encode(mix)
+        case "MakeTracklists":
+            let ids = if let body { try await JSONDecoder().decode([String].self, from: Data(collecting: body, upTo: 1 << 20)) } else { [String]() }
+            state.withLock { s in
+                s.tracklists += s.hiddenTracklists.filter { ids.contains($0.track.id) }
+                s.hiddenTracklists.removeAll { ids.contains($0.track.id) }
+                s.suggested.removeAll { ids.contains($0) }
+            }
+            return (HTTPResponse(status: .accepted), nil)
+        case "RemoveTracklist", "OfferAgain":
+            let id = request.path?.split(separator: "/").first { $0.hasPrefix("m") && $0 != "mixes" }.map(String.init) ?? ""
+            state.withLock { s in
+                if operationID == "OfferAgain" { s.suggested.append(id); return }
+                s.suggested.removeAll { $0 == id }
+                s.hiddenTracklists += s.tracklists.filter { $0.track.id == id }
+                s.tracklists.removeAll { $0.track.id == id }
+            }
+            return (HTTPResponse(status: .noContent), nil)
         case "FindTracksAgain":
             return (HTTPResponse(status: .accepted), nil)
         case "MixTracks", "MarkMixes":

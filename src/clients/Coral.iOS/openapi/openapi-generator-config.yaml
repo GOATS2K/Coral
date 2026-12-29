@@ -77,5 +77,8 @@ filter:
     - ServerVersion
     - Mixes
     - Mix
+    - MakeTracklists
+    - RemoveTracklist
+    - OfferAgain
     - FindTracksAgain
     - SaveTunes

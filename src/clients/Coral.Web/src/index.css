@@ -102,7 +102,7 @@ i.split .yr { flex: none; white-space: pre; }
 .ib.dim { color: var(--secondary); }
 .ib.on { color: var(--accent-text); }
 .ib.lg { width: 40px; height: 40px; }
-.pill { height: 40px; padding: 0 24px 0 16px; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; flex: none; background: var(--pill); box-shadow: var(--pill-edge); }
+.pill { height: 40px; padding: 0 20px 0 16px; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; flex: none; background: var(--pill); box-shadow: var(--pill-edge); }
 .pill.accent { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 18px var(--accent-glow); }
 .pill.text { padding: 0 24px; }
 .chip { height: 32px; padding: 0 16px; border-radius: 16px; font-size: 13px; font-weight: 600; background: var(--pill); }

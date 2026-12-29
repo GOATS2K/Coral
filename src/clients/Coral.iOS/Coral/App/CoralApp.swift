@@ -152,7 +152,7 @@ struct RootView: View {
         }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .background { LightingDriver() }
-        .background { PlayingMixWatch() }
+        .background { MixSearchWatch() }
         #if DEBUG
         .onAppear { MainThreadMeter.mark("first-frame") }
         .task(id: app.api == nil) { await debugAutoplay() }
@@ -263,18 +263,16 @@ private struct LightingDriver: View {
     }
 }
 
-/// Follows the playing mix while Coral looks for its tunes, with Coral in front and the server in reach. The mix's own page
-/// follows it itself. Coming back to Coral loads the list (`loadLibrary`). Its own view, so a new track re-evaluates only it.
-private struct PlayingMixWatch: View {
+/// Follows the searches for a mix's tunes, with Coral in front and the server in reach. The mix's own page follows them
+/// itself. Coming back to Coral loads the list (`loadLibrary`). Its own view, so a change of page re-evaluates only it.
+private struct MixSearchWatch: View {
     @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let id = player.current?.track.id ?? ""
-        let onItsPage = app.nav.path.last == .mix(id) && !app.nav.nowPlayingOpen && !app.nav.accountOpen
-        let on = app.tracklists.working(id) && !onItsPage && scenePhase == .active && !app.reachability.offline
-        Color.clear.accessibilityHidden(true).task(id: on ? id : nil) { if on { await app.tracklists.followPlaying(id) } }
+        let onAMixPage = if case .mix = app.nav.path.last { !app.nav.nowPlayingOpen && !app.nav.accountOpen } else { false }
+        let on = app.tracklists.searching && !onAMixPage && scenePhase == .active && !app.reachability.offline
+        Color.clear.accessibilityHidden(true).task(id: on) { if on { await app.tracklists.follow() } }
     }
 }
 

@@ -157,6 +157,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/mixes`.
     /// - Remark: Generated from `#/paths//api/mixes/get(Mixes)`.
     func mixes(_ input: Operations.Mixes.Input) async throws -> Operations.Mixes.Output
+    /// Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background.
+    ///
+    /// - Remark: HTTP `POST /api/mixes`.
+    /// - Remark: Generated from `#/paths//api/mixes/post(MakeTracklists)`.
+    func makeTracklists(_ input: Operations.MakeTracklists.Input) async throws -> Operations.MakeTracklists.Output
     /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
     ///
     /// - Remark: HTTP `GET /api/mixes/tracks`.
@@ -172,6 +177,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/mixes/{trackId}`.
     /// - Remark: Generated from `#/paths//api/mixes/{trackId}/get(Mix)`.
     func mix(_ input: Operations.Mix.Input) async throws -> Operations.Mix.Output
+    /// Removes a tracklist, or hides the offer to make one. The lines stay stored: making it again brings them back.
+    ///
+    /// - Remark: HTTP `DELETE /api/mixes/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/delete(RemoveTracklist)`.
+    func removeTracklist(_ input: Operations.RemoveTracklist.Input) async throws -> Operations.RemoveTracklist.Output
     /// Looks for the tunes again. The lines a user set stay as they are.
     ///
     /// - Remark: HTTP `POST /api/mixes/{trackId}/find`.
@@ -182,6 +192,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /api/mixes/{trackId}/tunes`.
     /// - Remark: Generated from `#/paths//api/mixes/{trackId}/tunes/put(SaveTunes)`.
     func saveTunes(_ input: Operations.SaveTunes.Input) async throws -> Operations.SaveTunes.Output
+    /// Undo for a hidden offer: the track is offered again.
+    ///
+    /// - Remark: HTTP `POST /api/mixes/{trackId}/offer`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/offer/post(OfferAgain)`.
+    func offerAgain(_ input: Operations.OfferAgain.Input) async throws -> Operations.OfferAgain.Output
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -700,6 +715,19 @@ extension APIProtocol {
     internal func mixes(headers: Operations.Mixes.Input.Headers = .init()) async throws -> Operations.Mixes.Output {
         try await mixes(Operations.Mixes.Input(headers: headers))
     }
+    /// Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background.
+    ///
+    /// - Remark: HTTP `POST /api/mixes`.
+    /// - Remark: Generated from `#/paths//api/mixes/post(MakeTracklists)`.
+    internal func makeTracklists(
+        headers: Operations.MakeTracklists.Input.Headers = .init(),
+        body: Operations.MakeTracklists.Input.Body
+    ) async throws -> Operations.MakeTracklists.Output {
+        try await makeTracklists(Operations.MakeTracklists.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.
     ///
     /// - Remark: HTTP `GET /api/mixes/tracks`.
@@ -739,6 +767,19 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Removes a tracklist, or hides the offer to make one. The lines stay stored: making it again brings them back.
+    ///
+    /// - Remark: HTTP `DELETE /api/mixes/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/delete(RemoveTracklist)`.
+    internal func removeTracklist(
+        path: Operations.RemoveTracklist.Input.Path,
+        headers: Operations.RemoveTracklist.Input.Headers = .init()
+    ) async throws -> Operations.RemoveTracklist.Output {
+        try await removeTracklist(Operations.RemoveTracklist.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// Looks for the tunes again. The lines a user set stay as they are.
     ///
     /// - Remark: HTTP `POST /api/mixes/{trackId}/find`.
@@ -766,6 +807,13 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// Undo for a hidden offer: the track is offered again.
+    ///
+    /// - Remark: HTTP `POST /api/mixes/{trackId}/offer`.
+    /// - Remark: Generated from `#/paths//api/mixes/{trackId}/offer/post(OfferAgain)`.
+    internal func offerAgain(path: Operations.OfferAgain.Input.Path) async throws -> Operations.OfferAgain.Output {
+        try await offerAgain(Operations.OfferAgain.Input(path: path))
     }
     /// Every music folder with its track count, last check and running scan, by path.
     ///

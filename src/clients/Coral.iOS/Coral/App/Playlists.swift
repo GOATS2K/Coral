@@ -312,6 +312,8 @@ struct QueueNotice: Equatable, Identifiable {
     var undoPlaylist: PlaylistAdd?
     /// Or a track hidden from recommendations: Undo hides the track again, or recommends it again.
     var undoRecommend: RecommendUndo? = nil
+    /// Or what a tracklist's notice offers: Undo, or Go to tracklist.
+    var tracklist: TracklistAction?
     /// Show the whole line (no 220pt cap): "Can’t save your rating. Try again."
     var whole = false
     /// Show the round cover. A notice about no one track has none.

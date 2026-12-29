@@ -251,7 +251,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   1. Play next (`text.line.first.and.arrowtriangle.forward`), Add to queue
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
-  2. Go to album, Go to tracklist (`waveform`, a mix that has one), then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
+  2. Go to album, Go to tracklist (`waveform`, a mix that has one) or Make a tracklist (`sparkles`, another track over 15
+     minutes), then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
      submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
   3. Track details (`pianokeys`), in its own group. It opens the Track details sheet. Under it Remove from Mixes
      (`minus.circle`) for a track in Mixes, or Add to Mixes (`plus.circle`) for another one over 15 minutes.
@@ -451,14 +452,29 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
   saturn again." with Downloads and Try again pills.
 
+- **Tracklist offer**, above the tracks, in the mix page's glass card. It shows for the long tracks the server takes for a mix:
+  `sparkles`, "This looks like a mix." / "Coral can detect the tracks if they are in your library.", Make a tracklist and ×.
+  Two or more: "2 tracks look like mixes." and Make tracklists. × says "Hidden" with Undo.
+  - While Coral looks, the card has the ring and Go to tracklist, and no ×. Several mixes: one card with their number and no button.
+  - When the search ends: `waveform`, "Scan complete." / "29 of 34 tracks found, 5 maybe." ("No tracks found."), Go to
+    tracklist and ×. It goes with ×, or once the tracklist is opened. On any other page but the mix's a notice says "Scan
+    complete." with Go to tracklist.
+  - One tracklist made opens its page. For several a notice says "Finding the tracks in 2 mixes".
+
 ### Mix page
 - As the album page: the cover, the title, ♡, the artist, "Mix · 1 h · 29 of 34 tracks known · 5 maybe" (a Maybe is never
   counted as known), Play and the download circle. No Shuffle. It opens from "Go to tracklist" in a track menu and from the
   player's bar.
 - Then the tune rows, each with the track menu when the tune is in the library. A Maybe's menu starts with "This is right".
+  With several matches the pill reads "Maybe · 3 matches", and the menu has Choose track (`list.bullet`).
   A tap plays the mix from there.
+- **Choose track**: a sheet with "3 matches at 33:15" and the matches, best first (48pt cover, the title over "Artist · Album"). A
+  tap picks one: "Saved" with Undo.
+- The page's menu starts with Find tracks again (`magnifyingglass`) and Remove tracklist (`trash`, red), then the track menu.
+  Removing closes the page and says "Tracklist removed" with Undo.
 - **While Coral looks**, a glass card (radius 16) above the rows has the ring, a line (subheadline semibold) and a second one in
-  dim: "12 tracks found so far." / "45% of the mix searched.". A search that failed has `exclamationmark.circle` and Try again.
+  dim: "12 tracks found so far." / "45% of the mix searched.". The ring spins until the percentage is known, then it fills as
+  the analysis card's. The card's icons grow with the text; at the accessibility sizes the text goes under them. A search that failed has `exclamationmark.circle` and Try again.
 - **Nothing found**: one "ID - ID" row, and "Coral found no tracks from your library." under it.
 - **The tracklist isn't on the phone yet**: the ring, the page error or the offline notice of the album page, under Play. When
   the mix itself is on the phone: "The tracklist opens when Coral can reach saturn again."

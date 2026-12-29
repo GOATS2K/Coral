@@ -59,6 +59,8 @@ struct Swap: Equatable {
 struct MaybePill: View {
     /// A tap confirms the tune: "Maybe?".
     var confirm: (() -> Void)?
+    /// "Maybe · 3 matches", where the menu has Choose track.
+    var matches = 1
 
     var body: some View {
         if let confirm {
@@ -71,7 +73,7 @@ struct MaybePill: View {
     }
 
     private var pill: some View {
-        Text(confirm == nil ? "Maybe" : "Maybe?").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
+        Text(confirm != nil ? "Maybe?" : matches > 1 ? "Maybe · \(matches) matches" : "Maybe").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fg)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.track))
             .fixedSize()

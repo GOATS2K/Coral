@@ -215,16 +215,40 @@ test.describe('on a desktop', () => {
     expect(await widths(page)).toEqual([200, 420, 480])
   })
 
-  test('the narrow sidebar has Settings, a search field on Search and Tracks on Playlists', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('coral.sideWidth', '76'))
+  test('the narrow sidebar has the wide one’s items in its order, and a search field on Search', async ({ page }) => {
+    const items = (bar: string) => page.locator(bar).getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('aria-label') ?? a.textContent))
     await page.goto('/playlists')
-    await expect(page.locator('.lib-tile.narrow-tile[href="/tracks"]')).toBeVisible()
+    await expect(page.locator('.sidebar').getByRole('link', { name: 'Night Drive' })).toBeVisible()
+    const [, ...wide] = await items('.sidebar') // the first is the logo
+    await page.evaluate(() => localStorage.setItem('coral.sideWidth', '76'))
+    await page.reload()
     const rail = page.locator('.rail')
+    await expect(rail.getByRole('link', { name: 'Night Drive' })).toBeVisible()
+    expect(await items('.rail')).toEqual(['Search', ...wide])
+    await rail.getByRole('link', { name: 'Night Drive' }).click()
+    await expect(rail.locator('[aria-current=page]')).toHaveText('Night Drive')
     await rail.getByRole('link', { name: 'Search' }).click()
     await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveCount(1)
     await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused()
     await rail.getByRole('link', { name: 'Settings' }).click()
     await expect(page).toHaveURL(/\/settings$/)
+  })
+
+  test('in a low window the narrow sidebar scrolls to its last playlist', { tag: '@firefox' }, async ({ page }) => {
+    await page.route((u) => u.pathname === '/api/playlists', (r) => r.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-0000000ff0${10 + i}`, name: `List ${i + 1}`, description: '', trackCount: 0, durationInSeconds: 0, artworks: [],
+      createdAt: '2026-12-10T12:00:00Z', updatedAt: '2026-12-10T12:00:00Z',
+    })) }))
+    await page.setViewportSize({ width: 950, height: 400 })
+    await page.goto('/albums')
+    const last = page.locator('.rail').getByRole('link', { name: 'List 30' })
+    await expect(last).toBeAttached()
+    await page.locator('.rail').getByRole('link', { name: 'Home' }).hover()
+    await expect(async () => {
+      await page.mouse.wheel(0, 2000)
+      await expect(last).toBeInViewport({ timeout: 200 })
+    }).toPass()
+    await expect(page.locator('.rail').getByRole('link', { name: 'Settings' })).toBeInViewport()
   })
 
   test('a drag saves once, at its end, and React changes nothing on the way', { tag: '@firefox' }, async ({ page }) => {

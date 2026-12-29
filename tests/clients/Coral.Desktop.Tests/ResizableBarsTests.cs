@@ -323,9 +323,10 @@ public class ResizableBarsTests(ITestOutputHelper output)
         ui.Resize(1281);
         Assert.True(ui.Shown("PageSearch"));
         Assert.True(ui.Find<TextBox>("PageSearchBox").IsFocused);
-        // Its circle opens the menu that has Settings.
+        // Its circle opens Settings.
         Assert.True(ui.Shown("RailAccount"));
-        Assert.Contains(ui.Shell.RailMenu(), entry => entry.Label == "Settings");
+        ui.Find<Button>("RailAccount").Command!.Execute(null);
+        Assert.Equal(NavSection.Settings, ui.Shell.Section);
     }
 
     private static IReadOnlyList<SimpleAlbumDto> Albums(IReadOnlyList<SimpleAlbumDto> from, int count) =>

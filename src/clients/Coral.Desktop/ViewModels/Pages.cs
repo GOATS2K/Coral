@@ -951,12 +951,9 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     public string Icon { get; } = icon;
     public bool Accent { get; } = accent;
 
-    /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks, Mixes): .4, and a click says why.</summary>
+    /// <summary>Offline, none of its tracks downloaded (Recently played): .4, and a click says why.</summary>
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
-
-    /// <summary>Tracks and Mixes: the sidebar has their rows, so the cards show only with the rail (which has neither).</summary>
-    public bool SidebarRow { get; init; }
 
     [RelayCommand]
     private void Open()
@@ -966,7 +963,7 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     }
 }
 
-/// <summary>Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
+/// <summary>Playlists: Favourites / Recently played cards, then Your playlists.</summary>
 public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Playlists";
@@ -1005,8 +1002,6 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     {
         var summary = Api.FavoritesSummary();
         var playlists = Api.Playlists();
-        var tracks = Api.Search("", SearchType.Tracks, 1);
-        var counted = Guard.Run(() => tracks, "count the tracks");
         await Task.WhenAll(summary, playlists);
         var s = summary.Result;
         var favourites = new LibraryCard("Favourites",
@@ -1016,19 +1011,8 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         {
             Blocked = Shell.ShowNothingDownloaded,
         };
-        int? total = await counted ? tracks.Result.TotalTracks : null;
-        var tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
-        {
-            Blocked = Shell.ShowNothingDownloaded,
-            SidebarRow = true,
-        };
-        var mixesCard = new LibraryCard("Mixes", null, Theme.Icons.Waveform, false, () => Shell.GoMixesCommand.Execute(null))
-        {
-            Blocked = Shell.ShowNothingDownloaded,
-            SidebarRow = true,
-        };
-        Library.ShowInstead([favourites, recent, tracksCard, mixesCard]);
-        (_recent, _tracksCard, _mixesCard) = (Library[1], Library[2], Library[3]);
+        Library.ShowInstead([favourites, recent]);
+        _recent = Library[1];
         _recentPlays = null;
         await Guard.Run(async () => _recentPlays = await Api.RecentlyPlayed(100), "recently played");
         if (!_hooked)
@@ -1050,21 +1034,19 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     [NotifyPropertyChangedFor(nameof(HasNewPlaylist), nameof(HasSort))]
     private bool _noPlaylists;
 
-    private LibraryCard? _recent, _tracksCard, _mixesCard;
+    private LibraryCard? _recent;
     private IReadOnlyList<RecentlyPlayedDto>? _recentPlays;
     private bool _hooked;
 
     /// <summary>
-    /// Offline (same as iOS): Favourites, Recently played, Tracks and Mixes stay listed; all but Favourites grey
-    /// out when none of their tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
+    /// Offline (same as iOS): Favourites and Recently played stay listed; Recently played greys out when
+    /// none of its tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
     /// when nothing at all is.
     /// </summary>
     private void DimLibrary()
     {
         var store = Shell.Downloads;
         var anyLocal = store.LocalTracks().Any();
-        if (_tracksCard is not null) _tracksCard.Dimmed = store.Offline && !anyLocal;
-        if (_mixesCard is not null) _mixesCard.Dimmed = store.Offline && !anyLocal;
         if (_recent is not null)
             _recent.Dimmed = store.Offline && (_recentPlays is { } plays
                 ? !plays.Any(r => store.HasLocal(r.Kind == RecentlyPlayedKind.Playlist ? Services.DownloadScope.Playlist : Services.DownloadScope.Album, r.Id))

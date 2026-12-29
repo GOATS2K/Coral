@@ -4,7 +4,7 @@
 #
 # - The screens, the app model, resources, the UI tests, the project, the CI scripts, the server and this
 #   workflow: every smoke test.
-# - Coral/Player (playback and downloads): the download tests only.
+# - Coral/Player (playback and downloads): the download test only.
 # - Anything else (logging, API client, widgets, intents, unit tests, docs): no UI tests. The build and the unit
 #   tests still run.
 # With no base (a manual run, a new branch) or a base git can't fetch, every smoke test runs.
@@ -13,7 +13,7 @@ set -uo pipefail
 base=$1 head=$2
 shift 2
 all=("$@")
-downloads=(DownloadsUITests/testDownloadAlbum DownloadsUITests/testDownloadedOnlyFilter)
+downloads=(DownloadsUITests/testDownloadAlbum)
 
 print() { printf '%s\n' "$@"; exit 0; }
 

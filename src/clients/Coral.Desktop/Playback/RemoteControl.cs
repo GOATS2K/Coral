@@ -254,7 +254,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             {
                 Connected = true;
                 Devices = snapshot.Devices;
+                // The server's numbers start again when it restarts: nothing from before counts as newer.
                 _revision = -1;
+                _queue = null;
+                _itemsRevision = -1;
                 Queue(snapshot.Queue);
                 State(snapshot.State);
                 var leftHere = _player.Remote is null && snapshot.State.ActiveDeviceId == ThisDevice;

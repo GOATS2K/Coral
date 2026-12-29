@@ -95,6 +95,31 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void ARestartedServersQueueIsShownThoughItsNumbersStartAgain()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.QueueChanged(Queue(s.Items, revision: 7));
+            s.Hub.Events.StateChanged(State(6, Phone, s.Items[1].Id, playing: true, queueRevision: 7));
+            Dispatcher.UIThread.RunJobs();
+
+            s.Hub.Events.Disconnected(null);
+            var next = new QueueItem(Make.Track("Four"), null);
+            s.Hub.Snapshot = Snapshot(Devices(Phone), State(1, Phone, next.Id, playing: true), Queue([next]));
+            s.Hub.Events.Reconnected();
+            Until(() => s.Remote.IsElsewhere);
+
+            Assert.Equal([next.Id], s.Player.Queue.Select(i => i.Id));
+            Assert.Equal(next.Id, s.Player.Current?.Id);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
     public void QueueEditsAddressItems()
     {
         var s = PhonePlaying();

@@ -256,6 +256,18 @@ final class HubMessageTests: XCTestCase {
         XCTAssertEqual(p.player.index, 3, "an older answer replaced a newer state")
     }
 
+    /// A restarted server's numbers start again: its queue is shown though the old one had a higher number.
+    func testARestartedServersQueueIsShown() async {
+        let p = await make(.elsewhere)
+        p.send(.QueueChanged, Self.queue(revision: 7))
+        p.hub.onDisconnected?()
+        p.hub.snapshot = Self.json(["devices": Self.list([Self.json(Self.studio)]),
+                                    "queue": Self.json(Self.queue([Self.entry(Self.ids[3], 4)])),
+                                    "state": Self.json(Self.state(current: Self.ids[3]))])
+        p.hub.onConnected?()
+        await eventually("the old queue stayed") { p.player.queue.count == 1 && p.player.index == 0 }
+    }
+
     // MARK: Good messages with odd content
 
     func testOddQueuesAndStates() async {

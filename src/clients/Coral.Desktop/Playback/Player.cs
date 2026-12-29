@@ -1145,7 +1145,7 @@ public sealed partial class Player : ObservableObject
                 Console.Error.WriteLine($"[Coral] ignored an error from a replaced track: {stale.Error}");
                 break;
             case EngineEvent.EndFile { Error: null } end when !_engine.IsReplaced(end.Entry) && _loaded.Count > 0:
-                if (WasCutOff) CarryOn();
+                if (WasCutOff) LoadFromCut();
                 else _ended = true;
                 break;
             case EngineEvent.EndFile { Error: { } err }:
@@ -1205,7 +1205,7 @@ public sealed partial class Player : ObservableObject
     private bool WasCutOff => !_awaitingFile && Duration - Position > 5 && !(_cutAt is { } at && Math.Abs(Position - at) < 2);
 
     /// <summary>Plays on from where the track was cut off, as soon as the server gives a link again.</summary>
-    private void CarryOn()
+    private void LoadFromCut()
     {
         var at = Position;
         Console.Error.WriteLine($"[Coral] {Current?.Track.Id} was cut off at {at:0} of {Duration:0} s");

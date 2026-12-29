@@ -405,7 +405,7 @@ A right column on mouse layouts, 360px until its edge is dragged (see Bar widths
   - 10 rows, then the "Show more" link (+10, up to 90). It is the playlist page's Show more.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
 - **Empty lines** (15/20 secondary, padding 4 12, at the rows' left edge):
-  - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
+  - Nothing queued after the current track: "The queue is empty." With autoplay on and repeat off: "The queue is empty, playing more like {title}.", with the title of the last track in the queue. When the queue has no track, no title. A long title wraps. Now playing and the Queue page show the same line.
   - No analysis for the track: "Similar tracks appear here after Coral analyses this track."
 - Contrast, measured on rendered pixels: track titles are 8.2:1 dark and 12:1 light.
 

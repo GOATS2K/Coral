@@ -769,7 +769,7 @@ public sealed partial class ShellViewModel : ObservableObject
         if (album != _lastAlbum)
         {
             _lastAlbum = album;
-            Lighting?.SetNow(album is { } id ? AlbumArt(id) : null);
+            Lighting?.SetNow(album is { } id ? AlbumArt(id, "Medium") : null);
         }
         if (Player.Current is null) NowPlayingOpen = false;
         LoadPlayingMix().Forget();

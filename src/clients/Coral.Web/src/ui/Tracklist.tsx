@@ -198,10 +198,10 @@ function MixView({ mix }: { mix: Mix }) {
   const maybe = maybeTunes(tunes)
   const here = useAtomValue(currentAtom)?.track.id === track.id
   const paused = useAtomValue(pausedAtom)
-  const style = useCoverStyle(art(cover, 'small'))
+  const style = useCoverStyle(art(cover, 'medium'))
   const main = track.artists.filter((a) => a.role === 'Main')
   return (
-    <Page title={track.title} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(cover, 'small')} style={style}>
+    <Page title={track.title} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(cover, 'medium')} style={style}>
       <div className="hero top tl-hero">
         <Cover artwork={cover} alt={`Cover of ${track.title}`} className="art" />
         <div className="meta">

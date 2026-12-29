@@ -35,7 +35,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>The sidebar row this page belongs to.</summary>
     public virtual NavSection Section => NavSection.None;
 
-    /// <summary>The page's own cover lights its Wash and pills; null follows the playing cover. The small one, as on web: another size can give another colour.</summary>
+    /// <summary>The page's own cover lights its Wash and pills; null follows the playing cover. The medium one, as on web: another size can give another colour.</summary>
     public virtual Uri? LightingCover => null;
 
     /// <summary>Whether the page draws the Wash behind its top.</summary>

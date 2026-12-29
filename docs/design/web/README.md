@@ -205,7 +205,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Washes
 
-- **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground. On the designs the stops are `hsl(h 40% 35%)`, `hsl(h−2 36% 30%)`, `hsl(h−6 30% 19%)`, then the ground. The hue drifts 2 and 6 degrees down the wash.
+- **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground.
 - **Artist page wash:** the newest release's colour, with no blurred cover behind it. Dark is an even gradient: the top colour at 0, mixed into the ground at 78% (22% down), 48% (46%), 20% (72%), then the ground. Light keeps the light wash.
 - **Wash heights:** Home 520px, album and playlist 640px, artist 600px (at least 62% of the window on the web), Queue 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
@@ -214,9 +214,10 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Cover glow
 
 - Album, playlist and Queue headers (desktop: album only, see "Not on desktop yet"): the cover image, 1200 wide and 480 tall (450 on Queue), from 160px down (150 on Queue), turned 180°, `blur(60px) saturate(1.8)`, blend mode overlay, opacity .5 in both themes.
-- **Mask:** turned 180° with the image. The mask rules apply wherever the glow is drawn.
+- The image reaches 180px past the glow on every side, so the blur has no see-through edge.
+- **Mask:** the mask rules apply wherever the glow is drawn.
   - Light: 0 at the glow's top, full by 60% of the header's height, and 0 at the header bottom (the Play / Shuffle row). The track list and everything below it sit on the plain light wash.
-  - Dark: black to transparent from 30% down, with the last ~20% of the glow box faded to 0 so there's no step. Desktop: it fades in over the top 25%, holds to 30%, then fades to 0 at the bottom.
+  - Dark: it fades in over the top 25%, holds to 30%, then fades to 0 at the bottom.
   - No visible one-row step bigger than 2 levels.
 - Desktop blur matches the web's blur(60px). Avalonia's σ = 0.289·r + 0.5, so set the radius to match.
 
@@ -227,7 +228,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Secondary text on washes
 
 - Album, playlist and artist pages, Home's wash, the Up next and Now playing panels, and the sign-in and setup screens (whose wash uses Coral's own hue) take the cover's hue for secondary text. Pages without a wash keep the grey.
-- The hue comes from the small cover in every app: another size can give another colour.
+- The hue comes from every third pixel of the medium cover, on web and desktop: another size, or a copy scaled by the app, can give another colour.
 - Dark: hsl(h 22% L), with L the lowest value at which it measures ≥4.6:1 on the wash's top band (lum .075, where the header's details line sits).
 - Light: hsl(h 25% L), with L the highest value at which it measures ≥4.6:1 on the wash top hsl(h 32% 84%).
 - Check it on the pixels. The lowest measured on the approved designs is 4.9:1.

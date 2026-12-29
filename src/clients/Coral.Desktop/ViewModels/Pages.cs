@@ -349,7 +349,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 {
     public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Albums;
-    public override Uri? LightingCover => Shell.AlbumArt(Id);
+    public override Uri? LightingCover => Shell.AlbumArt(Id, "Medium");
 
     public Guid Id { get; private set; } = id;
     [ObservableProperty] private AlbumDto? _album;
@@ -650,7 +650,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public override bool EvenWash => true;
     /// <summary>Back from an album: the same view, type, sort and scroll position.</summary>
     public override bool KeepsPlace => true;
-    public override Uri? LightingCover => _newest is { } a ? Shell.AlbumArt(a.Id) : null;
+    public override Uri? LightingCover => _newest is { } a ? Shell.AlbumArt(a.Id, "Medium") : null;
     public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Artists;
     public Guid Id { get; } = id;

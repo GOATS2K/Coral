@@ -149,7 +149,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
       {wash !== 'none' && (
         <div className="wash-clip" aria-hidden="true">
           <div className="wash" />
-          {wash === 'cover' && coverUrl && <img className="wash-art" src={coverUrl} alt="" />}
+          {wash === 'cover' && coverUrl && <div className="wash-art"><img src={coverUrl} alt="" /></div>}
         </div>
       )}
       <div className="dots" aria-hidden="true" />

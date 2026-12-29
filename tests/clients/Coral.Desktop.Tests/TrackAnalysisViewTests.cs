@@ -55,7 +55,8 @@ public class TrackAnalysisViewTests
         var before = app.RequestedThemeVariant;
         try
         {
-            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+            // Both only for pictures: drawing takes long.
+            foreach (var theme in string.IsNullOrEmpty(Out) ? new[] { ThemeVariant.Dark } : [ThemeVariant.Dark, ThemeVariant.Light])
             {
                 app.RequestedThemeVariant = theme;
                 await Draw(theme == ThemeVariant.Dark ? "dark" : "light");

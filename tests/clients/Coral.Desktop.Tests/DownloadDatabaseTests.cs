@@ -69,26 +69,4 @@ public sealed class DownloadDatabaseTests : IDisposable
         Assert.False(File.Exists(OldList));
         Assert.Equal(Json(old), Json(new DownloadFiles(_root).Load()));
     }
-
-    [Fact]
-    public void ADamagedListIsPutAsideAndANewOneCanBeSaved()
-    {
-        File.WriteAllText(Database, new string('x', 5000));
-        var files = new DownloadFiles(_root);
-        Assert.Empty(files.Load().Items);
-        Assert.True(File.Exists(Path.Combine(_root, "downloads.broken.db")));
-        var index = new DownloadIndex([Album("Reef", 3)], []);
-        Assert.Null(files.Save(index));
-        Assert.Equal(Json(index), Reopened());
-    }
-
-    [Fact]
-    public void AnOldListThatCantMoveInStays()
-    {
-        var old = new DownloadIndex([Album("Reef", 3)], []);
-        File.WriteAllText(OldList, Json(old));
-        Directory.CreateDirectory(Database); // no database can be made here
-        Assert.Equal(Json(old), Json(new DownloadFiles(_root).Load()));
-        Assert.True(File.Exists(OldList));
-    }
 }

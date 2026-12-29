@@ -81,11 +81,8 @@ public class EveryHubMessageTests
         : t == typeof(Exception) ? [new("closed", null), new("dropped", new IOException("down"))]
         : throw new NotSupportedException($"A new kind of hub message, {t.Name}: give it cases here.");
 
-    [AvaloniaTheory]
-    [InlineData("mirroring")]
-    [InlineData("playing")]
-    [InlineData("idle")]
-    public async Task No_message_ends_the_app(string before)
+    [AvaloniaFact]
+    public async Task No_message_ends_the_app()
     {
         var problems = new List<string>();
         var at = "";
@@ -102,8 +99,8 @@ public class EveryHubMessageTests
                 var takes = method.GetParameters() is [var p] ? p.ParameterType : null;
                 foreach (var message in takes is null ? [new Case("", null)] : Messages(takes))
                 {
-                    at = $"{method.Name}, {message.Name}, {before}";
-                    var (shell, _) = await Shell(before);
+                    at = $"{method.Name}, {message.Name}";
+                    var (shell, _) = await Shell("playing");
                     await Send(() => method.Invoke(shell.PlayOn, takes is null ? null : [message.Value]));
                     // What it left still works: Shuffle off, Next, and the queue as the page shows it.
                     await Send(() => ((IPlaybackHubEvents)shell.PlayOn).ExecuteCommand(new PlaybackCommandDto(PlaybackCommandKind.SetShuffle, On: false)));

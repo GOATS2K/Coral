@@ -27,6 +27,9 @@ public partial class PlayOnMenu : UserControl
     {
         var rows = Rows();
         if (rows.Count == 0) return;
+        // The arrows change the volume while its slider has focus, and Tab goes on to and from it.
+        var volume = this.GetVisualDescendants().OfType<Controls.Bar>().Any(b => b.IsEffectivelyVisible);
+        if (volume && (e.Key == Key.Tab || e.Source is Controls.Bar)) return;
         var at = rows.FindIndex(r => r.IsFocused);
         var next = e.Key switch
         {

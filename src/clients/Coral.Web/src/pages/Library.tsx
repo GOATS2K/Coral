@@ -32,7 +32,7 @@ import { DropLine, usePlaylistDrop } from '../ui/TrackDrag'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
 function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone = [], goneMenu: menuForGone, entryIds }: {
@@ -382,9 +382,9 @@ const artistSorts = [{ value: 'name', label: 'Name' }, { value: 'albums', label:
 
 export function Artists() {
   const [sort, setSort] = useAtom(artistsSortAtom)
-  // The server sorts: Most releases is releaseCount, highest first, ties by name. 'albums' is the stored value.
-  const list = useServer(keys.artists(sort), async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: sort === 'albums' ? 'Releases' : 'Name' } } }))).data)
-  const artists = list.data ?? []
+  const list = useServer(keys.artists, async () => (await get(api.GET('/api/artists', { params: { query: { limit: 100_000, sort: 'Name' } } }))).data)
+  // Sorted here: the server puts capitals before small letters. 'albums' is the stored value of Most releases.
+  const artists = useMemo(() => [...(list.data ?? [])].sort((a, b) => (sort === 'albums' ? b.releaseCount - a.releaseCount : 0) || byName(a.name, b.name)), [list.data, sort])
   const { shown, sentinel } = useWindowed(artists, sort)
   return (
     <Page title="Artists" actions={<SortMenu options={artistSorts} value={sort} onChange={setSort} />}>

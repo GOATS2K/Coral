@@ -392,7 +392,7 @@ public sealed partial class MixPageViewModel : PageViewModel
     public override bool HasSkeleton => true;
     public override bool ShowsLibrary => true;
     public override NavSection Section => NavSection.Mixes;
-    public override Uri? LightingCover => Mix is { } m ? Shell.AlbumArt(m.Track.Album.Id, "Medium") : null;
+    public override Uri? LightingCover => Mix is { } m ? Shell.AlbumArt(m.Track.Album.Id) : null;
     public override string Heading => "Tracklist";
 
     public Guid Id { get; }
@@ -465,7 +465,7 @@ public sealed partial class MixPageViewModel : PageViewModel
         Tracklist.Show(mix);
         Tracklist.Follow();
         OnPropertyChanged(string.Empty);
-        if (first) Shell.Lighting?.SetPage(LightingCover);
+        if (first) Relight();
     }
 
     public override void PlayerChanged()

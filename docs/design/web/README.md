@@ -100,8 +100,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Top bar
 
-- 64 tall. Back and forward are 36px circles in the pill fill with 18px chevrons. Forward shows its chevron in the secondary colour when there is nothing to go forward to.
-- Page actions sit at the right, gap 8: icon buttons are 36px with the glyph in the text colour. "New playlist" is a 36px glass pill, 13px label, with a + glyph.
+- 64 tall. Back and forward are 36px circles in the pill fill with 18px chevrons. Forward is dimmed when there is nothing to go forward to. A browser that can't tell never dims it.
+- Page actions sit at the right, gap 8: icon buttons are 36px circles in the pill fill with the glyph in the text colour (phones: no circle). "New playlist" is a 36px glass pill, padding 0 16 0 12, 13px label, with a + glyph.
 - When content scrolls under it, it takes the Glass fill and blur and a 1px hairline at its bottom.
 
 ### Spacing
@@ -226,7 +226,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Secondary text on washes
 
-- Album, playlist and artist pages, Home's wash, the Up next and Now playing panels, and the sign-in and setup screens (whose wash uses Coral's own hue) take the cover's hue for secondary text.
+- Album, playlist and artist pages, Home's wash, the Up next and Now playing panels, and the sign-in and setup screens (whose wash uses Coral's own hue) take the cover's hue for secondary text. Pages without a wash keep the grey.
+- The hue comes from the small cover in every app: another size can give another colour.
 - Dark: hsl(h 22% L), with L the lowest value at which it measures ≥4.6:1 on the wash's top band (lum .075, where the header's details line sits).
 - Light: hsl(h 25% L), with L the highest value at which it measures ≥4.6:1 on the wash top hsl(h 32% 84%).
 - Check it on the pixels. The lowest measured on the approved designs is 4.9:1.
@@ -273,11 +274,11 @@ glyph = #10141A or #FFFFFF, whichever contrast is higher
 
 ### Cards
 
-- The grid is auto-fill with a 150px minimum, gap 24 both ways. At 1440 that gives 6 columns of 169px.
+- The grid is auto-fill with a 150px minimum, cards 24 apart and rows 32 apart. At 1440 that gives 6 columns of 169px.
 - With the Up next panel open (840 content) the grid has 4 columns of 176px.
 - Tablet (758 content) shows 4 columns of 165px.
 - Art is square, r8, with the art inner edge as a .5px inset outline.
-- Title 15/20 600, 12 below the art, one line with "…". Subtitle 13/18, one line, secondary (the wash secondary on washed pages).
+- Title 15/20 600, 12 below the art, one line with "…". Subtitle 13/18, one line, secondary (the wash secondary on washed pages). Several artists read "A & B" and "A, B & C", in every line that names them.
 - **Album cards:** the subtitle reads "Artist · Year" (for example "Satl · 2024"). With no year, the artist only. On a long line the artist truncates and the year stays whole.
 - **Playlist cards** use a 2×2 mosaic with square quarters and the subtitle "N tracks".
 - **Section header row:** h2 and the "See all" (or "See discography") link on a shared baseline, 16 above the cards.
@@ -300,7 +301,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - A row aligned to the bottom, gap 32, margin 8 0 32 (Artist: 40 below).
 - Cover 232px, r8, the art inner edge, the level 1 shadow.
 - **Text column:** a column the cover's height. The title (48/56, 700, −.025em), the artist (17/24, 600, text colour) and the details line (13/18, wash secondary, tabular, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px; −8 on desktop, where the line box sits lower). Titles wrap to at most two lines, then end in "…".
-- **Buttons** sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Button row gap 12. Pills are 40 tall, padding 0 24 0 16, gap 8, full radius, 15/600, 18px glyph.
+- **Buttons** sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Button row gap 12. Pills are 40 tall, padding 0 20 0 16, gap 8, full radius, 15/600, 18px glyph.
   - Play / Pause: the Accent fill with on-accent text and the accent glow. The album or playlist page the queue was started from shows Pause on it while playing.
   - Shuffle and Clear: the Pill fill with the glass pill edge. Clear has padding 0 24 and no glyph.
   - ♡ and ··· circles: 40px, the Pill fill with the glass pill edge.
@@ -420,10 +421,10 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
 - **Avalonia:** the same menu, drawn by the app as a styled ContextMenu, so it looks the same on macOS, Windows and Linux.
 - **Track menu** (272px wide so its longest label fits; its right edge stays on the button's):
-  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites / Remove from favourites, a separator, then Go to album and Go to artist.
+  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites / Remove from favourites (the heart is filled on a favourite), a separator, then Go to album and Go to artist.
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
-  - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
+  - Then a group of its own with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
   - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. It follows Track details in that item's group, on track and Queue rows. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
@@ -652,7 +653,8 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
 - **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
-- **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
+- **One row each:** a row shows as many cards as fit and hides the rest, up to 12. So does Sonically similar.
+- **Not played yet** (desktop): up to 12 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
 - **Scan card:** while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
   - "Waiting to scan" while the scan is queued or waits for the GPU answer, "Scanning" and then "Scanning · 12,400 files found" while the files are listed, then "Scanning · 3,240 of 8,300 tracks" and the ring fills. Until the files are counted the app's 22px spinner (the loading state's) turns in the ring's place. The numbers of several folders are added up.
   - On the web it stays above the rows until all tracks are in, also when the first albums show. An admin's Home also reads the folders, so a second folder held for the GPU answer shows "Waiting to scan". On a phone the line stays beside the ring.
@@ -862,6 +864,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
 - **Now playing:** after App. A card with one row and no icon, in the iOS app's words: "Time" with a value and ⌄ (a menu: "Remaining" with "-3:36", "Total" with "5:08"; Remaining by default) and the footer "The time at the end of the seek bar." A click on that time in the player switches it too. Kept in this browser (desktop: on this computer). Titles need no choice here: they wrap onto two lines.
 - **Key and BPM:** after Now playing, before Last.fm. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser (desktop: on this computer, with the other display settings). The notation also orders the key in Track details.
+  - From 768 wide a switch is 40×24 with a 20px white knob, on web and desktop. On phones it has the size of iOS, 51×31.
   - Desktop: each switch is a whole 52px row (the row hover on hover) with a 40×24 switch at its right end: r12, the Slider track fill off and the brand coral on, a 20px white knob. Keyboard focus shows a 2px ring, 2 out. Space toggles it.
 - **Last.fm:** after Key and BPM, before About. Header "Last.fm". One card in the GPU card's layout (padding 16): the title 17/600 with a 32px small pill at the right, then one 15px secondary line 8 below. Hidden when the server has no Last.fm key.
   - "Not connected", "Coral can send the tracks you play to Last.fm.", "Connect". Connect opens Last.fm's page in a new tab (desktop: in the browser).

@@ -138,7 +138,7 @@
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
   <Style Selector="Button.pill.accent /template/ Border#PART_Border">
-    <Setter Property="BoxShadow" Value="0 6 18 0 #33000000" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Page.AccentGlow}" />
   </Style>
   <Style Selector="Button.pill.text">
     <Setter Property="Padding" Value="24,0" />
@@ -592,7 +592,10 @@
       </ControlTemplate>
     </Setter>
   </Style>
+  <!-- The theme makes a Separator 1px high with a margin of its own, which cut the line off. -->
   <Style Selector="ContextMenu.coral Separator">
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="Margin" Value="0" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Height="1" Margin="12,8" Background="{DynamicResource Hairline}" />
@@ -1086,7 +1089,7 @@
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
   <Style Selector="Button.smallPill.accent /template/ Border#PART_Border">
-    <Setter Property="BoxShadow" Value="0 6 18 0 #33000000" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Now.AccentGlow}" />
   </Style>
   <!-- Settings › Updates: the line under the title, secondary, or the error colour when something failed. -->
   <Style Selector="TextBlock.updateLine">

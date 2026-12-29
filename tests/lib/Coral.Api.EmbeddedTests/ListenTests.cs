@@ -58,16 +58,31 @@ public class ListenTests
             .Select(u => u.Address)
             .Where(a => a.AddressFamily == AddressFamily.InterNetworkV6 && !IPAddress.IsLoopback(a))
             .ToList();
-        foreach (var address in ipv6)
-        {
-            using var client = new TcpClient(AddressFamily.InterNetworkV6);
-            var error = await Assert.ThrowsAsync<SocketException>(() => client.ConnectAsync(address, port));
-            Assert.Equal(SocketError.ConnectionRefused, error.SocketErrorCode);
-        }
+        // The address of a VPN tunnel, or of AirDrop on a Mac, drops every connection instead of refusing it.
+        Assert.All(await Task.WhenAll(ipv6.Select(Connect)), result => Assert.True(result is SocketError.ConnectionRefused or SocketError.TimedOut, $"{result}"));
 
         if (Socket.OSSupportsIPv6 && ipv6.Count > 0)
             Assert.Equal(200, await Status($"http://[::1]:{port}"));
         await server.Stop();
+
+        async Task<SocketError> Connect(IPAddress address)
+        {
+            using var client = new TcpClient(AddressFamily.InterNetworkV6);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try
+            {
+                await client.ConnectAsync(address, port, timeout.Token);
+                return SocketError.Success;
+            }
+            catch (SocketException e)
+            {
+                return e.SocketErrorCode;
+            }
+            catch (OperationCanceledException)
+            {
+                return SocketError.TimedOut;
+            }
+        }
     }
 
     [Fact]

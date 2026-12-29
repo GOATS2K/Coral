@@ -23,7 +23,8 @@ namespace Coral.Api.Tests;
 /// </summary>
 public class TrackFileControllerTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
-    private const string Folder = "/music/Lil Souljah - Souljah (2009) [WEB]";
+    // With the slashes of this system, as Path.GetDirectoryName gives them
+    private static readonly string Folder = Path.Combine($"{Path.DirectorySeparatorChar}music", "Lil Souljah - Souljah (2009) [WEB]");
     private const string Name = "01 Lil Souljah.flac";
     private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
     private readonly List<string> _md5Reads = [];

@@ -106,6 +106,7 @@ public class TranscoderService : ITranscoderService, IDisposable
     private readonly IEncoderFactory _encoderFactory;
     private readonly ILogger<TranscoderService> _logger;
     private readonly TranscodingSettings _settings;
+    private readonly string _transcodeDirectory;
 
     // Written only by the loop; GetJob reads it from any thread.
     private readonly ConcurrentDictionary<Guid, TranscodingJob> _jobs = new();
@@ -135,6 +136,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         _encoderFactory = encoderFactory;
         _logger = logger;
         _settings = config.Value.Transcoding;
+        _transcodeDirectory = config.Value.Paths.TranscodeDirectory;
 
         DeleteConversions();
         _ = Task.Run(RunLoop);
@@ -153,8 +155,8 @@ public class TranscoderService : ITranscoderService, IDisposable
     {
         try
         {
-            foreach (var file in Directory.Exists(ApplicationConfiguration.TranscodeDirectory)
-                         ? Directory.GetFiles(ApplicationConfiguration.TranscodeDirectory, ConversionPrefix + "*") : [])
+            foreach (var file in Directory.Exists(_transcodeDirectory)
+                         ? Directory.GetFiles(_transcodeDirectory, ConversionPrefix + "*") : [])
             {
                 File.Delete(file);
             }
@@ -436,7 +438,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         return job;
     }
 
-    private static TranscodingJob CreateFileJob(IEncoder encoder, TranscodingJobRequest request)
+    private TranscodingJob CreateFileJob(IEncoder encoder, TranscodingJobRequest request)
     {
         var source = new FileInfo(request.SourceTrack.AudioFile.FilePath);
         var bitrate = request.Bitrate != null ? $"-{request.Bitrate}" : "";
@@ -444,7 +446,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         // Named after what it holds, so a file made before a restart is found again;
         // the source's modification time makes an edited source transcode again.
         var resultPath = Path.Combine(
-            ApplicationConfiguration.TranscodeDirectory, request.Conversion is { } conversion
+            _transcodeDirectory, request.Conversion is { } conversion
             ? $"{ConversionPrefix}{conversion.Id:N}.{extension}"
             : $"{request.SourceTrack.Id}-{request.Format.ToString().ToLowerInvariant()}{bitrate}-{source.LastWriteTimeUtc.Ticks}.{extension}");
 
@@ -453,7 +455,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         var job = new TranscodingJob
         {
             Request = request,
-            OutputDirectory = ApplicationConfiguration.TranscodeDirectory,
+            OutputDirectory = _transcodeDirectory,
             OutputFile = $"{Guid.NewGuid()}.partial.{extension}",
             ResultPath = resultPath,
         };

@@ -599,9 +599,10 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
     private static void Unlock(string folder) =>
         File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-    [Fact]
+    [SkippableFact]
     public async Task AFirstScan_ListsTheFolderOnce()
     {
+        Skip.If(OperatingSystem.IsWindows(), "A folder is locked with Unix permissions");
         var folder = MusicFolder();
         var library = await StoredLibrary(folder);
         var locked = Path.Combine(folder, "Who Discovered Me");

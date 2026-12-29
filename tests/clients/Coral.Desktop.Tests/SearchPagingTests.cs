@@ -175,7 +175,7 @@ public class SearchPagingTests : IDisposable
         ui.Shell.SearchText = "reef 0";
         await Reached(() => page.CountLine == "1,000 tracks");
         held.SetResult(Answer("1", SearchType.Tracks, 0, 200));
-        await Until(() => page.MatchRows[200].Track.Id != Guid.Empty);
+        await ServerModeViewTests.Pump(() => page.MatchRows[200].Track.Id != Guid.Empty, TimeSpan.FromMilliseconds(500));
         Assert.Equal(Guid.Empty, page.MatchRows[200].Track.Id);
     }
 

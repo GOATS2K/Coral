@@ -2,6 +2,7 @@ using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Coral.Desktop.Tests;
@@ -10,11 +11,12 @@ namespace Coral.Desktop.Tests;
 public class ArtistNamesTests
 {
     private readonly ShellViewModel _shell;
+    private readonly FakeTimeProvider _time = new();
     private readonly ICoralApi _api = Make.Api();
 
     public ArtistNamesTests()
     {
-        var player = new Player(new FakeEngine(), () => _shell?.Api) { Autoplay = false };
+        var player = new Player(new FakeEngine(), () => _shell?.Api, _time) { Autoplay = false };
         _shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, "coral-names-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
@@ -331,16 +333,16 @@ public class ArtistNamesTests
 
     /// <summary>Held (hover or focus), it stays; let go, its time starts again.</summary>
     [Fact]
-    public async Task AHeldToastStaysAndItsTimeStartsAgainWhenLetGo()
+    public void AHeldToastStaysAndItsTimeStartsAgainWhenLetGo()
     {
         _shell.ShowToast(new ToastViewModel(null, "Saved", null));
         _shell.HoverToast(true);
-        await Task.Delay(TimeSpan.FromSeconds(4.3));
+        _time.Advance(TimeSpan.FromSeconds(4.3));
         Assert.NotNull(_shell.Toast);
         _shell.HoverToast(false);
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        _time.Advance(TimeSpan.FromSeconds(2));
         Assert.NotNull(_shell.Toast);
-        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        _time.Advance(TimeSpan.FromSeconds(2.5));
         Assert.Null(_shell.Toast);
     }
 

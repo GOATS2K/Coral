@@ -407,12 +407,22 @@ class CoralUITestCase: XCTestCase {
 
     /// Taps the last item of a context menu. A menu taller than its space scrolls, and XCUITest still counts an item
     /// below the visible part as hittable: on the CI VM the track menu ended at y 612 with Remove from playlist at
-    /// 611–679, and the tap closed the menu instead. Scrolling the menu to its end first brings the item into view.
+    /// 611–679, and the tap closed the menu instead. So this scrolls until the whole item is in the menu's visible part.
+    /// One swipe isn't always enough: a busy simulator can take it without scrolling (CI runs 51784462618, 51894128399).
     func tapLastMenuItem(_ element: XCUIElement, _ what: String) {
         if !element.appears(within: 10) { shot("missing"); print(app.debugDescription) }
         XCTAssertTrue(element.exists, "no \(what)")
-        let menu = app.collectionViews.containing(NSPredicate(format: "label == %@", element.label)).firstMatch
-        if menu.exists { menu.swipeUp() }
+        let holdsItem = NSPredicate(format: "label == %@", element.label)
+        let menu = app.collectionViews.containing(holdsItem).firstMatch
+        // The menu's own frame is as tall as the screen: its visible part is the smallest box around it.
+        let boxes = app.otherElements.containing(holdsItem)
+        let inView = waitUntil(timeout: 20) {
+            let bottom = boxes.allElementsBoundByIndex.map(\.frame.maxY).min() ?? .infinity
+            if !menu.exists || element.frame.maxY <= bottom + 1 { return true }
+            menu.swipeUp()
+            return false
+        }
+        XCTAssertTrue(inView, "\(what) didn't scroll into view")
         element.tap()
     }
 

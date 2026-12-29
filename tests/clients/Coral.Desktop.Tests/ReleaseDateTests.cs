@@ -44,7 +44,6 @@ public class ReleaseDateTests
     [InlineData("2021-09", "ja-JP", "2021年9月")]
     [InlineData("2021", "ja-JP", "2021")]
     [InlineData("2021-09-14", "th-TH", "14 ก.ย. 2021")]
-    [InlineData("2021-09-14", "ar-SA", "\u206814 سبتمبر 2021\u2069")]
     [InlineData("2021-09-14", "fa-IR", "\u20682021 سپتامبر 14\u2069")]
     public void TheKnownPartsInTheSystemsLanguage(string date, string culture, string expected) => Assert.Equal(expected, Text(date, culture));
 

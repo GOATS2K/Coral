@@ -107,7 +107,7 @@ public class UpdateTests : IDisposable
         var feed = Path.Combine(_dir, "releases.desktop-linux-x64.json");
         var sig = feed + ".sig";
         File.WriteAllText(feed, "{\"Assets\":[]}");
-        Assert.True(Openssl($"genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out {key}", out var e1), e1);
+        Assert.True(Openssl($"genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out {key}", out var e1), e1);
         Assert.StartsWith("-----BEGIN PRIVATE KEY-----", File.ReadAllText(key));
         Assert.True(Openssl($"pkey -in {key} -pubout -out {pub}", out var e2), e2);
         Assert.True(Openssl($"dgst -sha256 -sign {key} -out {sig} {feed}", out var e3), e3);

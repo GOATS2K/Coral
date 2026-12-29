@@ -11,6 +11,7 @@ using NSubstitute.ExceptionExtensions;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The library changed on the server: the open page shows it in place, and others when they show again.</summary>
+[Collection(nameof(Snapshots))]
 public class LibraryUpdateTests
 {
     private static readonly Guid AlbumId = Guid.NewGuid();

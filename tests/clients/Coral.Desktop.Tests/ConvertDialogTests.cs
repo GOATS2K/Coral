@@ -8,6 +8,7 @@ using NSubstitute;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The Convert window's presets, and the shell's way from a menu to the converter.</summary>
+[Collection(nameof(Snapshots))]
 public sealed class ConvertDialogTests
 {
     private static ConvertTrackDto Track(string title) => new()

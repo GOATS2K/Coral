@@ -16,10 +16,10 @@ class CoralUITestCase: XCTestCase {
     /// Whether the app started in a session from TestLibrary.sessionToken (see startsOnSignIn).
     private(set) var tokenSession = false
 
-    /// True for a class that tests signing in, or whose screenshots show the signed-in user: its tests start on the
-    /// sign-in screen and signIn() types the password. Every other test starts signed in through a token, which skips
-    /// about 10 s of typing and iOS's "Save Password?" sheet. That sheet runs outside the app, a test can't dismiss it,
-    /// and while it's up nothing can be tapped (main's runs failed on it).
+    /// True for a class that tests signing in: its tests start on the sign-in screen and signIn() types the password.
+    /// Every other test starts signed in through a token, which skips about 10 s of typing and iOS's "Save Password?"
+    /// sheet. That sheet runs outside the app, a test can't dismiss it, and while it's up nothing can be tapped (main's
+    /// runs failed on it).
     class var startsOnSignIn: Bool { false }
 
     override func setUp() async throws {
@@ -50,6 +50,21 @@ class CoralUITestCase: XCTestCase {
     /// Changes the launch before setUp launches the app (arguments, environment), for a class whose tests all start
     /// the same special way. Relaunching in the test instead costs about 6 s.
     func prepareLaunch() {}
+
+    /// For prepareLaunch: starts in the tests' password session instead of the debug one, so the app shows the user's name
+    /// and has a refresh token. Typing the password would bring up iOS's Save Password sheet. Without
+    /// CORAL_TEST_PASSWORD, or with CORAL_TEST_NO_RESET, the launch stays as setUp made it.
+    func startInPasswordSession() {
+        guard env["CORAL_TEST_NO_RESET"] == nil, let server = env["CORAL_TEST_SERVER"],
+              let session = TestLibrary.passwordSession(env) else { return }
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = nil
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = nil
+        app.launchEnvironment["CORAL_UITEST_SESSION_SERVER"] = server
+        app.launchEnvironment["CORAL_UITEST_SESSION_USER"] = session.user
+        app.launchEnvironment["CORAL_UITEST_SESSION_TOKEN"] = session.access
+        app.launchEnvironment["CORAL_UITEST_SESSION_REFRESH"] = session.refresh
+        tokenSession = true
+    }
 
     /// Experiment (test speed-up): end each test by terminating the app ourselves, so it doesn't get killed
     /// from outside after the test, which XCTest may treat as a crash to wait for.

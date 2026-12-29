@@ -144,7 +144,7 @@ final class OfflineUITests: CoralUITestCase {
     /// tappable; a tap shows the offline banner and leaves the queue alone. The seed's album is opened online first,
     /// so offline search finds the track in the library saved on the phone.
     func testTrackRadioOffline() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         let seed = try TestLibrary.radioTrack(env)
         func launch(offline: Bool) {
             app.terminate()

@@ -25,13 +25,7 @@ struct LibraryTrack {
 enum TestLibrary {
     private static var cachedAlbum: LibraryAlbum?
     private static var cachedRadioTrack: String?
-    private static var cachedToken: SessionToken?
-
-    /// A token and when it was made.
-    private struct SessionToken {
-        let value: String
-        let made: Date
-    }
+    private static var cachedSession: (session: PasswordSession, made: Date)?
 
     static let needsServer = "Needs a server and a token: CORAL_TEST_SERVER and CORAL_TEST_DEBUG_TOKEN."
 
@@ -117,24 +111,12 @@ enum TestLibrary {
     }
 
     /// A session token for the app (CoralUITestCase starts it signed in with it) and for these API calls. With
-    /// CORAL_TEST_PASSWORD it signs in as CORAL_TEST_USER through the API, and again after 30 minutes, as access tokens
-    /// last an hour and a full local run lasts longer. Without one, CORAL_TEST_DEBUG_TOKEN or CORAL_TEST_TOKEN (the
-    /// password-less test server, scripts/test-server.sh). Nil with neither, or when the server can't be reached.
+    /// CORAL_TEST_PASSWORD it is the access token of passwordSession. Without one, CORAL_TEST_DEBUG_TOKEN or
+    /// CORAL_TEST_TOKEN (the password-less test server, scripts/test-server.sh). Nil with neither, or when the server
+    /// can't be reached.
     static func sessionToken(_ env: [String: String]) -> String? {
-        if let cachedToken, Date().timeIntervalSince(cachedToken.made) < 30 * 60 { return cachedToken.value }
-        guard let password = env["CORAL_TEST_PASSWORD"] else {
-            return (env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"]).flatMap { $0.isEmpty ? nil : $0 }
-        }
-        guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s) else { return nil }
-        let body: [String: Any] = ["username": env["CORAL_TEST_USER"] ?? "tester", "password": password,
-                                   "device": ["name": "UI tests", "type": "Native", "os": "iOS"]]
-        var request = URLRequest(url: server.appending(path: "api/auth/login"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        guard let token = (try? send(request) as? [String: Any])?["accessToken"] as? String else { return nil }
-        cachedToken = SessionToken(value: token, made: Date())
-        return token
+        if env["CORAL_TEST_PASSWORD"] != nil { return passwordSession(env)?.access }
+        return (env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"]).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Another user of the test server, made through the API: the name and the password. Skips when the token's user may
@@ -152,20 +134,36 @@ enum TestLibrary {
         return (user, password)
     }
 
-    /// A new password session through the API: its access and refresh token, for a test of the session itself
-    /// (CORAL_UITEST_SESSION_*, AppModel). Nil without CORAL_TEST_SERVER and CORAL_TEST_PASSWORD.
+    /// The tests' session as CORAL_TEST_USER, made through the API: its access and refresh token. Nil without
+    /// CORAL_TEST_SERVER and CORAL_TEST_PASSWORD.
+    ///
+    /// Every test uses this one session, so the server sees one device. A test ends by closing the app while it plays, and
+    /// a second device that starts soon after shows "UI tests went offline" with Play here over the page. Xcode starts a
+    /// new runner after a failed test, so the refresh token is kept in the runner's defaults: it gives the same device a
+    /// new access token. That also renews it after 30 minutes (access tokens last an hour, a full run can last longer);
+    /// the older one keeps working.
     static func passwordSession(_ env: [String: String]) -> PasswordSession? {
+        if let cachedSession, Date().timeIntervalSince(cachedSession.made) < 30 * 60 { return cachedSession.session }
         guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s), let password = env["CORAL_TEST_PASSWORD"] else { return nil }
         let user = env["CORAL_TEST_USER"] ?? "tester"
-        let body: [String: Any] = ["username": user, "password": password,
-                                   "device": ["name": "UI tests", "type": "Native", "os": "iOS"]]
-        var request = URLRequest(url: server.appending(path: "api/auth/login"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        guard let res = try? send(request) as? [String: Any], let access = res["accessToken"] as? String,
-              let refresh = res["refreshToken"] as? String else { return nil }
-        return PasswordSession(user: user, access: access, refresh: refresh)
+        func post(_ path: String, _ body: [String: Any]) -> PasswordSession? {
+            var request = URLRequest(url: server.appending(path: path))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            guard let res = try? send(request) as? [String: Any], let access = res["accessToken"] as? String,
+                  let refresh = res["refreshToken"] as? String else { return nil }
+            return PasswordSession(user: user, access: access, refresh: refresh)
+        }
+        let key = "refreshToken \(s) \(user)"
+        // No saved session, or one the server doesn't know (a new test server on the same port): sign in.
+        let session = UserDefaults.standard.string(forKey: key).flatMap { post("api/auth/refresh", ["refreshToken": $0]) }
+            ?? post("api/auth/login", ["username": user, "password": password,
+                                       "device": ["name": "UI tests", "type": "Native", "os": "iOS"]])
+        guard let session else { return nil }
+        UserDefaults.standard.set(session.refresh, forKey: key)
+        cachedSession = (session, Date())
+        return session
     }
 
     struct PasswordSession {

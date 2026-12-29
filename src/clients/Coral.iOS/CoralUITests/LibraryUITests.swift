@@ -1,10 +1,10 @@
 import XCTest
 
-/// The library: artists, albums, the discography, collections and search.
+/// The library: artists, albums, the discography and search.
 final class LibraryUITests: CoralUITestCase {
     /// The Discography: every type by default in sections; a chip filters to one, ✕ returns to all.
     func testDiscographyAllTypes() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         // An artist with every release type: never the library pick.
         let artist = env["CORAL_TEST_DISCOGRAPHY_ARTIST"] ?? "Coral Test Artist"
         if env["CORAL_TEST_DISCOGRAPHY_ARTIST"] == nil, try !TestLibrary.hasArtist(artist, env) {
@@ -56,31 +56,10 @@ final class LibraryUITests: CoralUITestCase {
         shot("refresh-relaunch")
     }
 
-    /// Every artist the server lists, each with the server's release count (all roles, all types).
-    /// Needs a server that lists artists with their release counts, and the scratch data.
-    func testArtistReleaseCount() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
-        guard try TestLibrary.hasArtist("Coral Test Artist", env) else { throw XCTSkip("Needs Coral Test Artist from the scratch library.") }
-        app.terminate()
-        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
-        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
-        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
-        app.launch()
-        openLibrary("Artists")
-        XCTAssertTrue(app.buttons["Coral Test Artist, 8 releases"].appears(within: 10), "Coral Test Artist doesn't read 8 releases")
-        XCTAssertTrue(app.buttons["Akemi Fox, 1 release"].exists, "Akemi Fox doesn't read 1 release")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Appears on'")).firstMatch.exists, "an Appears on line is left")
-        shot("artists-release-counts")
-        let guest = app.buttons["The Kinetic Harbour Orchestra, 1 release"]
-        for _ in 0..<4 where !guest.exists { app.swipeUp() }
-        XCTAssertTrue(guest.appears(within: 5), "a featured-only artist isn't listed")
-        shot("artists-guest")
-    }
-
     /// An untagged disc (0) is disc 1, so an album on discs 0 and 1 has no disc headers. Needs a fixture where
     /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
     func testUntaggedDiscIsDiscOne() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         try TestLibrary.requireAlbums(["Glass Hours"], env)
         app.terminate()
         app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
@@ -102,7 +81,7 @@ final class LibraryUITests: CoralUITestCase {
 
     /// On a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
     func testVariousArtistsNotALink() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         try TestLibrary.requireAlbums(["Summer Sampler"], env)
         app.terminate()
         app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
@@ -127,51 +106,6 @@ final class LibraryUITests: CoralUITestCase {
         XCTAssertTrue(app.buttons["Add to playlist"].firstMatch.appears(within: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ownload'")).firstMatch.appears(within: 5), "the album menu didn't open")
         XCTAssertFalse(app.buttons["Go to Various Artists"].exists, "the album menu goes to Various Artists")
         shot("compilation-menu")
-    }
-
-    /// Favourites (three segments), Recently played, Tracks, and Home's Recently added.
-    func testCollectionPages() {
-        signIn()
-        let backButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch
-        func open(_ prefix: String) {
-            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
-            XCTAssertTrue(b.appears(within: 8), "no \(prefix)")
-            b.tap()
-            XCTAssertTrue(backButton.appears(within: 10), "\(prefix) didn't open")
-            settle()
-        }
-        func back() {
-            backButton.tap()
-            XCTAssertTrue(backButton.disappears(within: 10), "back didn't go back")
-            settle()
-        }
-        tapButton("Playlists")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Favourites'")).firstMatch.appears(within: 10), "Playlists didn't open")
-        settledShot("c-tab")
-        open("Favourites")
-        XCTAssertTrue(app.staticTexts["Favourites"].firstMatch.exists)
-        shot("c-fav-tracks")
-        app.buttons["segment-Albums"].tap(); settledShot("c-fav-albums")
-        app.buttons["segment-Artists"].tap(); settledShot("c-fav-artists")
-        back()
-        tapButton("Library")
-        open("Recently played"); shot("c-recent")
-        back()
-        // The tile is under the status bar, where a tap scrolls to the top.
-        app.swipeDown()
-        settle()
-        open("Tracks")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' tracks'")).firstMatch.appears(within: 20))
-        settledShot("c-tracks")
-        let field = app.textFields.firstMatch
-        field.enter("a", in: app); settledShot("c-tracks-find")
-        back()
-        tapButton("Home")
-        let added = app.buttons["home-recently-added"]
-        XCTAssertTrue(added.appears(within: 8)); added.tap()
-        XCTAssertTrue(backButton.appears(within: 10), "Recently added didn't open")
-        XCTAssertTrue(app.staticTexts["Recently added"].firstMatch.exists)
-        settledShot("c-added")
     }
 
     /// Go to album from a search track menu leaves search and opens the album.

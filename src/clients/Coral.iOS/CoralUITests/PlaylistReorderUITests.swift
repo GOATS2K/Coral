@@ -4,7 +4,7 @@ import XCTest
 final class PlaylistReorderUITests: CoralUITestCase {
     /// Needs a session by token (scripts/test-server.sh): the test makes its playlist through the API.
     func testUpNextFollowsAReorder() async throws {
-        guard let server = env["CORAL_TEST_SERVER"], let token = env["CORAL_TEST_DEBUG_TOKEN"] else { throw XCTSkip("needs a debug session") }
+        guard let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env) else { throw XCTSkip("needs a debug session") }
         let name = "UI reorder \(Int(Date().timeIntervalSince1970) % 100000)"
         let id = try await makePlaylist(name, server: server, token: token)
         addTeardownBlock { _ = try? await Self.call("DELETE", "/api/playlists/\(id)", server: server, token: token) }

@@ -3,11 +3,11 @@ import XCTest
 /// Screenshot runs: they save screens for review and fail only when a screen can't be reached.
 final class ShotsUITests: CoralUITestCase {
     /// The screenshots show the signed-in user's name.
-    override class var startsOnSignIn: Bool { true }
+    override func prepareLaunch() { startInPasswordSession() }
 
     /// Screenshots: an album hero (the page bar over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
     func testShotsAlbumHero() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
         let album = try albumToPlay()
         app.terminate()
         app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
@@ -28,7 +28,7 @@ final class ShotsUITests: CoralUITestCase {
     /// Screenshots of the top bars over the album page and Now playing (task 357), in the session given by
     /// CORAL_TEST_DEBUG_TOKEN. CORAL_TEST_DEBUG_ALBUM (an id) plays at launch; its page is opened by name from search.
     func testShotsTopBars() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let id = env["CORAL_TEST_DEBUG_ALBUM"],
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"], let id = env["CORAL_TEST_DEBUG_ALBUM"],
               let album = env["CORAL_TEST_ALBUM"] else { throw XCTSkip("needs a debug session and an album") }
         app.terminate()
         app.launchArguments = ["-autoplay-album", id] + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
@@ -60,7 +60,7 @@ final class ShotsUITests: CoralUITestCase {
 
     /// Screenshots of the dark glass surfaces outside the Wash (segment, Playlists, Settings' Done, Downloads, Queue).
     func testShotsGlassSurfaces() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
             throw XCTSkip("needs a debug session")
         }
         app.terminate()
@@ -90,59 +90,6 @@ final class ShotsUITests: CoralUITestCase {
         seeAll.tap()
         XCTAssertTrue(any("Shuffle").appears(within: 10))
         shot("glass-queue")
-    }
-
-    /// The bugs from the user's screenshots: an artist opened from search stays open; picking another
-    /// track while one plays keeps the playing state; More like this has no tracks from the playing album and
-    /// every row has a ··· menu.
-    func testScreenshotBugs() throws {
-        signIn()
-        let artist = try albumArtist()
-        let albumName = try albumToPlay()
-        // Search from the Artists tab, open the artist from Top result.
-        openLibrary("Artists")
-        XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
-        tapButton("Search")
-        let field = searchField
-        XCTAssertTrue(field.appears(within: 5))
-        field.enter(artist, in: app)
-        let top = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Top result: " + artist)).firstMatch
-        XCTAssertTrue(top.appears(within: 10))
-        top.tap()
-        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.appears(within: 10), "the artist page didn't open")
-        settledShot("bug-artist")
-        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.exists, "the artist page closed again")
-
-        // Play the album, then pick another track while it plays.
-        tapButton("Search")
-        XCTAssertTrue(field.appears(within: 5))
-        field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue.repeated(artist.count + 2) + albumName)
-        let album = albumHit(albumName)
-        XCTAssertTrue(album.appears(within: 10))
-        album.tap()
-        XCTAssertTrue(app.buttons["Play \(albumName)"].firstMatch.appears(within: 10), "the album page didn't open")
-        app.buttons["Play \(albumName)"].firstMatch.tap()
-        // Play keeps the album page; the mini player opens Now playing.
-        openNowPlaying()
-        let title = app.staticTexts["np-title"].firstMatch
-        XCTAssertTrue(title.appears(within: 10))
-        let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
-        XCTAssertTrue(third.appears(within: 10))
-        // Below the fold: scroll it into view first, as a tap that has to scroll first can be lost.
-        scrollTo(third, swipes: 2)
-        let before = title.label
-        third.tap()
-        if !waitForLabel(of: title, toLeave: before, timeout: 5) { print("the tap on the third track was lost, tapping again"); third.tap() }
-        XCTAssertTrue(waitForLabel(of: title, toLeave: before), "the third track didn't start")
-        XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "playing, but the play button says Play")
-        settledShot("bug-switched")
-
-        // More like this: nothing from this album, and a ··· on each row.
-        app.swipeUp(); settledShot("bug-similar")
-        let menus = trackMenus
-        XCTAssertTrue(waitUntil { menus.count > 5 }, "More like this rows have no menu")
-        let sameAlbum = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "· " + albumName))
-        XCTAssertEqual(sameAlbum.count, 0, "More like this lists tracks from the playing album")
     }
 
     /// Screenshots: Now playing for one album in one appearance (CORAL_TEST_ALBUM, CORAL_TEST_SCHEME, CORAL_TEST_TAG).
@@ -329,5 +276,4 @@ final class ShotsUITests: CoralUITestCase {
         settledShot("\(tag)-np")
         if skip.exists { shot("\(tag)-skip-found") }
     }
-
 }

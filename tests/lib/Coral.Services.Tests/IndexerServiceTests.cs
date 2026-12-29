@@ -1359,7 +1359,8 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().ToList();
         Directory.CreateDirectory(folder);
         var copy = Path.Combine(folder, name);
-        File.Copy(source[index % source.Count], copy);
+        // Not File.Copy: on a Mac the copy keeps the created date of the original
+        File.WriteAllBytes(copy, File.ReadAllBytes(source[index % source.Count]));
         return copy;
     }
 

@@ -247,7 +247,8 @@
   </Style>
   <Style Selector="Border#Rail Button">
     <Setter Property="ToolTip.Placement" Value="Right" />
-    <Setter Property="ToolTip.HorizontalOffset" Value="16" />
+    <Setter Property="ToolTip.HorizontalOffset"
+            Value="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=16}" />
     <Setter Property="ToolTip.VerticalOffset" Value="0" />
   </Style>
   <Style Selector="Border#Rail:not(.low) StackPanel > Button.rail">

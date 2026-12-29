@@ -13,12 +13,6 @@
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
-      <!-- On the container: the grid gives a shown one a place, also when the tile in it is hidden. -->
-      <ItemsControl.Styles>
-        <Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:LibraryCard">
-          <Setter Property="IsVisible" Value="{Binding !SidebarRow}" />
-        </Style>
-      </ItemsControl.Styles>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:LibraryCard">
           <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,16" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

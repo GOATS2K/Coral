@@ -348,8 +348,8 @@
          (over the Up next panel too when it is open), held while hovered or focused. It is over every page and dialog,
          so an error is seen on the sign-in, welcome and setup pages too. -->
     <Border Name="ToastPill" Classes="toast" Classes.overBar="{Binding NowPlaying.ShowsBar}" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}"
-            Classes.withUndo="{Binding Toast.HasUndo, FallbackValue=False}" Classes.banner="{Binding Toast.HasDetail, FallbackValue=False}"
-            Classes.withPill="{Binding Toast.HasPill, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Classes.withAction="{Binding Toast.HasAction, FallbackValue=False}" Classes.banner="{Binding Toast.HasDetail, FallbackValue=False}"
+            Classes.withIcon="{Binding Toast.HasIcon, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
             IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
       <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
       <DockPanel>
@@ -357,8 +357,8 @@
                  IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
         <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                 IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
-        <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
-        <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain bannerPill" Classes.quiet="{Binding Toast.QuietPill, FallbackValue=False}" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
+        <Button DockPanel.Dock="Right" Classes="plain toastAction" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
+        <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain toastAction" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
         <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
           <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
                          FontSize="15" FontWeight="SemiBold" />

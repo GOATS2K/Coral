@@ -125,13 +125,13 @@ final class RemoteControl {
             return api.hubURL()
         }
         listen(to: hub)
-        hub.onConnected = { [weak self] in Task { await self?.register() } }
-        hub.onDisconnected = { [weak self] in self?.disconnected() }
         self.hub = hub
         hub.start()
     }
 
     private func listen(to hub: PlaybackHub) {
+        hub.onConnected = { [weak self] in Task { await self?.register() } }
+        hub.onDisconnected = { [weak self] in self?.disconnected() }
         hub.onMessage = { [weak self] target, args in self?.receive(target, args) }
         hub.onUnreadable = { [weak self] text in self?.bad("text", HubError(message: "not a hub message"), text) }
     }
@@ -221,7 +221,11 @@ final class RemoteControl {
             connected = true
             app?.reachability.hubConnected = true
             devices = snapshot.devices
-            if !again { revision = -1 }
+            // The server's numbers start again when it restarts: nothing from before counts as newer.
+            if !again {
+                revision = -1
+                queue = nil
+            }
             let s = snapshot.state
             queueChanged(snapshot.queue)
             droppedAt = nil

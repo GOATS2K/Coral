@@ -190,7 +190,7 @@ public partial class TagEditServiceTests
         Assert.Equal(given.Count - 1, Frames(await File.ReadAllBytesAsync(mp3)).Count(f => f is "TXXX:PUBLISHER" or "TXXX:ORGANIZATION"));
     }
 
-    public static TheoryData<int, int> Sources => new() { { 44100, 16 }, { 48000, 24 }, { 96000, 24 } };
+    public static TheoryData<int, int> Sources => new() { { 44100, 16 }, { 48000, 24 }, { 88200, 24 }, { 96000, 24 } };
 
     [SkippableTheory]
     [MemberData(nameof(Sources))]
@@ -208,7 +208,13 @@ public partial class TagEditServiceTests
 
             var seen = await Probe(made, "stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample");
             Assert.Contains($"codec_name={codec}\n", seen.ReplaceLineEndings("\n"));
-            Assert.Contains($"sample_rate={(format == ConvertFormat.Mp3 ? Math.Min(rate, 48000) : rate)}\n", seen.ReplaceLineEndings("\n"));
+            var expected = format switch
+            {
+                ConvertFormat.Mp3 => Math.Min(rate, 48000),
+                ConvertFormat.Aac => rate == 88200 ? 44100 : Math.Min(rate, 48000),
+                _ => rate,
+            };
+            Assert.Contains($"sample_rate={expected}\n", seen.ReplaceLineEndings("\n"));
             if (format is ConvertFormat.Flac or ConvertFormat.Alac)
                 Assert.Contains($"bits_per_raw_sample={bits}\n", seen.ReplaceLineEndings("\n"));
             Assert.Equal("Tide", TagWriter.Read(made)!["title"]);

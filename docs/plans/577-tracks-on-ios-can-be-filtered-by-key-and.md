@@ -25,8 +25,8 @@ by key and BPM. The server does all sorting and filtering.
   title and the artist. The title still has about 200pt. Other times and other pages: rows stay as they are.
 - **Settings › Appearance › Key notation** is new. The task says key choices follow this setting, and iOS had none. Track
   details puts the chosen notation first.
-- **Older server and offline**: no chips, no card, no new sorts. The page asks the server once with `sort=Bpm`. A 400 means
-  an older server. The filter comes back when the phone is online again.
+- **Older server and offline**: no chips, no card, no new sorts. The page asks the server with `sort=Bpm`, on each visit
+  until it can filter, so an updated server is noticed. A 400 means an older server. The filter comes back when the phone is online again.
 - Play, Shuffle and a tapped row use the same filter as the list.
 - **A filtered request that fails or is slow, while the app is not offline.** The phone can't filter or sort by key, BPM or
   sound. So downloaded tracks never stand in for the server's list while a filter is on, or the sort is BPM, Key or Most
@@ -66,7 +66,7 @@ In `src/clients/Coral.iOS`. Done with this plan (the design, not wired; the app 
 After approval:
 - `Coral/API/Generated`: `scripts/generate-client.sh`.
 - `Coral/App/TrackList.swift`: `TrackQuery` carries the filter and the new sorts.
-- `Coral/App/LibraryTracks.swift`: sends the filter, asks once if the server can filter, keeps the library's count apart
+- `Coral/App/LibraryTracks.swift`: sends the filter, asks if the server can filter, keeps the library's count apart
   from the matches. `TrackQuery` says if the phone can answer it (`needsServer`). When it can't, `show` and
   `downloadsChanged` leave the downloaded tracks out, and a failure clears the list and sets the error.
 - `Coral/App/TrackShuffle.swift`: the filter for Shuffle. A query that needs the server has no downloaded fallback.
@@ -80,7 +80,7 @@ After approval:
 - Changed code: `TrackListTests`, `LibraryTracksTests`, `TrackShuffleTests`, `TrackAnalysisTests`. Those that check the
   exact requests follow the new ones.
 - Code that uses it: `TracksUITests`, `LibraryTabUITests`, `TrackDetailsUITests`, and what `ci-smoke-tests.sh` picks.
-- By hand on the simulator: this branch's API, the older coral service, going offline and back with a track chosen.
+- By hand on the simulator: this branch's API, an older server (the proxy answers 400 to the new sorts), going offline and back with a track chosen.
   A small proxy that drops one request with a track chosen: the error and Try again show, no unfiltered row shows, and Play
   and Shuffle start nothing.
 - The whole suite runs in the PR's checks.

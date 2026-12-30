@@ -457,6 +457,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
     list is filtered or sorted by BPM or Key. "≈" marks an estimate. At the accessibility sizes they are a line under the
     artist. BPM, Key and Most alike have no letter headers.
   - Keys follow Settings › Appearance › Key notation everywhere.
+  - The phone can't filter, so the downloaded tracks never stand in for a filtered list, or one sorted by BPM, Key or Most
+    alike. A failed load: the chips or the card stay, and under Find is the page error with Try again, with no count, Play or
+    rows. Back online: the Loading ring until the list is here. Play, Shuffle or a row that fails says so and plays nothing.
   - Offline, and with a server that can't filter, the chips, the card and the sorts BPM, Key and Most alike are gone.
 
 ### Search

@@ -239,7 +239,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Back button**: the previous page's title in the accent with a chevron, or a 44pt circle over art.
 - **Page bar** (album, artist, Discography, collection pages): 44pt, ‹ back on the left, ··· or page controls on
   the right. The inline title is centred on the screen. Frosted with a hairline once content is under it.
-- **Done** in Settings: a 44pt glass pill.
+- **Done** in Settings and while editing a playlist: a text button in the top bar, 17pt semibold in the text colour with a
+  44pt target. Over art it sits on the dark .55 backing, like the back button.
 - **Chips** (search scopes, Discography filters): 34pt capsules in a 44pt target. The chosen chip is the accent fill
   with onCoral text.
 - **Segmented control** on Favourites: accent on glass.

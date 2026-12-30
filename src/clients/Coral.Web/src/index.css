@@ -1695,3 +1695,4 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .set-row.shared-link { min-height: 76px; }
 .set-row.shared-link:has(.open:hover) { background: var(--row-hover); }
 .shared-link .open { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 16px; text-align: left; }
+.set-row.shared-link { gap: 8px; }

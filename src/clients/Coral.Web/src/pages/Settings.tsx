@@ -15,7 +15,7 @@ import { versionText, type BuildInfo } from '../lib/version'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { albumsAtom, keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
-import { endOf, liveShares, sharesAtom, sharingAtom, turnOffShare } from '../state/share'
+import { copyShareLink, endOf, liveShares, sharesAtom, sharingAtom, turnOffShare } from '../state/share'
 import { AddFolder, FolderOptions, FolderPath, RemoveFolder } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
@@ -760,27 +760,25 @@ export function SharedLinks() {
         <h1 className="page-title">Shared links</h1>
         {!rows.length && <p className="set-lede">To share an album, open its menu and choose “Share album”.</p>}
         {rows.length > 0 && (
-          <>
-            <p className="set-lede">Anyone with a link can play its album.</p>
-            <Card>
-              {rows.map(({ album, share }) => {
-                const end = endOf(share)
-                return (
-                  <div key={album.id} className="set-row session hidden-track shared-link">
-                    <button className="open" aria-haspopup="dialog" aria-label={`Link to ${album.name}`} onClick={() => open(album)}>
-                      <Cover artwork={album.artworks} alt="" size="small" className="hidden-art" />
-                      <span className="title">
-                        <span className="ell">{album.name}</span>
-                        <span className="ell">{isCompilation(album) ? 'Various Artists' : andList(album.artists.map((a) => a.name))}</span>
-                        <span className="ell">{end === null ? 'No expiry' : `Ends ${endDate(end)}`}{share.downloads && ' · Downloads'}</span>
-                      </span>
-                    </button>
-                    <button className="pill text small" onClick={() => turnOffShare(album)} aria-label={`Turn off the link to ${album.name}`}>Turn off</button>
-                  </div>
-                )
-              })}
-            </Card>
-          </>
+          <Card>
+            {rows.map(({ album, share }) => {
+              const end = endOf(share)
+              return (
+                <div key={album.id} className="set-row session hidden-track shared-link">
+                  <button className="open" aria-haspopup="dialog" aria-label={`Link to ${album.name}`} onClick={() => open(album)}>
+                    <Cover artwork={album.artworks} alt="" size="small" className="hidden-art" />
+                    <span className="title">
+                      <span className="ell">{album.name}</span>
+                      <span className="ell">{isCompilation(album) ? 'Various Artists' : andList(album.artists.map((a) => a.name))}</span>
+                      <span className="ell">{end === null ? 'No expiry' : `Ends ${endDate(end)}`}{share.downloads && ' · Downloads'}</span>
+                    </span>
+                  </button>
+                  <button className="ib sm glass" title="Copy link" aria-label={`Copy the link to ${album.name}`} onClick={() => void copyShareLink(album)}><I.Link size={18} /></button>
+                  <button className="pill text small" onClick={() => turnOffShare(album)} aria-label={`Disable the link to ${album.name}`}>Disable</button>
+                </div>
+              )
+            })}
+          </Card>
         )}
       </div>
     </Page>

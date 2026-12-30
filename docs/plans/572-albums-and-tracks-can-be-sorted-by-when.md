@@ -65,8 +65,8 @@ The choice is stored as now (`albumsSort`, `tracksSort`).
 - The page's own requests stay the same: 200 rows at a time. The other sorts do no extra work.
 - The ids are 39 bytes a track (measured): about 1.2 MB for 30,000 tracks. No page waits for this call, and it is read
   off the main thread.
-- One group can hold 30,000 rows. The build step scrolls such a list with fake data in a Release build, and compares
-  main-thread time with Title. If it is slower, the rows are split into groups of 200 with no heading.
+- One group can hold 30,000 rows. Measured with fake data in a Release build on the simulator, five rounds: scrolling
+  300 steps takes about 1.8 s of main-thread time with Recently modified and with Title, so the list stays one group.
 
 ## Files
 

@@ -48,6 +48,9 @@ public static class AtlFile
             track = new Track(file, "");
         }
         file.Release();
+        // ATL caught the stream's own error. Its read by path below would never end
+        if (file.IsReadInCircles)
+            throw new InvalidDataException($"{path} is damaged, or in a form Coral can't read.");
         // A file ATL can't read at all (missing, not audio) has nothing to read whole. ATL's own read of it is kept:
         // a stream-read track of an unknown format has no MIME type, and its lazy picture read would throw
         if (track.AudioFormat.ID == Format.UNKNOWN_FORMAT.ID)
@@ -151,6 +154,24 @@ public class WholeReadFile : Stream
     private readonly Func<string, Stream> _open;
     private Stream? _file;
     private long _position;
+    private long _wentBackTo;
+    private int _timesBack;
+
+    /// <summary>
+    /// ATL went back to the same place 1,000 times in a row, so it would never finish (7.22 does this in an MP4 whose
+    /// mdat has size 0, "to the end of the file"). Going back then fails, which ends its loop.
+    /// </summary>
+    internal bool IsReadInCircles { get; private set; }
+
+    private void Moving(long from, long to)
+    {
+        if (to >= from) return;
+        _timesBack = to == _wentBackTo ? _timesBack + 1 : 1;
+        _wentBackTo = to;
+        if (_timesBack < 1000) return;
+        IsReadInCircles = true;
+        throw new InvalidDataException($"Reading {_path} doesn't end.");
+    }
 
     public WholeReadFile(string path) : this(path, OpenAsAtlDoes)
     {
@@ -214,7 +235,10 @@ public class WholeReadFile : Stream
     {
         if (_file == null && origin == SeekOrigin.Begin)
             return _position = offset;
-        return Opened.Seek(offset, origin);
+        var from = Opened.Position;
+        var to = Opened.Seek(offset, origin);
+        Moving(from, to);
+        return to;
     }
 
     public override long Position
@@ -225,7 +249,7 @@ public class WholeReadFile : Stream
             if (_file == null)
                 _position = value;
             else
-                _file.Position = value;
+                Seek(value, SeekOrigin.Begin);
         }
     }
 

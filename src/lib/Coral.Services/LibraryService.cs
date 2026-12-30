@@ -132,6 +132,7 @@ namespace Coral.Services
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
             await _albumMappingHelper.MapAlbums(albums);
+            await SetModified(albums);
             return albums;
         }
 
@@ -199,11 +200,10 @@ namespace Coral.Services
 
             await _albumMappingHelper.MapAlbums(albums);
 
-            var modified = await Modified(d => albums.All(a => a.TrackCount == 0 || d.Albums.ContainsKey(a.Id)));
+            await SetModified(albums);
 
             foreach (var album in albums)
             {
-                album.ModifiedAt = modified.Albums.TryGetValue(album.Id, out var at) ? at : null;
                 yield return album;
             }
         }
@@ -252,6 +252,13 @@ namespace Coral.Services
             var keys = await ListKeys();
             var modified = sort == TrackSort.Modified ? await Modified(d => keys.All(k => d.Tracks.ContainsKey(k.Id))) : null;
             return TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort, modified);
+        }
+
+        private async Task SetModified(List<SimpleAlbumDto> albums)
+        {
+            var modified = await Modified(d => albums.All(a => a.TrackCount == 0 || d.Albums.ContainsKey(a.Id)));
+            foreach (var album in albums)
+                album.ModifiedAt = modified.Albums.TryGetValue(album.Id, out var at) ? at : null;
         }
 
         /// <param name="complete">Whether the kept dates have all that is asked: a running scan may have saved more tracks.</param>

@@ -7052,7 +7052,7 @@
           },
           "modifiedAt": {
             "type": "string",
-            "description": "The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.",
+            "description": "The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.",
             "format": "date-time",
             "nullable": true
           },
@@ -10650,7 +10650,7 @@
           },
           "modifiedAt": {
             "type": "string",
-            "description": "The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.",
+            "description": "The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.",
             "format": "date-time",
             "nullable": true
           },

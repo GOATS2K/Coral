@@ -2337,7 +2337,7 @@ export interface components {
             createdAt: string;
             /**
              * Format: date-time
-             * @description The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.
+             * @description The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
              */
             modifiedAt?: string | null;
             favorited: boolean;
@@ -3377,7 +3377,7 @@ export interface components {
             createdAt: string;
             /**
              * Format: date-time
-             * @description The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.
+             * @description The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
              */
             modifiedAt?: string | null;
             favorited: boolean;

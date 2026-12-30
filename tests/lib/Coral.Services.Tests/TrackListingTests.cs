@@ -128,6 +128,9 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
             // An album goes by its newest file
             var albums = await Library().GetAlbums().Where(a => a.ModifiedAt != null).ToListAsync();
             Assert.Equal(["Old and new", "Middle"], new[] { albums.MaxBy(a => a.ModifiedAt)!.Name, albums.MinBy(a => a.ModifiedAt)!.Name });
+            // Home's row has the same dates: the web puts its albums in the Albums list during a scan
+            var added = await Library().GetRecentlyAddedAlbums();
+            Assert.All(albums, a => Assert.Equal(a.ModifiedAt, added.Single(x => x.Id == a.Id).ModifiedAt));
         }
         await AssertOrder();
 

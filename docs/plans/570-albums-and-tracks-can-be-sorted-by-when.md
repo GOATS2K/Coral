@@ -36,11 +36,14 @@ these rows both sorts use the date the file was added (`AudioFile.CreatedAt`).
   (one second before year 1 is a date .NET can't read).
 - `TrackSort` gets `Modified`. `TrackListCache` keeps the files' dates (see Speed). The page, the Shift range (`/api/tracks/ids`) and
   Play all use the same sort, so they follow it. Find works as it does now.
-- `SimpleAlbumDto` gets `ModifiedAt` (nullable). Only `GET /api/albums/all` fills it: Web, Desktop and iOS all take
-  their album list from there. Other album answers have null, and their description says so.
+- `SimpleAlbumDto` gets `ModifiedAt` (nullable). `GET /api/albums/all` fills it: Web, Desktop and iOS all take their
+  album list from there. `GET /api/albums/recently-added` fills it too, because the web adds new albums from it during
+  a scan. Other album answers have null, and their description says so.
 
 **Web**
 - One more option in `albumSorts` and one in `trackSorts`. `sortAlbums` sorts by `modifiedAt`, then by title.
+- `rememberAlbums` keeps a known album's `modifiedAt` when another page's answer has none. A new album without one
+  goes by its added date until the full list loads.
 - The choice is stored as now (`coral.albums.sort`, `coral.tracks.sort`).
 
 **Copy**

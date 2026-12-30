@@ -402,8 +402,8 @@ const albumSorts = [
   { value: 'added', label: 'Recently added' }, { value: 'modified', label: 'Recently modified' }, { value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'year', label: 'Year' },
 ]
 
-/** To the second: the server leaves out the fraction of a whole second, and as text "46Z" comes after "46.5Z". */
-const modified = (a: SimpleAlbum) => a.modifiedAt?.slice(0, 19) ?? ''
+/** An album found on another page before the full list has it goes by its added date until then. To the second: the server leaves out the fraction of a whole second, and as text "46Z" comes after "46.5Z". */
+const modified = (a: SimpleAlbum) => (a.modifiedAt ?? a.createdAt).slice(0, 19)
 
 function sortAlbums(list: SimpleAlbum[], sort: string) {
   return [...list].sort((a, b) =>

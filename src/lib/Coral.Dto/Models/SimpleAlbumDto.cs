@@ -13,7 +13,7 @@ namespace Coral.Dto.Models
         public string? ReleaseDate { get; set; }
         public ArtworkDto? Artworks { get; set; }
         public DateTime CreatedAt { get; set; }
-        [System.ComponentModel.Description("The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.")]
+        [System.ComponentModel.Description("The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.")]
         public DateTime? ModifiedAt { get; set; }
         public bool Favorited { get; set; }
         /// <summary>The album's tracks: a list can keep a release's height before its tracks load.</summary>

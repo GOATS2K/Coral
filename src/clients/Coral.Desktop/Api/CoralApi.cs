@@ -100,7 +100,7 @@ public interface ICoralApi
     Task IncludeTrack(Guid trackId, CancellationToken ct = default);
     /// <param name="start">Where a converted stream may begin, in seconds of the track. The answer's start says where it does.</param>
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, int start = 0, CancellationToken ct = default);
-    /// <summary>An HLS stream's playlist: the parts the server has so far.</summary>
+    /// <summary>An HLS stream's playlist: the parts the server has so far, and an end mark once it has them all.</summary>
     Task<string> StreamPlaylist(Uri stream, CancellationToken ct = default);
     /// <summary>
     /// POST api/history/plays. Give the play a new <see cref="LogPlayRequest.Id"/>: <see cref="UpdatePlay"/> reports its

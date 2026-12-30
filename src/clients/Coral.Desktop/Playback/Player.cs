@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
 using Coral.Desktop.Services;
@@ -78,7 +77,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>What the engine plays now, and the entry after it.</summary>
     private Source? _source, _nextSource;
     /// <summary>With <see cref="Source.Parts"/>: how many seconds of the stream mpv has.</summary>
-    private double _listed;
+    private double _has;
     private List<Guid> _unshuffled = [];
     private string? _seed;
     private readonly HashSet<Guid> _played = [];
@@ -821,7 +820,11 @@ public sealed partial class Player : ObservableObject
             return;
         }
         // The file hasn't loaded yet (Play on sends PlayTracks and Seek at once): it starts there when it has
-        if (_awaitingFile) _pendingStart = (_pendingStart ?? new PendingStart(seconds, Play: true)) with { At = seconds };
+        if (_awaitingFile)
+        {
+            _pendingStart = (_pendingStart ?? new PendingStart(seconds, Play: true)) with { At = seconds };
+            if (Error is null) Paused = !_pendingStart.Play;
+        }
         // Until the engine has the new file, a seek would move the one before
         if (!_awaitingFile || _loaded.Count > 0) _engine.Seek(seconds - StreamStart);
         _plays.Jumped();
@@ -933,14 +936,14 @@ public sealed partial class Player : ObservableObject
             if (source.Parts && _pendingStart is { } start)
             {
                 // A converted stream begins at a whole second: it plays from there, with no seek
-                at = source.Start > 0 ? source.Start : Within(item.Track, start.At);
+                at = source.Start > 0 ? source.Start : Math.Floor(Within(item.Track, start.At));
                 _pendingStart = start with { At = at };
                 Position = at;
                 StartAudio(at);
             }
             var before = StreamStart;
             _source = source;
-            _listed = 0;
+            _has = 0;
             if (StreamStart != before) LoopFile();
             // Starting part-way or paused: hold it paused until the file has loaded, then seek (Handle, FileLoaded).
             var held = _pendingStart is not null;
@@ -1064,17 +1067,17 @@ public sealed partial class Player : ObservableObject
 
     private sealed record ItemRank(QueueItem Item, int Rank, int Offset);
 
-    /// <param name="Parts">An HLS stream, which can grow while it plays: mpv knows only the parts listed so far.</param>
+    /// <param name="Parts">An HLS stream, which can grow while it plays: mpv knows only the parts it has read so far.</param>
     /// <param name="Start">Where the stream begins, in seconds of the track.</param>
     private sealed record Source(Uri Url, bool Parts = false, int Start = 0);
 
     private int StreamStart => _source?.Start ?? 0;
 
-    /// <summary>mpv has no sound for this time: it is before the stream's start, or not listed yet. A seek there would end the track.</summary>
+    /// <summary>mpv has no sound for this time: it is before the stream's start, or not there yet. A seek there would end the track.</summary>
     private bool OutsideTheStream(double seconds)
     {
         if (_source is not { Parts: true } source || Current is not { Track.DurationInSeconds: var length }) return false;
-        var end = source.Start + _listed;
+        var end = source.Start + _has;
         var whole = length > 0 && end >= length - 1;
         return seconds < source.Start || seconds >= end && !whole;
     }
@@ -1120,20 +1123,16 @@ public sealed partial class Player : ObservableObject
     }
 
     /// <summary>
-    /// A stream from the track's start can still be growing (a copied track): waits until it has the time to start at, or
-    /// is complete. mpv reads the playlist when it opens, so it then has that time too.
+    /// A stream from the track's start can still be growing (a copied track). mpv can't seek ahead in it until its
+    /// playlist has the end mark, also when the time is listed: to start part-way, wait for that.
     /// </summary>
-    private async Task UntilListed(Source source, int gen)
+    private async Task UntilComplete(Source source, int gen)
     {
-        while (gen == _generation && _pendingStart is { At: > 0 } start && _api() is { } api)
+        while (gen == _generation && _pendingStart is { At: >= 1 } && _api() is { } api)
         {
-            var playlist = await api.StreamPlaylist(source.Url);
-            if (playlist.Contains("#EXT-X-ENDLIST") || Seconds(playlist) > start.At) return;
+            if ((await api.StreamPlaylist(source.Url)).Contains("#EXT-X-ENDLIST")) return;
             await Task.Delay(TimeSpan.FromSeconds(0.5), _time);
         }
-
-        static double Seconds(string playlist) => playlist.Split('\n').Where(l => l.StartsWith("#EXTINF:"))
-            .Sum(l => double.Parse(l["#EXTINF:".Length..].Split(',')[0], CultureInfo.InvariantCulture));
     }
 
     /// <summary>The link of the track to play now. Without one the player stops and says why, and asks again when the server is away.</summary>
@@ -1142,7 +1141,7 @@ public sealed partial class Player : ObservableObject
         try
         {
             var source = await Link(track, at);
-            if (source is { Parts: true, Start: 0 }) await UntilListed(source, gen);
+            if (source is { Parts: true, Start: 0 }) await UntilComplete(source, gen);
             return source;
         }
         catch (CoralApiException e)
@@ -1213,7 +1212,7 @@ public sealed partial class Player : ObservableObject
                 if (Math.Abs(now - Position) >= 0.25 || now < Position) Position = now;
                 break;
             case EngineEvent.Duration d:
-                _listed = d.Seconds;
+                _has = d.Seconds;
                 // mpv's length grows while the server converts the track: the library's counts, when it has one.
                 if (d.Seconds > 0 && !(_source is { Parts: true } && Current?.Track.DurationInSeconds > 0)) Duration = StreamStart + d.Seconds;
                 break;
@@ -1279,7 +1278,7 @@ public sealed partial class Player : ObservableObject
                 _loaded = _loaded.Skip(pos.Index).ToList();
                 Index = n;
                 _source = _nextSource;
-                _listed = 0;
+                _has = 0;
                 _ended = false;
                 Position = 0;
                 Duration = _queue[n].Track.DurationInSeconds;

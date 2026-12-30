@@ -401,10 +401,10 @@ public class PlayerTests
 
     /// <summary>A copied track always begins at 0, and the copy can still be running.</summary>
     [Fact]
-    public void ADragAheadInACopiedTrack_WaitsForItsPartAndStaysPaused()
+    public void ADragAheadInACopiedTrack_WaitsForTheCopyAndStaysPaused()
     {
         Converts(copied: true);
-        var playlist = "#EXTINF:5.0,\na.m4s\n#EXTINF:5.0,\nb.m4s\n";
+        var playlist = "#EXTINF:200.0,\na.m4s\n";
         _api.StreamPlaylist(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(playlist));
         _player.Play(_tracks, _ => null);
         Loaded(has: 10);
@@ -415,9 +415,9 @@ public class PlayerTests
         Assert.True(_player.Paused);
         Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("replace") || c.StartsWith("seek"));
 
-        playlist += "#EXTINF:145.0,\nc.m4s\n";
+        playlist += "#EXT-X-ENDLIST\n";
         _time.Advance(TimeSpan.FromSeconds(0.5));
-        Loaded(has: 155);
+        Loaded(has: 200);
         Assert.Contains($"replace {Path(0)}/0", _engine.Calls);
         Assert.Contains("seek 150", _engine.Calls);
         Assert.DoesNotContain("play", _engine.Calls);

@@ -21,7 +21,8 @@ import { Albums, Artists, Favourites, Playlist, Recent, Tracks } from './pages/L
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { SharedAlbum } from './pages/SharedAlbum'
+import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SharedLinks, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
@@ -37,6 +38,7 @@ import { TrackDetailsDialog } from './ui/TrackDetails'
 import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { TagEditor } from './ui/TagEditor'
+import { ShareAlbumDialog } from './ui/ShareAlbum'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -109,6 +111,7 @@ function Shell() {
             <Route path="/settings/hidden-tracks" element={<HiddenTracks />} />
             <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
             <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
+            <Route path="/settings/shared-links" element={<AdminOnly><SharedLinks /></AdminOnly>} />
             <Route path="/settings/artists" element={<AdminOnly><ManageArtists /></AdminOnly>} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
@@ -127,6 +130,7 @@ function Shell() {
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
       <TagEditor />
+      <ShareAlbumDialog />
       <HeldScanOffer />
       <QuickSearch />
     </div>
@@ -203,7 +207,8 @@ export default function App() {
 
   // Play on: connected while signed in.
   useEffect(() => {
-    if (!user) return
+    // A visitor on a shared album is never one of the user's devices
+    if (!user || location.pathname.startsWith('/share/')) return
     startHub()
     return stopHub
   }, [user])
@@ -212,7 +217,15 @@ export default function App() {
   if (down) return <CantReachPage onBack={recheck} />
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn local={local} onSignedIn={recheck} />
-  return <BrowserRouter><Shell /></BrowserRouter>
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/share/:id" element={<SharedAlbum />} />
+        <Route path="/share/:id/now-playing" element={<SharedAlbum nowPlaying />} />
+        <Route path="*" element={<Shell />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }
 
 /** The old Discography page: its releases are on the artist page now. */

@@ -473,7 +473,7 @@ i.split .yr { flex: none; white-space: pre; }
 .npp-body { position: relative; max-width: 640px; margin: 0 auto; padding: 24px 16px 0; }
 .npp-title { display: flex; align-items: flex-start; gap: 8px; }
 .npp-title h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.npp-title a { font-size: 17px; line-height: 24px; color: var(--wash-secondary); }
+.npp-title :is(a, .npp-artist) { font-size: 17px; line-height: 24px; color: var(--wash-secondary); }
 .npp-title .ib { margin-right: -8px; }
 .npp-seek { margin-top: 24px; }
 .npp-seek .knob { opacity: 1; }
@@ -1673,3 +1673,27 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .start-art { width: 40px; height: 40px; border-radius: 4px; flex: none; }
 /* The panels open from the row's left edge on a phone, so none runs off the screen. */
 @media (max-width: 767px) { .mix-pills { position: relative; flex-wrap: wrap; } .mix-pop { position: static; } }
+
+/* MARK: a shared album */
+.shared .app { grid-template-columns: minmax(0, 1fr); }
+.shared .page { padding-inline: max(var(--gutter), calc((100% - 1136px) / 2)); }
+.shared .topbar { margin: 0 calc(-1 * max(var(--gutter), (100cqw - 1136px) / 2)); padding: 0 max(var(--gutter), calc((100cqw - 1136px) / 2)); }
+.share-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.share-brand img { width: 24px; height: 24px; }
+.share-artist { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.share-ended { margin-top: 120px; text-align: center; }
+.share-ended h1 { font-size: 22px; line-height: 28px; font-weight: 700; }
+.share-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; }
+.share .dlg-body { margin-bottom: 16px; }
+.share-stop { font-size: 15px; font-weight: 600; color: var(--error); }
+@media (max-width: 767px) {
+  .shared .page { padding-inline: 16px; padding-bottom: 112px; }
+  .shared .mini { bottom: 18px; }
+  .shared .toast-lane { bottom: 88px; }
+}
+.set-row.shared-link { min-height: 76px; }
+.set-row.shared-link:has(.open:hover) { background: var(--row-hover); }
+.shared-link .open { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 16px; text-align: left; }
+.set-row.shared-link { gap: 8px; }
+.shared-link .title > .ell:last-child { white-space: normal; }
+.set-row.shared-link { padding-block: 8px; }

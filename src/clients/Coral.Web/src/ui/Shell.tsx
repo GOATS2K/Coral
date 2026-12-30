@@ -122,11 +122,13 @@ const canGoForward = () => (window as { navigation?: { canGoForward: boolean } }
  * Queue), the dot grid, and the top bar that frosts once content scrolls under it.
  * restoreScroll: where a new title starts (back to a page that remembers its place); else the top.
  */
-export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle, restoreScroll, drop }: {
+export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle, restoreScroll, drop, shared }: {
   title?: string; wash?: WashKind; washHeight?: number; coverUrl?: string; style?: CSSProperties; actions?: ReactNode; children: ReactNode; narrowTitle?: string
   restoreScroll?: number
   /** What takes tracks dragged onto the page (an open playlist). */
   drop?: HTMLAttributes<HTMLDivElement>
+  /** A shared album: Coral's name in the bar, and nowhere to go back to. */
+  shared?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [scrolled, setScrolled] = useState(false)
@@ -169,12 +171,15 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
       )}
       <div className="dots" aria-hidden="true" />
       <div className={`topbar${scrolled ? ' scrolled' : ''}`}>
-        <button className="ib" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>
-        <button className="ib" aria-label="Forward" disabled={!canGoForward()} onClick={() => void navigate(1)}><I.Forward /></button>
+        {shared ? <span className="share-brand"><img src="/logo.png" alt="" />Coral</span> : <>
+          <button className="ib" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>
+          <button className="ib" aria-label="Forward" disabled={!canGoForward()} onClick={() => void navigate(1)}><I.Forward /></button>
+        </>}
         <div className="actions">{actions}</div>
       </div>
       <div className="narrow-title">
-        {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
+        {shared && <span className="share-brand"><img src="/logo.png" alt="" />Coral</span>}
+        {!shared && !topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
         {actions && <div className="narrow-actions">{actions}</div>}
         {title === 'Home' && <SettingsAvatar className="avatar-link" />}

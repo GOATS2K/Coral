@@ -19,6 +19,7 @@ import { go } from './nav'
 import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
 import { albumTracks, artistTracks } from './tracks'
 import { openTagEditor } from '../state/tagEditor'
+import { sharingAtom } from '../state/share'
 import { patterns } from '../ui/tagPattern'
 import { loadSettings, readTags } from './tagEditing'
 
@@ -271,6 +272,18 @@ export function playerMenu(t: Track): MenuSpec {
   }
 }
 
+/** On a shared album: only what a visitor can do. The playing track has no Play next, as in playerMenu. */
+export function sharedTrackMenu(t: Track, opts: { downloads: boolean; playing?: boolean }): MenuSpec {
+  return {
+    label: `Options for ${t.title}`,
+    groups: [compact([
+      !opts.playing && { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue([t], true, artworkOf(t)) },
+      { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
+      opts.downloads && { label: 'Download', icon: <I.ArrowDown />, onSelect: () => showToast({ text: 'The prototype has no downloads.' }) },
+    ])],
+  }
+}
+
 /** A queue row: Play next moves it after the playing track. */
 export function queueMenu(q: QueueItem): MenuSpec {
   const t = q.track
@@ -323,7 +336,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         favouriteItem('album', a.id, a.favorited),
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
-      compact([editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
+      compact([store.get(userAtom)?.role === 'Admin' && { label: 'Share album', icon: <I.Link />, onSelect: () => store.set(sharingAtom, a) }, editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }

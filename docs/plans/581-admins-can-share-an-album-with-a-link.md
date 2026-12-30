@@ -27,16 +27,36 @@ album with no account. The link gives nothing else.
 ### The link
 
 - `/share/<token>`: 128 random bits made by the server (22 characters). The album's id is not in it.
-- A new table `SharedLinks`: id, token (unique), album id, downloads, days, end, made at, turned off at.
+- A new table `SharedLinks`: id, token (unique), album id, downloads, days, end, made at, turned off at, and the ids of the
+  tracks the album has had since it was shared.
 - The token is stored as it is. A hash would be safer in a stolen database, and then an admin could not copy the link
   again. That database has the music library in it already.
-- The album id has no foreign key. A link finds its album through `AlbumRedirects.Resolve`, so it follows new tags.
-  When the album comes back under another id (`TrackMemory.RecallAlbumsAndArtists`), its link moves too.
-- A link never follows to an Unknown Album, which can hold other music. It ends there.
+- The album id has no foreign key, and a link opens only the album with that id. Visitors' calls never follow
+  `AlbumRedirects`.
 - A link belongs to the server. It stays when the admin who made it is removed.
 - An album has one working link. Copy link after a link ended or was turned off makes a new token.
 - Turn off sets "turned off at". Undo clears it, so the same link works again. After a new link was made, Undo of the
   old one answers 404.
+
+### After new tags
+
+New tags can give an album a new id, or move its tracks into an album that exists already. So a link moves only when
+the new album holds nothing else. One step (`SharedLinkService.FollowAlbums`) decides it at the end of a scan, a
+regroup or a tag save, after the emptied albums are handled and remembered ones are back. For each link:
+
+| The shared album | The link |
+| --- | --- |
+| Still has tracks | Stays. Its track ids are saved again, with new tracks added to the list |
+| Is empty, and the album most of its tracks are on now has only tracks from the link's list | Moves to that album |
+| Is empty, and that album has any other track, or is an Unknown Album | Ends for good |
+| Is empty, and none of its tracks are in the library | Waits for them, and answers "ended" |
+
+- A shared single that is retagged into a bigger album ends its link. That album was never shared.
+- A rename works also when a scan sees half the files first: the link knows all the tracks.
+- A rename together with a new track in one scan ends the link too. The admin copies a new one.
+- Tracks that are added to the shared album itself are its newest version, and the link has them.
+- Until the scan ends, the link shows the tracks that have not moved yet, and answers "ended" when none are left. An
+  open page keeps asking and shows the album again.
 
 ### For admins: `api/shared-links` (`[Authorize]`, `[AdminOnly]`)
 
@@ -86,7 +106,8 @@ A link whose album is not in the library right now is not in the list and answer
   `CancellationTokenSource` per link in a `ConcurrentDictionary`). Turn off, and downloads set to off, abort them. A
   request registers before it looks the link up, so none slips through.
 - **Audio the browser has already loaded:** an open page asks for the album every 10 seconds. On 404 it stops the player,
-  drops the audio and shows "This link has ended". So music stops at most 10 seconds after Turn off.
+  drops the audio and shows "This link has ended". So music stops at most 10 seconds after Turn off. The page
+  keeps asking, so the album is back after Undo.
 - A link past its end answers the same. A wrong token gets the same answer too.
 - A file the visitor has saved stays theirs.
 
@@ -167,7 +188,7 @@ Server:
 - `Coral.Api/Controllers/StreamController.cs`: sending an HLS file moves to a helper that both controllers use
 - `Coral.Api/CoralServer.cs`: the headers for `/share`. `ServiceCollectionExtensions.cs`: the services
 - `Coral.Services/TranscoderService.cs`: `JobKey`
-- `Coral.Services/Indexer/TrackMemory.cs`: a link follows its album
+- `Coral.Services/Indexer/IndexerService.cs` and `IndexerService.Regroup.cs`: call `FollowAlbums` at the end
 - Made by the build and the scripts: `openapi.json`, `schema.d.ts`, `Models.g.cs`
 
 Web: the files of the design branch, `player/shared.ts`, `player/engine.ts`, `player/stream.ts`, `lib/copyText.ts` and
@@ -187,7 +208,8 @@ link has). `docs/design/web/README.md` gets the shared page, the dialog and Shar
     a zip on its way is cut. Undo brings the same link back. A link past its end answers 404.
   - Only admins can list, make, change and turn off links. No downloads while they are off.
   - Playing through a link adds no play.
-- `IndexerServiceTests`: a link opens its album after new tags, and ends when the album's tracks go to an Unknown Album.
+- `IndexerServiceTests`: a link opens its album after a rename, also when the files change over two scans. A link to a
+  single ends when new tags move the single into a bigger album that exists already, and it never shows that album.
 - `TranscoderServiceTests`: a replaced file gets a new stream.
 - `e2e/share.spec.ts` (phone and desktop, `@firefox` for playing and copying): make and copy a link; a visitor plays
   with only `/api/shared` calls; the page stops when the link ends; Shared links with Turn off and Undo.
@@ -211,7 +233,7 @@ Each has the answer I will use if I hear nothing.
 
 ## Size
 
-About 1,150 lines of app code without tests: 600 on the server and 550 in the web app, 330 of them from the design
+About 1,200 lines of app code without tests: 650 on the server and 550 in the web app, 330 of them from the design
 branch. The migration and the generated API files are not counted.
 
 It is one pull request, since the page and the links need the same server calls. The commits are: the replaced file fix,

@@ -1682,8 +1682,7 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .share-brand img { width: 24px; height: 24px; }
 .share-artist { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .share-ended { margin-top: 120px; text-align: center; }
-.share-ended h1 { font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 8px; }
-.share-ended p { font-size: 15px; line-height: 22px; color: var(--secondary); }
+.share-ended h1 { font-size: 22px; line-height: 28px; font-weight: 700; }
 .share-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; }
 .share .dlg-body { margin-bottom: 16px; }
 .share-stop { font-size: 15px; font-weight: 600; color: var(--error); }
@@ -1697,3 +1696,4 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .shared-link .open { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 16px; text-align: left; }
 .set-row.shared-link { gap: 8px; }
 .shared-link .title > .ell:last-child { white-space: normal; }
+.set-row.shared-link { padding-block: 8px; }

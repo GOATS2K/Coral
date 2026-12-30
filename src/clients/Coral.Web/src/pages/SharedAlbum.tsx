@@ -53,8 +53,7 @@ function Ended() {
   return (
     <Page title="Shared album" narrowTitle="" shared>
       <div className="share-ended">
-        <h1>This link has ended</h1>
-        <p>Ask for a new one.</p>
+        <h1>This shared album is no longer available.</h1>
       </div>
     </Page>
   )

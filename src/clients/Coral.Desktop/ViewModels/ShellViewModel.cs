@@ -334,6 +334,7 @@ public sealed partial class ShellViewModel : ObservableObject
         LoadSidebarThenHeldScans().Forget();
         LoadExcludedTracks().Forget();
         LoadMixes().Forget();
+        WatchServerUpdate().Forget();
         WarnIfNoAudio();
     }
 
@@ -490,6 +491,7 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(HasMissingFolder));
         CurrentPage = null;
         Playlists.Clear();
+        _serverIsOld = false;
         IsAdmin = false;
         ClearExcluded();
         ClearMixes();
@@ -683,7 +685,11 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool _tablet;
 
     partial void OnTabletChanged(bool value) => PlaceVolume();
-    partial void OnOnThisComputerChanged(bool value) => PlaceVolume();
+    partial void OnOnThisComputerChanged(bool value)
+    {
+        PlaceVolume();
+        ShowServerUpdate();
+    }
 
     /// <summary>The tablet layout has the volume in the Play on menu. The library on this computer has no such menu.</summary>
     private void PlaceVolume() => PlayOn.BarHasVolume = !Tablet || OnThisComputer;

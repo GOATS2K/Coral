@@ -190,7 +190,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [RelayCommand] private void Pill() => Act?.Invoke();
 
-    /// <summary>The server on another machine has an update this user should see. The built-in server never does: it is this app's update.</summary>
+    /// <summary>The server on another machine has an update, and this user can install it (ServerUpdate.cs).</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotice), nameof(SettingsTip), nameof(SettingsName))] private bool _serverHasUpdate;
 
     /// <summary>The tooltip of the rail's initial circle, which opens Settings.</summary>
@@ -200,6 +200,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
     public string SettingsName => HasNotice ? "Settings, update available" : "Settings";
 
     /// <summary>The bubble on the user's initial circle: an update for this app or for the server.</summary>
-    public bool HasNotice => ServerHasUpdate || State is UpdateState.Available or UpdateState.Ready or UpdateState.NeedsNewerServer
-        or UpdateState.CantUpdateHere;
+    public bool HasNotice => ServerHasUpdate || State is UpdateState.Available or UpdateState.Downloading or UpdateState.Ready
+        or UpdateState.DownloadStopped or UpdateState.Damaged or UpdateState.NoSpace or UpdateState.NotInstalled
+        or UpdateState.NeedsNewerServer or UpdateState.CantUpdateHere;
 }

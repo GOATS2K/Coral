@@ -159,15 +159,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         // A reload (Try again) shows no update line while it loads or when it fails.
         ServerUpdate = "";
+        var api = Api;
         try
         {
-            var v = await Api.ServerVersion();
+            var v = await api.ServerVersion();
+            Shell.ServerVersionRead(api, v);
             ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
             ServerUpdate = UpdateVersion(v) is { } latest ? $"Server update available: {latest}" : "";
         }
         catch (Exception e)
         {
             Guard.Log("server version", e);
+            Shell.ServerVersionRead(api, null);
             ServerVersion = ServerVersionError(e);
             ServerUpdate = "";
         }

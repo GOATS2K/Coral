@@ -622,6 +622,7 @@ public class UpdateTests : IDisposable
         await Until(() => run.View.Line == "41% · 46 MB of 112 MB");
         Assert.Equal(0.41, run.View.Fraction, 3);
         Assert.Equal("Downloading Coral 2.2.0", run.View.Title);
+        Assert.True(run.View.HasNotice); // the bubble stays until the update is installed
         Assert.Equal("Cancel", run.View.PillLabel);
 
         run.Controller.Pill(); // Cancel

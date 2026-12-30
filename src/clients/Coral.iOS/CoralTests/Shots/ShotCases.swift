@@ -38,8 +38,6 @@ enum ShotCases {
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
         Case("seek-bar-light-cover") { SeekBarDesign.Board(.light) },
         Case("seek-bar-dark-cover") { SeekBarDesign.Board(.dark) },
-        Case("seek-bar-accent-light-cover") { SeekBarDesign.Board(.light, look: .accent) },
-        Case("seek-bar-accent-dark-cover") { SeekBarDesign.Board(.dark, look: .accent) },
         Case("seek-bar-today-light-cover") { SeekBarDesign.Board(.light, loads: false) },
         Case("seek-bar-today-dark-cover") { SeekBarDesign.Board(.dark, loads: false) },
         Case("up-next-before") { UpNextDesign.Board(c: .before) },

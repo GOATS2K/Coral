@@ -60,12 +60,10 @@ enum SeekBarDesign {
     }
 
     struct Board: View {
-        let look: LoadedLook
         let players: [(moment: Moment, player: Player)]
         @State private var accent: Accent
 
-        init(_ cover: Cover, look: LoadedLook = .neutral, loads: Bool = true) {
-            self.look = look
+        init(_ cover: Cover, loads: Bool = true) {
             players = Moment.allCases.map { ($0, SeekBarDesign.player($0, cover, loads: loads)) }
             let a = Accent()
             a.set(colors: cover.colors)
@@ -77,7 +75,7 @@ enum SeekBarDesign {
                 ForEach(players, id: \.moment) { p in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(p.moment.rawValue).font(.footnote).foregroundStyle(accent.secondary)
-                        SeekBar(loadedLook: look).environment(p.player)
+                        SeekBar().environment(p.player)
                     }
                 }
             }
@@ -96,6 +94,4 @@ enum SeekBarDesign {
 #Preview("Seek bar, dark cover") { SeekBarDesign.Board(.dark).environment(AppModel()) }
 #Preview("Seek bar, light cover, light") { SeekBarDesign.Board(.light).environment(AppModel()).preferredColorScheme(.light) }
 #Preview("Seek bar, dark cover, light") { SeekBarDesign.Board(.dark).environment(AppModel()).preferredColorScheme(.light) }
-#Preview("Seek bar in accent, light cover") { SeekBarDesign.Board(.light, look: .accent).environment(AppModel()) }
-#Preview("Seek bar in accent, dark cover") { SeekBarDesign.Board(.dark, look: .accent).environment(AppModel()) }
 #endif

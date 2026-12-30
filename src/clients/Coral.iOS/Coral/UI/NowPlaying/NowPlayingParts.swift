@@ -132,7 +132,6 @@ struct SeekBar: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var scrub: Double?
-    var loadedLook = LoadedLook.neutral
 
     var body: some View {
         let d = max(player.duration, 1)
@@ -143,7 +142,7 @@ struct SeekBar: View {
                 let gaps = player.playingMix?.steps.map { Double($0.start) / d } ?? []
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.track).frame(height: 6).mask { TuneGaps(at: gaps) }
-                    LoadedFill(look: loadedLook).frame(height: 6).mask { TuneGaps(at: gaps) }
+                    LoadedFill().frame(height: 6).mask { TuneGaps(at: gaps) }
                     // A glow sweeps the track, under the fill, while loading or retrying.
                     if player.buffering || (player.error != nil && !player.canSkipError) {
                         BufferSweep(color: accent.coral.opacity(0.45)).frame(height: 6).clipShape(Capsule())
@@ -181,13 +180,9 @@ struct SeekBar: View {
     }
 }
 
-/// Two looks for the user to pick from (task 580). The one not picked goes.
-enum LoadedLook { case neutral, accent }
-
 /// How much of the track has loaded, between the track and the played part. A view of its own: it reads the loaded
 /// part, so only the fill redraws as the track loads. The played part and the knob lie over it.
 struct LoadedFill: View {
-    let look: LoadedLook
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -196,7 +191,7 @@ struct LoadedFill: View {
         if let part = player.loadedPart {
             let d = max(player.duration, 1)
             LoadedShape(start: min(1, max(0, part.lowerBound / d)), end: min(1, max(0, part.upperBound / d)))
-                .fill(look == .neutral ? Theme.loaded : accent.coral.opacity(0.5))
+                .fill(accent.coral.opacity(0.5))
                 .animation(reduceMotion ? nil : .linear(duration: 0.5), value: part.upperBound)
         }
     }

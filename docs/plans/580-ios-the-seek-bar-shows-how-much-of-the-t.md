@@ -20,13 +20,10 @@ the same gaps as the track in a mix.
 | | Dark | Light |
 | --- | --- | --- |
 | track (as today) | white .16 | ink .14 |
-| **A. Neutral (recommended)**: `Theme.loaded`, over the track | white .24 | ink .20 |
-| B. Accent, over the track | the accent at .50 | the accent at .50 |
+| loaded part, over the track | the accent at .50 | the accent at .50 |
 | played part (as today) | the accent | the accent |
 
-- A is recommended: it is easy to see on a light and a dark cover, and the glow keeps a colour of its own. In B the glow
-  (accent .45) looks like the loaded part, and on the dark blue cover the fill is close to the track.
-- On light the loaded part is darker than the track, since the track is ink on a light page.
+- The user chose this look. It takes the cover's colour, like the played part.
 - Fully loaded and downloaded: a full fill. The bar stays still when loading ends, and one rule covers every track.
 - The part grows over 500 ms (linear). Reduce Motion: no animation.
 - After a drag ahead the loaded part begins under the played part. Its start shows while the knob is dragged back.
@@ -52,8 +49,8 @@ Built after the pull request of task 578 is merged.
    look half loaded. `Player.playing` holds the URL mpv plays, so `playing.isFileURL` tells. The part is set where
    `playing` is set (a load, and the next track without a gap) and again when mpv sends the `duration`.
 4. **Streams that begin in the middle (578)**: the part is moved by the same offset 578 uses for the position.
-5. **Seek bar**: the look the user picks stays, and `LoadedLook` goes.
-6. **docs/design/ios/README.md**: the `loaded` token in the colour table, and the fill under Now playing.
+5. **docs/design/ios/README.md**: the accent at .50 for the loaded part under The cover colours, and the fill under Now
+   playing.
 
 mpv keeps at most 64 MiB ahead (`demuxer-max-bytes`, as today). In a long FLAC mix that streams, the fill stops about 9 minutes ahead
 and moves on with the music.
@@ -62,7 +59,7 @@ and moves on with the music.
 
 - `Coral/Player/MPV.swift`, `Coral/Player/LoadedThrottle.swift` (new), `Coral/Player/Player.swift`,
   `Player+Engine.swift`, `Player+PlayOn.swift`
-- `Coral/UI/NowPlaying/NowPlayingParts.swift`, `Coral/UI/Theme.swift`
+- `Coral/UI/NowPlaying/NowPlayingParts.swift`
 - `Coral/UI/NowPlaying/SeekBarDesign.swift` (previews), `CoralTests/Shots/ShotCases.swift`
 - `docs/design/ios/README.md`
 
@@ -79,12 +76,11 @@ and moves on with the music.
 
 ## Open questions
 
-- A or B? The plan builds A unless the user picks B.
-- A full fill for downloaded tracks is a proposal. The "before" pictures show the bar with no fill.
+None.
 
 ## Size
 
-About 115 lines of app code, 45 of them in this commit (without previews).
+About 105 lines of app code, 40 of them in this commit (without previews).
 
 ## Next tasks
 

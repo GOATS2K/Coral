@@ -206,7 +206,7 @@ struct PagePill: ViewModifier {
     static func fill(_ light: Bool) -> Color {
         light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.07) : darkGlass
     }
-    /// Settings' Done and the Queue's Shuffle/Clear: white .13 (over the dark layer) on dark, ink .091 on light.
+    /// Settings' Done and the Queue's Shuffle: white .13 (over the dark layer) on dark, ink .091 on light.
     static func glass(_ light: Bool) -> Color {
         light ? Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255).opacity(0.091) : darkGlass
     }

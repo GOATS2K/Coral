@@ -351,11 +351,10 @@ struct EqSwitchedBanner: View {
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Sparkline(gains: curve.gains).frame(width: 56, height: 24).accessibilityHidden(true)
             Button(action: edit) {
-                Text("Edit").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 40)
-                    .background(Capsule().fill(Color.white.opacity(0.14)))
+                Text("Edit").font(.subheadline).foregroundStyle(accent.litText)
+                    .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .padding(.leading, 4)
             .accessibilityLabel("Edit equalizer for \(curve.name)")
         }
         .foregroundStyle(Color(UIColor(hex: 0xEEF2F6)))

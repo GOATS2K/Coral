@@ -600,7 +600,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   in 0.5 dB steps. While dragging, a glass bubble (rgba(30,36,44,.82)) shows the value.
 - Cards: ground .22 with a white .08 ring on dark; rgba(227,233,239,.52) with an ink .056 ring on light.
 - Automatic preamp: "Lowered by your biggest boost". Manual preamp: a 6pt track with a 24pt thumb, −12 to 0 dB.
-- When playback moves to a device with its own curve, a glass pill names it and its preset.
+- When playback moves to a device with its own curve, a glass pill names it and its preset. Edit in it is a text button
+  in the playing title's accent, with a 44pt target.
 
 ### Settings
 - A sheet with "Settings" as a large title and Done. The first card: you (initial, name, "saturn · Admin"),

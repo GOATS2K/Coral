@@ -12597,7 +12597,7 @@ internal enum Operations {
             }
         }
     }
-    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    /// One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter.
     ///
     /// - Remark: HTTP `GET /api/tracks/page`.
     /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
@@ -12614,6 +12614,14 @@ internal enum Operations {
                 internal var offset: Swift.Int32?
                 /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/limit`.
                 internal var limit: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/keys`.
+                internal var keys: [Swift.String]?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/bpmFrom`.
+                internal var bpmFrom: Swift.Double?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/bpmTo`.
+                internal var bpmTo: Swift.Double?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/seed`.
+                internal var seed: Swift.String?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
@@ -12621,16 +12629,28 @@ internal enum Operations {
                 ///   - find:
                 ///   - offset:
                 ///   - limit:
+                ///   - keys:
+                ///   - bpmFrom:
+                ///   - bpmTo:
+                ///   - seed:
                 internal init(
                     sort: Components.Schemas.TrackSort? = nil,
                     find: Swift.String? = nil,
                     offset: Swift.Int32? = nil,
-                    limit: Swift.Int32? = nil
+                    limit: Swift.Int32? = nil,
+                    keys: [Swift.String]? = nil,
+                    bpmFrom: Swift.Double? = nil,
+                    bpmTo: Swift.Double? = nil,
+                    seed: Swift.String? = nil
                 ) {
                     self.sort = sort
                     self.find = find
                     self.offset = offset
                     self.limit = limit
+                    self.keys = keys
+                    self.bpmFrom = bpmFrom
+                    self.bpmTo = bpmTo
+                    self.seed = seed
                 }
             }
             internal var query: Operations.TrackPage.Input.Query
@@ -12742,7 +12762,7 @@ internal enum Operations {
             }
         }
     }
-    /// The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
+    /// The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
     ///
     /// - Remark: HTTP `GET /api/tracks/ids`.
     /// - Remark: Generated from `#/paths//api/tracks/ids/get(TrackIds)`.
@@ -12759,6 +12779,14 @@ internal enum Operations {
                 internal var offset: Swift.Int32?
                 /// - Remark: Generated from `#/paths/api/tracks/ids/GET/query/count`.
                 internal var count: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/tracks/ids/GET/query/keys`.
+                internal var keys: [Swift.String]?
+                /// - Remark: Generated from `#/paths/api/tracks/ids/GET/query/bpmFrom`.
+                internal var bpmFrom: Swift.Double?
+                /// - Remark: Generated from `#/paths/api/tracks/ids/GET/query/bpmTo`.
+                internal var bpmTo: Swift.Double?
+                /// - Remark: Generated from `#/paths/api/tracks/ids/GET/query/seed`.
+                internal var seed: Swift.String?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
@@ -12766,16 +12794,28 @@ internal enum Operations {
                 ///   - find:
                 ///   - offset:
                 ///   - count:
+                ///   - keys:
+                ///   - bpmFrom:
+                ///   - bpmTo:
+                ///   - seed:
                 internal init(
                     sort: Components.Schemas.TrackSort? = nil,
                     find: Swift.String? = nil,
                     offset: Swift.Int32? = nil,
-                    count: Swift.Int32? = nil
+                    count: Swift.Int32? = nil,
+                    keys: [Swift.String]? = nil,
+                    bpmFrom: Swift.Double? = nil,
+                    bpmTo: Swift.Double? = nil,
+                    seed: Swift.String? = nil
                 ) {
                     self.sort = sort
                     self.find = find
                     self.offset = offset
                     self.count = count
+                    self.keys = keys
+                    self.bpmFrom = bpmFrom
+                    self.bpmTo = bpmTo
+                    self.seed = seed
                 }
             }
             internal var query: Operations.TrackIds.Input.Query
@@ -12887,7 +12927,7 @@ internal enum Operations {
             }
         }
     }
-    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and the filter. With neither, tracks over 20 minutes and hidden tracks are left out.
     ///
     /// - Remark: HTTP `GET /api/tracks/shuffle`.
     /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
@@ -12900,17 +12940,37 @@ internal enum Operations {
                 internal var find: Swift.String?
                 /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/limit`.
                 internal var limit: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/keys`.
+                internal var keys: [Swift.String]?
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/bpmFrom`.
+                internal var bpmFrom: Swift.Double?
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/bpmTo`.
+                internal var bpmTo: Swift.Double?
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/seed`.
+                internal var seed: Swift.String?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
                 ///   - find:
                 ///   - limit:
+                ///   - keys:
+                ///   - bpmFrom:
+                ///   - bpmTo:
+                ///   - seed:
                 internal init(
                     find: Swift.String? = nil,
-                    limit: Swift.Int32? = nil
+                    limit: Swift.Int32? = nil,
+                    keys: [Swift.String]? = nil,
+                    bpmFrom: Swift.Double? = nil,
+                    bpmTo: Swift.Double? = nil,
+                    seed: Swift.String? = nil
                 ) {
                     self.find = find
                     self.limit = limit
+                    self.keys = keys
+                    self.bpmFrom = bpmFrom
+                    self.bpmTo = bpmTo
+                    self.seed = seed
                 }
             }
             internal var query: Operations.Shuffle.Input.Query

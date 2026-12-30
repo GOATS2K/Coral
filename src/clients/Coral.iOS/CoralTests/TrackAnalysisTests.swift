@@ -12,12 +12,12 @@ final class TrackAnalysisTests: XCTestCase {
     }
 
     func testKeyShowsBothNotationsCamelotFirst() {
-        XCTAssertEqual(track(key: .init(camelot: "8A", name: "A minor", source: .tag)).keyDetail, "8A · A minor")
+        XCTAssertEqual(track(key: .init(camelot: "8A", name: "A minor", source: .tag)).keyDetail(.camelot), "8A · A minor")
     }
 
     func testEstimatedKeyIsMarked() {
         let t = track(key: .init(camelot: "3B", name: "Db major", source: .estimated))
-        XCTAssertEqual(t.keyDetail, "≈ 3B · Db major")
+        XCTAssertEqual(t.keyDetail(.camelot), "≈ 3B · Db major")
         XCTAssertTrue(t.keyEstimated)
     }
 
@@ -34,7 +34,7 @@ final class TrackAnalysisTests: XCTestCase {
 
     func testTrackWithoutAnalysis() {
         let t = track()
-        XCTAssertEqual(t.keyDetail, "Unknown")
+        XCTAssertEqual(t.keyDetail(.camelot), "Unknown")
         XCTAssertEqual(t.bpmDetail, "Unknown")
         XCTAssertFalse(t.keyEstimated)
         XCTAssertFalse(t.bpmEstimated)

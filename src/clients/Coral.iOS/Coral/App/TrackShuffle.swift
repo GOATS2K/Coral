@@ -45,18 +45,21 @@ final class TrackShuffle {
                 } catch {
                     guard current() else { return }
                     Log.player.error("start from Tracks failed: \(error.localizedDescription, privacy: .public)")
-                    guard app.reachability.offline else {
-                        app.nav.queueNotice = QueueNotice(text: Self.failure(start), cover: false)
-                        return
-                    }
+                    guard app.reachability.offline, !list.query.needsServer else { return sayFailed(start, app) }
                     if case .row(let t, _) = start, app.explainGreyed(t) { return }
                 }
             }
-            // Offline with the server's list on screen: the downloaded tracks, in the same sort and Find.
+            // Offline with the server's list on screen: the downloaded tracks, in the same sort and Find. A filtered list has
+            // none: the phone can't filter.
+            if list.query.needsServer { return sayFailed(start, app) }
             let local = await app.library.downloaded(list.query)
             guard current() else { return }
             play(start, downloaded: local, player: player)
         }
+    }
+
+    private func sayFailed(_ start: Start, _ app: AppModel) {
+        app.nav.queueNotice = QueueNotice(text: Self.failure(start), cover: false)
     }
 
     static func failure(_ start: Start) -> String {
@@ -74,7 +77,10 @@ final class TrackShuffle {
         switch start {
         case .shuffle:
             let find = query.find.isEmpty ? nil : query.find
-            return try await api.run { try await $0.shuffle(query: .init(find: find, limit: Int32(Self.most))).ok.body.json }
+            return try await api.run {
+                try await $0.shuffle(query: .init(find: find, limit: Int32(Self.most), keys: query.keys, bpmFrom: query.from, bpmTo: query.to,
+                                                  seed: query.seed)).ok.body.json
+            }
         case .play:
             return try await api.run { try await $0.page(query, offset: 0, limit: Self.most) }.tracks
         case .row(_, let i):

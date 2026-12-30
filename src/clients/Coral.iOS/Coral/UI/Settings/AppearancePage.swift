@@ -47,9 +47,36 @@ struct AppearancePage: View {
                     .accessibilityLabel("Time")
                 } footer: { "The time at the end of the seek bar." }
             }
+            SettingsSection("Key notation") {
+                SettingsCard {
+                    ForEach(KeyNotation.allCases, id: \.self) { n in
+                        notationRow(n)
+                        if n != KeyNotation.allCases.last { SettingsSeparator(inset: 16) }
+                    }
+                }
+            }
         }
         .navigationTitle("Appearance")
         .plainBack("Settings")
+    }
+
+    /// "Camelot  8A", with an accent check on the chosen one.
+    private func notationRow(_ n: KeyNotation) -> some View {
+        let chosen = app.settings.keyNotation == n
+        return Button { app.settings.keyNotation = n } label: {
+            HStack(spacing: 12) {
+                LargeTextRow {
+                    Text(n.rawValue)
+                } trailing: {
+                    Text(n.example).foregroundStyle(SettingsColor.value)
+                }
+                Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(accent.coral).opacity(chosen ? 1 : 0)
+            }
+            .font(.body)
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     /// A small Now playing in the theme in use: a cover, a long title shown the chosen way (the scrolling one moves),

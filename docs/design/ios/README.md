@@ -204,7 +204,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   in the secondary colour with its dots on the margin. 46pt, or 56pt with the second line. 1pt hairline under.
   The playing row shows three equaliser bars in place of the number and the title in the accent text colour.
 - **Artwork track row** (playlists, Tracks, Favourites, search): 44pt cover (radius 10), title (callout semibold)
-  over artist (footnote, dim), optional duration, ···. 60 to 62pt with a hairline. The playing row darkens its cover
+  over artist (footnote, dim), optional duration, ···. 60 to 62pt with a hairline. Tracks shows the key over the BPM before
+  the ··· while it filters or sorts by them (see Tracks). The playing row darkens its cover
   by .5 and shows three white bars (3pt wide, up to 7/13/10pt), so playing never rests on colour alone.
 - **Artist row**: 48 to 52pt round picture, name (headline), "N releases" (footnote) from the server's count.
   64pt rows under letter headers on the Artists page, with an A to Z and # rail on the right. A letter with no artists
@@ -275,7 +276,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Playlist menu**: Edit, Add to queue, Delete playlist.
 - **Sort menus** (Artists, Albums, Tracks, Playlists): a 250pt glass menu under the button (as wide as the page at the accessibility sizes), rows of at least 44pt with a check on the
   current one, over the page dimmed by rgba(4,6,9,.25) (a faint ink scrim on light). Albums: Recently added (default),
-  Recently modified, Title, Artist, Year, Recently played. Tracks: Title (default), Artist, Recently modified. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
+  Recently modified, Title, Artist, Year, Recently played. Tracks: Title (default), Artist, Recently modified, BPM, Key, and Most alike first (and chosen) while the list starts from a track. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
   is a checkbox in its own section above the sort options. While it is on, the sort button is a filled accent
   circle.
 
@@ -295,15 +296,16 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Add folder** (admin): Cancel, Add folder, Add; the path field. A refused path shows the error colour edge.
 - **Track details**: a large sheet with the grabber on the sheet card colour. "Track details" centred, a close X on
   the right (a 30pt circle in the settings tile fill, a 44pt target, VoiceOver "Close"). Then the 48pt cover (radius
-  8), the title (headline) and the artists (subheadline). A settings card: "Key" with both notations, Camelot first
-  ("8A · A minor"), and "BPM" ("174"), in monospaced digits. "Unknown" when the track has none. An estimated value
+  8), the title (headline) and the artists (subheadline). A settings card: "Key" with both notations, the one of Key
+  notation first ("8A · A minor"), and "BPM" ("174"), in monospaced digits. "Unknown" when the track has none. An estimated value
   starts with "≈" and the card's footer reads "≈ Estimated by Coral.". Then "Mood": a card with Aggressive, Relaxed,
   Happy, Valence and Energy (only the ones the track has), each with a 96 × 6pt meter (track token, accent fill) and
   the percent. Valence and energy show their place on the 1 to 9 scale. No mood at all: "Not analysed yet.". Then
   "File": a card with Format ("FLAC · Lossless"), Bitrate, Sample rate, Bit depth, Channels, Size, Audio MD5 (FLAC),
   Filename and Folder (admins). Audio MD5, Filename and Folder go under their label and wrap, with no added hyphens. A
   value Coral doesn't know has no row. Offline, or without an answer, the card ends at Channels. Key, BPM, mood and the
-  file show only here: rows, the mini player and Now playing leave them out. iOS has no key notation setting.
+  file show only here: rows, the mini player and Now playing leave them out. Tracks shows key and BPM while it filters or
+  sorts by them.
 - **Rename this iPhone**: a large title, one field with a clear button, the hint "Your other devices show this
   name in Play on.", and a full-width accent Save. An empty name goes back to the device's own name. A failure reads
   "Couldn’t rename this iPhone. Try again." under the field.
@@ -434,6 +436,31 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   - When it fails, a Glass notice with no cover: "Can’t shuffle. Try again." or "Can’t play. Try again."
   - Offline, Shuffle, Play and a row use the downloaded tracks, with the same rules. A row that isn’t on the phone shows
     the "isn’t downloaded" banner.
+
+  - **Filters**, 34pt chips with a ⌄ under Find, in one row that scrolls sideways: "Start from a track", "Key", "BPM". A
+    chip with a choice has the accent fill and says it: "8A", "8A and keys that mix", "172 to 176 BPM". The row scrolls to
+    it. The count is that of the matches. Nothing left: "0 tracks" and "No tracks match."
+  - **Key**: a large sheet with Done. Minor / Major, "Any key", the twelve keys in 44pt rows (the chosen notation, the other
+    one dim at the right, an accent check), then the switch "Include keys that mix" at the bottom. Camelot goes from 1 to 12,
+    Traditional by note from A. A key closes the sheet.
+  - **BPM**: a sheet as high as its content over the number pad: From and To, "Any BPM", Done. The list follows when the
+    typing stops.
+  - **Start from a track**: a large sheet with Cancel and "Find a track". Empty, it has "Playing now" with the playing track.
+    With text, up to 30 matches with key and BPM, or "No tracks found." The chip is the only way in.
+  - **The track's card** (glass, radius 16) takes the chips' place, above Find: a 56pt cover, "Mixes with", the title
+    (headline), the artist, and ✕ ("Show all tracks"). Under a hairline one 44pt row: "8A · 174 BPM" and at the right
+    "5 keys · ±4% ⌄". The row opens **Key and BPM**, a sheet as high as its content: chips that go on and off for the keys
+    that mix, in the order of the wheel (one step down, its own, one and two steps up, the relative major or minor) and
+    "Any", then ±2%, ±4%, ±6% and "Any" with the range ("167 to 181"). It starts with all five keys and ±4%. A track without
+    a key has no key chips, one without a BPM no BPM chips, one without both no row.
+  - **Rows** show the key over the BPM before the ··· (footnote, right aligned, the BPM in the secondary colour) while the
+    list is filtered or sorted by BPM or Key. "≈" marks an estimate. At the accessibility sizes they are a line under the
+    artist. BPM, Key and Most alike have no letter headers.
+  - Keys follow Settings › Appearance › Key notation everywhere.
+  - The phone can't filter, so the downloaded tracks never stand in for a filtered list, or one sorted by BPM, Key or Most
+    alike. A failed load: the chips or the card stay, and under Find is the page error with Try again, with no count, Play or
+    rows. Back online: the Loading ring until the list is here. Play, Shuffle or a row that fails says so and plays nothing.
+  - Offline, and with a server that can't filter, the chips, the card and the sorts BPM, Key and Most alike are gone.
 
 ### Search
 - The field (40pt in a 44pt row) with a clear button, Cancel in the accent beside it.
@@ -637,6 +664,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   lines), "For track titles too long for one line."
   Then the seek bar's right-hand time, Remaining (-3:36, the default) or Total (5:08): two small seek-bar previews
   with the same name and choice mark, "The time at the end of the seek bar."
+  Then Key notation: Camelot ("8A", the default) or Traditional ("A minor"), two rows with the accent check.
 - **Playback**: streaming quality on Wi-Fi and on mobile data, Load ahead (0 to 5), Gapless playback.
 - **Downloads**: a storage bar (Other is white .42 / ink .42), New downloads (Ask or a quality), what is downloading,
   what is on the phone, Remove all downloads.

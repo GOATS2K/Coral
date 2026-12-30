@@ -97,6 +97,12 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
   - With no music on the server, the sidebar has no playlists.
 - Account row: 44 tall, padding 0 4 0 8, gap 12, 8 above. Initial circle 28px, 13/700, then the username 13/600, then the 36px Settings gear (20px glyph, secondary) at the right end.
 - **Account initial:** `#10141A` text on the `#FF6B5E` circle in dark (6.7:1). White on it reaches only 2.8:1. Light mode has white on `#7C403C`.
+- **Update notice:** one sign in one place, in both apps. While there is an update, a 12px bubble in the brand text colour sits on the user's initial circle (sidebar, rail, and Home's on phones), 4 past its top right corner. It has a 10px up arrow in the circle's text colour, and a 2px gap cut out of the circle around it. Nothing pops up.
+  - It shows for a newer server release, to admins only: they can install it. On desktop it also shows for the app's own update, to everyone, from when it is found until it is installed. With the built-in server only the app's update counts.
+  - Tooltip: "Update available", above the circle, left edges aligned, 8 clear. In the rail it is beside the item, as the rail's others, and reads "Settings" with no update.
+  - A click opens Settings scrolled to About, which names the server's update. On desktop Updates is under it. The gear opens Settings at its top. With no update the sidebar's circle is a picture, and the rail's and the phone's open Settings at its top.
+  - Accessible name: "Update available" in the sidebar. In the rail and on phones "Settings, update available", or "Settings" with no update.
+  - The apps ask the server after sign-in, every hour, and when it answers again after it was away.
 
 ### Top bar
 
@@ -1066,7 +1072,6 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Scrollbars:** the system's overlay scrollbar, which shows while scrolling and on hover, on every scrolling area, the sidebar list too.
 - **Dialog buttons:** primary first on Windows (see "Dialogs").
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
-- **Update notice:** when Coral finds an update, an 8px dot in the brand text colour with a 2px ring in the ground colour sits at the top right of the sidebar's Settings gear (on tablet, of the rail's initial circle). The gear's accessible name reads "Settings, update available". Nothing pops up.
 - **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **Taskbar preview** (Windows): Previous, Play/Pause and Next sit under the preview of the full window or the mini player, with the tooltips "Previous track", "Play" or "Pause", and "Next track". They act as the player bar's buttons and are greyed when nothing is loaded. The glyphs are Coral's own, white on a dark taskbar and #1A1A1A on a light one.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
@@ -1096,7 +1101,6 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above, with the rail also when the sidebar is pulled in. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
 - **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS, 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
 - **Rail width on macOS:** 88 instead of 76, so the traffic lights, which end at x 70, have room. They don't zoom, so it stays at least 88 real pixels at every zoom.
-- **Initial circle:** its tooltip is "Settings", and its accessible name is the gear's.
 - **Search:** the rail's Search item opens the Search page with its own field focused. The field has the sidebar field's look, 8 below the top bar and 24 above the pills. Down in the empty field goes to the first recent search.
 - **Player bar:** the same controls as in a wide window, without the volume, which is in the Play on menu, in left and right groups of at least 268. Under 848 wide the groups are 252, the right group has no gaps, and the playback buttons are 12 apart. The Play on pill shows the device's name, and is at most 180 wide.
 - **Page headers** (album, playlist, artist, Queue): 180px art, 24 to the text, title 34/41.

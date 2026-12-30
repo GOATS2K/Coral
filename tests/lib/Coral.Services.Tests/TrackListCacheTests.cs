@@ -5,7 +5,7 @@ namespace Coral.Services.Tests;
 /// <summary>QA (task 466): new tracks show in the Tracks list as soon as a scan has saved them.</summary>
 public class TrackListCacheTests
 {
-    private static readonly List<TrackListKey> Old = [new(Guid.NewGuid(), "Old", "Album", "Artist", ["Artist"], default)];
+    private static readonly List<TrackListKey> Old = [new(Guid.NewGuid(), "Old", "Album", "Artist", ["Artist"])];
 
     [Fact]
     public void KeptKeys_AreUsedUntilCleared()

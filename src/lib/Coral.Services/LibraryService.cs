@@ -199,14 +199,11 @@ namespace Coral.Services
 
             await _albumMappingHelper.MapAlbums(albums);
 
-            var modified = await _context.Tracks
-                .GroupBy(t => t.AlbumId, t => t.AudioFile.UpdatedAt > DateTime.MinValue ? t.AudioFile.UpdatedAt : t.AudioFile.CreatedAt)
-                .Select(g => new AlbumModified(g.Key, g.Max()))
-                .ToDictionaryAsync(a => a.AlbumId, a => a.At);
+            var modified = await Modified(d => albums.All(a => a.TrackCount == 0 || d.Albums.ContainsKey(a.Id)));
 
             foreach (var album in albums)
             {
-                album.ModifiedAt = modified.TryGetValue(album.Id, out var at) ? at : null;
+                album.ModifiedAt = modified.Albums.TryGetValue(album.Id, out var at) ? at : null;
                 yield return album;
             }
         }
@@ -216,7 +213,7 @@ namespace Coral.Services
 
         public async Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit)
         {
-            var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
+            var sorted = await SortedKeys(sort, find);
             var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
             return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
         }
@@ -224,7 +221,7 @@ namespace Coral.Services
         /// <summary>The ids of a range of the Tracks list, in the same sort and Find as its pages (a Shift range).</summary>
         public async Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count)
         {
-            var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
+            var sorted = await SortedKeys(sort, find);
             return sorted.Skip(Math.Max(offset, 0)).Take(count).Select(t => t.Id).ToList();
         }
 
@@ -250,6 +247,29 @@ namespace Coral.Services
             return await LoadInOrder(ids);
         }
 
+        private async Task<List<TrackListKey>> SortedKeys(TrackSort sort, string? find)
+        {
+            var keys = await ListKeys();
+            var modified = sort == TrackSort.Modified ? await Modified(d => keys.All(k => d.Tracks.ContainsKey(k.Id))) : null;
+            return TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort, modified);
+        }
+
+        /// <param name="complete">Whether the kept dates have all that is asked: a running scan may have saved more tracks.</param>
+        private async Task<ModifiedDates> Modified(Func<ModifiedDates, bool> complete)
+        {
+            if (_trackList?.Dates is { } kept && complete(kept)) return kept;
+            var version = _trackList?.Version ?? 0;
+            // An older Coral reset the date to have the file read again: the date it was added, until a scan does
+            var rows = await _context.Tracks.AsNoTracking()
+                .Select(t => new ModifiedRow(t.Id, t.AlbumId,
+                    t.AudioFile.UpdatedAt > DateTime.MinValue ? t.AudioFile.UpdatedAt : t.AudioFile.CreatedAt))
+                .ToListAsync();
+            var dates = new ModifiedDates(rows.ToDictionary(r => r.TrackId, r => r.At),
+                rows.GroupBy(r => r.AlbumId).ToDictionary(g => g.Key, g => g.Max(r => r.At)));
+            _trackList?.Keep(dates, version);
+            return dates;
+        }
+
         private async Task<IReadOnlyList<TrackListKey>> ListKeys()
         {
             if (_trackList?.Keys is { } kept) return kept;
@@ -263,9 +283,7 @@ namespace Coral.Services
         private async Task<List<TrackListKey>> LoadListKeys()
         {
             var tracks = await _context.Tracks.AsNoTracking()
-                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name,
-                    // An older Coral reset the date to have the file read again: the date it was added, until a scan does
-                    t.AudioFile.UpdatedAt > DateTime.MinValue ? t.AudioFile.UpdatedAt : t.AudioFile.CreatedAt))
+                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name))
                 .ToListAsync();
             var credits = (await _context.Set<TrackArtist>().AsNoTracking()
                     .Select(l => new CreditRow(l.TracksId, l.AppearanceOrder, l.ArtistWithRole.Role, l.ArtistWithRole.Artist.Name))
@@ -278,7 +296,7 @@ namespace Coral.Services
                 // trackArtists in Coral.Web: the main artists, else all of them.
                 var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
                 var line = string.Join(", ", (main.Count > 0 ? main : artists).Select(a => a.Name));
-                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList(), t.ModifiedAt);
+                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList());
             }).ToList();
         }
 
@@ -288,8 +306,8 @@ namespace Coral.Services
             return ids.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
         }
 
-        private record TrackRow(Guid Id, string Title, string Album, DateTime ModifiedAt);
-        private record AlbumModified(Guid AlbumId, DateTime At);
+        private record TrackRow(Guid Id, string Title, string Album);
+        private record ModifiedRow(Guid TrackId, Guid AlbumId, DateTime At);
         private record CreditRow(Guid TrackId, int Order, ArtistRole Role, string Name);
 
         public async Task<ArtistDto?> GetArtist(Guid artistId)

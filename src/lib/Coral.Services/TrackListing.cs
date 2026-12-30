@@ -4,8 +4,10 @@ using Coral.Dto.Models;
 namespace Coral.Services;
 
 /// <summary>What the Tracks page sorts and finds on, for one track.</summary>
-public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames,
-    DateTime ModifiedAt);
+public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames);
+
+/// <summary>The files' own modified dates, by track, and of each album's most recently modified file.</summary>
+public record ModifiedDates(IReadOnlyDictionary<Guid, DateTime> Tracks, IReadOnlyDictionary<Guid, DateTime> Albums);
 
 /// <summary>
 /// The Tracks page's order and Find, as Coral.Web has them: localeCompare with sensitivity 'base' and numeric
@@ -21,7 +23,7 @@ public static class TrackListOrder
     private const CompareOptions FindOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace |
         CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth;
 
-    public static List<TrackListKey> Sort(IEnumerable<TrackListKey> tracks, TrackSort sort)
+    public static List<TrackListKey> Sort(IEnumerable<TrackListKey> tracks, TrackSort sort, ModifiedDates? modified = null)
     {
         Func<TrackListKey, string> key = sort switch
         {
@@ -33,7 +35,7 @@ public static class TrackListOrder
         // Sort keys once per track: comparing strings with these options again on every compare is about 10 times slower.
         return tracks
             .Select(t => new SortedTrack(t, Compare.GetSortKey(key(t), SortOptions), Compare.GetSortKey(t.Title, SortOptions)))
-            .OrderByDescending(s => sort == TrackSort.Modified ? s.Track.ModifiedAt : default)
+            .OrderByDescending(s => modified?.Tracks.GetValueOrDefault(s.Track.Id))
             .ThenBy(s => s.Key, SortKeyComparer.Instance)
             .ThenBy(s => s.Title, SortKeyComparer.Instance)
             .ThenBy(s => s.Track.Id)
@@ -75,7 +77,10 @@ public sealed class TrackListCache(TimeProvider? clock = null)
 
     private sealed record Kept(IReadOnlyList<TrackListKey> Keys, DateTimeOffset At, long Version);
 
+    private sealed record KeptDates(ModifiedDates Dates, long Version);
+
     private Kept? _kept;
+    private KeptDates? _dates;
     private long _version;
 
     /// <summary>Take it before loading the keys and pass it to <see cref="Keep"/>.</summary>
@@ -89,9 +94,16 @@ public sealed class TrackListCache(TimeProvider? clock = null)
     public void Keep(IReadOnlyList<TrackListKey> keys, long version) =>
         Volatile.Write(ref _kept, new Kept(keys, _time.GetUtcNow(), version));
 
+    /// <summary>The kept dates, or null. Only a scan changes them, so they stay until the next <see cref="Clear"/>.</summary>
+    public ModifiedDates? Dates => Volatile.Read(ref _dates) is { } d && d.Version == Version ? d.Dates : null;
+
+    /// <param name="version">The <see cref="Version"/> from before the load.</param>
+    public void Keep(ModifiedDates dates, long version) => Volatile.Write(ref _dates, new KeptDates(dates, version));
+
     public void Clear()
     {
         Interlocked.Increment(ref _version);
         Volatile.Write(ref _kept, null);
+        Volatile.Write(ref _dates, null);
     }
 }

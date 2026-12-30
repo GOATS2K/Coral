@@ -34,7 +34,7 @@ these rows both sorts use the date the file was added (`AudioFile.CreatedAt`).
 **Server**
 - One helper, `ReadAgain`, replaces the three resets. It takes one second off, and leaves rows at `MinValue` alone
   (one second before year 1 is a date .NET can't read).
-- `TrackSort` gets `Modified`. `TrackListKey` gets the file's date. The page, the Shift range (`/api/tracks/ids`) and
+- `TrackSort` gets `Modified`. `TrackListCache` keeps the files' dates (see Speed). The page, the Shift range (`/api/tracks/ids`) and
   Play all use the same sort, so they follow it. Find works as it does now.
 - `SimpleAlbumDto` gets `ModifiedAt` (nullable). Only `GET /api/albums/all` fills it: Web, Desktop and iOS all take
   their album list from there. Other album answers have null, and their description says so.
@@ -56,16 +56,18 @@ I grew a copy of the test database to 6,800 albums and 60,000 tracks and timed t
 | Tracks: the query for titles and albums (at most once in 30 s) | about 130 ms | about 210 ms |
 | Albums: one more query in `/api/albums/all` | — | about 140 ms |
 
-The web loads the album list in the background, and the Albums page opens from memory. These times are still not zero,
-and the task says neither page may get slower. So the build step times both whole requests on such a library, before and
-after. If either is more than 10% slower, the dates get their own cache on the server, beside `TrackListCache` and
-cleared by the same scans, and are read again only after a scan.
+The build step timed whole requests on such a library. With these queries in each request, `/api/albums/all` took about
+50% longer and the Tracks page about 20%. So the server keeps the dates in `TrackListCache` until a scan ends or fails,
+and loads them again when a track has none. Tracks reads them only for Recently modified. With that, `/api/albums/all`
+takes the same time as before (median 305 ms both), and the other Tracks sorts do no extra work. The first album list
+after a start or a scan still reads the dates once. The web loads it in the background.
 
 ## Files
 
 - `src/lib/Coral.Services/Indexer/` — new `ReadAgain` helper; `AlbumJoins.cs`, `IndexerService.cs`
 - `src/lib/Coral.Services/Tagging/LibraryRefresh.cs`
 - `src/lib/Coral.Services/TrackListing.cs`, `LibraryService.cs`
+- `src/server/Coral.Api/ScanReporter.cs` — a failed scan empties the cache too
 - `src/lib/Coral.Dto/Models/TrackListDtos.cs`, `SimpleAlbumDto.cs`, `Mapping/DtoMapper.cs`
 - `src/clients/Coral.Web/src/pages/Library.tsx`
 - `docs/design/web/README.md` — the two lists under "Sort menus"
@@ -95,7 +97,7 @@ None that stop the work. Assumed:
 
 ## Size
 
-About 50 lines of app code, without tests and generated files. The date cache, if needed, adds about 25.
+About 75 lines of app code with the date cache, without tests and generated files.
 
 ## Next tasks
 

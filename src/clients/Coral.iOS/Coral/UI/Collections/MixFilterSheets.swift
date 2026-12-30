@@ -182,6 +182,8 @@ struct BpmSheet: View {
             try? await Task.sleep(for: .milliseconds(400))
             if !Task.isCancelled { apply() }
         }
+        // A swipe can close the sheet before that.
+        .onDisappear { apply() }
     }
 
     private func apply() {

@@ -57,6 +57,8 @@ final class LibraryTracks {
             // Back to the list on screen: whatever was asked in between is dropped.
             if before != query { number += 1; loadingMore = false }
             tracksError = nil
+            // Its last rows showed in between.
+            if wantsMore { more() }
             return
         }
         number += 1
@@ -113,6 +115,8 @@ final class LibraryTracks {
     /// The next rows of the server's list.
     func more() {
         guard let list, list.hasMore, !loadingMore, let app, let api = app.api else { return }
+        // The old rows are on screen while another list loads: they ask for nothing.
+        guard list.query == asked else { wantsMore = true; return }
         guard !app.reachability.offline else { wantsMore = true; return }
         loadingMore = true
         wantsMore = false
@@ -125,6 +129,7 @@ final class LibraryTracks {
             }
             guard n == number else { return }
             loadingMore = false
+            guard self.list?.query == query else { return }
             if let page { self.list?.append(page.tracks, total: Int(page.total)) } else { wantsMore = true }
         }
     }

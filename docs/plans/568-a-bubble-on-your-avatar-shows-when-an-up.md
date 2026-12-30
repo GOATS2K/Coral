@@ -45,7 +45,7 @@ those pages need 566's rail items: this task merges after 566. The build starts 
 - 566's web rail tooltip shows an item's `aria-label`. The circle's tooltip must say "Update available", so it gets its
   own tooltip text there.
 
-## What is left to build
+## What was built on the design
 
 1. **Web:** `Avatar.tsx` reads `GET /api/Version` (the query Settings uses, shared key) when the app opens and every hour,
    and compares with `serverAbout`. It replaces `serverUpdateAtom`, a stand-in that is always false now. A failed read
@@ -56,7 +56,8 @@ those pages need 566's rail items: this task merges after 566. The build starts 
 3. **Desktop:** the bubble stays while a found update is downloading, or after its download or install failed.
 4. **Desktop:** Settings scrolls to About again when its rows have loaded (Last.fm above it can appear late), unless the
    user has scrolled.
-5. **Admins only for the server's update**, if approved (see Open questions).
+5. **Admins only** for the server's update, in both apps (see Decided). Both apps also ask again when the server answers
+   after it was away, as that can be its update.
 6. **`docs/design/web/README.md`:** "Update notice" moves from Desktop to the parts for both apps, with the rules above.
    The rail's initial circle gets its line for both apps. Task 566 removes the lines about the desktop's menu.
 
@@ -75,16 +76,17 @@ those pages need 566's rail items: this task merges after 566. The build starts 
 ## Files
 
 - Web: `src/ui/Avatar.tsx` (new), `src/ui/Shell.tsx`, `src/ui/icons.tsx`, `src/index.css`, `src/pages/Settings.tsx`,
-  `src/lib/version.ts` or `src/api/queries.ts` (the shared query), `src/state/atoms.ts` (the stand-in goes away).
+  `src/lib/serverVersion.ts` (new, the shared query), `src/lib/hooks.ts`, `src/ui/Tip.tsx`, `src/state/atoms.ts` (the stand-in goes away).
 - Desktop: `Views/MainWindow.axaml(.cs)`, `Views/Styles.axaml`, `Views/SettingsView.axaml(.cs)`, `ViewModels/Updates.cs`,
-  `ViewModels/ShellViewModel.cs`, `ViewModels/Settings.cs`, `Theme/Icons.cs`.
+  `ViewModels/ShellViewModel.cs`, `ViewModels/Settings.cs`,
+  `ViewModels/ServerUpdate.cs` (new), `ViewModels/States.cs`, `Theme/Icons.cs`.
 - `docs/design/web/README.md`.
 
 ## Tests
 
-- Web, one new test in `e2e/settings.spec.ts`, on phone and desktop: a newer release shows the bubble, and a click opens
+- Web, two new tests in `e2e/settings.spec.ts`, on phone and desktop: people who aren't admins see no bubble, and a newer release shows the bubble, and a click opens
   Settings with the server's line in view. The existing "no update notice" tests also check that there is no bubble.
-- Desktop: one test that a newer server sets the bubble, and that the built-in server and (if approved) a user who isn't
+- Desktop: one test that a newer server sets the bubble, and that the built-in server and a user who isn't
   an admin don't. In 566's `ResizableBarsTests` check that the circle opens Settings, an update makes it open at About.
   `UpdateTests` checks the bubble through a download. `UpdatesViewTests` draws it in both sidebars.
 - Code that uses it: `UpdateTests`, `UpdatesViewTests`, `SettingsVersionTests`, `SettingsAboutViewTests`,
@@ -95,13 +97,11 @@ those pages need 566's rail items: this task merges after 566. The build starts 
 With the design code of this commit, those desktop tests pass (127), and so do `settings.spec.ts` and
 `resizable-bars.spec.ts`. One line of `UpdatesViewTests` changed, because the dot is now a bubble.
 
-## Open questions
+## Decided
 
-1. **Do people who aren't admins see the server's update?** Suggestion: no bubble for them, as they can't install it and
-   the bubble would stay until someone else acts. The line under About stays for everyone. The desktop app's own update
-   shows to everyone, as each person installs it.
-2. While the server has an update, the web's narrow and phone avatars open Settings at About each time, as they are the
-   only way to Settings there. Suggestion: keep it, since About is far down the page.
+1. Only admins see the bubble for the server's update, as others can't install it. The line under About stays for
+   everyone, and everyone sees the desktop app's own update.
+2. While there is an update, the narrow and phone avatars open Settings at About each time.
 
 ## Size
 

@@ -43,8 +43,8 @@ Built on the merged pull request of task 578 (#547).
    **Off screen** (the phone is locked, or Coral is in the background): nothing is sent. `Player` calls
    `mpv_unobserve_property` on `didEnterBackground` and observes again on `willEnterForeground`, beside its other
    observers. mpv sends the current value once when a property is observed (`client.h`), so the fill is right when the
-   app comes back, also after a track change in the background. The throttle starts afresh then, and that first value
-   goes out at once. mpv's ranges are also read again when a file has loaded, and older ones are left out: they can be the
+   app comes back, also after a track change in the background. The throttle starts afresh with each file. mpv's
+   ranges are also read again when a file has loaded, and older ones are left out: they can be the
    last track's. `load` observes only when Coral is not in the background, so a track started there waits
    for `willEnterForeground`.
 3. **Player**: `loadedPart` is set from the event. After a seek the old part stays until a range holds the new position.

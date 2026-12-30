@@ -47,11 +47,15 @@ Built after the pull request of task 578 is merged.
    stays the same or the ranges join. It is cleared on a new track, on the end of a track, on `halt`, on sign-out and
    when another device plays (`mirror`).
    Events from before a seek are dropped until a range holds the new position.
+   **A file on the phone** (a download, or a track loaded ahead by `Prefetch`): the part is the whole track, 0 to
+   `duration`, and mpv's ranges are not used. mpv reads at most 64 MiB ahead in local files too, so a long mix would
+   look half loaded. `Player.playing` holds the URL mpv plays, so `playing.isFileURL` tells. The part is set where
+   `playing` is set (a load, and the next track without a gap) and again when mpv sends the `duration`.
 4. **Streams that begin in the middle (578)**: the part is moved by the same offset 578 uses for the position.
 5. **Seek bar**: the look the user picks stays, and `LoadedLook` goes.
 6. **docs/design/ios/README.md**: the `loaded` token in the colour table, and the fill under Now playing.
 
-mpv keeps at most 64 MiB ahead (`demuxer-max-bytes`, as today). In a long FLAC mix the fill stops about 9 minutes ahead
+mpv keeps at most 64 MiB ahead (`demuxer-max-bytes`, as today). In a long FLAC mix that streams, the fill stops about 9 minutes ahead
 and moves on with the music.
 
 ## Files
@@ -65,11 +69,12 @@ and moves on with the music.
 ## Test
 
 - One unit test in `CoralTests`: the loaded part follows mpv through growing, a drag ahead, a new track and Play on
-  another device. Fake events, no server.
+  another device, and a file on the phone is full from the start. Fake events, no server.
 - The player tests that use the changed code: `PositionThrottleTests`, `PlayerQueueTests`, `PlayerPausedTests`,
   `PlayerNowPlayingTests`, `PauseWhileLoadingTests`. `PlaybackUITests` on the simulator. CI runs the rest.
 - By hand, with no sound (`MPV_AO=null`): a FLAC and a converted track through the slow proxy, with a drag ahead and
-  back, a downloaded track, the next track without a gap, and a mix. Compare the fill with mpv's own values.
+  back, a downloaded mix over 64 MiB (full from the start), a track loaded ahead, the next track without a gap, and a mix
+  that streams. Compare the fill with mpv's own values.
 - Main-thread samples before and after, while a track loads.
 
 ## Open questions
@@ -79,7 +84,7 @@ and moves on with the music.
 
 ## Size
 
-About 110 lines of app code, 45 of them in this commit (without previews).
+About 115 lines of app code, 45 of them in this commit (without previews).
 
 ## Next tasks
 

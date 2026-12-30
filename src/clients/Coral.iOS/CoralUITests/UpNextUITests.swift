@@ -43,7 +43,7 @@ final class UpNextUITests: XCTestCase {
 
     func testUpNextStartsAfterThePlayingTrack() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["CORAL_TEST_SERVER"], let token = env["CORAL_TEST_DEBUG_TOKEN"], let album = env["CORAL_UPNEXT_ALBUM"] else {
+        guard let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env), let album = env["CORAL_UPNEXT_ALBUM"] else {
             throw XCTSkip("needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN and CORAL_UPNEXT_ALBUM")
         }
         let titles = try titles(server: server, token: token, album: album)

@@ -3,8 +3,9 @@
 # account, a finished scan and finished sound analysis, so track radio works. Used by .github/workflows/ios.yml;
 # also runs locally. Albums: CI Fixture Album (First, Second, Third Tone), CI Radio Album B and C (similar tones),
 # CI Short Album (Short Tone, too short to analyse, so its radio is a 404), plus Summer Sampler (a compilation),
-# Glass Hours (untagged discs) and Long Night for the library and offline tests. The radio tests' track names are
-# written to <work dir>/fixture.env.
+# Glass Hours (untagged discs) and Long Night for the library and offline tests, and three releases that credit Coral
+# Test Artist as a guest, a remixer and on a compilation, so its Discography has every section. The radio tests' track
+# names are written to <work dir>/fixture.env.
 #
 #   scripts/ci-server.sh <work dir> <port> <password>
 #
@@ -30,14 +31,17 @@ tone() {
     "$dir/0$n $3.flac"
 }
 # 70 s: the embedding worker skips tracks under 60 s. Radio leaves out the seed's own album, so two more albums
-# of nearby tones give the fixture's tracks similar tracks elsewhere.
+# of nearby tones give the fixture's tracks similar tracks elsewhere: six, so More like this makes Now playing long
+# enough to scroll its cover away, also with one track left in Up next.
 tone "CI Fixture Album" 1/3 "First Tone" 220 70
 tone "CI Fixture Album" 2/3 "Second Tone" 440 70
 tone "CI Fixture Album" 3/3 "Third Tone" 660 70
 tone "CI Radio Album B" 1/2 "Fourth Tone" 230 70
 tone "CI Radio Album B" 2/2 "Fifth Tone" 450 70
-tone "CI Radio Album C" 1/2 "Sixth Tone" 240 70
-tone "CI Radio Album C" 2/2 "Seventh Tone" 670 70
+tone "CI Radio Album C" 1/4 "Sixth Tone" 240 70
+tone "CI Radio Album C" 2/4 "Seventh Tone" 670 70
+tone "CI Radio Album C" 3/4 "Eighth Tone" 250 70
+tone "CI Radio Album C" 4/4 "Ninth Tone" 460 70
 # Under 60 s: never analysed, so its radio is a 404.
 tone "CI Short Album" 1/1 "Short Tone" 330 20
 
@@ -67,6 +71,15 @@ done
 # Long Night: an album the offline tests never download.
 clip "Long Night" "01 Long Night" 700 4 title="Long Night" artist="Coral Test Artist" \
   album_artist="Coral Test Artist" album="Long Night" track=1/1 date=2024 genre=Test
+# Coral Test Artist on other artists' releases: Featured in, Remixer in and Appears in on its Discography.
+clip "Slow Tide" "01 Slow Tide" 720 4 title="Slow Tide" artist="Akemi Fox feat. Coral Test Artist" \
+  album_artist="Akemi Fox" album="Slow Tide" track=1/1 date=2021 genre=Test
+clip "Copper Wire" "01 Copper Wire" 740 4 title="Copper Wire (Coral Test Artist Remix)" artist="Nia Sol" \
+  album_artist="Nia Sol" album="Copper Wire" track=1/1 date=2020 genre=Test
+clip "Dockside" "01 Pier" 760 4 title="Pier" artist="Coral Test Artist" \
+  album="Dockside" compilation=1 track=1/2 date=2019 genre=Test
+clip "Dockside" "02 Crane" 780 4 title="Crane" artist="Theo Lund" \
+  album="Dockside" compilation=1 track=2/2 date=2019 genre=Test
 
 if [ -n "${CORAL_API_DLL:-}" ]; then
   cd "$(dirname "$CORAL_API_DLL")"   # appsettings.json sits next to the DLL

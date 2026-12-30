@@ -289,7 +289,7 @@ final class PlaybackUITests: CoralUITestCase {
         guard let first = picked.track(0), let second = picked.track(1) else { throw XCTSkip("\(picked.name) has fewer than two tracks.") }
         app.terminate()
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = env["CORAL_TEST_SERVER"] ?? "http://localhost:5032"
-        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = env["CORAL_TEST_TOKEN"] ?? env["CORAL_TEST_DEBUG_TOKEN"] ?? ""
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = TestLibrary.sessionToken(env) ?? ""
         app.launch()
         XCTAssertTrue(app.buttons["Search"].firstMatch.appears(within: 15))
         openAlbum(picked.name)

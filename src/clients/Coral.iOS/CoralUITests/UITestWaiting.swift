@@ -83,8 +83,6 @@ extension XCUIApplication {
     }
 }
 
-extension String { func repeated(_ n: Int) -> String { String(repeating: self, count: n) } }
-
 extension XCUIElement {
     /// Waits until the element exists, checking every 0.1 s. XCTest's waitForExistence checks first after about a
     /// second, so it took a second even for an element that was already there.

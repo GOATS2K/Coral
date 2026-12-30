@@ -142,7 +142,7 @@ final class PlaylistsUITests: CoralUITestCase {
 
     /// Now playing's ··· has Add to playlist, which opens the sheet for the playing track.
     func testNowPlayingAddToPlaylist() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+        guard let token = TestLibrary.sessionToken(env), let server = env["CORAL_TEST_SERVER"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
             throw XCTSkip("needs a debug session")
         }
         app.terminate()

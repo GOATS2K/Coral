@@ -234,6 +234,8 @@ public class ScanReporter : IScanReporter
     {
         if (requestId == null || !_scanJobs.TryRemove(requestId.Value, out var progress)) return;
 
+        // What it saved before it failed is in the library
+        _trackList?.Clear();
         var completedAt = DateTime.UtcNow;
         await EmitScanFailed(new ScanFailedDto
         {

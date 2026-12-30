@@ -772,7 +772,7 @@ export function SharedLinks() {
                       <span className="title">
                         <span className="ell">{album.name}</span>
                         <span className="ell">{isCompilation(album) ? 'Various Artists' : andList(album.artists.map((a) => a.name))}</span>
-                        <span className="ell">{end === null ? 'Never ends' : `Ends ${endDate(end)}`}{share.downloads && ' · Downloads'}</span>
+                        <span className="ell">{end === null ? 'No expiry' : `Ends ${endDate(end)}`}{share.downloads && ' · Downloads'}</span>
                       </span>
                     </button>
                     <button className="pill text small" onClick={() => turnOffShare(album)} aria-label={`Turn off the link to ${album.name}`}>Turn off</button>

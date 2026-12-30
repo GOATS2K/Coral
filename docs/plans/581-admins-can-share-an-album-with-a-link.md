@@ -139,7 +139,7 @@ From the design, all new:
 | Settings | — → Shared links |
 | Shared links | — → Anyone with a link can play its album. |
 | Shared links, empty | — → To share an album, open its menu and choose “Share album”. |
-| Shared links, row | — → Never ends · Ends 6 Jan · Downloads |
+| Shared links, row | — → No expiry · Ends 6 Jan · Downloads |
 | Shared links, row | — → Turn off |
 
 Added by this plan:
@@ -211,7 +211,7 @@ Each has the answer I will use if I hear nothing.
 
 ## Size
 
-About 1,150 lines of app code without tests: 600 on the server and 550 in the web app, 380 of them from the design
+About 1,150 lines of app code without tests: 600 on the server and 550 in the web app, 330 of them from the design
 branch. The migration and the generated API files are not counted.
 
 It is one pull request, since the page and the links need the same server calls. The commits are: the replaced file fix,

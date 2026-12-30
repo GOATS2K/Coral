@@ -334,10 +334,9 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, a.artworks) },
         playlistItems(load),
         favouriteItem('album', a.id, a.favorited),
-        { label: 'Share album', icon: <I.Link />, onSelect: () => store.set(sharingAtom, a) },
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
-      compact([editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
+      compact([store.get(userAtom)?.role === 'Admin' && { label: 'Share album', icon: <I.Link />, onSelect: () => store.set(sharingAtom, a) }, editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }

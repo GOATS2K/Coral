@@ -44,7 +44,7 @@ function ShareAlbum({ album, onClose }: { album: SimpleAlbum; onClose: () => voi
   return (
     <Dialog title="Share album" className="share" confirm="Copy link" onCancel={onClose} onConfirm={() => void copy()}
       aside={shared && <button type="button" className="share-stop" onClick={stop}>Turn off link</button>}>
-      <p className="dlg-body">Anyone with the link can play {album.name}.</p>
+      <p className="dlg-body">Anyone with the link can play {album.name}. The link always has the newest version.</p>
       <div className="share-row"><span>Allow downloads</span>
         <button type="button" role="switch" className="switch" aria-checked={share.downloads} aria-label="Allow downloads" onClick={() => change({ ...share, downloads: !share.downloads })} /></div>
       <div className="share-row"><span>Link ends</span>

@@ -1,7 +1,7 @@
 import { useAtomValue } from 'jotai'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { art } from '../api/client'
+import { art, type Track } from '../api/client'
 import { CoverImage } from '../ui/Cover'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { useFavourite } from '../lib/favourite'
@@ -9,7 +9,7 @@ import { duration } from '../lib/format'
 import { EndTime } from '../ui/EndTime'
 import { useWindowed } from '../lib/windowed'
 import { queueMenu, trackMenu } from '../lib/menus'
-import { openMenuAt } from '../state/menu'
+import { openMenuAt, type MenuSpec } from '../state/menu'
 import * as engine from '../player/engine'
 import {
   albumsAtom, autoplayAtom, currentAtom, durationAtom, indexAtom, interludeAtom, moreLikeThisAtom, moreLikeThisForAtom, cantPlayAtom, pausedAtom, positionAtom, queueAtom,
@@ -29,8 +29,9 @@ import { tuneArtist, tuneNowAtom, tuneTitle } from '../state/tracklist'
  * Narrow Now playing: full-bleed art with close and ···, title, artist and heart, the seek bar,
  * five controls, then one list: Up next (the whole queue, the playing row in accent) and More like this with ∞ and
  * Show more. Scrolled past the controls, a compact header keeps the track and Play/Pause in view.
+ * `shared`: on a shared album. No favourites, other devices, links or More like this.
  */
-export function NowPlayingPage() {
+export function NowPlayingPage({ shared }: { shared?: { home: string; menu: (t: Track, playing?: boolean) => MenuSpec } }) {
   const current = useAtomValue(currentAtom)
   const interlude = useAtomValue(interludeAtom)
   const albums = useAtomValue(albumsAtom)
@@ -69,6 +70,7 @@ export function NowPlayingPage() {
   useEffect(() => { document.title = track ? `${track.title} · Coral` : 'Coral' }, [track])
 
   // A deep link or reload: wait for the hub's first answer before deciding there's nothing playing.
+  if (!track && shared) return <Navigate to={shared.home} replace />
   if (!track) return known ? <Navigate to="/" replace /> : null
   const n = shown.id === track.id ? shown.n : 10
   const cover = art(trackArtwork(track, albums), 'original')
@@ -96,8 +98,8 @@ export function NowPlayingPage() {
         <div className="npp-buttons">
           <button className="ib lg" aria-label="Close Now playing" onClick={close}><I.Down size={22} /></button>
           <div className="group">
-            <PlayOnButton large />
-            <button className="ib lg" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={22} /></button>
+            {!shared && <PlayOnButton large />}
+            <button className="ib lg" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(shared ? shared.menu(track, true) : trackMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={22} /></button>
           </div>
         </div>
       </div>
@@ -106,10 +108,10 @@ export function NowPlayingPage() {
           <TrackSwap id={tune ? `${track.id}-${tune.id}` : track.id} style={{ flex: 1, minWidth: 0 }}>
             <h1>{tune ? tuneTitle(tune) : track.title}</h1>
             {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-              : tune ? <Link to={`/mixes/${track.id}`}>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</Link> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
+              : tune ? <Link to={`/mixes/${track.id}`}>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</Link> : shared ? <span className="npp-artist">{trackArtists(track)}</span> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
           </TrackSwap>
-          <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
-            style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>
+          {!shared && <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
+            style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>}
         </div>
         <div className="npp-seek">
           <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} valueText={`${duration(position)} of ${duration(length)}`} />
@@ -130,13 +132,14 @@ export function NowPlayingPage() {
             <div className="h2"><h2>Up next</h2></div>
             <div role="list" className="npp-list">
               {rows.map((q, i) => (
-                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => queueMenu(q)} />
+                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => shared ? shared.menu(q.track) : queueMenu(q)} noDrag={!!shared} />
               ))}
               {sentinel}
             </div>
             {index + 1 >= queue.length && <UpNextEmpty />}
           </>
         )}
+        {!shared && <>
         <div className="h2" style={{ alignItems: 'center' }}>
           <h2>More like this</h2>
           <button className="ib autoplay" aria-label="Autoplay" aria-pressed={autoplay} onClick={() => engine.setAutoplay(!autoplay)}><I.Autoplay size={18} /></button>
@@ -150,6 +153,7 @@ export function NowPlayingPage() {
         {recs.length > n && n < 90 && (
           <button className="link showmore" onClick={() => setShown({ id: track.id, n: n + 10 })}>Show more</button>
         )}
+        </>}
       </div>
     </div>
   )

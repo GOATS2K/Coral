@@ -206,7 +206,8 @@ export default function App() {
 
   // Play on: connected while signed in.
   useEffect(() => {
-    if (!user) return
+    // A visitor on a shared album is never one of the user's devices
+    if (!user || location.pathname.startsWith('/share/')) return
     startHub()
     return stopHub
   }, [user])
@@ -219,6 +220,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/share/:id" element={<SharedAlbum />} />
+        <Route path="/share/:id/now-playing" element={<SharedAlbum nowPlaying />} />
         <Route path="*" element={<Shell />} />
       </Routes>
     </BrowserRouter>

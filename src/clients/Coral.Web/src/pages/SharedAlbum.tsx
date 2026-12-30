@@ -1,7 +1,7 @@
 import { useAtomValue } from 'jotai'
 import { Fragment, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import { api, art, get } from '../api/client'
+import { api, art, get, type Track } from '../api/client'
 import { keys } from '../api/queries'
 import { rememberAlbums, trackArtists } from '../lib/albums'
 import { andList, isCompilation } from '../lib/format'
@@ -10,6 +10,7 @@ import { sharedTrackMenu } from '../lib/menus'
 import { albumOrder, byDisc } from '../lib/tracks'
 import * as engine from '../player/engine'
 import { currentAtom, pausedAtom } from '../state/atoms'
+import type { MenuSpec } from '../state/menu'
 import { hasEnded, sharesAtom } from '../state/share'
 import { showToast } from '../state/toast'
 import { Cover } from '../ui/Cover'
@@ -22,23 +23,26 @@ import { PageState } from '../ui/States'
 import { ToastHost } from '../ui/Toast'
 import { TrackRow } from '../ui/TrackRow'
 import { Details } from './Album'
+import { NowPlayingPage } from './NowPlaying'
 
 /** What someone with a link sees: the album page and the player, with no way to the rest of the library. */
-export function SharedAlbum() {
+export function SharedAlbum({ nowPlaying }: { nowPlaying?: boolean }) {
   const { id = '' } = useParams()
   const style = usePlayingStyle()
   const playing = useAtomValue(currentAtom) !== null
   const share = useAtomValue(sharesAtom)[id]
   const [now] = useState(Date.now)
+  const open = share && !hasEnded(share, now)
+  const menu = (t: Track, playing?: boolean) => sharedTrackMenu(t, { downloads: !!share?.downloads, playing })
   // The album ends: no similar tracks from the library after it
   useEffect(() => engine.setAutoplay(false), [])
   return (
     <div id="shell" style={style} className={`shared${playing ? '' : ' no-player'}`}>
       <div className="app"><div className="content">
-        {share && !hasEnded(share, now) ? <Shared id={id} downloads={share.downloads} /> : <Ended />}
+        {!open ? <Ended /> : nowPlaying ? <NowPlayingPage shared={{ home: `/share/${id}`, menu }} /> : <Shared id={id} downloads={share.downloads} menu={menu} />}
       </div></div>
-      <PlayerBar shared={(t) => sharedTrackMenu(t, { downloads: !!share?.downloads, playing: true })} />
-      <MiniPlayer shared />
+      <PlayerBar shared={(t) => menu(t, true)} />
+      {!nowPlaying && <MiniPlayer to={`/share/${id}/now-playing`} />}
       <ToastHost />
       <MenuHost />
     </div>
@@ -56,7 +60,7 @@ function Ended() {
   )
 }
 
-function Shared({ id, downloads }: { id: string; downloads: boolean }) {
+function Shared({ id, downloads, menu }: { id: string; downloads: boolean; menu: (t: Track) => MenuSpec }) {
   const album = useServer(keys.album(id), async () => {
     const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: id } } }))
     rememberAlbums([a])
@@ -92,7 +96,7 @@ function Shared({ id, downloads }: { id: string; downloads: boolean }) {
             {discs.length > 1 && <h3 className="disc">Disc {d.disc}</h3>}
             <div role="list">
               {d.tracks.map((t) => (
-                <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} noDrag menu={() => sharedTrackMenu(t, { downloads })}
+                <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} noDrag menu={() => menu(t)}
                   subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? trackArtists(t) : undefined}
                   onPlay={() => play(tracks.indexOf(t))} />
               ))}

@@ -131,7 +131,7 @@ function PlayingFromTitle({ track, from, onDragStart }: { track: { title: string
 }
 
 /** Narrow: the 56px glass pill with a 2px progress line. */
-export function MiniPlayer({ shared }: { shared?: boolean }) {
+export function MiniPlayer({ to = '/now-playing' }: { to?: string }) {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
   const cantPlay = useAtomValue(cantPlayAtom)
@@ -145,13 +145,12 @@ export function MiniPlayer({ shared }: { shared?: boolean }) {
     <div className="mini" role="region" aria-label="Player">
       <div className="progress" aria-hidden="true" style={{ width: `${length ? (position / length) * 100 : 0}%` }} />
       <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(t, albums)} alt={`Cover of ${(tune?.track ?? t).album.name}`} size="small" className="mini-art" />
-      {shared ? <div className="t"><b className="ell">{t.title}</b><i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : trackArtists(t)}</i></div>
-      : <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
+      <Link to={to} className="t" style={{ textDecoration: 'none' }}>
         <b className="ell">{tune ? tuneTitle(tune) : t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
           : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), t.title].filter(Boolean).join(' · ')}</>
           : trackArtists(t)}</i>
-      </Link>}
+      </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>
       <button className="ib lg" aria-label="Next track" onClick={() => engine.next()}><I.Next size={20} /></button>
     </div>

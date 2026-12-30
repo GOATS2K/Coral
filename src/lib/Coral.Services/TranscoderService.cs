@@ -53,7 +53,8 @@ public interface ITranscoderService
 public class TranscoderService : ITranscoderService, IDisposable
 {
     /// <summary>Two requests with the same key produce the same output.</summary>
-    private record JobKey(Guid TrackId, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start, Guid? Conversion);
+    /// <param name="SourceWrittenAt">The source file's modified time: a replaced file keeps its track, and is made again.</param>
+    private record JobKey(Guid TrackId, long SourceWrittenAt, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start, Guid? Conversion);
 
     // Messages to the state loop. Answers complete asynchronously, so a caller's code never runs on the loop.
     private abstract record Message;
@@ -182,6 +183,7 @@ public class TranscoderService : ITranscoderService, IDisposable
 
         var key = new JobKey(
             request.SourceTrack.Id,
+            File.GetLastWriteTimeUtc(request.SourceTrack.AudioFile.FilePath).Ticks,
             request.Format,
             request.Output,
             request.Output == TranscodeOutput.Hls ? request.SegmentType : HlsSegmentType.Fmp4,

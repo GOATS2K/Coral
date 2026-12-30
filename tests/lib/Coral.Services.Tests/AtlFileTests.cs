@@ -130,6 +130,20 @@ public class AtlFileTests : IDisposable
         Assert.Equal(expected, actual);
     }
 
+    /// <summary>ATL never came back from this file, and no scan after it ran.</summary>
+    [Fact]
+    public async Task Read_AudioWithoutASize_FailsAndDoesNotHang()
+    {
+        var path = await Make("no-size.m4a", "-c:a", "aac", "-movflags", "+faststart");
+        var bytes = File.ReadAllBytes(path);
+        var mdat = bytes.AsSpan().IndexOf("mdat"u8);
+        bytes.AsSpan(mdat - 4, 4).Clear();
+        File.WriteAllBytes(path, bytes);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Task.Run(() => AtlFile.Read(path)).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
     [Fact]
     public void Read_TestLibrary_SameAsAtl()
     {

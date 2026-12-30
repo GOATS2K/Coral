@@ -3,7 +3,6 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Views;
@@ -12,6 +11,7 @@ namespace Coral.Desktop.Views;
 public sealed class OneRow : Panel
 {
     private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(320);
+    private static readonly TimeSpan HideDelay = TimeSpan.FromMilliseconds(360);
     private static readonly Easing SlideEasing = new SplineEasing(0.22, 1, 0.36, 1);
 
     public static readonly StyledProperty<int> ColumnsProperty = AvaloniaProperty.Register<OneRow, int>(nameof(Columns), 1);
@@ -19,7 +19,11 @@ public sealed class OneRow : Panel
     private static readonly StyledProperty<double> SlideOffsetProperty = AvaloniaProperty.Register<OneRow, double>("SlideOffset", 0);
 
     private readonly TranslateTransform _translate = new();
-    private CancellationTokenSource? _slideCts;
+    private readonly Transitions _transitions =
+    [
+        new DoubleTransition { Property = SlideOffsetProperty, Duration = SlideDuration, Easing = SlideEasing },
+    ];
+    private CancellationTokenSource? _hideCts;
     private double _colWidth;
 
     public int Columns
@@ -37,13 +41,14 @@ public sealed class OneRow : Panel
     public OneRow()
     {
         RenderTransform = _translate;
+        Transitions = _transitions;
         Children.CollectionChanged += (_, _) => Snap();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        CancelSlide();
+        CancelHide();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -56,75 +61,66 @@ public sealed class OneRow : Panel
         }
         if (change.Property == ColumnsProperty)
         {
-            if (_slideCts is null) Hide();
+            if (_hideCts is null) Hide();
             InvalidateMeasure();
             return;
         }
         if (change.Property == OffsetProperty)
-            _ = SlideToAsync(Math.Max(0, change.GetNewValue<int>()));
+            SlideTo(Math.Max(0, change.GetNewValue<int>()));
     }
 
-    private void CancelSlide()
+    private void CancelHide()
     {
-        if (_slideCts is null) return;
-        _slideCts.Cancel();
-        _slideCts.Dispose();
-        _slideCts = null;
+        if (_hideCts is null) return;
+        _hideCts.Cancel();
+        _hideCts.Dispose();
+        _hideCts = null;
     }
 
     private void Snap()
     {
-        CancelSlide();
+        CancelHide();
         var target = Math.Max(0, Offset);
+        Transitions = null;
         SetValue(SlideOffsetProperty, (double)target);
+        Transitions = _transitions;
         _translate.X = -target * _colWidth;
         Hide();
     }
 
-    private async Task SlideToAsync(int target)
+    private void SlideTo(int target)
     {
         var from = GetValue(SlideOffsetProperty);
-        CancelSlide();
         if (Motion.Reduced || VisualRoot is null || _colWidth <= 0 || Math.Abs(from - target) < 0.001)
         {
-            SetValue(SlideOffsetProperty, (double)target);
-            _translate.X = -target * _colWidth;
-            Hide();
+            Snap();
             return;
         }
 
+        CancelHide();
         var min = Math.Max(0, (int)Math.Floor(Math.Min(from, target)));
         var max = (int)Math.Ceiling(Math.Max(from, target)) + Columns;
         for (var i = 0; i < Children.Count; i++) Children[i].IsVisible = i >= min && i < max;
         InvalidateMeasure();
 
-        var cts = _slideCts = new CancellationTokenSource();
-        var anim = new Avalonia.Animation.Animation
-        {
-            Duration = SlideDuration,
-            Easing = SlideEasing,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(SlideOffsetProperty, from) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(SlideOffsetProperty, (double)target) } },
-            },
-        };
+        SetValue(SlideOffsetProperty, (double)target);
+        _ = HideAfterSlideAsync();
+    }
+
+    private async Task HideAfterSlideAsync()
+    {
+        var cts = _hideCts = new CancellationTokenSource();
         try
         {
-            await anim.RunAsync(this, cts.Token);
-            if (!cts.IsCancellationRequested)
-            {
-                SetValue(SlideOffsetProperty, (double)target);
-                _translate.X = -target * _colWidth;
-                Hide();
-            }
+            await Task.Delay(HideDelay, cts.Token);
+            if (!cts.IsCancellationRequested) Hide();
         }
         catch (OperationCanceledException) { }
         finally
         {
-            if (_slideCts == cts)
+            if (_hideCts == cts)
             {
-                _slideCts = null;
+                _hideCts = null;
                 cts.Dispose();
             }
         }

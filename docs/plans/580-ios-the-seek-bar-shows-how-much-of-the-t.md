@@ -31,7 +31,7 @@ the same gaps as the track in a mix.
 
 ## What changes
 
-Built after the pull request of task 578 is merged.
+Built on the merged pull request of task 578 (#547).
 
 1. **mpv**: observe `demuxer-cache-state` (a node) in `MPV.swift`. Its `seekable-ranges` are the parts that are loaded,
    each with a start and an end in seconds. `demuxer-cache-time` gives only an end, and mpv's manual calls it a guess.
@@ -44,16 +44,17 @@ Built after the pull request of task 578 is merged.
    `mpv_unobserve_property` on `didEnterBackground` and observes again on `willEnterForeground`, beside its other
    observers. mpv sends the current value once when a property is observed (`client.h`), so the fill is right when the
    app comes back, also after a track change in the background. The throttle starts afresh then, and that first value
-   goes out at once. When iOS starts Coral in the background, observing waits for the first `willEnterForeground`.
-3. **Player**: `loadedPart` (in this commit, not set yet) is set from the event. It never gets shorter while its start
-   stays the same or the ranges join. It is cleared on a new track, on the end of a track, on `halt`, on sign-out and
+   goes out at once. mpv's ranges are also read again when a file has loaded, and older ones are left out: they can be the
+   last track's. `load` observes only when Coral is not in the background, so a track started there waits
+   for `willEnterForeground`.
+3. **Player**: `loadedPart` is set from the event. After a seek the old part stays until a range holds the new position.
+   It is cleared on a new track, on the end of a track, on `halt`, on sign-out and
    when another device plays (`mirror`).
-   Events from before a seek are dropped until a range holds the new position.
    **A file on the phone** (a download, or a track loaded ahead by `Prefetch`): the part is the whole track, 0 to
    `duration`, and mpv's ranges are not used. mpv reads at most 64 MiB ahead in local files too, so a long mix would
-   look half loaded. `Player.playing` holds the URL mpv plays, so `playing.isFileURL` tells. The part is set where
+   look half loaded. `Player.playing` holds the stream mpv plays, so `playing.url.isFileURL` tells. The part is set where
    `playing` is set (a load, and the next track without a gap) and again when mpv sends the `duration`.
-4. **Streams that begin in the middle (578)**: the part is moved by the same offset 578 uses for the position.
+4. **Streams that begin in the middle (578)**: the part is moved by `TrackStream.start`, as 578 does for the position.
 5. **docs/design/ios/README.md**: the accent at .50 for the loaded part under The cover colours, and the fill under Now
    playing.
 
@@ -63,7 +64,7 @@ and moves on with the music.
 ## Files
 
 - `Coral/Player/MPV.swift`, `Coral/Player/LoadedThrottle.swift` (new), `Coral/Player/Player.swift`,
-  `Player+Engine.swift`, `Player+PlayOn.swift`
+  `Player+Engine.swift`, `Player+PlayOn.swift`, `Player+LockScreen.swift`
 - `Coral/UI/NowPlaying/NowPlayingParts.swift`
 - `Coral/UI/NowPlaying/SeekBarDesign.swift` (previews), `CoralTests/Shots/ShotCases.swift`
 - `docs/design/ios/README.md`
@@ -72,6 +73,7 @@ and moves on with the music.
 
 - One unit test in `CoralTests`: the loaded part follows mpv through growing, a drag ahead, a new track and Play on
   another device, and a file on the phone is full from the start. Fake events, no server.
+  `GrowingStreamTests` also checks the part a real mpv reports after a jump ahead.
 - The player tests that use the changed code: `PositionThrottleTests`, `PlayerQueueTests`, `PlayerPausedTests`,
   `PlayerNowPlayingTests`, `PauseWhileLoadingTests`. `PlaybackUITests` on the simulator. CI runs the rest.
 - By hand, with no sound (`MPV_AO=null`): a FLAC and a converted track through the slow proxy, with a drag ahead and
@@ -87,7 +89,7 @@ None.
 
 ## Size
 
-About 120 lines of app code, 40 of them in this commit (without previews).
+About 165 lines of app code (without previews).
 
 ## Next tasks
 

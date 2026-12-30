@@ -124,11 +124,6 @@ public class TabletPagesViewTests
                     window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
                     await Pump(() => false, TimeSpan.FromMilliseconds(300));
                 }
-                window.FindControl<Button>("RailAccount")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                await Pump(() => false, TimeSpan.FromMilliseconds(600));
-                await Save(window, $"{at}-rail-menu.png");
-                window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
-                await Pump(() => false, TimeSpan.FromMilliseconds(300));
                 shell.NewPlaylistCommand.Execute(null);
                 await Pump(() => false, TimeSpan.FromMilliseconds(600));
                 await Save(window, $"{at}-dialog-new-playlist.png");

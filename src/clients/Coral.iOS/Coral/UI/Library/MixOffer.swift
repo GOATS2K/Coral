@@ -3,17 +3,9 @@ import SwiftUI
 /// On an album's page: the offer to make tracklists for its mixes, then what Coral does with them and what it found.
 struct MixOffer: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.tabSection) private var section
-    @Environment(\.scenePhase) private var scenePhase
-    let album: String
     let tracks: [Track]
 
     private var list: Tracklists { app.tracklists }
-    /// The page is in front and the server in reach: only then the card counts along.
-    private var onScreen: Bool {
-        scenePhase == .active && app.nav.tab == section && app.nav.path.last == .album(album) && !app.nav.nowPlayingOpen && !app.nav.accountOpen
-            && !app.reachability.offline
-    }
 
     var body: some View {
         let offered = tracks.map(\.id).filter { list.suggested.contains($0) }
@@ -35,7 +27,6 @@ struct MixOffer: View {
             }
         }
         .padding(.top, offered.isEmpty && working.isEmpty && done.isEmpty ? 0 : 20)
-        .task(id: onScreen && !working.isEmpty) { if onScreen, !working.isEmpty { await list.follow(every: Poll.busyEvery) } }
     }
 
     /// The mix furthest on speaks for all: searching, else waiting, else learning.

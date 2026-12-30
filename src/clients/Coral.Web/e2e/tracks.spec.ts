@@ -15,7 +15,7 @@ async function queue(page: Page) {
   })
 }
 
-test('the sidebar has Tracks, and Playlists keeps the Tracks card only without it', async ({ page, isMobile, errors }) => {
+test('the sidebar has Tracks, and Playlists has the Tracks card only on phones', async ({ page, isMobile, errors }) => {
   await page.goto('/playlists')
   const card = page.locator('.lib-tile.narrow-tile[href="/tracks"]')
   if (isMobile) {

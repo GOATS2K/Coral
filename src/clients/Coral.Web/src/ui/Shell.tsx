@@ -1,15 +1,16 @@
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtomValue } from 'jotai'
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { usePlaylists } from '../api/queries'
 import { userAtom } from '../state/atoms'
-import { scrollNearEdge, trackDragAtom } from '../state/trackDrag'
+import { scrollNearEdge } from '../state/trackDrag'
 import { AccountAvatar, SettingsAvatar } from './Avatar'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
 import { SearchField } from './SearchField'
 import { OfflineCard } from './States'
-import { PinnedRow, PlaylistRow, RailPlaylists } from './TrackDrag'
+import { useRailTip } from './Tip'
+import { PinnedRow, PlaylistRow } from './TrackDrag'
 
 const nav = [
   { to: '/', label: 'Home', Icon: I.Home, end: true },
@@ -18,16 +19,30 @@ const nav = [
   { to: '/playlists', label: 'Playlists', Icon: I.Playlists },
 ]
 
-/** The sidebar also has Mixes, under Artists, and Tracks, between Albums and Playlists. The rail and the tab bar are full: Playlists keeps its Tracks card there. */
+/** The sidebar and the rail also have Mixes, under Artists, and Tracks, between Albums and Playlists. The tab bar is full: there the Playlists page has their cards. */
 const sideNav = [...nav.slice(0, 2), { to: '/mixes', label: 'Mixes', Icon: I.Waveform }, nav[2], { to: '/tracks', label: 'Tracks', Icon: I.Tracks }, ...nav.slice(3)]
+
+/** Only the most specific row lights: a pinned playlist's page lights its row, not Playlists. */
+function usePinnedOpen() {
+  const { pathname } = useLocation()
+  return usePlaylists().some((p) => pathname === `/playlists/${p.id}`)
+}
+
+/** Favourites, Recently played and the playlists. The rail shows only their pictures. */
+function PinnedRows() {
+  const playlists = usePlaylists()
+  return (
+    <>
+      <PinnedRow to="/favourites"><span className="pl-icon fav"><I.Heart filled size={16} /></span><span className="ell">Favourites</span></PinnedRow>
+      <PinnedRow to="/recent"><span className="pl-icon"><I.Clock /></span><span className="ell">Recently played</span></PinnedRow>
+      {playlists.map((p) => <PlaylistRow key={p.id} p={p} />)}
+    </>
+  )
+}
 
 export function Sidebar() {
   const user = useAtomValue(userAtom)
-  const playlists = usePlaylists()
-  const location = useLocation()
-
-  // Only the most specific row lights: a pinned playlist's page lights its row, not Playlists.
-  const pinned = playlists.some((p) => location.pathname === `/playlists/${p.id}`)
+  const pinned = usePinnedOpen()
 
   return (
     <nav className="sidebar" aria-label="Library">
@@ -41,13 +56,7 @@ export function Sidebar() {
         ))}
       </div>
       <div className="side-sep" />
-      <div className="side-list" onDragOver={(e) => scrollNearEdge(e)}>
-        <PinnedRow to="/favourites"><span className="pl-icon fav"><I.Heart filled size={16} /></span><span className="ell">Favourites</span></PinnedRow>
-        <PinnedRow to="/recent"><span className="pl-icon"><I.Clock /></span><span className="ell">Recently played</span></PinnedRow>
-        {playlists.map((p) => (
-          <PlaylistRow key={p.id} p={p} />
-        ))}
-      </div>
+      <div className="side-list" onDragOver={(e) => scrollNearEdge(e)}><PinnedRows /></div>
       <div className="account">
         <AccountAvatar />
         <span className="ell">{user?.username}</span>
@@ -57,19 +66,26 @@ export function Sidebar() {
   )
 }
 
+/** The narrow sidebar: the same items in the same order. In a low window the names go, and then it all scrolls as one (index.css). */
 export function Rail() {
-  const [drag, setDrag] = useAtom(trackDragAtom)
+  const pinned = usePinnedOpen()
+  const { tip, over } = useRailTip()
   return (
-    <nav className="rail" aria-label="Library">
+    <nav className="rail" aria-label="Library" {...over}>
       <img src="/logo.png" alt="Coral" />
-      {[...nav, { to: '/search', label: 'Search', Icon: I.Search, end: false }].map(({ to, label, Icon, end }) => (
-        <NavLink key={to} to={to} end={end} aria-label={label} className={drag?.list && to === '/playlists' ? 'open' : undefined}
-          onDragEnter={to === '/playlists' ? () => { if (drag && !drag.list) setDrag({ ...drag, list: true }) } : undefined}>
-          {({ isActive }) => <><Icon size={22} active={isActive} /><span>{label}</span></>}
-        </NavLink>
-      ))}
-      <SettingsAvatar tip />
-      <RailPlaylists />
+      <div className="rail-items" onDragOver={(e) => scrollNearEdge(e)}>
+        <div className="rail-nav">
+          {[{ to: '/search', label: 'Search', Icon: I.Search, end: false }, ...sideNav].map(({ to, label, Icon, end }) => (
+            <NavLink key={to} to={to} end={end || (to === '/playlists' && pinned)}>
+              {({ isActive }) => <><Icon size={22} active={isActive} /><span>{label}</span></>}
+            </NavLink>
+          ))}
+        </div>
+        <div className="side-sep" />
+        <div className="rail-list" onDragOver={(e) => scrollNearEdge(e)}><PinnedRows /></div>
+      </div>
+      <SettingsAvatar className="rail-account" />
+      {tip}
     </nav>
   )
 }
@@ -161,7 +177,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
         {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
         {actions && <div className="narrow-actions">{actions}</div>}
-        {title === 'Home' && <SettingsAvatar />}
+        {title === 'Home' && <SettingsAvatar className="avatar-link" />}
       </div>
       <div style={{ position: 'relative' }}><OfflineCard />{children}</div>
     </div>

@@ -173,19 +173,18 @@ test('a failed add shows the server’s message, or that it can’t be reached',
   await expect(status(page)).toHaveText('Couldn’t reach the server.')
 })
 
-test('the narrow sidebar opens its playlists over the Playlists icon', { tag: '@firefox' }, async ({ page }) => {
+test('a playlist in the narrow sidebar shows its name and takes the track', { tag: '@firefox' }, async ({ page }) => {
   const sent = adds(page)
   await page.setViewportSize({ width: 1000, height: 800 })
   await page.goto(`/albums/${lowTide.id}`)
-  const list = page.locator('.rail-list')
-  await drag(page, row(page, 2), page.locator('.rail').getByRole('link', { name: 'Playlists' }))
-  await expect(list).toBeVisible()
-  const to = list.getByRole('link', { name: 'Night Drive' })
-  await hover(page, to)
+  const rail = page.locator('.rail')
+  const to = rail.getByRole('link', { name: 'Night Drive' })
+  await drag(page, row(page, 2), to)
   await expect(to).toHaveClass(/ drop/)
+  await expect(rail.locator('.tip')).toHaveText('Night Drive')
   await page.mouse.up()
   await expect(status(page)).toContainText('Added to Night Drive')
-  await expect(list).toHaveCount(0)
+  await expect(rail.locator('.tip')).toHaveCount(0)
   expect(sent).toHaveLength(1)
 })
 

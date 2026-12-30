@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -45,6 +46,8 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 {
     public override double WashHeight => 520;
     public override string Heading => "Home";
+    /// <summary>A row shows as many as fit: up to 12, as on web.</summary>
+    private const int RowCards = 12;
     public override string? LoadingText => "Loading your library…";
     public override NavSection Section => NavSection.Home;
     public ObservableCollection<CardSection> Sections { get; } = [];
@@ -202,7 +205,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     protected override async Task Load()
     {
         var recent = Api.RecentlyAddedAlbums();
-        var most = Api.MostPlayedAlbums(6);
+        var most = Api.MostPlayedAlbums(RowCards);
         var forYou = Api.AlbumRecommendations(12);
         var playlists = Api.Playlists();
         var me = Api.Me();
@@ -232,11 +235,11 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             var list = cards.ToList();
             if (list.Count > 0) sections.Add(new CardSection(title, list, seeAll, openAll));
         }
-        var recentShown = recentAlbums.Take(6).ToList();
-        var mostShown = most.Result.Take(6).ToList();
+        var recentShown = recentAlbums.Take(RowCards).ToList();
+        var mostShown = most.Result;
         Add("Recently added", recentShown.Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
         Add("Most played", mostShown.Select(a => Shell.AlbumCard(a)));
-        var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
+        var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).ToList();
         sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
             emptyLine: "Play a few albums. New music like them appears here."));
         // The first load shows these at once. Later ones wait for the rest, so no row goes away and comes back.
@@ -246,7 +249,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             var shown = recentShown.Concat(mostShown).Concat(newToYou).Select(a => a.Id).ToHashSet();
             Add("Not played yet", NotPlayedYet(all.Result, played.Result, shown, Shell.SampleSeed).Select(a => Shell.AlbumCard(a)));
         }
-        Add("Playlists", playlists.Result.Take(6).Select(p =>
+        Add("Playlists", playlists.Result.Take(RowCards).Select(p =>
             new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
             {
                 Target = new PlaylistTarget(p.Id, p.Name),
@@ -256,7 +259,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     }
 
     /// <summary>
-    /// "Not played yet": 6 albums with a cover that aren't in the history's album entries or already on Home, in the
+    /// "Not played yet": up to 12 albums with a cover that aren't in the history's album entries or already on Home, in the
     /// order of a random key per album from <paramref name="seed"/>. The same seed keeps the order; a key per album
     /// keeps the others in place when one drops out.
     /// </summary>
@@ -265,7 +268,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     {
         var played = history.Where(h => h.Kind == RecentlyPlayedKind.Album).Select(h => h.Id).ToHashSet();
         return all.Where(a => a.Artworks is not null && !played.Contains(a.Id) && !shown.Contains(a.Id))
-            .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(6).ToList();
+            .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(RowCards).ToList();
     }
 
     private static int _loggedFirstLoad;
@@ -372,7 +375,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             : DetailsLine(a, fullMonth);
 
     private static string ReleaseDateText(AlbumDto a, bool fullMonth) =>
-        ReleaseDate.Of(a)?.Text(System.Globalization.CultureInfo.CurrentCulture, fullMonth) ?? "";
+        ReleaseDate.Of(a)?.Text(SystemCulture.Current, fullMonth) ?? "";
 
     private void DetailsChanged()
     {
@@ -506,7 +509,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         try
         {
             var similar = await Api.RecommendationsForAlbum(Id);
-            var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
+            var cards = similar.Where(r => r.Album.Id != Id).Select(r => Shell.AlbumCard(r.Album)).ToList();
             _similar = cards.Count > 0 ? new CardSection("Sonically similar", cards) { ServerOnly = true } : null;
             ShowSections();
         }
@@ -948,12 +951,9 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     public string Icon { get; } = icon;
     public bool Accent { get; } = accent;
 
-    /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks, Mixes): .4, and a click says why.</summary>
+    /// <summary>Offline, none of its tracks downloaded (Recently played): .4, and a click says why.</summary>
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
-
-    /// <summary>Tracks and Mixes: the sidebar has their rows, so the cards show only with the rail (which has neither).</summary>
-    public bool SidebarRow { get; init; }
 
     [RelayCommand]
     private void Open()
@@ -963,7 +963,7 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     }
 }
 
-/// <summary>Playlists: Favourites / Recently played / Tracks cards, then Your playlists.</summary>
+/// <summary>Playlists: Favourites / Recently played cards, then Your playlists.</summary>
 public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Playlists";
@@ -985,7 +985,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         IEnumerable<PlaylistSummaryDto> sorted = CurrentSort switch
         {
             "Recently added" => _playlists.OrderByDescending(p => p.CreatedAt),
-            "Name" => _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Name" => _playlists.OrderBy(p => p.Name, Grid.Text),
             _ => _playlists.OrderByDescending(p => p.UpdatedAt),
         };
         Playlists.ShowInstead(sorted.Where(p => Shows(new PlaylistTarget(p.Id, p.Name))).Select(p =>
@@ -1002,8 +1002,6 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     {
         var summary = Api.FavoritesSummary();
         var playlists = Api.Playlists();
-        var tracks = Api.Search("", SearchType.Tracks, 1);
-        var counted = Guard.Run(() => tracks, "count the tracks");
         await Task.WhenAll(summary, playlists);
         var s = summary.Result;
         var favourites = new LibraryCard("Favourites",
@@ -1013,19 +1011,8 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         {
             Blocked = Shell.ShowNothingDownloaded,
         };
-        int? total = await counted ? tracks.Result.TotalTracks : null;
-        var tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
-        {
-            Blocked = Shell.ShowNothingDownloaded,
-            SidebarRow = true,
-        };
-        var mixesCard = new LibraryCard("Mixes", null, Theme.Icons.Waveform, false, () => Shell.GoMixesCommand.Execute(null))
-        {
-            Blocked = Shell.ShowNothingDownloaded,
-            SidebarRow = true,
-        };
-        Library.ShowInstead([favourites, recent, tracksCard, mixesCard]);
-        (_recent, _tracksCard, _mixesCard) = (Library[1], Library[2], Library[3]);
+        Library.ShowInstead([favourites, recent]);
+        _recent = Library[1];
         _recentPlays = null;
         await Guard.Run(async () => _recentPlays = await Api.RecentlyPlayed(100), "recently played");
         if (!_hooked)
@@ -1047,21 +1034,19 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
     [NotifyPropertyChangedFor(nameof(HasNewPlaylist), nameof(HasSort))]
     private bool _noPlaylists;
 
-    private LibraryCard? _recent, _tracksCard, _mixesCard;
+    private LibraryCard? _recent;
     private IReadOnlyList<RecentlyPlayedDto>? _recentPlays;
     private bool _hooked;
 
     /// <summary>
-    /// Offline (same as iOS): Favourites, Recently played, Tracks and Mixes stay listed; all but Favourites grey
-    /// out when none of their tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
+    /// Offline (same as iOS): Favourites and Recently played stay listed; Recently played greys out when
+    /// none of its tracks is downloaded. Unknown recents (never cached) count as nothing downloaded only
     /// when nothing at all is.
     /// </summary>
     private void DimLibrary()
     {
         var store = Shell.Downloads;
         var anyLocal = store.LocalTracks().Any();
-        if (_tracksCard is not null) _tracksCard.Dimmed = store.Offline && !anyLocal;
-        if (_mixesCard is not null) _mixesCard.Dimmed = store.Offline && !anyLocal;
         if (_recent is not null)
             _recent.Dimmed = store.Offline && (_recentPlays is { } plays
                 ? !plays.Any(r => store.HasLocal(r.Kind == RecentlyPlayedKind.Playlist ? Services.DownloadScope.Playlist : Services.DownloadScope.Album, r.Id))
@@ -1736,6 +1721,7 @@ public sealed partial class QueuePageViewModel(ShellViewModel shell) : PageViewM
         Shell.Player.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Player.Paused)) OnPropertyChanged(nameof(ShowsPause));
+            if (e.PropertyName is nameof(Player.Autoplay) or nameof(Player.Repeat)) OnPropertyChanged(nameof(UpNextEmpty));
         };
         PlayerChanged();
         return Task.CompletedTask;

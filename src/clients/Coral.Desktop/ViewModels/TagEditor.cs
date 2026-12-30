@@ -318,6 +318,9 @@ public sealed partial class TagEditorDialog : ObservableObject
     /// <summary>The shell's toast for a save that runs with the editor closed; null text when the save is over.</summary>
     public Action<string?, double>? SavingElsewhere { get; init; }
 
+    /// <summary>Shows the editor again after its save failed, unless another dialog is open.</summary>
+    public Action? Reopen { get; init; }
+
     /// <summary>The shell's toast for a save or a rename that fails with the editor closed or behind another dialog.</summary>
     public Action<string>? FailedElsewhere { get; init; }
 
@@ -328,12 +331,12 @@ public sealed partial class TagEditorDialog : ObservableObject
         FailedElsewhere?.Invoke(Error);
     }
 
-    /// <summary>Asks the server how far the save is, twice a second, from a moment after it starts until it ends.</summary>
-    private async Task ShowProgress(int total, CancellationToken stop)
+    /// <summary>Asks the server how far the save is, twice a second, from <paramref name="after"/> its start until it ends.</summary>
+    private async Task ShowProgress(int total, TimeSpan after, CancellationToken stop)
     {
         try
         {
-            await Task.Delay(300, stop);
+            await Task.Delay(after, stop);
             var (done, all) = (0, total);
             while (!stop.IsCancellationRequested)
             {
@@ -637,7 +640,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         foreach (var field in AllFields())
         {
             var at = keys.IndexOf(field.Key);
-            var values = at < 0 ? [] : read.Where(r => r.Result.Values is not null).ToDictionary(r => r.File.Id, r => r.Result.Values![at]);
+            var values = at < 0 ? [] : read.Where(r => r.Result.Values?[at] is not null).ToDictionary(r => r.File.Id, r => r.Result.Values![at]!);
             if (field.FileId is { } id)
                 field.Fill(values.TryGetValue(id, out var v) && !SameNumber(v, field.Was) ? v : null);
             else if (values.Count == Files.Count && values.Values.Distinct().Count() == 1)
@@ -708,17 +711,19 @@ public sealed partial class TagEditorDialog : ObservableObject
         Error = null;
         using var stop = new CancellationTokenSource();
         var changes = TagChanges();
-        ShowProgress(changes.Count, stop.Token).Forget();
+        ShowProgress(changes.Count, TimeSpan.FromSeconds(1), stop.Token).Forget();
+        // The save goes on without the editor; a toast says when it is done
+        _close();
         try
         {
             if (SaveTo == SaveTarget.Files) changes = await WithFreshStamps(changes);
             var result = await _api.SaveTags(changes, SaveTo);
             if (_usedTemplate is { } template) Remember(template).Forget();
-            _close();
             _saved(result, only => _api.SaveTags(changes.Where(c => only.Contains(c.TrackId)).ToList(), SaveTarget.Coral, remember: false));
         }
         catch (Exception e)
         {
+            Reopen?.Invoke();
             Failed("tag editor save", e);
         }
         finally
@@ -768,9 +773,10 @@ public sealed partial class NotSavedDialog : ObservableObject, IDialogOver
     public object? Back { get; init; }
 
     /// <param name="saveInCoral">Null after a rename: a file's name is nothing Coral can keep for itself.</param>
-    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral)
+    /// <param name="did">What the files were to be: "saved", "renamed" or "converted".</param>
+    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral, string? did = null)
     {
-        var did = saveInCoral is null ? "renamed" : "saved";
+        did ??= saveInCoral is null ? "renamed" : "saved";
         Title = $"{ModelExtensions.Count(failed.Count, "file")} not {did}";
         Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} {did}." : null;
         foreach (var f in failed)
@@ -830,6 +836,7 @@ public sealed partial class ShellViewModel
             AlbumId = album,
             ShowCover = () => OpenCover(dialog!, album!.Value),
             Renamed = result => TagsSaved(result, null, art),
+            Reopen = () => Modal ??= dialog,
             SavingElsewhere = (text, fraction) => SavingToast(dialog, text, fraction, art),
             FailedElsewhere = text =>
             {

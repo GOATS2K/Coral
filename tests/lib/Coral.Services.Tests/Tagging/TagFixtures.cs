@@ -58,13 +58,16 @@ internal static class TagFixtures
         return path;
     }
 
+    /// <summary>ffmpeg's own Vorbis encoder (experimental, stereo only): Homebrew's ffmpeg has no libvorbis.</summary>
+    public static readonly string[] Vorbis = ["-c:a", "vorbis", "-strict", "-2", "-ac", "2"];
+
     public static async Task<string> Ogg(string directory, string codec, string name)
     {
         var path = Path.Combine(directory, name);
         var picture = Convert.ToBase64String(FlacPictureBlock(await Picture(directory, "red")));
         var tags = VorbisTags();
         tags["METADATA_BLOCK_PICTURE"] = picture;
-        string[] encoder = codec == "opus" ? ["-c:a", "libopus", "-b:a", "48k"] : ["-c:a", "libvorbis", "-q:a", "2"];
+        string[] encoder = codec == "opus" ? ["-c:a", "libopus", "-b:a", "48k"] : Vorbis;
         await Ffmpeg([.. Tone, .. encoder, .. Metadata(tags), path]);
         return path;
     }

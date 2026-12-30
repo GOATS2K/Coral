@@ -10,7 +10,10 @@ extension RemoteControl {
         if let target = asked, list.contains(where: { $0.id == target && $0.isActive }) { connecting = nil; asked = nil }
         if let on = playingOn { playingOn = list.first { $0.id == on.id } ?? on }
         // Went offline stays until Play here, a swipe, or the device coming back.
-        if let b = banner, b.sticky, let id = b.deviceId, list.contains(where: { $0.id == id && $0.isOnline }) { banner = nil }
+        if let b = banner, b.sticky, let id = b.deviceId, list.contains(where: { $0.id == id && $0.isOnline }) {
+            banner = nil
+            if lost?.device.id == id { resumeSoon() }
+        }
     }
 
     func queueChanged(_ q: HubQueue) {
@@ -35,12 +38,13 @@ extension RemoteControl {
                 // Went offline: the playing device dropped off (after the server's 20 s grace).
                 player.remote = nil
                 mirrorNow(playing: false)
-                banner = RemoteBanner(kind: gone.kind, title: "\(gone.name) went offline", detail: "Continue here from where it stopped.",
-                                      action: "Play here", sticky: true, deviceId: gone.id)
+                banner = .wentOffline(gone)
             }
             playingOn = nil
             return
         }
+        // Resuming: the device is the player before its music starts.
+        if s.isPlaying || !resuming { forgetPlayback() }
         if active == thisDevice {
             transfer = nil
             playingOn = nil
@@ -206,6 +210,8 @@ extension RemoteControl {
 
     /// Shows the server's state in the player, with the position brought up to now.
     func mirrorNow(playing: Bool? = nil) {
+        // Resuming: the restarted server's queue is still empty.
+        if resuming, queue?.items.isEmpty != false { return }
         guard var m = mirrored() else { return }
         if let playing { m.playing = playing }
         player.mirror(m)

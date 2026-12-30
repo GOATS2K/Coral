@@ -1,3 +1,4 @@
+import { trackArtists } from '../lib/albums'
 import { atom, getDefaultStore } from 'jotai'
 import type { Schemas } from '../api/client'
 import { currentAtom, positionAtom } from './atoms'
@@ -29,7 +30,7 @@ export const tuneNowAtom = atom((get) => {
 })
 
 export const tuneTitle = (t: Tune) => t.track?.title ?? t.title ?? 'ID - ID'
-export const tuneArtist = (t: Tune) => t.track ? t.track.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') : t.artist ?? ''
+export const tuneArtist = (t: Tune) => t.track ? trackArtists(t.track) : t.artist ?? ''
 
 /** The tunes Coral or a user named, and the ones Coral isn't sure of: those are never counted as known. */
 export const knownTunes = (tunes: Tune[]) => tunes.filter((t) => t.title && !t.maybe).length

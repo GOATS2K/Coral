@@ -17,6 +17,9 @@ public sealed partial class ShellViewModel
     /// <summary>The system's window to choose folders (set by the main window); null when there is none.</summary>
     public Func<Task<IReadOnlyList<string>>>? PickFolders { get; set; }
 
+    /// <summary>The system's window for one folder (Convert); null when the user closed it.</summary>
+    public Func<Task<string?>>? PickFolder { get; set; }
+
     /// <summary>
     /// The file an earlier build kept the owner's tokens in. Nothing is stored for the library on this computer now:
     /// the owner signs in again with each connection.

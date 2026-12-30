@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Platform;
 
 namespace Coral.Desktop.Services;
@@ -48,6 +49,44 @@ internal static class MacApp
             return;
         }
         window.WindowState = window.WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
+    }
+
+    // NSVisualEffectView.h
+    private const int NSVisualEffectBlendingModeBehindWindow = 0;
+    private const int NSVisualEffectMaterialSidebar = 7;
+    private const int NSVisualEffectStateActive = 1;
+
+    /// <summary>
+    /// The blur behind the window follows the light or dark theme, and looks the same with and without focus. Avalonia
+    /// always gives it the old light material, and leaves it to turn a flat grey without focus (AutoFitContentView.mm).
+    /// </summary>
+    public static void UseSidebarBlur(Window window)
+    {
+        if (!OperatingSystem.IsMacOS() || window.TryGetPlatformHandle() is not IMacOSTopLevelPlatformHandle handle) return;
+        var views = new ObjCObject(handle.NSWindow).Get("contentView").Get("subviews");
+        for (var i = 0; i < views.GetNumber("count"); i++)
+        {
+            var view = views.Get("objectAtIndex:", i);
+            if (view.Get("class") != ObjCObject.Class("NSVisualEffectView")
+                || view.GetNumber("blendingMode") != NSVisualEffectBlendingModeBehindWindow) continue;
+            view.Call("setMaterial:", NSVisualEffectMaterialSidebar);
+            view.Call("setState:", NSVisualEffectStateActive);
+        }
+    }
+
+    /// <summary>
+    /// Every window says its colours are sRGB. Avalonia doesn't, and then macOS shows them unconverted:
+    /// too strong on a screen with more colours than sRGB.
+    /// </summary>
+    public static void UseSrgb()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        // Applied before a window first shows
+        TemplatedControl.TemplateAppliedEvent.AddClassHandler<TopLevel>((top, _) =>
+        {
+            if (top.TryGetPlatformHandle() is IMacOSTopLevelPlatformHandle handle)
+                new ObjCObject(handle.NSWindow).Call("setColorSpace:", ObjCObject.Class("NSColorSpace").Get("sRGBColorSpace"));
+        });
     }
 
     /// <summary>The menu bar with all of Coral's menus. Avalonia's window keeps it alive.</summary>

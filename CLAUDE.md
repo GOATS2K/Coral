@@ -95,6 +95,23 @@ folder; tests that need another folder start a child process.
 
 Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.TestProviders project for shared test utilities. Tests use in-memory SQLite for fast integration testing.
 
+### No known test failures
+
+The user's rule: there are no "known test failures". Every failing test gets fixed or removed.
+- It counts on every system (Windows, macOS, Linux), and also when the test fails only now and then. CI runs the .NET tests on Linux only, so a green check doesn't show the others.
+- "It also fails on main" is a reason to fix it, never an explanation to leave in a pull request.
+- Ask first if the test is worth having (see below). If it isn't, remove it and say why in the pull request.
+- Find the cause, then fix the code, the test, or the setup it needs. Don't skip the test, retry it or give it longer waits to make it pass.
+- When the fix doesn't belong in your pull request, open its own right away and link it.
+
+### Fewer tests, not more
+
+The user's rule: rather remove tests, and be careful about what is tested, than add tests for rare edge cases.
+- A test is worth having when a user would notice, or lose music or data, if what it checks broke.
+- A bug fix gets one test, of what the user saw. Not one for each variant or timing.
+- When a test fails now and then, first look for faster tests that cover the same thing. If there are any, remove the flaky test instead of fixing it, and say in the pull request what is no longer tested.
+- Don't test what only a developer sees: exact log lines, constants, private steps. Pictures for a design review are made on request and don't run in CI.
+
 ### Browser tests and looking at pages (Playwright)
 
 In Coral, agents use Playwright in place of kiruna-browse. kiruna-render stays for quick screenshots. Coral's agent image has Playwright's headless shell and Firefox, `playwright-cli` and Node. Its CLI config (`$PLAYWRIGHT_MCP_CONFIG`) opens the headless shell, and audio plays without a click.
@@ -296,6 +313,6 @@ Read the app's design rules before you change any UI.
 - Coral.Web's e2e tests can check audio sample by sample: e2e/capture.ts records the player's audio element through an AudioWorklet (startCapture/finishCapture) and compares it with reference files (compare, compareAround). e2e/fixtures/make-gapless.sh makes the FLAC fixtures, and gapless.spec.ts shows how to use them.
 - With CORAL_E2E=coral, e2e/app.spec.ts "the page loads" fails on main too: the real library's Home logs one 404 ("Failed to load resource"), and the test expects no console errors. It is not caused by a branch.
 - For exact times in Coral.Web e2e tests (seconds heard, a pause at 3.1 s), wait inside one page.evaluate until audio.currentTime reaches the time, then call the engine in the same evaluate (engineAt in e2e/plays.spec.ts). Polling from the test and then sending a command is often 0.5 s or more late.
-- On a freshly booted task simulator, the first run of DownloadsUITests/testLiveActivityShots can fail with "no compact Island" (the Live Activity never appears). Run it again and it passes. A Live Activity requested with a staleDate already in the past never shows, so a stale demo needs a staleDate a few seconds ahead.
+- In Coral.iOS, a Live Activity requested with a staleDate already in the past never shows, so a stale demo needs a staleDate a few seconds ahead.
 - iOS background download UI tests (`BackgroundDownloadsUITests`) work with any album: `HeldDownloads` holds the files until the test lets them go. The simulator keeps Coral running 45 s and more after Home, so tests can't wait for suspension; testAlbumFinishesAfterCoralIsClosed covers Coral not running.
 - config.json: a setting added to or removed from `ServerConfiguration` needs a new config version: raise `CurrentVersion`, add a `ConfigMigrator` that only adds the missing keys with the model's defaults, and add the names to `SettingsPerVersion` in `tests/lib/Coral.Services.Tests/ConfigMigrationTests.cs` (the test fails until you do).

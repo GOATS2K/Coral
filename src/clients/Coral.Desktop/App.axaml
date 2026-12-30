@@ -133,5 +133,6 @@
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Coral.Desktop/Views/Styles.axaml" />
+    <StyleInclude Source="avares://Coral.Desktop/Views/NameStyles.axaml" />
   </Application.Styles>
 </Application>

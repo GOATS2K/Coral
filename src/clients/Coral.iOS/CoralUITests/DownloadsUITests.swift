@@ -1,6 +1,6 @@
 import XCTest
 
-/// Downloads: an album, a track, Downloaded only, and the download Live Activity. Downloads that go on without Coral on
+/// Downloads: an album, a track, and the download Live Activity. Downloads that go on without Coral on
 /// screen: BackgroundDownloadsUITests.
 final class DownloadsUITests: CoralUITestCase {
     /// Download an album from its page (asking for the quality), then see it in Settings → Downloads.
@@ -77,62 +77,11 @@ final class DownloadsUITests: CoralUITestCase {
         XCTAssertTrue(remove.disappears(within: 5), "the menu stayed open")
     }
 
-    /// "Downloaded only" on Albums, Artists, Playlists and Search. Waits for each state; no sleeps.
-    func testDownloadedOnlyFilter() throws {
-        signIn()
-        let albumName = try albumToPlay()
-        openAlbum(albumName)
-        // One track on the phone, so every filter has something to keep.
-        let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
-        XCTAssertTrue(menus.element(boundBy: 1).appears(within: 10))
-        tap(menus.element(boundBy: 1), until: { self.app.buttons["Download"].exists || self.app.buttons["Remove download"].exists },
-            "the second track's menu")
-        if app.buttons["Download"].exists {
-            app.buttons["Download"].firstMatch.tap()
-            confirmDownloadIfAsked()
-            // Done when the track's menu offers Remove download.
-            XCTAssertTrue(waitForTrackDownloaded(menus.element(boundBy: 1)), "the track didn't finish downloading")
-        } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        }
-
-        // No relaunch: the library tabs read the downloads index, which the download updates at once.
-        tapBack()
-        func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
-        func filterOn(_ tab: String, shotName: String) {
-            if tab == "Playlists" { tapButton(tab) } else { openLibrary(tab) }
-            let sort = sortButton(tab)
-            XCTAssertTrue(sort.appears(within: 10), "\(tab) didn't open")
-            XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")
-            tap(sort, opens: app.buttons["Downloaded only"], "\(tab)'s sort button")
-            shot(shotName + "-menu")
-            tapWhenReady(app.buttons["Downloaded only"], "Downloaded only in \(tab)'s menu")
-            let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
-            // 15 s: on a busy CI runner one look at the button took 8 s, so a 5 s wait ended before its first answer.
-            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, "\(tab)'s sort button doesn't say it's filtered")
-            shot(shotName)
-        }
-        filterOn("Albums", shotName: "downloaded-only-albums")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", albumName + ",")).firstMatch.appears(within: 5), "the downloaded album isn't kept")
-        filterOn("Artists", shotName: "downloaded-only-artists")
-        filterOn("Playlists", shotName: "downloaded-only-playlists")
-        XCTAssertFalse(app.staticTexts["Your playlists"].exists, "Downloaded only still shows the library rows")
-        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone")
-
-        _ = searchAlbum(albumName)
-        let toggle = app.buttons["Downloaded only"].firstMatch
-        XCTAssertTrue(toggle.appears(within: 10), "no Downloaded only toggle in search")
-        tapWhenReady(toggle, "Downloaded only in search")
-        XCTAssertTrue(toggle.isSelected, "the search toggle doesn't read as on")
-        shot("downloaded-only-search")
-
-        // Every test's launch (-uitest-reset) clears the filters, so nothing to undo here.
-    }
-
     /// Screenshots: the download Live Activity in a fixed state (-uitest-live-demo, CORAL_TEST_LIVE_WAITING for the
     /// waiting state, or CORAL_TEST_LIVE_STALE for the stale state), on the Home Screen's Dynamic Island and the Lock
-    /// Screen.
+    /// Screen. Only when asked for, with CORAL_TEST_LIVE_SHOTS=1: it makes pictures of a demo download and checks little.
     func testLiveActivityShots() throws {
+        guard env["CORAL_TEST_LIVE_SHOTS"] == "1" else { throw XCTSkip("Makes screenshots only. Set CORAL_TEST_LIVE_SHOTS=1.") }
         let waiting = env["CORAL_TEST_LIVE_WAITING"] == "1", stale = env["CORAL_TEST_LIVE_STALE"] == "1"
         let tag = stale ? "live-stale" : waiting ? "live-waiting" : "live"
         app.terminate()

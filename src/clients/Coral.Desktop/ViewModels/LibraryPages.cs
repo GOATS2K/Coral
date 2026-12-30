@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -71,7 +72,7 @@ public sealed record ArtistCellRow(IReadOnlyList<ArtistCellViewModel> Cells) : I
 
 internal static class Grid
 {
-    public static readonly StringComparer Text = StringComparer.Create(CultureInfo.CurrentCulture, ignoreCase: true);
+    public static readonly StringComparer Text = SystemCulture.Names;
 }
 
 // MARK: Playlist
@@ -593,7 +594,6 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     };
 
     public override string Heading => "Tracks";
-    // The sidebar's Tracks row. The tablet rail has no Tracks item, so there nothing is lit.
     public override NavSection Section => NavSection.Tracks;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];

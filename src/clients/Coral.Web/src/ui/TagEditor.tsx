@@ -6,7 +6,7 @@ import { CoverDialog, openEditorCover } from './CoverEditor'
 import { Dialog } from './Dialog'
 import { FolderHeading, moveLine } from './NameFolders'
 import * as I from './icons'
-import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
+import { notSavedAtom, openTagEditor, showNotSaved, tagEditorAtom, tagEditorIsOpen, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
 import { isMac } from '../state/quickSearch'
 import { checkNames, errorText, notSaved, savingAtom, savingText, withProgress, type NameCheck, type NewName, type Saving, readCredits, readTags, renameFiles, rememberNameTemplate, savedToast, saveTags, withFreshStamps, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
@@ -277,7 +277,7 @@ function filled(files: TagFile[], fill: Fill): Edits {
   const read = files.map((f) => ({ f, ...readPattern(pattern, f, fill.cleanup) }))
   const out: Edits = {}
   read[0]?.names.map(keyOf).forEach((key, i) => {
-    const values = read.map((x) => x.values?.[i])
+    const values = read.map((x) => x.values?.[i] ?? undefined)
     const shared = !rowTags.has(key) && values.every((v) => v !== undefined && v === values[0])
     if (files.length === 1 || shared) {
       if (values[0] !== undefined && !sameNumber(values[0], files[0].tags[key])) out[key] = values[0]
@@ -497,15 +497,17 @@ function SavingLine({ s }: { s: Saving }) {
 /** The editor. */
 function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => void; setFiles: (files: TagFile[]) => void }) {
   // What the user typed. While Fill from filename is open: from before it (typed), and since (over), with the filenames' values between
-  const [typed, setTyped] = useState<Edits>({})
+  const [typed, setTyped] = useState<Edits>(r.failed?.typed ?? {})
   const [over, setOver] = useState<Edits>({})
   const [fill, setFill] = useState<Fill | null>(null)
   const [used, setUsed] = useState<string | null>(null)
   // Tag to filename is open, with this template: it takes the place of the fields, which keep what was typed
   const [rename, setRename] = useState<string | null>(null)
-  const [added, setAdded] = useState<NewTag[]>([])
+  const [added, setAdded] = useState<NewTag[]>(r.failed?.added ?? [])
   const [saveTo, setSaveTo] = useState<Target>(r.saveTo ?? 'files')
   const [busy, setBusy] = useState(false)
+  // Why the last save or rename failed: a toast would be behind the editor
+  const [error, setError] = useState(r.failed?.error)
   // Shown only for a save that takes a moment
   const saving = useAtomValue(savingAtom)
   const slow = useDelayed(busy && !!saving)
@@ -556,6 +558,7 @@ function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => v
   const showRename = (open: boolean) => {
     if (fill) endFill(true)
     setMenu(false)
+    setError(undefined)
     setRename(open ? bestRename(files) : null)
   }
 
@@ -564,6 +567,7 @@ function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => v
 
   const confirmRename = async (template: string) => {
     setBusy(true)
+    setError(undefined)
     try {
       const result = await withProgress(renames.length, () => renameFiles(renames))
       void rememberNameTemplate(template)
@@ -575,7 +579,7 @@ function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => v
       setFiles(await readTags(files.map((f) => f.id!)).catch(() => files))
       showRename(false)
     } catch (e) {
-      showToast({ text: errorText(e, 'Coral could not rename the files.') })
+      setError(errorText(e, 'Coral could not rename the files.'))
     } finally {
       setBusy(false)
     }
@@ -583,17 +587,18 @@ function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => v
 
   const confirm = async () => {
     if (rename !== null) return confirmRename(rename)
-    setBusy(true)
+    // The save goes on without the editor; a toast says when it is done
+    close()
     try {
       const result = await withProgress(tagSave.length, async () => saveTo === 'coral' ? saveTags(tagSave, 'coral') : saveTags(await withFreshStamps(tagSave, files), 'files'))
       const pattern = fill ? usedPattern(files, fill) : used
       if (pattern) void rememberNameTemplate(pattern)
       after(result, (only) => saveTags(tagSave.filter((c) => only.includes(c.trackId)), 'coral', false))
-      close()
     } catch (e) {
-      showToast({ text: errorText(e, 'Coral could not save the changes.') })
-    } finally {
-      setBusy(false)
+      const error = errorText(e, 'Coral could not save the changes.')
+      // Never over an editor opened meanwhile
+      if (tagEditorIsOpen()) showToast({ text: error })
+      else openTagEditor({ ...r, saveTo, failed: { error, typed: edits, added } })
     }
   }
 
@@ -620,6 +625,7 @@ function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => v
               : <RenamePane files={files} template={rename} setTemplate={setRename} menu={menu} setMenu={setMenu} check={check} unsaved={changed} />}
           </div>
         </div>
+        {error && <p className="dlg-note error" role="alert">{error}</p>}
       </Dialog>
       {/* Outside the editor in React's tree: its Esc must not reach the editor's own */}
       {asking && <Dialog title="Discard your changes?" confirm="Discard" destructive cancelLabel="Keep editing" onConfirm={close} onCancel={() => { const field = asking as HTMLElement; setAsking(null); setTimeout(() => field.focus?.()) }} />}
@@ -669,12 +675,13 @@ function Failed() {
 /** The editor and the "not saved" dialog, over any page. */
 export function TagEditor() {
   const [r, setR] = useAtom(tagEditorAtom)
-  // A save that runs with the editor closed: its progress in a notice, until the saved notice takes its place
+  // A save that takes a moment with the editor closed: its progress in a notice, until the saved notice takes its place
   const saving = useAtomValue(savingAtom)
+  const slow = useDelayed(!!saving && !r, 1000)
   useEffect(() => {
-    if (saving && !r) showToast({ text: savingText(saving), sticky: true, tag: 'tag-saving', progress: saving.done / Math.max(1, saving.total) })
+    if (saving && slow) showToast({ text: savingText(saving), sticky: true, tag: 'tag-saving', progress: saving.done / Math.max(1, saving.total) })
     else if (!saving) dismissToast('tag-saving')
-  }, [saving, r])
+  }, [saving, slow])
   return (
     <>
       {/* A save that ends after the editor closed must not close another one opened meanwhile */}

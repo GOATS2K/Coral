@@ -6,8 +6,8 @@ import { trackArtists, trackArtwork } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { queueMenu } from '../lib/menus'
 import * as engine from '../player/engine'
-import { albumsAtom, autoplayAtom, currentAtom, indexAtom, interludeAtom, pausedAtom, queueAtom } from '../state/atoms'
-import { EmptyLine } from '../ui/States'
+import { albumsAtom, currentAtom, indexAtom, interludeAtom, pausedAtom, queueAtom } from '../state/atoms'
+import { UpNextEmpty } from '../ui/NowPlaying'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 import { TrackRow } from '../ui/TrackRow'
@@ -20,7 +20,6 @@ export function Queue() {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
   const paused = useAtomValue(pausedAtom)
-  const autoplay = useAtomValue(autoplayAtom)
   const [drag, setDrag] = useState<{ from: number; over: number; after: boolean } | null>(null)
 
   const covers: string[] = []
@@ -30,7 +29,7 @@ export function Queue() {
     if (covers.length === 4) break
   }
   const length = queue.reduce((s, q) => s + q.track.durationInSeconds, 0)
-  const playingCover = current ? art(trackArtwork(current.track, albums), 'small') : undefined
+  const playingCover = current ? art(trackArtwork(current.track, albums), 'medium') : undefined
 
   const drop = () => {
     if (!drag) return
@@ -80,9 +79,7 @@ export function Queue() {
           />
         ))}
       </div>
-      {queue.length > 0 && index + 1 >= queue.length && (
-        <EmptyLine>{autoplay ? 'Nothing up next. More like this plays after this track.' : 'Nothing up next.'}</EmptyLine>
-      )}
+      {queue.length > 0 && index + 1 >= queue.length && <UpNextEmpty />}
     </Page>
   )
 }

@@ -152,7 +152,7 @@ struct RootView: View {
         }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .background { LightingDriver() }
-        .background { PlayingMixWatch() }
+        .background { LibraryHubWatch() }
         #if DEBUG
         .onAppear { MainThreadMeter.mark("first-frame") }
         .task(id: app.api == nil) { await debugAutoplay() }
@@ -263,18 +263,15 @@ private struct LightingDriver: View {
     }
 }
 
-/// Follows the playing mix while Coral looks for its tunes, with Coral in front and the server in reach. The mix's own page
-/// follows it itself. Coming back to Coral loads the list (`loadLibrary`). Its own view, so a new track re-evaluates only it.
-private struct PlayingMixWatch: View {
+/// Keeps the library hub's connection while signed in, with Coral on screen and the server in reach. Its own view, so a
+/// change of these re-evaluates only it.
+private struct LibraryHubWatch: View {
     @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let id = player.current?.track.id ?? ""
-        let onItsPage = app.nav.path.last == .mix(id) && !app.nav.nowPlayingOpen && !app.nav.accountOpen
-        let on = app.tracklists.working(id) && !onItsPage && scenePhase == .active && !app.reachability.offline
-        Color.clear.accessibilityHidden(true).task(id: on ? id : nil) { if on { await app.tracklists.followPlaying(id) } }
+        let api = scenePhase == .background || app.reachability.offline ? nil : app.api
+        Color.clear.accessibilityHidden(true).task(id: api.map(ObjectIdentifier.init)) { if api != nil { await app.tracklists.listen() } }
     }
 }
 

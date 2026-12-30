@@ -15,10 +15,19 @@ struct RemoteBanner: Identifiable, Equatable {
     let kind: HubDeviceKind
     let title: String
     var detail: String?
-    var action: String?
+    var action: Action?
     var sticky = false
     /// For went offline: the device that dropped, so its coming back clears the banner.
     var deviceId: String?
+    /// About the server, so with its symbol in place of the device's.
+    var serverGone = false
+
+    enum Action: String { case playHere = "Play here", resume = "Resume playback" }
+
+    static func wentOffline(_ device: PlaybackDevice) -> RemoteBanner {
+        RemoteBanner(kind: device.kind, title: "\(device.name) went offline", detail: "Continue here from where it stopped.",
+                     action: .playHere, sticky: true, deviceId: device.id)
+    }
 }
 
 /// Runs `action` on the main actor once `duration` has passed. The app waits in real time (`VolumeTimers.real`);
@@ -65,7 +74,7 @@ final class RemoteControl {
     @ObservationIgnored private(set) var thisDevice = ""
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored let player: Player
-    @ObservationIgnored var hub: PlaybackHub?
+    @ObservationIgnored var hub: HubClient?
     var state: HubState?
     @ObservationIgnored var queue: HubQueue?
     @ObservationIgnored var revision: Int64 = -1
@@ -101,6 +110,14 @@ final class RemoteControl {
     /// `SilentSessionRule.reconnectLimit` after it.
     @ObservationIgnored private(set) var droppedAt: Date?
 
+    /// What another device played when the server went away (RemoteControl+Resume).
+    @ObservationIgnored var lost: LostPlayback?
+    /// The music is starting again there.
+    @ObservationIgnored var resuming = false
+    @ObservationIgnored var resumeVersion = 0
+    /// Waits for the resume (real time in the app, a fake in the tests).
+    @ObservationIgnored var resumeTimer: VolumeTimer = VolumeTimers.real
+
     /// The messages that couldn't be read, by name. The state was asked for again once for each: not again until one of
     /// that name can be read, or the hub is back after a drop.
     @ObservationIgnored private var unreadable: Set<String> = []
@@ -117,21 +134,21 @@ final class RemoteControl {
     /// Signed in: connect to the playback hub as this device and stay connected.
     func connect(api: CoralAPI) {
         disconnect()
-        let hub = PlaybackHub { [weak self] in
+        let hub = HubClient { [weak self] in
             guard let api = self?.app?.api, let self else { return nil }
             // Which device this session is, from the server (a stored id can be from another sign-in). Being a
             // request, it also refreshes a lapsed access token before the WebSocket carries it.
             guard await self.findThisDevice(api) else { return nil }
-            return api.hubURL()
+            return api.hubURL("playback")
         }
         listen(to: hub)
-        hub.onConnected = { [weak self] in Task { await self?.register() } }
-        hub.onDisconnected = { [weak self] in self?.disconnected() }
         self.hub = hub
         hub.start()
     }
 
-    private func listen(to hub: PlaybackHub) {
+    private func listen(to hub: HubClient) {
+        hub.onConnected = { [weak self] in Task { await self?.register() } }
+        hub.onDisconnected = { [weak self] in self?.disconnected() }
         hub.onMessage = { [weak self] target, args in self?.receive(target, args) }
         hub.onUnreadable = { [weak self] text in self?.bad("text", HubError(message: "not a hub message"), text) }
     }
@@ -142,6 +159,7 @@ final class RemoteControl {
         hub?.stop()
         hub = nil
         disconnected()
+        forgetPlayback()
         waiting = []
         // Signed out: no reconnect is coming, so the silence ends now, and the other device's track leaves the lock
         // screen too.
@@ -190,7 +208,7 @@ final class RemoteControl {
 
     #if DEBUG
     /// Tests: on this hub, registered.
-    func connectedForTesting(_ hub: PlaybackHub) { self.hub = hub; connected = true; listen(to: hub) }
+    func connectedForTesting(_ hub: HubClient) { self.hub = hub; connected = true; listen(to: hub) }
     #endif
 
     /// Back in the foreground: a suspended socket is gone, so reconnect now.
@@ -216,16 +234,21 @@ final class RemoteControl {
         guard let hub else { return }
         do {
             let data = try await hub.invoke("Register", true, false)
-            let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
+            let snapshot = try HubClient.decoder.decode(HubSnapshot.self, from: data)
             guard hub === self.hub else { return }
             connected = true
             app?.reachability.hubConnected = true
             devices = snapshot.devices
-            if !again { revision = -1 }
+            // The server's numbers start again when it restarts: nothing from before counts as newer.
+            if !again {
+                revision = -1
+                queue = nil
+            }
             let s = snapshot.state
             queueChanged(snapshot.queue)
             droppedAt = nil
             stateChanged(s)
+            if !again { serverIsBack(s) }
             sendWaiting()
             updateSilence()
             if again { return }
@@ -240,6 +263,7 @@ final class RemoteControl {
     }
 
     func disconnected() {
+        keepPlayback()
         connected = false
         unreadable = []
         app?.reachability.hubConnected = false
@@ -270,7 +294,7 @@ final class RemoteControl {
     private func apply(_ target: String, _ args: [Data]) throws {
         func read<T: Decodable>() throws -> T {
             guard let first = args.first else { throw HubError(message: "no argument") }
-            return try PlaybackHub.decoder.decode(T.self, from: first)
+            return try HubClient.decoder.decode(T.self, from: first)
         }
         guard let message = HubMessage(rawValue: target) else { throw HubError(message: "unknown message") }
         switch message {

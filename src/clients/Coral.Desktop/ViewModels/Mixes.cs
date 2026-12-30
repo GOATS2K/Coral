@@ -148,7 +148,7 @@ public sealed partial class ShellViewModel
         if (CurrentPage is AlbumPageViewModel album && album.Tracks.Any(t => t.Track.Id == id)) return;
         ShowToast(new ToastViewModel(null, $"Scan complete. {found.Text}", null)
         {
-            Icon = Icons.Waveform, Detail = mix.Track.Title, Pill = "Go to tracklist", QuietPill = true, PillAction = () => OpenMix(id),
+            Icon = Icons.Waveform, Detail = mix.Track.Title, Pill = "Go to tracklist", PillAction = () => OpenMix(id),
         });
     }
 
@@ -465,7 +465,7 @@ public sealed partial class MixPageViewModel : PageViewModel
         Tracklist.Show(mix);
         Tracklist.Follow();
         OnPropertyChanged(string.Empty);
-        if (first) Shell.Lighting?.SetPage(LightingCover);
+        if (first) Relight();
     }
 
     public override void PlayerChanged()

@@ -58,6 +58,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 or nameof(Player.Starting))
                 LocalChanged();
             if (e.PropertyName is nameof(Player.Current) or nameof(Player.CanPlayHere)) OnPropertyChanged(nameof(Rows));
+            // The user moved on to music here: the device that was lost doesn't start again.
+            if (e.PropertyName is nameof(Player.Paused) && _lost is not null && _player is { Remote: null, Mirroring: false, Playing: true })
+            {
+                _lost = null;
+                DismissBanner?.Invoke();
+            }
         };
         _player.QueueChanged += (_, _) =>
         {
@@ -66,6 +72,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         };
         _player.Seeked += (_, _) => LocalChanged();
         _player.CantPlayHere = CantPlayHere;
+        _player.RetriesHere = () => _lost is null;
     }
 
     /// <summary>
@@ -93,6 +100,26 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// <summary>The device whose "went offline" banner is up: it goes when the device comes back.</summary>
     private Guid? _offlineBanner;
 
+    /// <summary>
+    /// It was playing when the server went away. A restarted server doesn't know that, so this computer has the music
+    /// carry on there. Until then nothing starts here by itself.
+    /// </summary>
+    private PlaybackDeviceDto? _lost;
+    private long _lostAt;
+
+    /// <summary>The server restarted since. If it only lost this computer, it knows better: the music there ended.</summary>
+    private bool _restarted;
+    private int _lostVersion;
+
+    /// <summary>The device the music is being carried on at, not picked by the user.</summary>
+    private PlaybackDeviceDto? _resuming;
+
+    /// <summary>How long a device that is still playing gets to say so, once the server is back.</summary>
+    internal static TimeSpan LostFor { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>After a longer break nothing starts by itself: nobody may expect music there any more.</summary>
+    private static readonly TimeSpan ResumesWithin = TimeSpan.FromMinutes(10);
+
     /// <summary>This computer's device id (from sign-in).</summary>
     public Guid ThisDevice { get; private set; }
 
@@ -116,6 +143,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             _offlineBanner = null;
             DismissBanner?.Invoke();
         }
+        if (_lost is not null && Connected) CarryOnThere().Forget();
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(NoOtherDevices));
     }
@@ -123,6 +151,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(ShowsVolume));
+        OnPropertyChanged(nameof(ShowsBarVolume));
         OnPropertyChanged(nameof(IsElsewhere));
         OnPropertyChanged(nameof(Label));
         OnPropertyChanged(nameof(PlayingGlyph));
@@ -164,8 +193,18 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         return PlayOn(deviceId, playing: false);
     }
 
-    /// <summary>The player bar's volume: shown here, and on another device only if it has one.</summary>
+    /// <summary>There is a volume to change: here, and on another device only if it has one.</summary>
     public bool ShowsVolume => PlayingOn is not { } d || d.SupportsVolume;
+
+    /// <summary>The player bar has room for the volume. Without it, the menu shows it under the active device.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsBarVolume), nameof(Rows))]
+    private bool _barHasVolume = true;
+
+    public bool ShowsBarVolume => ShowsVolume && BarHasVolume;
+
+    /// <summary>The menu's volume row changes it.</summary>
+    public Player Player => _player;
 
     /// <summary>The device menu: this computer, then the active device, then the other online devices by when they last played, newest first. Offline devices aren't listed.</summary>
     public IReadOnlyList<DeviceRow> Rows
@@ -175,17 +214,19 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             var rows = new List<DeviceRow>
             {
                 new(ThisDevice, "This computer", PlaybackDeviceKind.Desktop, IsActive: PlayingOn is null && _player.Current is not null && _player.CanPlayHere,
-                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice),
+                    CantPlay: !_player.CanPlayHere, IsConnecting: Connecting == ThisDevice, HasVolume: !BarHasVolume),
             };
             rows.AddRange(Devices
                 .Where(d => d.Id != ThisDevice && d.CanPlay && d.IsOnline)
                 .OrderBy(d => d.Id == PlayingOn?.Id ? 0 : 1)
                 .ThenByDescending(d => d.LastActiveAt ?? DateTimeOffset.MinValue)
                 .Select(d => new DeviceRow(d.Id, d.Name, d.Kind, IsActive: d.Id == PlayingOn?.Id, CantPlay: false,
-                    IsConnecting: Connecting == d.Id)));
-            return rows;
+                    IsConnecting: Connecting == d.Id, HasVolume: !BarHasVolume && d.SupportsVolume)));
+            // The same list while nothing in it changed: new rows would end a drag of the volume at every report.
+            return _rows.SequenceEqual(rows) ? _rows : _rows = rows;
         }
     }
+    private List<DeviceRow> _rows = [];
 
     // MARK: Connection
 
@@ -221,6 +262,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Connected = false;
         Connecting = null;
         PlayingOn = null;
+        _lost = _resuming = null;
         Devices = [];
         _state = null;
         _queue = null;
@@ -254,7 +296,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             {
                 Connected = true;
                 Devices = snapshot.Devices;
+                // The server's numbers start again when it restarts: nothing from before counts as newer.
+                _restarted |= snapshot.State.Revision < _revision;
                 _revision = -1;
+                _queue = null;
+                _itemsRevision = -1;
                 Queue(snapshot.Queue);
                 State(snapshot.State);
                 var leftHere = _player.Remote is null && snapshot.State.ActiveDeviceId == ThisDevice;
@@ -290,11 +336,58 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         // Remotes can't reach the player any more: stop sending into the void and show it paused here.
         if (_player.Remote is not null)
         {
+            if (_state is { IsPlaying: true } && PlayingOn is { } device)
+            {
+                _lost = device;
+                _lostAt = Stopwatch.GetTimestamp();
+                _restarted = false;
+                Notify?.Invoke(new Banner(Theme.Icons.CloudOff, "Can’t reach your Coral server", ""));
+            }
             _player.Remote = null;
             MirrorNow(playing: false);
         }
         PlayingOn = null;
     });
+
+    /// <summary>The server is back. When nothing plays, the device that played carries on. If it is gone, this computer offers to.</summary>
+    private async Task CarryOnThere()
+    {
+        var version = ++_lostVersion;
+        await Task.Delay(LostFor);
+        OnUi(() =>
+        {
+            if (version != _lostVersion || _lost is not { } device || !Connected || _state?.ActiveDeviceId is not null || _player.Playing) return;
+            if (!Devices.Any(d => d.Id == device.Id && d.IsOnline))
+            {
+                // It stays lost: back online, it can carry on.
+                if (_offlineBanner != device.Id) WentOffline(device);
+                return;
+            }
+            _lost = null;
+            if (!_restarted || Stopwatch.GetElapsedTime(_lostAt) > ResumesWithin)
+            {
+                Stopped(device);
+                return;
+            }
+            _resuming = device;
+            PlayOn(device.Id, _player.CarryOn()).Forget();
+        });
+    }
+
+    private void Stopped(PlaybackDeviceDto device) =>
+        Notify?.Invoke(new Banner(Glyph(device.Kind), $"{device.Name} stopped playing", "", "Resume playback",
+            () => PlayOn(device.Id, _player.CarryOn()).Forget(), Sticky: true));
+
+    private void WentOffline(PlaybackDeviceDto device)
+    {
+        _offlineBanner = device.Id;
+        Notify?.Invoke(new Banner(Glyph(device.Kind), $"{device.Name} went offline", "Continue here from where it stopped.",
+            "Play here", () =>
+            {
+                _lost = null;
+                _player.SetPaused(false);
+            }, Sticky: true));
+    }
 
     // MARK: State from the server
 
@@ -343,13 +436,12 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 // The playing device went offline (after the server's 20 s grace): carry on from here if wanted.
                 _player.Remote = null;
                 MirrorNow(playing: false);
-                _offlineBanner = gone.Id;
-                Notify?.Invoke(new Banner(Glyph(gone.Kind), $"{gone.Name} went offline", "Continue here from where it stopped.",
-                    "Play here", () => _player.SetPaused(false), Sticky: true));
+                WentOffline(gone);
             }
             PlayingOn = null;
             return;
         }
+        _lost = _resuming = null;
         if (active == ThisDevice)
         {
             PlayingOn = null;
@@ -652,7 +744,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             await Task.Delay(ConnectingFor);
             OnUi(() =>
             {
-                if (version == _connectingVersion && Connecting == deviceId) Connecting = null;
+                if (version != _connectingVersion || Connecting != deviceId) return;
+                if (_resuming?.Id == deviceId) Failed(deviceId, TransferFailureReason.Timeout);
+                Connecting = null;
             });
         }
     }
@@ -669,6 +763,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         // Only the device that asked hears about it.
         if (Connecting != deviceId) return;
         Connecting = null;
+        var resuming = _resuming;
+        _resuming = null;
+        if (resuming?.Id == deviceId)
+        {
+            Stopped(resuming);
+            return;
+        }
         var device = Devices.FirstOrDefault(d => d.Id == deviceId);
         var name = device?.Name ?? "that device";
         // "Click in the Coral tab" is for browsers only; otherwise the music stayed where it was.
@@ -807,11 +908,13 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
 }
 
-/// <summary>A row of the Play on menu (44px; the active one with ✓). The volume is in the player bar.</summary>
-public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting)
+/// <summary>A row of the Play on menu (44px; the active one with ✓, and its volume when the player bar has none).</summary>
+public sealed record DeviceRow(Guid Id, string Name, PlaybackDeviceKind Kind, bool IsActive, bool CantPlay, bool IsConnecting, bool HasVolume)
 {
     public string Glyph => RemoteControl.Glyph(Kind);
     public bool ShowsCheck => IsActive && !IsConnecting;
+    public bool ShowsVolume => IsActive && HasVolume;
+    public string VolumeLabel => $"Volume on {Name}";
     /// <summary>This computer when its audio engine didn't load: .4 with "Can’t play", and not pickable.</summary>
     public bool IsEnabled => !CantPlay;
 }

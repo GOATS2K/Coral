@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Coral.Desktop.Api;
+using Microsoft.Data.Sqlite;
 
 namespace Coral.Desktop.Services;
 
@@ -8,34 +9,62 @@ namespace Coral.Desktop.Services;
 internal enum FolderCheck { Unknown, SameFolder, SameDrive, OtherDrive }
 
 /// <summary>
-/// The disk for downloads: downloads.json, and the files in the download folder. Only <see cref="DownloadWorker"/> and its
+/// The disk for downloads: the list (<see cref="DownloadDatabase"/>), and the files in the download folder. Only <see cref="DownloadWorker"/> and its
 /// jobs call it, off the window's thread (and the store once, to read the list before the window shows). The folder can
 /// hold other files too (the user picks it), so only a name Coral itself gives is ever deleted:
 /// &lt;track id&gt;.&lt;container&gt;, and that with .part while it downloads.
 /// </summary>
-/// <param name="directory">The folder downloads.json is in.</param>
+/// <param name="directory">The folder the list is in.</param>
 internal partial class DownloadFiles(string directory)
 {
-    private readonly string _index = Path.Combine(directory, "downloads.json");
+    private readonly string _databaseFile = Path.Combine(directory, "downloads.db");
+    private readonly DownloadDatabase _database = new(Path.Combine(directory, "downloads.db"));
+    /// <summary>The whole list in one file, from before the database. The first start moves it there.</summary>
+    private readonly string _oldList = Path.Combine(directory, "downloads.json");
 
     [GeneratedRegex(@"\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[A-Za-z0-9]{1,16}(\.part)?\z")]
     private static partial Regex OwnName();
 
     private static bool IsDiskError(Exception e) => e is IOException or UnauthorizedAccessException;
 
-    // MARK: downloads.json
+    // MARK: The list
 
     public DownloadIndex Load()
     {
         try
         {
-            if (File.Exists(_index) && JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(_index), CoralApi.Json) is { } index) return index;
+            if (_database.Load() is { } index)
+            {
+                File.Delete(_oldList);
+                return index;
+            }
+            if (File.Exists(_oldList) && JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(_oldList), CoralApi.Json) is { } old)
+            {
+                // Kept until the database has it: a start that can't save it reads it again
+                if (Save(old) is null) File.Delete(_oldList);
+                return old;
+            }
         }
-        catch (Exception e) when (IsDiskError(e) || e is JsonException)
+        catch (Exception e) when (IsDiskError(e) || e is JsonException or SqliteException)
         {
-            Console.Error.WriteLine($"[Downloads] couldn't read the index: {e.Message}");
+            Console.Error.WriteLine($"[Downloads] couldn't read the list: {e.Message}");
+            // Damaged: put aside, or no list could be saved again
+            if (e is JsonException or SqliteException { SqliteErrorCode: 11 or 26 }) // SQLITE_CORRUPT, SQLITE_NOTADB
+                PutAside();
         }
         return new DownloadIndex([]);
+    }
+
+    private void PutAside()
+    {
+        try
+        {
+            if (File.Exists(_databaseFile)) File.Move(_databaseFile, Path.Combine(directory, "downloads.broken.db"), overwrite: true);
+        }
+        catch (Exception e) when (IsDiskError(e))
+        {
+            Console.Error.WriteLine($"[Downloads] couldn't put the damaged list aside: {e.Message}");
+        }
     }
 
     /// <returns>Why the list couldn't be saved, or null.</returns>
@@ -43,17 +72,14 @@ internal partial class DownloadFiles(string directory)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_index)!);
-            // Written beside it, then moved into place: closing Coral during the write leaves the old list, never half a one.
-            var next = _index + ".tmp";
-            File.WriteAllText(next, JsonSerializer.Serialize(index, CoralApi.Json));
-            File.Move(next, _index, overwrite: true);
+            Directory.CreateDirectory(directory);
+            _database.Save(index);
             return null;
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"[Downloads] couldn't save the index: {e.Message}");
-            return e is IOException io && VelopackUpdater.IsDiskFull(io) ? "This computer is out of space." : e.Message;
+            Console.Error.WriteLine($"[Downloads] couldn't save the list: {e.Message}");
+            return e is SqliteException { SqliteErrorCode: 13 } /* SQLITE_FULL */ ? "This computer is out of space." : e.Message;
         }
     }
 

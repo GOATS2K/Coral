@@ -15,6 +15,8 @@ namespace Coral.Desktop.ViewModels;
 public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick = null)
 {
     public bool Destructive { get; init; }
+    /// <summary>The icon is filled: the heart of a favourite.</summary>
+    public bool Filled { get; init; }
     public bool IsSeparator { get; init; }
     public IReadOnlyList<MenuEntry>? Children { get; init; }
     public IReadOnlyList<Uri>? Mosaic { get; init; }
@@ -65,10 +67,11 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string Tail { get; init; } = "";
     public string Line => Text + Tail;
     public bool HasDetail => Detail is not null;
-    /// <summary>Play on banners: an accent pill ("Play here") and its action.</summary>
+    /// <summary>The button when it isn't Undo ("Play here", "Show log"), and its action.</summary>
     public string? Pill { get; init; }
     public Action? PillAction { get; init; }
     public bool HasPill => Pill is not null;
+    public bool HasAction => HasUndo || HasPill;
     /// <summary>Stays until acted on or taken away ("went offline"). Other toasts go by themselves (<see cref="ShellViewModel.Lifetime"/>).</summary>
     public bool Sticky { get; init; }
     /// <summary>
@@ -76,13 +79,11 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     /// hub takes those away (<see cref="ShellViewModel.DismissBanner"/>).
     /// </summary>
     public bool UntilMusicPlays { get; init; }
-    /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
+    /// <summary>The can't-play banner: the button opens the Play on menu, and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
     /// <summary>A bar under the text, from 0 to 1 (a save that runs), or null.</summary>
     public double? Progress { get; init; }
     public bool HasProgress => Progress is not null;
-    /// <summary>The pill in the Pill fill: it opens a menu, or it is "Show log".</summary>
-    public bool QuietPill { get => field || OpensMenu; init; }
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>
@@ -148,7 +149,8 @@ public sealed partial class ShellViewModel
         }
         menu.Add(AddToPlaylistEntry([t]));
         if (HasDownloads) menu.Add(DownloadEntry(target));
-        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
+        menu.Add(ConvertEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t])));
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()) { Filled = fav });
         menu.Add(MenuEntry.Separator);
         // Hidden on the album's own page, but a queue row (Queue page, Up next panel) always has it.
         if (inQueue || !(CurrentPage is AlbumPageViewModel page && page.Id == t.Album.Id))
@@ -166,6 +168,7 @@ public sealed partial class ShellViewModel
         if (EditTagsEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t]), null, AlbumArt(t.Album.Id, "Original")) is { } edit) menu.Add(edit);
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseTrack(t).Forget()));
         if (MixesEntry(t) is { } mixes) menu.Add(mixes);
+        menu.Add(MenuEntry.Separator);
         menu.Add(RecommendEntry(t));
         if (inQueue)
         {
@@ -197,7 +200,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
         if (TracklistEntry(t) is { } tracklist) menu.Add(tracklist);
-        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()));
+        menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, t.Id, !fav).Forget()) { Filled = fav });
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
         menu.Add(RecommendEntry(t));
@@ -261,7 +264,8 @@ public sealed partial class ShellViewModel
             new("Add to queue", Icons.AddToQueue, () => QueueAlbum(a.Id, next: false, cover).Forget()),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
-            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()),
+            ConvertEntry(async () => SortedAlbumTracks(await Api!.Album(a.Id))),
+            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()) { Filled = fav },
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
         // Artist and no separator (each track's own artist is in its track menu).
@@ -288,7 +292,7 @@ public sealed partial class ShellViewModel
             new("Play next", Icons.PlayNext, () => QueueArtist(a.Id, next: true).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueueArtist(a.Id, next: false).Forget()),
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
-            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Artist, a.Id, !fav).Forget()),
+            new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Artist, a.Id, !fav).Forget()) { Filled = fav },
             ..(IsAdmin && !Offline ? [MenuEntry.Separator, MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
         ];
     }
@@ -301,13 +305,17 @@ public sealed partial class ShellViewModel
             new("Rename", Icons.Rename, () => OpenRename(p.Id).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
             ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
+            ConvertEntry(() => PlaylistTracks(p.Id)),
             MenuEntry.Separator,
         ];
-        if (EditTagsEntry(async () => (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList(), p.Name, null) is { } edit)
+        if (EditTagsEntry(() => PlaylistTracks(p.Id), p.Name, null) is { } edit)
             menu.AddRange([edit, MenuEntry.Separator]);
         menu.Add(new("Delete playlist", Icons.Trash, () => OpenDelete(p.Id, p.Name)) { Destructive = true });
         return menu;
     }
+
+    private async Task<IReadOnlyList<SimpleTrackDto>> PlaylistTracks(Guid id) =>
+        (await Api!.Playlist(id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
 
     private MenuEntry GoToArtist(IReadOnlyList<ArtistTarget> artists) => artists.Count > 1
         ? new("Go to artist", Icons.Person) { Children = artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name))).ToList() }
@@ -649,7 +657,7 @@ public sealed partial class ShellViewModel
     /// read, else 2.5.
     /// </summary>
     internal static TimeSpan Lifetime(ToastViewModel toast) =>
-        TimeSpan.FromSeconds(toast.HasUndo || toast.HasPill || toast.HasDetail ? 4 : 2.5);
+        TimeSpan.FromSeconds(toast.HasAction || toast.HasDetail ? 4 : 2.5);
 
     /// <summary>A Play on banner as a toast (two lines, the device glyph).</summary>
     public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>
@@ -688,7 +696,7 @@ public sealed partial class ShellViewModel
     private async Task ExpireToast(int version)
     {
         if (Toast is not { } toast) return;
-        await Task.Delay(Lifetime(toast));
+        await Task.Delay(Lifetime(toast), Player.Time);
         if (version == _toastVersion && !_toastHovered) Toast = null;
     }
 
@@ -714,7 +722,7 @@ public sealed partial class ShellViewModel
             or CoverDialog { Busy: true }) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // or a rename that runs goes on, and its progress moves to a toast
-        if (Modal is TagEditorDialog { AsksBeforeClosing: true } editor)
+        if (Modal is TagEditorDialog { HasChanges: true } editor)
         {
             Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
             return;

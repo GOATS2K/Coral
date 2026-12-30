@@ -11,8 +11,10 @@ struct MixPage: View {
     let id: String
     /// Try again asks the server once more.
     @State private var reload = 0
+    @State private var choosing: MixTune?
 
     private var mix: Mix? { app.tracklists.mixes[id] }
+    private var learning: Bool { mix?.working == true && mix?.state == .learning }
     /// The mix itself is a track like any other: it shows and plays also without its tracklist.
     private var track: Track? { app.tracklists.track(id) }
     private var artwork: Artwork? { track.flatMap { app.catalog.artwork($0.album.id) } }
@@ -29,18 +31,24 @@ struct MixPage: View {
                   back: app.backTitle(.mix(id), in: section), title: track?.title) {
             if let track { panel(track) }
         } menu: {
+            if let mix {
+                Button { findAgain() } label: { Label("Find tracks again", systemImage: "magnifyingglass") }
+                Button(role: .destructive) { app.tracklists.removeTracklist(mix) } label: { Label("Remove tracklist", systemImage: "trash") }
+                Divider()
+            }
             if let track { TrackMenuItems(track: track) }
         }
+        .sheet(item: $choosing) { tune in ChooseTrackSheet(tune: tune) { app.tracklists.choose($0, for: tune.id, in: id) } }
         // Removed from Mixes: the page goes too. Its notice, with Undo, stays.
         .onChange(of: track == nil) { _, gone in if gone { app.nav.stacks[section]!.routes.removeAll { $0 == .mix(id) } } }
-        // Also when its tracklist went or came back on the server.
-        .task(id: "\(reload) \(onScreen) \(app.tracklists.has(id))") {
+        // Also when its tracklist went or came back on the server. The hub tells of the rest, but not how much of the
+        // library Coral has learned.
+        .task(id: "\(reload) \(onScreen) \(app.tracklists.has(id)) \(learning)") {
             guard onScreen else { return }
+            app.tracklists.seen([id])
             await app.tracklists.load(id)
-            // While Coral looks, the page follows it. The list has the count and the percent.
-            while !Task.isCancelled, mix?.working == true {
-                await app.tracklists.loadList()
-                try? await Task.sleep(for: Poll.busyEvery)
+            while learning {
+                do { try await Task.sleep(for: Poll.busyEvery) } catch { return }
                 await app.tracklists.load(id)
             }
         }
@@ -73,7 +81,7 @@ struct MixPage: View {
             }
             .padding(.top, 16)
             if let mix {
-                if let card = MixCard(mix, progress: app.tracklists.listed[id]?.progress, again: { Task { await app.tracklists.findAgain(id); reload += 1 } }) { card.padding(.top, 20) }
+                if let card = MixCard(mix, progress: app.tracklists.listed[id]?.progress, again: findAgain) { card.padding(.top, 20) }
                 if !mix.tunes.isEmpty { rows(mix).padding(.top, 16) }
                 if mix.state == .ready, mix.known + mix.maybe == 0 {
                     Text("Coral found no tracks from your library.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 16)
@@ -97,10 +105,10 @@ struct MixPage: View {
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, tune in
                 let doubled = i + 1 < lines.count && lines[i + 1].over
                 HStack(spacing: 4) {
-                    MixTuneRow(tune: tune, playing: playing.contains(tune.id), played: false, line: !doubled, lastStart: list.lastStart) {
+                    MixTuneRow(tune: tune, playing: playing.contains(tune.id), played: false, line: !doubled, lastStart: list.lastStart, countMatches: true) {
                         if let track, !app.explainGreyed(track) { play(track, from: Double(tune.start)) }
                     }
-                    if let track = tune.track { menu(tune, Track(track)) }
+                    if tune.track != nil || tune.matches.count > 1 { menu(tune) }
                 }
                 .greyed(app.greyed(track: id))
             }
@@ -108,13 +116,22 @@ struct MixPage: View {
         .overlay(alignment: .top) { Theme.line.frame(height: 1) }
     }
 
-    private func menu(_ tune: MixTune, _ track: Track) -> some View {
+    private func findAgain() {
+        Task { await app.tracklists.findAgain(id); reload += 1 }
+    }
+
+    private func menu(_ tune: MixTune) -> some View {
         Menu {
             if tune.maybe {
                 Button { withAnimation(Theme.ease) { app.tracklists.confirm(tune.id, in: id) } } label: { Label("This is right", systemImage: "checkmark") }
-                Divider()
             }
-            TrackMenuItems(track: track)
+            if tune.matches.count > 1 {
+                Button { choosing = tune } label: { Label("Choose track", systemImage: "list.bullet") }
+            }
+            if let track = tune.track {
+                Divider()
+                TrackMenuItems(track: Track(track))
+            }
         } label: {
             Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

@@ -6,13 +6,14 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// A grid of cards, gap 24 both ways (24 under the last row too), with as many columns as its width holds. It has tiles
+/// A grid of cards, 24 apart and 32 between the rows (32 under the last row too), with as many columns as its width holds. It has tiles
 /// only for the cards near the window, and new columns move the tiles that are there, so the page follows a dragged
 /// sidebar with thousands of albums. All cards are equally high.
 /// </summary>
 public sealed class CardGrid : Panel
 {
     private const double Gap = 24;
+    private const double RowGap = 32;
 
     /// <summary>Tiles kept without a card, for the next ones: making a tile is the slow part.</summary>
     private const int MaxSpare = 40;
@@ -70,13 +71,13 @@ public sealed class CardGrid : Panel
         _shown = Near();
         Show(cards, _shown);
         foreach (var tile in _tiles.Values) tile.Measure(new Size(_tile.Width, double.PositiveInfinity));
-        return new Size(width, RowCount * (_tile.Height + Gap));
+        return new Size(width, RowCount * (_tile.Height + RowGap));
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         foreach (var (at, tile) in _tiles)
-            tile.Arrange(new Rect(new Point(at % _columns * (_tile.Width + Gap), at / _columns * (_tile.Height + Gap)), _tile));
+            tile.Arrange(new Rect(new Point(at % _columns * (_tile.Width + Gap), at / _columns * (_tile.Height + RowGap)), _tile));
         return finalSize;
     }
 
@@ -85,7 +86,7 @@ public sealed class CardGrid : Panel
     /// <summary>The cards in the window, and one row above and below it.</summary>
     private Run Near()
     {
-        var row = _tile.Height + Gap;
+        var row = _tile.Height + RowGap;
         var first = Math.Clamp((int)Math.Floor(_viewport.Top / row) - 1, 0, RowCount);
         var end = Math.Clamp((int)Math.Ceiling(_viewport.Bottom / row) + 1, first, RowCount);
         return new Run(first * _columns, Math.Min(end * _columns, Cards?.Count ?? 0));

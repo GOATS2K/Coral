@@ -64,6 +64,13 @@ struct MoreOptionsMenu: View {
                         row(Image("menu-albums"), "Go to album", detail: t.album.name) {
                             close(); app.nav.nowPlayingOpen = false; app.nav.path.append(Route.album(t.album.id))
                         }
+                        if app.tracklists.has(t.id) {
+                            Theme.line.frame(height: 1)
+                            row("waveform", "Go to tracklist") { close(); app.tracklists.open(t.id) }
+                        } else if app.tracklists.canMake(t) {
+                            Theme.line.frame(height: 1)
+                            row("sparkles", "Make a tracklist") { close(); app.tracklists.make([t.id]) }
+                        }
                         groupGap
                         // Names the output and its curve.
                         row("slider.horizontal.3", "Equalizer", detail: player.equalizer.currentCurve.map { "\($0.name) · \($0.summary)" }) {

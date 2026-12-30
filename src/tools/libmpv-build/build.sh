@@ -17,6 +17,7 @@ work=${WORK:-$here/work}
 src=$work/src
 prefix=$work/prefix-$rid
 zlib_prefix=$work/zlib-$rid
+lame_prefix=$work/lame-$rid
 out=${OUT:-$here/output}/$rid
 cross=$work/cross-$rid.txt
 jobs=$(getconf _NPROCESSORS_ONLN)
@@ -35,7 +36,7 @@ filters=aformat,anull,aresample
 # The ffmpeg and ffprobe programs: what Coral's server asks of them (Coral.Encoders, Coral.Inference's AudioDecoder,
 # Helpers/Ffprobe). Every audio decoder, the encoders it transcodes to, and every muxer, as a remux keeps the source's
 # container. Local files and pipes only: no network.
-program_encoders=aac,alac,flac,pcm_f32le,pcm_s16le
+program_encoders=aac,alac,flac,libmp3lame,pcm_f32le,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le
 # The ffmpeg program's filter graph always has buffer sources and sinks; format and null are its video defaults.
 program_filters=abuffer,abuffersink,aformat,anull,aresample,buffer,buffersink,format,null
 program_muxers_off=rtsp,rtp,rtp_mpegts,sap
@@ -242,7 +243,7 @@ build_programs() {
         --enable-decoder="$decoders" --enable-encoder="$program_encoders"
         --enable-demuxers --disable-demuxer="$streaming_demuxers" --enable-muxers --disable-muxer="$program_muxers_off"
         --enable-parsers --enable-bsfs --enable-protocol=file,pipe,fd --enable-filter="$program_filters"
-        --extra-cflags="$platform_flags"
+        --enable-libmp3lame --extra-cflags="$platform_flags -I$lame_prefix/include" --extra-ldflags="-L$lame_prefix/lib"
     )
     local build=$src/ffmpeg/build-programs-$rid
     local stamp=$build/configure-args.txt
@@ -270,6 +271,25 @@ build_zlib() {
     [ -f "$zlib_prefix/lib/libz.a" ] && return 0
     echo "::group::zlib"
     (cd "$src/zlib" && CFLAGS="-Os" ./configure --static --prefix="$zlib_prefix" && make -j"$jobs" install)
+    echo "::endgroup::"
+}
+
+# LAME, FFmpeg's MP3 encoder: static, in a prefix of its own, as only the programs use it. The library alone, without
+# its own programs and its decoder. The automake tools are off: git gives every file the time of the clone, so make
+# would write its generated files again.
+build_lame() {
+    [ -f "$lame_prefix/lib/libmp3lame.a" ] && return 0
+    echo "::group::lame"
+    local build=$src/lame/build-$rid host=()
+    case "$rid" in
+        win-*) host=(--host="$target") ;;
+        osx-*) host=(--host="$arch-apple-darwin") ;;
+    esac
+    rm -rf "$build"
+    mkdir -p "$build"
+    (cd "$build" && CC="$cc" CFLAGS="-O2 $platform_flags" ../configure ${host[@]+"${host[@]}"} --prefix="$lame_prefix" \
+        --enable-static --disable-shared --disable-frontend --disable-decoder \
+        && make -j"$jobs" ACLOCAL=: AUTOCONF=: AUTOHEADER=: AUTOMAKE=: install)
     echo "::endgroup::"
 }
 
@@ -436,10 +456,12 @@ package_programs() {
     cp "$src/ffmpeg/COPYING.LGPLv2.1" "$dir/licenses/ffmpeg-LGPL.txt"
     cp "$src/ffmpeg/LICENSE.md" "$dir/licenses/ffmpeg-LICENSE.md"
     cp "$src/ffmpeg/CREDITS" "$dir/licenses/ffmpeg-CREDITS.txt"
+    cp "$src/lame/COPYING" "$dir/licenses/lame-LGPL.txt"
     if [ "$cross_system" = linux ]; then cp "$src/zlib/LICENSE" "$dir/licenses/zlib.txt"; fi
     {
         echo "Coral's ffmpeg and ffprobe for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf '%-11s %s %s %s\n' ffmpeg "$(git -C "$src/ffmpeg" describe --tags --always)" "$(git -C "$src/ffmpeg" rev-parse HEAD)" "$FFMPEG_REPO"
+        printf '%-11s %s %s %s\n' lame "$LAME_TAG" "$(git -C "$src/lame" rev-parse HEAD)" "$LAME_REPO"
         if [ "$cross_system" = linux ]; then
             printf '%-11s %s %s %s\n' zlib "$(git -C "$src/zlib" describe --tags --always)" "$(git -C "$src/zlib" rev-parse HEAD)" "$ZLIB_REPO"
         fi
@@ -510,6 +532,8 @@ package() {
 }
 
 fetch ffmpeg "$FFMPEG_REPO" "$FFMPEG_TAG"
+fetch lame "$LAME_REPO" "$LAME_TAG"
+build_lame
 if [ "$cross_system" = linux ]; then
     fetch zlib "$ZLIB_REPO" "$ZLIB_TAG"
     build_zlib

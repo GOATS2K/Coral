@@ -35,7 +35,7 @@
     <DataTemplate DataType="vm:MusicFoldersPageViewModel"><v:MusicFoldersView /></DataTemplate>
     <DataTemplate DataType="vm:SoundAnalysisPageViewModel"><v:SoundAnalysisView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistNamesPageViewModel"><v:ArtistNamesView /></DataTemplate>
-    <!-- A playlist in the sidebar and in the rail's list: dragged tracks are dropped on it. -->
+    <!-- A playlist in the sidebar: dragged tracks are dropped on it. -->
     <DataTemplate DataType="vm:SidebarPlaylist">
       <Button AutomationProperties.Name="{Binding Name}" Classes="plain pl" Classes.active="{Binding IsActive}" Classes.drop="{Binding IsDropTarget}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"
               c:Offline.Target="{Binding Target}">
@@ -160,13 +160,14 @@
         </DockPanel>
       </Border>
 
-      <!-- Tablet (under 1024 wide), or the sidebar pulled in: the 76px icon rail in the sidebar's place, with the same tint and hairline.
-           Home, Artists, Albums, Playlists, Search; the initial circle at the bottom opens the rest and Settings. -->
+      <!-- The narrow sidebar (under 1024 wide, or the sidebar pulled in): a 76px icon rail with the same items in the same order, tint
+           and hairline. A low one has the class "low" (no names), a lower one "lowest" too (it all scrolls as one): MainWindow.axaml.cs. -->
       <Border Name="Rail" Grid.Row="0" Grid.Column="0" IsVisible="{Binding RailShown}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <DockPanel Name="RailPanel" Margin="8,52,8,16">
           <Image Name="RailLogo" DockPanel.Dock="Top" Source="avares://Coral.Desktop/Assets/logo.png" Width="36" Height="36" Margin="0,4,0,16" />
-          <Button Name="RailAccount" DockPanel.Dock="Bottom" Classes="plain rail" ToolTip.Tip="More" AutomationProperties.Name="More"
-                  Classes.active="{Binding RailMenuLit}">
+          <Button Name="RailAccount" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Classes="plain rail account" Margin="0,8,0,0" ToolTip.Tip="Settings"
+                  Command="{Binding GoSettingsCommand}" AutomationProperties.Name="{Binding Updates.SettingsName}"
+                  Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Settings}}">
             <Panel Width="32" Height="32">
               <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
                 <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -174,23 +175,68 @@
               <Ellipse Classes="updateDot" Margin="0,-2,-2,0" IsVisible="{Binding Updates.HasNotice}" />
             </Panel>
           </Button>
-          <StackPanel Spacing="4" HorizontalAlignment="Center">
-            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Home">
-              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Home}" /><TextBlock Text="Home" /></StackPanel>
-            </Button>
-            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}" AutomationProperties.Name="Artists">
-              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Person}" /><TextBlock Text="Artists" /></StackPanel>
-            </Button>
-            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums">
-              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" /></StackPanel>
-            </Button>
-            <Button Name="RailPlaylistsItem" Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Classes.open="{Binding RailPlaylistsOpen}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
-              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" /></StackPanel>
-            </Button>
-            <Button Name="RailSearch" Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search">
-              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Search}" /><TextBlock Text="Search" /></StackPanel>
-            </Button>
-          </StackPanel>
+          <ScrollViewer Classes="railItems">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Spacing="2" HorizontalAlignment="Center">
+                <Button Name="RailSearch" Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search" ToolTip.Tip="Search">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Search}" /><TextBlock Text="Search" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Home" ToolTip.Tip="Home">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Home}" /><TextBlock Text="Home" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}" AutomationProperties.Name="Artists" ToolTip.Tip="Artists">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Person}" /><TextBlock Text="Artists" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Mixes}}" Command="{Binding GoMixesCommand}" AutomationProperties.Name="Mixes" ToolTip.Tip="Mixes">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Waveform}" /><TextBlock Text="Mixes" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums" ToolTip.Tip="Albums">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Tracks}}" Command="{Binding GoTracksCommand}" AutomationProperties.Name="Tracks" ToolTip.Tip="Tracks">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Note}" /><TextBlock Text="Tracks" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists" ToolTip.Tip="Playlists">
+                  <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" /></StackPanel>
+                </Button>
+                <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Downloads}}" Command="{Binding GoDownloadsCommand}" IsVisible="{Binding HasDownloads}" AutomationProperties.Name="Downloads" ToolTip.Tip="Downloads">
+                  <Panel>
+                    <StackPanel Classes="railItem" Spacing="2" VerticalAlignment="Center"><c:Icon Data="{x:Static t:Icons.Download}" /><TextBlock Text="Downloads" /></StackPanel>
+                    <c:ProgressRing Width="16" Height="16" Margin="42,2,2,0" VerticalAlignment="Top" Value="{Binding Downloads.OverallFraction}"
+                                    Foreground="{DynamicResource Secondary}" Track="{DynamicResource RingTrack}" IsVisible="{Binding Downloads.Busy}" />
+                  </Panel>
+                </Button>
+              </StackPanel>
+              <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Hairline}" Margin="12,8" />
+              <ScrollViewer Classes="railList">
+                <StackPanel Spacing="2">
+                  <Button AutomationProperties.Name="Favourites" ToolTip.Tip="Favourites" Classes="plain pl railTile" Classes.noDrop="{Binding Dragged, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding GoFavouritesCommand}"
+                          Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Favourites}}">
+                    <Border Width="32" Height="32" CornerRadius="4" Background="{DynamicResource Brand}">
+                      <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="16" Foreground="White" />
+                    </Border>
+                  </Button>
+                  <Button AutomationProperties.Name="Recently played" ToolTip.Tip="Recently played" Classes="plain pl railTile" Classes.noDrop="{Binding Dragged, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding GoRecentlyPlayedCommand}"
+                          Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.RecentlyPlayed}}">
+                    <Border Width="32" Height="32" CornerRadius="4" Background="{DynamicResource Tile}">
+                      <c:Icon Data="{x:Static t:Icons.Clock}" Size="18" />
+                    </Border>
+                  </Button>
+                  <ItemsControl ItemsSource="{Binding Playlists}" Classes.noDrop="{Binding DropBlocked}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:SidebarPlaylist">
+                        <Button AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}" Classes="plain pl railTile" Classes.active="{Binding IsActive}" Classes.drop="{Binding IsDropTarget}"
+                                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}" c:Offline.Target="{Binding Target}">
+                          <c:Cover Width="32" Height="32" Radius="4" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" />
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </ScrollViewer>
         </DockPanel>
       </Border>
 
@@ -281,7 +327,7 @@
                   </Button>
                 </StackPanel>
               </Border>
-              <Button AutomationProperties.Name="New playlist" Classes="plain pill" Height="36" Padding="16,0,24,0" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
+              <Button AutomationProperties.Name="New playlist" Classes="plain pill" Height="36" Padding="12,0,16,0" FontSize="13" Command="{Binding NewPlaylistCommand}" IsVisible="{Binding CurrentPage.HasNewPlaylist, FallbackValue=False}"
                       Opacity="{Binding Offline, Converter={x:Static c:Converters.DimWhen}}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <c:Icon Data="{x:Static t:Icons.Plus}" Size="18" StrokeWidth="2" />
@@ -293,13 +339,6 @@
           </DockPanel>
         </Border>
       </Panel>
-
-      <!-- The rail has no playlists: they open beside it when tracks are dragged over its Playlists item. The first row is
-           level with the item (the top is set in code). -->
-      <Border Name="RailPlaylists" Grid.Row="0" Grid.Column="1" Classes="menuPanel" Background="{DynamicResource MenuBg}" Width="232" Padding="8" Margin="8,264,0,8"
-              HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding RailPlaylistsOpen}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl ItemsSource="{Binding Playlists}" Classes.noDrop="{Binding DropBlocked}" /></ScrollViewer>
-      </Border>
 
       <!-- Now playing panel (360px until it is dragged; its width is set in code), opened by Up next. -->
       <!-- Tablet: it lies over the content at the right, with the panel shadow (code). -->
@@ -316,9 +355,9 @@
       <c:BarEdge Name="UpNextEdge" Grid.Row="0" Grid.Column="2" Width="9" HorizontalAlignment="Left" Margin="-4,0,0,0"
                  Limits="{x:Static s:BarWidths.UpNext}" OnRight="True" AutomationProperties.Name="Width of Up next" />
 
-      <!-- Player bar: 88px, full width, glass with a top hairline. -->
+      <!-- Player bar: 88px, full width, glass over the ground with a top hairline. The system blur is behind the sidebar only. -->
       <!-- Hidden until something has been queued; then the content gives up 88px for good. -->
-      <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" IsVisible="{Binding NowPlaying.ShowsBar}" />
+      <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" Background="{DynamicResource Ground}" IsVisible="{Binding NowPlaying.ShowsBar}" />
     </Grid>
 
     <!-- Setting up a new server: its two steps over the shell (step 2 is signed in, and the GPU offer opens over it). -->
@@ -348,8 +387,8 @@
          (over the Up next panel too when it is open), held while hovered or focused. It is over every page and dialog,
          so an error is seen on the sign-in, welcome and setup pages too. -->
     <Border Name="ToastPill" Classes="toast" Classes.overBar="{Binding NowPlaying.ShowsBar}" Classes.wide="{Binding Toast.OpensMenu, FallbackValue=False}"
-            Classes.withUndo="{Binding Toast.HasUndo, FallbackValue=False}" Classes.banner="{Binding Toast.HasDetail, FallbackValue=False}"
-            Classes.withPill="{Binding Toast.HasPill, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Classes.withAction="{Binding Toast.HasAction, FallbackValue=False}" Classes.banner="{Binding Toast.HasDetail, FallbackValue=False}"
+            Classes.withIcon="{Binding Toast.HasIcon, FallbackValue=False}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
             IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
       <!-- A DockPanel, not a horizontal StackPanel, so the text gets a finite width to wrap in. -->
       <DockPanel>
@@ -357,8 +396,8 @@
                  IsVisible="{Binding !Toast.HasIcon, FallbackValue=True}" />
         <c:Icon DockPanel.Dock="Left" Data="{Binding Toast.Icon, FallbackValue={x:Null}}" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                 IsVisible="{Binding Toast.HasIcon, FallbackValue=False}" />
-        <Button DockPanel.Dock="Right" Classes="plain undo" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
-        <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain bannerPill" Classes.quiet="{Binding Toast.QuietPill, FallbackValue=False}" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
+        <Button DockPanel.Dock="Right" Classes="plain toastAction" Content="Undo" Margin="12,0,0,0" Command="{Binding UndoToastCommand}" IsVisible="{Binding Toast.HasUndo, FallbackValue=False}" />
+        <Button Name="BannerPill" DockPanel.Dock="Right" Classes="plain toastAction" Content="{Binding Toast.Pill, FallbackValue=''}" Margin="12,0,0,0" Command="{Binding ToastPillCommand}" IsVisible="{Binding Toast.HasPill, FallbackValue=False}" />
         <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
           <c:TailFitText Name="ToastLine" Head="{Binding Toast.Text, FallbackValue=''}" Tail="{Binding Toast.Tail, FallbackValue=''}" MaxLines="2"
                          FontSize="15" FontWeight="SemiBold" />

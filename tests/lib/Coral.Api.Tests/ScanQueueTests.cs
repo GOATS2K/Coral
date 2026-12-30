@@ -93,7 +93,9 @@ public sealed class ScanQueueTests : IAsyncDisposable
         }
     }
 
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    /// <summary>Each context opens its own connection, as in Coral: the worker and the test can't use one at the same time.</summary>
+    private readonly string _database = $"Data Source=scan-queue-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private readonly SqliteConnection _connection; // the database lives as long as this
     private readonly ServiceProvider _services;
     private readonly Client _client = new();
     private readonly HeldListing _listing = new();
@@ -106,6 +108,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     public ScanQueueTests()
     {
         _undo = new TagUndoStore(_undoFolder);
+        _connection = new SqliteConnection(_database);
         _connection.Open();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
         hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(_client);
@@ -117,7 +120,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
 
         _services = new ServiceCollection()
             .AddLogging()
-            .AddDbContext<CoralDbContext>(o => o.UseSqlite(_connection))
+            .AddDbContext<CoralDbContext>(o => o.UseSqlite(_database))
             .AddSingleton(hub)
             .AddSingleton<LibraryHubAdmins>()
             .AddSingleton<ScanReporter>()
@@ -126,7 +129,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
             .AddSingleton<IScanChannel, ScanChannel>()
             .AddSingleton<IDirectoryScanner>(_listing)
             .AddSingleton(indexer)
-            .AddSingleton(Substitute.For<IEmbeddingChannel>())
+            .AddSingleton<IEmbeddingChannel, EmbeddingChannel>()
             .AddSingleton(Substitute.For<IEmbeddingService>())
             .AddSingleton(migrations)
             .AddSingleton(_undo)
@@ -300,6 +303,36 @@ public sealed class ScanQueueTests : IAsyncDisposable
         Assert.Equal(8300, folder.Scan?.ExpectedTracks);
         Assert.Equal(ScanPhase.Reading, folder.Scan?.Phase);
         Assert.Null(folder.PendingScan);
+    }
+
+    /// <summary>A big library whose server restarted before its tracks were analysed: more ids than SQLite takes as parameters.</summary>
+    [Fact]
+    public async Task AScanOfABigLibrary_QueuesEveryTrackThatWaitsForAnalysis()
+    {
+        const int tracks = 33_000;
+        var library = await AddLibrary("/music/big");
+        var embeddings = _services.GetRequiredService<IEmbeddingService>();
+        embeddings.GetAllTrackIdsWithEmbeddingsAsync().Returns([]);
+        embeddings.GetAllFailedTrackIdsAsync().Returns([]);
+        static string Id(string kind, string n) => $"'{kind}-0000-4000-8000-' || printf('%012X', {n})";
+        using (var scope = _services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CoralDbContext>().Database.ExecuteSqlRawAsync($"""
+                CREATE TABLE N AS WITH RECURSIVE x(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM x WHERE n < {tracks - 1}) SELECT n FROM x;
+                INSERT INTO AudioMetadata (Id, Bitrate, Codec, SampleRate) VALUES ({Id("99999999", "0")}, 900, 'FLAC', 44100);
+                INSERT INTO Albums (Id, Name, IsCompilation, SearchText) VALUES ({Id("EEEEEEEE", "0")}, 'Album', 0, '');
+                INSERT INTO AudioFiles (Id, FilePath, FileSizeInBytes, AudioMetadataId, LibraryId)
+                    SELECT {Id("AAAAAAAA", "n")}, '/music/big/' || n || '.flac', '1000', {Id("99999999", "0")}, '{library.Id.ToString().ToUpperInvariant()}' FROM N;
+                INSERT INTO Tracks (Id, Title, SearchText, SortIndex, DurationInSeconds, OwnIsCompilation, AlbumId, AudioFileId)
+                    SELECT {Id("BBBBBBBB", "n")}, 'Track ' || n, '', 0, 200, 0, {Id("EEEEEEEE", "0")}, {Id("AAAAAAAA", "n")} FROM N;
+                """);
+        }
+        _listing.For(library.LibraryPath).End.SetResult(null);
+        await Queue(library, ScanTrigger.Scheduled);
+        StartWorker();
+
+        var queue = _services.GetRequiredService<IEmbeddingChannel>().GetReader();
+        await Until(() => queue.Count == tracks, "every track to be queued");
     }
 
     [Fact]

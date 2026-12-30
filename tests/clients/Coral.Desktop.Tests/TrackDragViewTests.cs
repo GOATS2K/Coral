@@ -74,9 +74,7 @@ public class TrackDragViewTests
                 shell.Toast = null;
                 window.Width = 1000;
                 await Pump(() => false, TimeSpan.FromMilliseconds(500));
-                shell.RailPlaylistsOpen = true;
                 await Shot("rail", t, "Sunday morning", rows[3].Track.Title);
-                shell.RailPlaylistsOpen = false;
                 window.Width = 1280;
                 await Pump(() => false, TimeSpan.FromMilliseconds(500));
             }

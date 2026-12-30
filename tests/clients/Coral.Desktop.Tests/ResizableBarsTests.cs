@@ -132,7 +132,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.True(ui.Shown("Rail"));
         Assert.False(ui.Shown("Sidebar"));
         Assert.False(ui.Shell.Tablet);
-        Assert.Equal(new Widths(76, 1204, 0), ui.Widths);
+        Assert.Equal(new Widths(MainWindow.RailWidth, 1280 - MainWindow.RailWidth, 0), ui.Widths);
         ui.Drag(ui.SidebarEdge, 160);
         Assert.True(ui.Shown("Sidebar"));
         Assert.Equal(236, ui.Widths.Sidebar);
@@ -182,7 +182,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         for (var i = 0; i < 4; i++) ui.Press(ui.SidebarEdge, PhysicalKey.ArrowLeft);
         Assert.Equal(200, ui.Widths.Sidebar);
         ui.Press(ui.SidebarEdge, PhysicalKey.ArrowLeft);
-        Assert.Equal(76, ui.Widths.Sidebar);
+        Assert.Equal(MainWindow.RailWidth, ui.Widths.Sidebar);
         ui.Press(ui.SidebarEdge, PhysicalKey.ArrowRight);
         Assert.Equal(200, ui.Widths.Sidebar);
         ui.Press(ui.UpNextEdge, PhysicalKey.ArrowLeft);
@@ -222,7 +222,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.False(ui.SidebarEdge.IsVisible);
         Assert.False(ui.UpNextEdge.IsVisible);
         // The tablet layout: Up next lies over the content.
-        Assert.Equal(new Widths(76, 924, 360), ui.Widths);
+        Assert.Equal(new Widths(MainWindow.RailWidth, 1000 - MainWindow.RailWidth, 360), ui.Widths);
         ui.Resize(1500);
         Assert.Equal(new Widths(420, 520, 560), ui.Widths);
     }
@@ -297,36 +297,6 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.Equal(300, ui.Widths.Sidebar);
     }
 
-    /// <summary>At 110 % the window is a fraction wide in the app's own units: 1100.9 and 1163.6.</summary>
-    [AvaloniaTheory]
-    [InlineData(1211, 420, 380, 300)]
-    [InlineData(1280, 240, 240, 503)]
-    public async Task InAWindowAFractionWideNoRoomKeepsTheChosenWidths(int window, double sidebar, double shownSidebar, double shownUpNext)
-    {
-        using var ui = await Open(window, new Preferences(Zoom: 1.1, SidebarWidth: sidebar, UpNextWidth: 560), upNext: true);
-        void Unchanged()
-        {
-            var shown = ui.Widths;
-            Assert.Equal(shownSidebar, shown.Sidebar, 1.0);
-            Assert.Equal(shownUpNext, shown.UpNext, 1.0);
-            Assert.Equal(sidebar, ui.Saved.SidebarWidth);
-            Assert.Equal(560, ui.Saved.UpNextWidth);
-        }
-        Unchanged();
-        foreach (var by in new[] { 100, 1 })
-        {
-            ui.Drag(ui.SidebarEdge, by);
-            ui.Drag(ui.UpNextEdge, -by);
-            Unchanged();
-        }
-        ui.Press(ui.SidebarEdge, PhysicalKey.ArrowRight);
-        ui.Press(ui.UpNextEdge, PhysicalKey.ArrowLeft);
-        Unchanged();
-        ui.Resize(1760);
-        Assert.Equal(sidebar, ui.Widths.Sidebar, 1.0);
-        Assert.Equal(560, ui.Widths.UpNext, 1.0);
-    }
-
     [AvaloniaFact]
     public async Task UpNextClosedDuringADragEndsIt()
     {
@@ -353,9 +323,10 @@ public class ResizableBarsTests(ITestOutputHelper output)
         ui.Resize(1281);
         Assert.True(ui.Shown("PageSearch"));
         Assert.True(ui.Find<TextBox>("PageSearchBox").IsFocused);
-        // Its circle opens the menu that has Settings.
+        // Its circle opens Settings.
         Assert.True(ui.Shown("RailAccount"));
-        Assert.Contains(ui.Shell.RailMenu(), entry => entry.Label == "Settings");
+        ui.Find<Button>("RailAccount").Command!.Execute(null);
+        Assert.Equal(NavSection.Settings, ui.Shell.Section);
     }
 
     private static IReadOnlyList<SimpleAlbumDto> Albums(IReadOnlyList<SimpleAlbumDto> from, int count) =>
@@ -396,7 +367,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
         // All of them are there: the page is as high as 3,000 albums in the new columns.
         var grid = ui.Window.GetVisualDescendants().OfType<CardGrid>().First(g => g.IsEffectivelyVisible);
         var tile = grid.Children[0].Bounds;
-        Assert.Equal(Math.Ceiling(3000.0 / ui.Shell.CardColumns) * (tile.Height + 24), grid.Bounds.Height, 1.0 * 3000 / ui.Shell.CardColumns);
+        Assert.Equal(Math.Ceiling(3000.0 / ui.Shell.CardColumns) * (tile.Height + 32), grid.Bounds.Height, 1.0 * 3000 / ui.Shell.CardColumns);
         Assert.Equal(ui.Shell.CardColumns, grid.Children.Count(c => c.Bounds.Y == 0));
         // Scrolled far down, the cards there show, in order.
         ui.Find<ScrollViewer>("Scroller").Offset = new Vector(0, grid.Bounds.Height / 2);

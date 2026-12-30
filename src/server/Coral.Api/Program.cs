@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
 // The standalone server. The desktop app hosts the same server in-process (CoralHost.StartEmbedded).
+SystemCulture.UseInvariant();
+
 WebApplication app;
 try
 {

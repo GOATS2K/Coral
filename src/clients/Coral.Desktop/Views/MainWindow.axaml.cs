@@ -178,11 +178,12 @@ public partial class MainWindow : Window
         _placeSettled.Tick += (_, _) => NotePlace();
         Activated += (_, _) => Services.MacApp.RememberMenuBar();
         Deactivated += (_, _) => KeepMenuBar();
-        RailAccount.Click += (_, _) =>
+        // A low rail drops its names, and a lower one scrolls as one (web: @container rail).
+        Rail.PropertyChanged += (_, e) =>
         {
-            if (Shell is not { } shell) return;
-            // Above the circle, left edges aligned, 8 clear of it.
-            MenuHost.Show(RailAccount, shell.RailMenu(), atPointer: false, width: 248, above: new Vector(0, 8));
+            if (e.Property != BoundsProperty) return;
+            Rail.Classes.Set("low", Rail.Bounds.Height < 660);
+            Rail.Classes.Set("lowest", Rail.Bounds.Height < 560);
         };
         // The rail's Search item: the Search page with its own field focused.
         RailSearch.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(), Avalonia.Threading.DispatcherPriority.Loaded);
@@ -203,6 +204,7 @@ public partial class MainWindow : Window
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
             shell.PickFolders = () => FolderPicker.PickSeveral(StorageProvider);
+            shell.PickFolder = () => FolderPicker.Pick(StorageProvider, new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose folder" });
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
@@ -312,14 +314,21 @@ public partial class MainWindow : Window
         return new BarRoom(bar(shown), bar(shown) + content - Services.BarWidths.ContentMin);
     }
 
-    /// <summary>The widths of the sidebar and Up next. In the tablet layout: the rail's 76 and 360, with no edges.</summary>
+    /// <summary>
+    /// The rail's width as drawn. macOS keeps 88 real pixels of room for the traffic lights, which end at 70.
+    /// </summary>
+    internal static double RailWidth =>
+        Chrome.Mac ? Math.Max(Services.BarWidths.Sidebar.Narrow!.Value, 88 / Zoom.Shared.Value) : Services.BarWidths.Sidebar.Narrow!.Value;
+
+    /// <summary>The widths of the sidebar and Up next. In the tablet layout: the rail and 360, with no edges.</summary>
     private void ApplyBars()
     {
         if (Shell is not { } shell || ClientSize.Width <= 0) return;
         var narrow = Services.BarWidths.Sidebar.Narrow!.Value;
         var shown = shell.Tablet ? new Services.ShownBars(narrow, Services.BarWidths.UpNext.Normal) : ShownBars(shell);
-        ShowRail(shell, shown.Sidebar == narrow);
-        Frame.ColumnDefinitions[0].Width = new GridLength(shown.Sidebar);
+        var rail = shown.Sidebar == narrow;
+        ShowRail(shell, rail);
+        Frame.ColumnDefinitions[0].Width = new GridLength(rail ? RailWidth : shown.Sidebar);
         UpNextHost.Width = shown.UpNext;
         SidebarEdge.IsVisible = !shell.Tablet;
         UpNextEdge.IsVisible = shell.NowPlayingOpen && LayoutWidth >= Services.BarWidths.UpNextMovesFrom;
@@ -483,9 +492,6 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>The rail's list: its first row is level with the Playlists item, under the logo (56) and three items (64 each).</summary>
-    private void PlaceRailPlaylists() => RailPlaylists.Margin = new Thickness(8, RailPanel.Margin.Top + 56 + 3 * 64 - 8, 0, 8);
-
     private static bool IsMenuSource(Control c) =>
         c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
 
@@ -532,6 +538,7 @@ public partial class MainWindow : Window
             ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.PreferSystemChrome;
             ExtendClientAreaTitleBarHeightHint = 52;
             TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+            Services.MacApp.UseSidebarBlur(this);
             SidebarPanel.Margin = new Thickness(12, 52, 12, 16);
             RailPanel.Margin = new Thickness(8, 52, 8, 16);
         }
@@ -559,8 +566,6 @@ public partial class MainWindow : Window
             SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
             RailPanel.Margin = new Thickness(8, 24, 8, 16);
         }
-        RailPanel.PropertyChanged += (_, e) => { if (e.Property == MarginProperty) PlaceRailPlaylists(); };
-        PlaceRailPlaylists();
         Background = Avalonia.Media.Brushes.Transparent;
         ActualThemeVariantChanged += (_, _) => UpdateSidebar();
         PropertyChanged += (_, e) =>

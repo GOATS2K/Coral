@@ -429,9 +429,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The top bar's sort menu: the app menu at 220px with a checkmark column, right edges aligned.</summary>
-    public void ShowSortMenu()
+    /// <param name="chip">The page's own sort chip (Tracks), else the top bar's button.</param>
+    public void ShowSortMenu(Control? chip = null)
     {
-        if (Shell?.CurrentPage is not { HasSort: true } page) return;
+        if (Shell?.CurrentPage is not { } page || (chip is null && !page.HasSort)) return;
         var entries = page.SortChoices.Select(c => new MenuEntry(c.Label, null, () => c.PickCommand.Execute(null)) { Checked = c.IsSelected }).ToList();
         // A separator, then the Downloaded only checkbox row.
         if (page.HasDownloadedOnly)
@@ -439,7 +440,7 @@ public partial class MainWindow : Window
             entries.Add(MenuEntry.Separator);
             entries.Add(new MenuEntry("Downloaded only", null, () => page.DownloadedOnly = !page.DownloadedOnly) { Checked = page.DownloadedOnly });
         }
-        MenuHost.Show(SortButton, entries, atPointer: false, width: 220);
+        MenuHost.Show(chip ?? SortButton, entries, atPointer: false, width: 220);
     }
 
     /// <summary>Right-click (or Shift+F10 / the Menu key): the nearest row, card, cell or menu source decides the menu.</summary>

@@ -576,13 +576,79 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 
 // MARK: Tracks
 
-/// <summary>Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
 /// <summary>
-/// Tracks: the server sorts and finds, 200 rows at a time. The list has a row for every track from the start (so the
+/// Tracks: Find, the filters (Start from a track, Key, BPM), the sort chip, Play and Shuffle over the list. The server
+/// sorts, finds and filters, 200 rows at a time. The list has a row for every track from the start (so the
 /// scroll bar is the whole library's); a page loads when one of its rows is shown. Offline: the downloaded tracks.
 /// </summary>
-public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+public sealed partial class TracksPageViewModel : PageViewModel
 {
+    private const string Alike = "Most alike", Bpm = "BPM", Key = "Key";
+
+    public TracksPageViewModel(ShellViewModel shell) : base(shell)
+    {
+        _seed = Filter.Mix.Seed?.Id;
+        Filter.PropertyChanged += (_, e) => { if (e.PropertyName is "") FilterChanged(); };
+        Shell.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ShellViewModel.Offline)) FilterChanged(); };
+    }
+
+    /// <summary>Key, BPM and the tune the list starts from.</summary>
+    public MixFilter Filter => Shell.TracksFilter;
+    /// <summary>The server filters: not for the downloaded tracks shown offline, nor on a server without it.</summary>
+    public bool CanFilter => Shell.FiltersTracks == true && !Shell.Offline;
+    public bool ShowsCard => CanFilter && Filter.HasSeed;
+    public bool ShowsFilters => CanFilter && !Filter.HasSeed;
+    /// <summary>The filter the list should have now; null for none.</summary>
+    private TrackMix? MixNow => CanFilter && Filter.Mix.IsFiltered ? Filter.Mix : null;
+    /// <summary>The rows show their key and BPM while the list filters or sorts by them.</summary>
+    public bool ShowsKeyAndBpm => MixNow is not null || CurrentSort is Bpm or Key;
+    public bool NoMatches => _mix is not null && Tracks.Count == 0;
+
+    /// <summary>The sort is a chip beside the filters, so the top bar has no button for it.</summary>
+    public override bool HasSort => false;
+    public string SortChip => $"Sort by: {CurrentSort}";
+    /// <summary>The sort picked while the list starts from a track. It goes with the track, and isn't remembered.</summary>
+    private string _seedSort = Alike;
+    private Guid? _seed;
+    public override string CurrentSort => ShowsCard ? _seedSort : base.CurrentSort;
+    public override IReadOnlyList<SortChoice> SortChoices => !ShowsCard ? base.SortChoices :
+        SortOrders.Prepend(Alike).Select(o => new SortChoice(o, o == _seedSort, () =>
+        {
+            _seedSort = o;
+            FilterChanged();
+        })).ToList();
+
+    private void FilterChanged()
+    {
+        if (_seed != Filter.Mix.Seed?.Id) _seedSort = Alike;
+        _seed = Filter.Mix.Seed?.Id;
+        ToolsChanged();
+        // A page left behind loads again when it shows (Stale). Offline with no downloads, the list stays as it is.
+        // Signing out clears the filter too, and then there is no server to ask.
+        if (Shell.Api is not null && Shell.CurrentPage == this && (!Shell.Offline || Shell.HasDownloads)) RequeryIfChanged().Forget();
+    }
+
+    /// <summary>The chips, the card and the rows' columns show the filter and the sort as they are now.</summary>
+    private void ToolsChanged()
+    {
+        OnPropertyChanged("");
+        if (Shell.CurrentPage == this) Shell.TrackInfo.Mixing = ShowsKeyAndBpm;
+    }
+
+    private Task RequeryIfChanged() => OtherList ? Requery() : Task.CompletedTask;
+
+    /// <summary>The list has another filter or sort than it should, or is still the downloaded tracks with the server back.</summary>
+    private bool OtherList => _mixAsked != MixNow || _sortAsked != SortNow || (_offline is not null && !Shell.Offline);
+
+    /// <summary>The page shows, new or again. Online a page left behind loads again by itself (Stale), offline only here.</summary>
+    internal void Opened()
+    {
+        ToolsChanged();
+        if (Shell.Offline && Shell.HasDownloads) RequeryIfChanged().Forget();
+    }
+
+    protected override bool Stale => base.Stale || OtherList;
+
     public const int PageSize = 200;
     private static readonly PlaybackContext Ctx = new(PlaybackContextKind.Tracks, Guid.Empty);
 
@@ -598,9 +664,11 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     public override bool HasWash => false;
     /// <summary>Recently modified: not for the downloaded tracks shown offline (they have no file date), nor on a server without it.</summary>
     public override IReadOnlyList<string> SortOrders =>
-        (_offline is null || !Shell.Offline) && (Shell.SortsByModified ?? SavedSort == RecentlyModified)
-            ? ["Title", "Artist", "Album", RecentlyModified]
-            : ["Title", "Artist", "Album"];
+    [
+        "Title", "Artist", "Album",
+        .. (_offline is null || !Shell.Offline) && (Shell.SortsByModified ?? SavedSort == RecentlyModified) ? [RecentlyModified] : Array.Empty<string>(),
+        .. !Shell.Offline && (Shell.FiltersTracks ?? SavedSort is Bpm or Key) ? [Bpm, Key] : Array.Empty<string>(),
+    ];
 
     [ObservableProperty] private string _find = "";
     [ObservableProperty] private string _countLine = "";
@@ -612,11 +680,20 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     /// <summary>Offline: the downloaded tracks shown, else null.</summary>
     private List<SimpleTrackDto>? _offline;
     private TrackSort _sort;
+    /// <summary>The shown list's filter; null for none.</summary>
+    private TrackMix? _mix;
+    /// <summary>What the last load asked for. It can still be on its way.</summary>
+    private TrackSort _sortAsked;
+    private TrackMix? _mixAsked;
+    private int? _libraryCount;
+    /// <summary>The shown list's Find text.</summary>
     private string _query = "";
-    /// <summary>Counts the loads: a page that comes back for an older sort or Find is dropped.</summary>
+    /// <summary>The Find text for the next load.</summary>
+    private string _typed = "";
+    /// <summary>Counts the loads: a page that comes back for an older sort, Find or filter is dropped.</summary>
     private int _generation;
     private int _findVersion;
-    private bool _askedForModified;
+    private bool _askedServer;
 
     public override bool ShowsLibrary => true;
     protected override TimeSpan FreshFor => WholeLibraryFreshFor;
@@ -626,6 +703,9 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         "Artist" => TrackSort.Artist,
         "Album" => TrackSort.Album,
         RecentlyModified => TrackSort.Modified,
+        Bpm => TrackSort.Bpm,
+        Key => TrackSort.Key,
+        Alike => TrackSort.Alike,
         _ => TrackSort.Title,
     };
 
@@ -637,11 +717,15 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         var version = ++_findVersion;
         if (_offline is null) await Task.Delay(250);
         if (version != _findVersion) return;
-        _query = value.Trim();
+        _typed = value.Trim();
         await Requery();
     }
 
-    public override void Resort() => Requery().Forget();
+    public override void Resort()
+    {
+        ToolsChanged();
+        Requery().Forget();
+    }
 
     private async Task Requery()
     {
@@ -657,56 +741,105 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 
     protected override async Task Load()
     {
+        var gen = _generation + 1;
+        try
+        {
+            await LoadList();
+        }
+        catch when (gen == _generation)
+        {
+            // The old list still shows: what was asked for loads with the next change, visit or time online.
+            (_sortAsked, _mixAsked) = (_sort, _mix);
+            throw;
+        }
+    }
+
+    private async Task LoadList()
+    {
         var gen = ++_generation;
+        var sort = _sortAsked = SortNow;
+        var mix = _mixAsked = MixNow;
         if (Shell.Offline)
         {
             ShowOffline();
             return;
         }
-        var sort = SortNow;
-        var query = _query;
-        // Another sort or Find puts other tracks at the picked rows
+        var query = _typed;
+        // Another sort, Find or filter puts other tracks at the picked rows
         Shell.ClearPick();
         TrackPageDto first;
         try
         {
-            first = await Api.TrackPage(sort, query, 0, PageSize);
+            first = await Api.TrackPage(sort, query, 0, PageSize, mix: mix);
             if (gen != _generation) return;
             if (sort == TrackSort.Modified) Shell.SortsByModified = true;
+            if (sort is TrackSort.Bpm or TrackSort.Key) Shell.FiltersTracks = true;
         }
-        catch (CoralApiException e) when (sort == TrackSort.Modified && e.Status == System.Net.HttpStatusCode.BadRequest)
+        catch (CoralApiException e) when (sort is TrackSort.Modified or TrackSort.Bpm or TrackSort.Key && e.Status == System.Net.HttpStatusCode.BadRequest)
         {
             if (gen != _generation) return;
-            Console.Error.WriteLine($"[Coral] the server has no Recently modified: {e.Message}");
-            Shell.SortsByModified = false;
-            sort = SortNow;
-            first = await Api.TrackPage(sort, query, 0, PageSize);
+            Console.Error.WriteLine($"[Coral] the server has no sort by {sort}: {e.Message}");
+            if (sort == TrackSort.Modified) Shell.SortsByModified = false;
+            else Shell.FiltersTracks = false;
+            sort = _sortAsked = SortNow;
+            mix = _mixAsked = MixNow;
+            first = await Api.TrackPage(sort, query, 0, PageSize, mix: mix);
             if (gen != _generation) return;
         }
         _offline = null;
         _sort = sort;
+        _mix = mix;
+        _query = query;
         _rows = new SimpleTrackDto?[first.Total];
         _asked.Clear();
         _asked.Add(0);
         for (var i = 0; i < first.Tracks.Count && i < _rows.Length; i++) _rows[i] = first.Tracks[i];
-        if (query.Length == 0) CountLine = ModelExtensions.Count(first.Total, "track");
+        ShowCount(first.Total);
         Tracks.ShowInstead(_rows.Select((t, i) => Row(t ?? Unloaded, i)).ToList());
         PlayerChanged();
-        if (Shell.SortsByModified != true && !_askedForModified) Extras = AskForModified();
+        ToolsChanged();
+        if ((Shell.SortsByModified != true || Shell.FiltersTracks is null) && !_askedServer) Extras = AskServer();
+    }
+
+    /// <summary>The library's count, also while Find has text. With a filter, the matches.</summary>
+    private void ShowCount(int total)
+    {
+        if (_mix is null && _query.Length == 0) _libraryCount = total;
+        CountLine = (_mix is null ? _libraryCount : total) is { } n ? ModelExtensions.Count(n, "track") : "";
     }
 
     /// <summary>
-    /// Once a visit, after the tracks show: a server that sends albums their modified date also sorts tracks by it.
+    /// Once a visit, after the tracks show: a server that sorts by BPM also filters, and one that sends albums their
+    /// modified date also sorts tracks by it.
     /// </summary>
-    private async Task AskForModified()
+    private async Task AskServer()
     {
-        _askedForModified = true;
+        _askedServer = true;
         var api = Api;
-        var albums = await api.RecentlyAddedAlbums();
-        if (Shell.Api != api) return;
-        Shell.SortsByModified = albums.Any(a => a.ModifiedAt is not null);
+        if (Shell.FiltersTracks is null)
+        {
+            var filters = true;
+            try
+            {
+                await api.TrackPage(TrackSort.Bpm, "", 0, 1);
+            }
+            catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.BadRequest)
+            {
+                Console.Error.WriteLine($"[Coral] the server doesn't filter tracks: {e.Message}");
+                filters = false;
+            }
+            if (Shell.Api != api) return;
+            Shell.FiltersTracks = filters;
+            ToolsChanged();
+        }
+        if (Shell.SortsByModified != true)
+        {
+            var albums = await api.RecentlyAddedAlbums();
+            if (Shell.Api != api) return;
+            Shell.SortsByModified = albums.Any(a => a.ModifiedAt is not null);
+        }
         // The remembered order, on a server updated since it was last asked
-        if (_offline is null && SortNow != _sort) await Requery();
+        if (_offline is null) await RequeryIfChanged();
     }
 
     /// <summary>
@@ -732,14 +865,14 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         {
             if (limit is null)
             {
-                var ids = await Api.TrackIds(_sort, _query, start, count);
+                var ids = await Api.TrackIds(_sort, _query, start, count, mix: _mix);
                 for (var j = 0; j < ids.Count && j < count; j++) result[at + j] = Unloaded with { Id = ids[j] };
             }
             else
             {
                 for (var done = 0; done < count; done += 600)
                 {
-                    var page = await Api.TrackPage(_sort, _query, start + done, Math.Min(600, count - done));
+                    var page = await Api.TrackPage(_sort, _query, start + done, Math.Min(600, count - done), mix: _mix);
                     for (var j = 0; j < page.Tracks.Count; j++) result[at + done + j] = page.Tracks[j];
                 }
             }
@@ -752,15 +885,17 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     {
         if (_offline is not null || index < 0 || index >= _rows.Length || _rows[index] is not null) return;
         var page = index / PageSize;
-        if (_asked.Add(page)) LoadPage(page, _generation).Forget();
+        if (_asked.Add(page)) LoadPage(page).Forget();
     }
 
-    private async Task LoadPage(int page, int gen)
+    private async Task LoadPage(int page)
     {
+        // Another list can come while this page loads: its rows are other tracks.
+        var rows = _rows;
         try
         {
-            var r = await Api.TrackPage(_sort, _query, page * PageSize, PageSize);
-            if (gen != _generation) return;
+            var r = await Api.TrackPage(_sort, _query, page * PageSize, PageSize, mix: _mix);
+            if (rows != _rows) return;
             var current = Shell.Player.Current?.Track.Id;
             for (var j = 0; j < r.Tracks.Count; j++)
             {
@@ -774,7 +909,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         catch (Exception e)
         {
             // Shown again, it asks again.
-            if (gen == _generation) _asked.Remove(page);
+            if (rows == _rows) _asked.Remove(page);
             Guard.Log($"Tracks page {page}", e);
         }
     }
@@ -785,7 +920,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     /// <summary>Offline: the downloaded tracks, found and sorted here (they are few).</summary>
     private void ShowOffline()
     {
-        var q = _query;
+        var q = _query = _typed;
         IEnumerable<SimpleTrackDto> list = Shell.Downloads.LocalTracks();
         if (q.Length > 0)
             list = list.Where(t => t.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
@@ -799,12 +934,14 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         };
         _offline = list.ToList();
         _rows = _offline.ToArray<SimpleTrackDto?>();
-        if (q.Length == 0) CountLine = ModelExtensions.Count(_offline.Count, "track");
+        (_sort, _mix) = (SortNow, null);
+        ShowCount(_offline.Count);
         Tracks.ShowInstead(_offline.Select((t, i) => Row(t, i)).ToList());
         PlayerChanged();
+        ToolsChanged();
     }
 
-    /// <summary>This row and the next 500 of the list, in its sort and Find, and up to 100 rows before it for Previous.</summary>
+    /// <summary>This row and the next 500 of the list, in its sort, Find and filter, and up to 100 rows before it for Previous.</summary>
     private void PlayFrom(int index)
     {
         if (_offline is { } offline)
@@ -812,10 +949,9 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
             Shell.Play(offline, index, Ctx);
             return;
         }
-        var sort = _sort;
-        var query = _query;
+        var (sort, query, mix) = (_sort, _query, _mix);
         var from = Math.Max(0, index - ShellViewModel.QueueBefore);
-        Shell.PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + ShellViewModel.QueueMax)).Tracks,
+        Shell.PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + ShellViewModel.QueueMax, mix: mix)).Tracks,
             index - from, Ctx, shuffleOff: false, failed: "Can’t play. Try again.").Forget();
     }
 
@@ -827,7 +963,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         PlayFrom(0);
     }
 
-    /// <summary>Random tracks. Empty Find: no tracks over 20 minutes and no hidden tracks.</summary>
+    /// <summary>Random tracks. Empty Find and no filter: no tracks over 20 minutes and no hidden tracks.</summary>
     [RelayCommand]
     private async Task ShufflePlay()
     {
@@ -842,9 +978,9 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
             Shell.Player.ShufflePlay(list.Select(t => new QueueItem(t, null)).ToList(), Ctx);
             return;
         }
-        // Random tracks for the Find text the shown list is for (typing waits 250 ms).
-        var query = _query;
-        await Shell.PlayFromServer(() => Api.Shuffle(query, ShellViewModel.QueueMax), 0, Ctx, shuffleOff: true,
+        // Random tracks for the Find text and filter the shown list is for (typing waits 250 ms).
+        var (query, mix) = (_query, _mix);
+        await Shell.PlayFromServer(() => Api.Shuffle(query, ShellViewModel.QueueMax, mix: mix), 0, Ctx, shuffleOff: true,
             failed: "Can’t shuffle. Try again.");
     }
 

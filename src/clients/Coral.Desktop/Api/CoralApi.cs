@@ -75,6 +75,8 @@ public interface ICoralApi
     Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default);
     /// <summary>The name, size and audio MD5 of the track's file, and its folder for admins.</summary>
     Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default);
+    /// <summary>The same as the server has it now: never a saved answer, which would hide that the file changed. 404 for an unknown track.</summary>
+    Task<TrackFileInfoDto> TrackFileNow(Guid id, CancellationToken ct = default);
     /// <summary>The tracks the user hid from recommendations, newest first.</summary>
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
@@ -534,6 +536,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<TrackFileInfoDto> TrackFileInfo(Guid id, CancellationToken ct = default) =>
         Get<TrackFileInfoDto>($"api/tracks/{id}/file-info", ct);
+
+    public Task<TrackFileInfoDto> TrackFileNow(Guid id, CancellationToken ct = default) =>
+        Call<TrackFileInfoDto>(HttpMethod.Get, $"api/tracks/{id}/file-info", null, ct);
 
     public Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default) =>
         Get<IReadOnlyList<ExcludedTrackDto>>("api/recommendations/excluded-tracks", ct);

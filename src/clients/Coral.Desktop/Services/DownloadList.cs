@@ -45,7 +45,7 @@ internal abstract record FetchResult
     /// <summary>The link no longer works (403, 404, 410).</summary>
     public sealed record Refused(int Code) : FetchResult;
     /// <summary>The track gets this error.</summary>
-    public sealed record Failed(string Error) : FetchResult;
+    public sealed record Failed(string Error, bool NoSpace = false, int? Code = null) : FetchResult;
     public sealed record ServerAway : FetchResult;
     public sealed record FolderAway(string Problem) : FetchResult;
     /// <summary>The worker stopped it.</summary>
@@ -497,7 +497,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
         return !IsGoing(file) && !IsGoing(PartOf(file)) && !(_held.GetValueOrDefault(file) > now);
     }
 
-    private static Uri? UrlOf(Uri server, string link)
+    public static Uri? UrlOf(Uri server, string link)
     {
         try { return Playback.Player.Rebase(server, link); }
         catch (UriFormatException e)
@@ -604,20 +604,20 @@ internal sealed class DownloadList(string location, DownloadIndex index)
             {
                 JobId = job.Id,
                 Entries = job.Tracks.Select(t => Kept(before.GetValueOrDefault(t.Track.Id),
-                    Checked(new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText)))).ToList(),
+                    Checked(new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText, t.FileName, t.FileModifiedAt)))).ToList(),
             };
         });
         return true;
     }
 
     /// <summary>
-    /// What's on this computer stays recorded as such (its size and status), with the fresh link. A track whose links were
+    /// What's on this computer stays recorded as such (its size, time and status), with the fresh link. A track whose links were
     /// refused to the last try keeps its error until the user downloads it again.
     /// </summary>
     private static DownloadEntry Kept(DownloadEntry? before, DownloadEntry planned) =>
         before is null ? planned
         : before.Status == DownloadEntry.Downloaded && before.Container == planned.Container
-            ? planned with { Size = before.Size, Status = DownloadEntry.Downloaded, Error = null }
+            ? planned with { Size = before.Size, FileModifiedAt = before.FileModifiedAt ?? planned.FileModifiedAt, Status = DownloadEntry.Downloaded, Error = null }
         : before.Error is { } error && RefusedErrors.Contains(error) ? planned with { Status = "Failed", Error = error }
         : planned;
 

@@ -171,6 +171,22 @@ public class SettingsVersionTests
         Assert.Equal(1, served);
     }
 
+    /// <summary>Track details shows the saved answer offline. A drag has to know the file as it is now.</summary>
+    [Fact]
+    public async Task TheFileForADragIsNeverServedFromTheCache()
+    {
+        var handler = new FlakyHandler();
+        var cache = Path.Combine(TestTemp.Root, "coral-file-cache", Guid.NewGuid().ToString("N"));
+        var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler, cache);
+        var id = Guid.Empty;
+        await api.TrackFileInfo(id);
+        await api.TrackFileNow(id);
+
+        handler.Down = true;
+        Assert.Equal("a.flac", (await api.TrackFileInfo(id)).FileName);
+        Assert.True((await Assert.ThrowsAsync<CoralApiException>(() => api.TrackFileNow(id))).Unreachable);
+    }
+
     private sealed class FlakyHandler : HttpMessageHandler
     {
         public bool Down { get; set; }
@@ -180,6 +196,7 @@ public class SettingsVersionTests
             if (Down) throw new HttpRequestException("Connection refused");
             var body = request.RequestUri!.AbsolutePath switch
             {
+                "/api/tracks/00000000-0000-0000-0000-000000000000/file-info" => """{"fileName":"a.flac","sizeInBytes":1}""",
                 "/api/version" => """{"version":"0.2.0","commit":"39acfc7d2b1e4f0a9c8b","date":"2026-12-15T12:00:00Z"}""",
                 "/api/albums/recently-added" => "[]",
                 _ => null,

@@ -6,7 +6,8 @@ import { trackArtists, trackArtwork } from '../lib/albums'
 import { duration, timeWidth } from '../lib/format'
 import { playerMenu } from '../lib/menus'
 import { playingFrom } from '../lib/playingFrom'
-import { openMenuAt, openMenuAtPointer } from '../state/menu'
+import type { Track } from '../api/client'
+import { openMenuAt, openMenuAtPointer, type MenuSpec } from '../state/menu'
 import * as engine from '../player/engine'
 import {
   albumsAtom, bufferingAtom, cantPlayAtom, contextAtom, currentAtom, durationAtom, nowPlayingOpenAtom, pausedAtom, playerErrorAtom, positionAtom,
@@ -37,8 +38,8 @@ function Seek() {
   )
 }
 
-/** `shared`: on a shared album. No links, menus or other devices. */
-export function PlayerBar({ shared }: { shared?: boolean }) {
+/** `shared`: on a shared album, the track's menu there. No links and no other devices. */
+export function PlayerBar({ shared }: { shared?: (t: Track) => MenuSpec }) {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
   const cantPlay = useAtomValue(cantPlayAtom)
@@ -62,7 +63,7 @@ export function PlayerBar({ shared }: { shared?: boolean }) {
 
   return (
     <div className="player" role="region" aria-label="Player">
-      <div className="now" onContextMenu={shared ? undefined : (e) => openMenuAtPointer(playerMenu(track), e)}>
+      <div className="now" onContextMenu={(e) => openMenuAtPointer((shared ?? playerMenu)(track), e)}>
         {/* Artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
         {shared ? <><span className="art"><Cover artwork={trackArtwork(track, albums)} alt="" size="small" className="" /></span>
           <div style={{ minWidth: 0 }}><b className="ell">{track.title}</b><div className="ell share-artist">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : trackArtists(track)}</div></div>

@@ -272,6 +272,18 @@ export function playerMenu(t: Track): MenuSpec {
   }
 }
 
+/** On a shared album: only what a visitor can do. The playing track has no Play next, as in playerMenu. */
+export function sharedTrackMenu(t: Track, opts: { downloads: boolean; playing?: boolean }): MenuSpec {
+  return {
+    label: `Options for ${t.title}`,
+    groups: [compact([
+      !opts.playing && { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue([t], true, artworkOf(t)) },
+      { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
+      opts.downloads && { label: 'Download', icon: <I.ArrowDown />, onSelect: () => showToast({ text: 'The prototype has no downloads.' }) },
+    ])],
+  }
+}
+
 /** A queue row: Play next moves it after the playing track. */
 export function queueMenu(q: QueueItem): MenuSpec {
   const t = q.track

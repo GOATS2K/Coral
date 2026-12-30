@@ -6,6 +6,7 @@ import { keys } from '../api/queries'
 import { rememberAlbums, trackArtists } from '../lib/albums'
 import { andList, isCompilation } from '../lib/format'
 import { useCoverStyle, usePlayingStyle, useServer } from '../lib/hooks'
+import { sharedTrackMenu } from '../lib/menus'
 import { albumOrder, byDisc } from '../lib/tracks'
 import * as engine from '../player/engine'
 import { currentAtom, pausedAtom } from '../state/atoms'
@@ -14,6 +15,7 @@ import { showToast } from '../state/toast'
 import { Cover } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
+import { MenuHost } from '../ui/MenuHost'
 import { MiniPlayer, PlayerBar } from '../ui/Player'
 import { Page } from '../ui/Shell'
 import { PageState } from '../ui/States'
@@ -35,9 +37,10 @@ export function SharedAlbum() {
       <div className="app"><div className="content">
         {share && !hasEnded(share, now) ? <Shared id={id} downloads={share.downloads} /> : <Ended />}
       </div></div>
-      <PlayerBar shared />
+      <PlayerBar shared={(t) => sharedTrackMenu(t, { downloads: !!share?.downloads, playing: true })} />
       <MiniPlayer shared />
       <ToastHost />
+      <MenuHost />
     </div>
   )
 }
@@ -89,7 +92,7 @@ function Shared({ id, downloads }: { id: string; downloads: boolean }) {
             {discs.length > 1 && <h3 className="disc">Disc {d.disc}</h3>}
             <div role="list">
               {d.tracks.map((t) => (
-                <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} noDrag
+                <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} noDrag menu={() => sharedTrackMenu(t, { downloads })}
                   subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? trackArtists(t) : undefined}
                   onPlay={() => play(tracks.indexOf(t))} />
               ))}

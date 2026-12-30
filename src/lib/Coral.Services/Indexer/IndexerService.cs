@@ -1973,6 +1973,12 @@ public partial class IndexerService : IIndexerService
                     }
                     break;
                 }
+                catch (InvalidDataException ex)
+                {
+                    _logger.LogWarning("Skipped a file: {Error}", ex.Message);
+                    skipped.Add(file.FullName);
+                    break;
+                }
                 catch (IOException ex)
                 {
                     retries++;

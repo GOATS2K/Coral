@@ -20,9 +20,11 @@ Every target builds in Swift 6 language mode, so a data race is a build error.
 ## Lint
 
 ```bash
-brew install swiftlint     # or set SWIFTLINT to a swiftlint binary
 scripts/lint.sh
 ```
+
+The first run downloads the SwiftLint release that CI's Lint step names (`.github/workflows/ios.yml`), checks its SHA-256
+and keeps it in `build/swiftlint`. To use another binary, set `SWIFTLINT`. On Linux you must set it.
 
 `.swiftlint.yml` has three rules from `docs/ios-code-rules.md`: no `print` or `NSLog` in the app, no sleep in UI
 tests, and a comment on each `@unchecked Sendable`, `nonisolated(unsafe)` and `assumeIsolated`. CI runs it first.

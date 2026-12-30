@@ -23,12 +23,13 @@ Keep `/config` and `/data` on volumes. They hold your settings, accounts, playli
 
 The `release` image is the newest release, betas included. `latest` has the newest code on `main`, tested or not.
 
-### New music takes up to an hour to show up
+### New music doesn't show up right away
 
-Coral watches your music folders for changes, and also scans them every hour. Linux limits how much can be watched, and
-all your containers can share the limits. On a NAS they are often low. When one is used up, only the hourly scan finds
-new music, and Coral's log says that the limit on `inotify instances` or `inotify watches` has been reached. Raise both
-on the machine that runs Docker, then restart Coral:
+Coral watches your music folders for changes. Linux limits how much can be watched, and all your containers can share
+the limits. On a NAS they are often low. When one is used up, Coral checks for new and removed files every minute
+instead, and finds other changes, such as edited tags, in its hourly scan. Its log then says that the limit on `inotify
+instances` or `inotify watches` has been reached. To see every change right away, raise both limits on the machine that
+runs Docker, then restart Coral:
 
 ```bash
 sudo sysctl fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288

@@ -21,9 +21,8 @@ Done with this plan (the UI, for the designs):
 - The sort chip replaces the top bar's button on this page only. BPM and Key are new sorts. Most alike is first with a track, and that sort is not remembered.
 - When Find, the chips, Play and Shuffle don't fit on one line, the chips get their own line.
 - The rows can show key and BPM for this page alone (`TrackColumns.Mixing`). A filter turns them on. A sort does not yet: see step 3. Settings stays as it is.
-- Until the build below, the filters stay hidden: `Shell.FiltersTracks` is never set.
 
-To build after approval:
+Built after approval:
 
 1. **API client:** `TrackPage`, `TrackIds` and `Shuffle` take the `TrackMix` and add `keys` (repeated), `bpmFrom`, `bpmTo` and `seed`. Numbers are written with a point in every language.
 2. **The list:** `Load` keeps the filter it loaded with, beside its sort and Find. `LoadPage`, `PickedTracks`, `PlayFrom` and `ShufflePlay` send that one, so they give the tracks the list shows. A changed filter loads again and clears the pick. The three new sorts go to the server.
@@ -89,7 +88,7 @@ None that stop the work. Assumed:
 
 ## Size
 
-About 650 lines of app code: 516 are here with the designs, about 130 to come. 185 are the page's XAML.
+About 650 lines of app code were expected. It is 741: 516 with the designs, the rest for the logic. 185 are the page's XAML.
 
 ## Next tasks
 

@@ -102,6 +102,7 @@ i.split .yr { flex: none; white-space: pre; }
 .ib.dim { color: var(--secondary); }
 .ib.on { color: var(--accent-text); }
 .ib.lg { width: 40px; height: 40px; }
+.ib.sm { width: 32px; height: 32px; }
 .pill { height: 40px; padding: 0 20px 0 16px; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; flex: none; background: var(--pill); box-shadow: var(--pill-edge); }
 .pill.accent { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 18px var(--accent-glow); }
 .pill.text { padding: 0 24px; }
@@ -208,12 +209,17 @@ i.split .yr { flex: none; white-space: pre; }
 
 /* MARK: sections and cards */
 .section { margin: 0 0 48px; position: relative; }
-.h2 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 16px; gap: 16px; }
+.h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 16px; gap: 16px; }
 .h2 h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
 .h2 a, .h2 button.link { font-size: 15px; font-weight: 600; flex: none; }
+.h2-actions { display: flex; align-items: center; gap: 12px; flex: none; }
+.scroll-arrows { display: flex; align-items: center; gap: 8px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 24px; row-gap: 32px; }
 /* The other rows have no height, but a browser can still draw the top edge of their covers: the clip cuts that pixel. */
 .cards.one-row { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; clip-path: inset(0 0 1px); }
+.cards.scroll-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: calc((100% - (var(--cols, 4) - 1) * 24px) / var(--cols, 4)); row-gap: 0; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; scroll-snap-type: x proximity; padding: 4px; margin: -4px; scroll-padding-inline: 4px; }
+.cards.scroll-row::-webkit-scrollbar { display: none; }
+.cards.scroll-row > * { scroll-snap-align: start; }
 .card { min-width: 0; display: block; }
 .card:hover { text-decoration: none; }
 .card b:hover { text-decoration: underline; }
@@ -589,6 +595,8 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .page-title { display: none; }
   .cards { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; }
   .cards.one-row { overflow-x: auto; }
+  .cards.scroll-row { display: flex; margin: 0 -16px; padding: 0 16px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; }
+  .scroll-arrows { display: none; }
   .cards > * { flex: 0 0 150px; scroll-snap-align: start; }
   .cards.wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
   .h2 { margin-bottom: 12px; }
@@ -897,6 +905,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 @media (prefers-reduced-motion: reduce) {
   .np, .npp { transition: none; }
   .xfade > .in, .swap-out, .swap-in { animation: none; }
+  .cards.scroll-row { scroll-behavior: auto; }
 }
 
 /* MARK: Play on */

@@ -664,7 +664,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
 - **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
-- **One row each:** a row shows as many cards as fit and hides the rest, up to 12. So does Sonically similar.
+- **One row each:** a row shows as many cards as fit and hides the rest, up to 12. Sonically similar adds 32px glass left and right arrow circles in its header when cards overflow (hidden below 768, where the row swipes), paging through the row with a slide or a jump with reduced motion.
 - **Not played yet** (desktop): up to 12 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
 - **Scan card:** while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
   - "Waiting to scan" while the scan is queued or waits for the GPU answer, "Scanning" and then "Scanning · 12,400 files found" while the files are listed, then "Scanning · 3,240 of 8,300 tracks" and the ring fills. Until the files are counted the app's 22px spinner (the loading state's) turns in the ring's place. The numbers of several folders are added up.

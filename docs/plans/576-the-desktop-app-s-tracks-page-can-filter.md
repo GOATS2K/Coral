@@ -33,7 +33,7 @@ Built after approval:
 7. **Start from a track:** the panel opens with an empty field, the cursor in it, and the playing track. Typing asks the server after 200 ms, for up to 30 tracks. An answer for older text is dropped.
 8. **BPM fields:** From and To are filled from the filter each time the panel opens, so an old range never shows after "Show all tracks". Filling them does not change the filter. A range counts 400 ms after typing stops. Text that is no number counts as empty.
 9. **The filter stays** when the user leaves Tracks and comes back, as on the web, until the app closes or the server changes. It moves from the page to the shell.
-10. **Design rules:** one line in `docs/design/web/README.md` for the chips' own line on desktop.
+10. **Design rules:** nothing to add. PR 537 fixed the narrow web page and wrote the rule for the chips' own line, and desktop follows it.
 
 ## Copy
 
@@ -89,7 +89,3 @@ None that stop the work. Assumed:
 ## Size
 
 About 650 lines of app code were expected. It is 741: 516 with the designs, the rest for the logic. 185 are the page's XAML.
-
-## Next tasks
-
-- Web: at 768 to about 1100 wide, the Tracks page's tools run off the right edge.

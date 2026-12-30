@@ -6,7 +6,7 @@ final class PlayOnUITests: CoralUITestCase {
     /// file). Local only: needs CORAL_TEST_FAKE_DIR (the fake's work folder), CORAL_TEST_DEBUG_TOKEN (a native iOS
     /// session on CORAL_TEST_SERVER) and CORAL_TEST_DEBUG_ALBUM. Ends with saturn quitting.
     func testPlayOn() throws {
-        guard let dir = env["CORAL_TEST_FAKE_DIR"], let token = env["CORAL_TEST_DEBUG_TOKEN"], let album = env["CORAL_TEST_DEBUG_ALBUM"],
+        guard let dir = env["CORAL_TEST_FAKE_DIR"], let token = TestLibrary.sessionToken(env), let album = env["CORAL_TEST_DEBUG_ALBUM"],
               let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs the fake Play on device") }
         let cmd = URL(fileURLWithPath: dir).appending(path: "cmd"), logFile = URL(fileURLWithPath: dir).appending(path: "log")
         func fake(_ line: String) {

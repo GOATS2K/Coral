@@ -34,7 +34,7 @@ final class DotGridUITests: XCTestCase {
     }
 
     func testShotsPagesWithTheGrid() throws {
-        guard let server = env["CORAL_TEST_SERVER"], let token = env["CORAL_TEST_DEBUG_TOKEN"], let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
+        guard let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env), let album = env["CORAL_TEST_DEBUG_ALBUM"] else {
             throw XCTSkip("needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN and CORAL_TEST_DEBUG_ALBUM")
         }
         continueAfterFailure = false

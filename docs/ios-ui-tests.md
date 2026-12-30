@@ -9,13 +9,16 @@ on one Mac, so a flaky or slow test holds up every pull request in the queue.
 - A test starts signed in through a token (`setUp`, `TestLibrary.sessionToken`). Call `signIn()` to wait for the
   hub. Typing a password costs about 10 s and brings up iOS's "Save Password?" sheet. That sheet runs outside the
   app, so a test can't dismiss it, and nothing can be tapped while it's up.
-- Only a class that tests signing in, or whose screenshots show the user's name, overrides
-  `startsOnSignIn` to `true`.
+- Only a class that tests signing in overrides `startsOnSignIn` to `true`.
+- A class that needs the user's name on screen or a refresh token starts in a password session made through the API:
+  `override func prepareLaunch() { startInPasswordSession() }`. Nothing is typed.
+- Get a token from `TestLibrary.sessionToken`, never from `CORAL_TEST_DEBUG_TOKEN` directly. All tests share one
+  session, so the server sees one device. With two, a test that starts soon after another test's music was cut off shows
+  the "went offline" card, which covers buttons, and the other device's mini player.
 - Don't relaunch the app to get a session or a fresh state: `setUp` already launched it reset and signed in. A
   relaunch costs about 6 s. Relaunch only for what the test checks, such as a cold start. For a class whose tests
   all start a special way (offline, a password session), override `prepareLaunch()`: it changes the launch before
-  `setUp` launches the app. `SessionUITests` starts in a password session made through the API
-  (`TestLibrary.passwordSession`), with no typing.
+  `setUp` launches the app.
 - Get test data from `TestLibrary`, or from the CI library in `scripts/ci-server.sh`. A test that needs content the
   library may not have calls `TestLibrary.requireAlbums` and skips.
 
@@ -101,6 +104,6 @@ Count queries, taps and launches as well as seconds: they don't depend on how bu
 
 ## Notes from tasks
 
-- In Coral.iOS UI tests against the coral service (no password), a class with `startsOnSignIn` true (PageShotsUITests) fails at sign-in. For screenshot runs on that server, write a class without that override: it starts signed in through CORAL_TEST_DEBUG_TOKEN. A sort-menu option's button label is best matched with `label CONTAINS`, and the Artists sort button is not hittable after a rail jump scrolls the header away.
+- In Coral.iOS UI tests against the coral service (no password), a class with `startsOnSignIn` true (SignInUITests) fails at sign-in. The screenshot classes start signed in through CORAL_TEST_DEBUG_TOKEN there. A sort-menu option's button label is best matched with `label CONTAINS`, and the Artists sort button is not hittable after a rail jump scrolls the header away.
 - Coral.iOS defaults to the Dark theme (AppModel.theme), whatever the simulator's appearance. For light screenshots in a UI test, launch with `-theme Light` (DotGridUITests and NavigationPerfUITests read CORAL_TEST_THEME). `kiruna-simctl ui ... appearance light` alone does nothing to the app.
 - To reproduce iOS CI's smoke tests on the Mac, build Coral.Api to a scratch folder (dotnet build src/server/Coral.Api -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true -o <work>/api) and run CORAL_API_DLL=<work>/api/Coral.Api.dll scripts/ci-server.sh <work>/ci-srv <task port> <password> with cdn.nectarine.sh allowed (the analysis model download). Then sign in with POST /api/auth/login (user tester) and pass the token as CORAL_TEST_DEBUG_TOKEN with CORAL_TEST_RADIO_TRACK=First Tone and CORAL_TEST_RADIO_NONE=Short Tone. It takes about a minute to be ready.

@@ -439,7 +439,8 @@ function sortAlbums(list: SimpleAlbum[], sort: string) {
 type AlbumsPlace = { key: string; n: number }
 
 export function Albums() {
-  const { key: entry } = useLocation()
+  // Its own name: two pages can share a history key, and the artist page would read this page's place as its own.
+  const entry = `albums ${useLocation().key}`
   const all = useAtomValue(albumsAtom)
   const [sort, setSort] = useAtom(albumsSortAtom)
   const [view, setView] = useAtom(albumsViewAtom)

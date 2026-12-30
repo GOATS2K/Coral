@@ -104,8 +104,8 @@ struct NowPlayingView: View {
         .sheet(isPresented: $playOnOpen) { PlayOnSheet() }
         // A failed transfer closes Play on, so its banner shows.
         .onChange(of: remote.transferFailures) { _, _ in playOnOpen = false }
-        // Light: ink status bar over the light compact bar.
-        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || (artUnderBar && !scrolled) ? .dark : nil))
+        // The queue: a light status bar over its covers, and the theme's over the compact bar.
+        .modifier(StatusBarScheme(scheme: queueOpen ? (queueCompact ? scheme : .dark) : menuOpen || (artUnderBar && !scrolled) ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }

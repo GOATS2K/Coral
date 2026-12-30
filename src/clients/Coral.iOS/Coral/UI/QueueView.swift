@@ -174,12 +174,22 @@ struct QueueView: View {
         let mine = mine
         let total = mine.reduce(0) { $0 + Int($1.element.track.durationInSeconds) }
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Queue").font(.title.weight(.bold)).tracking(-0.5)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Queue").font(.title.weight(.bold)).tracking(-0.5)
+                Spacer()
+                Button { withAnimation(Theme.ease) { player.clearQueue() } } label: {
+                    Text("Clear").font(.subheadline).foregroundStyle(accent.litText)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Clear the queue")
+                // The 44pt target doesn't make the title's line taller.
+                .padding(.vertical, -12)
+            }
             // Nothing to time shows no length, never "0 sec".
             Text(total > 0 ? "\(plural(mine.count, "track")) · \(durationText(total))" : plural(mine.count, "track"))
                 .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 4)
                 .accessibilityLabel(total > 0 ? "\(plural(mine.count, "track")), \(durationText(total, spoken: true))" : plural(mine.count, "track"))
-            LargeTextStack {
+            HStack(spacing: 8) {
                 // The queue is always the playing context, so the pill shows Pause while playing
                 // and Play while paused, which resumes in place rather than restarting from the top.
                 let pause = player.current != nil && !player.paused
@@ -195,18 +205,12 @@ struct QueueView: View {
                 Button {
                     player.shuffleAll()
                 } label: {
-                    HStack(spacing: 8) { Image(systemName: "shuffle").font(.subheadline.weight(.medium)); Text("Shuffle") }
-                        .modifier(PagePill())
-                        .background(Capsule().fill(PagePill.glass(light)))
-                        .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
+                    Image(systemName: "shuffle").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(PagePill.glass(light)))
+                        .overlay(Circle().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Shuffle the queue")
-                Button { withAnimation(Theme.ease) { player.clearQueue() } } label: {
-                    Text("Clear").font(.headline).padding(.horizontal, 18).padding(.vertical, 6).frame(minHeight: 44)
-                        .background(Capsule().fill(PagePill.glass(light)))
-                        .overlay(Capsule().strokeBorder(PagePill.glassEdge(light), lineWidth: 1))
-                }
-                .buttonStyle(PressStyle()).accessibilityLabel("Clear the queue")
             }
             .padding(.top, 14)
         }

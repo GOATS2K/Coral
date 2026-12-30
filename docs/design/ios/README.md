@@ -227,6 +227,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Play and Shuffle** on album, playlist and artist pages: two equal 44pt pills across the page, 17pt semibold.
   Play is in the accent with onCoral text. Shuffle is glass. On the page the queue was started from, Play shows Pause
   while playing and resumes while paused. The Queue page's Play pill follows the same rule.
+- **Queue page**: Play is the accent pill, as wide as its label. Shuffle is a 44pt glass circle beside it with a 17pt medium
+  glyph. Clear is a text button at the right end of the title's line: subheadline in the playing title's accent, with
+  a 44pt target.
 - **Big play button** (Now playing): a 60pt accent circle with a 24pt onCoral glyph and the accent glow centred on it
   (radius 10). Previous and Next are 30pt glyphs in 48pt targets, shuffle and repeat 21pt medium in 44pt targets, all
   in the text colour (lit when on). The row looks level only when the glow is centred and the side glyphs are smaller
@@ -573,8 +576,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 
 ### Queue
 - Opened from "See all" on Up next. The queue's mosaic heads the list and scrolls away. Then a frosted 91pt bar
-  (status bar included) with a plain chevron and "Queue" inline.
-- Play / Shuffle and Clear. Clear keeps only the playing track.
+  (status bar included) with a plain chevron and "Queue" inline. The status bar is light over the mosaic in both modes,
+  and follows the theme over the bar.
+- Play and Shuffle, with Clear on the title's line (see Buttons and pills). Clear keeps only the playing track.
 - Rows reorder with handles and swipe to remove. Then More like this with its ∞ switch: no handles, swipe skips,
   ··· moves a track into the queue. Show more has 16pt below it.
 

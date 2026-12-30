@@ -165,7 +165,7 @@ final class Playlists {
     }
 
     /// Moves an entry to a 0-based position, as `List.onMove` reports it: at once on the page and in the queue that
-    /// plays this playlist, then on the server. A failed save puts both back.
+    /// plays this playlist, then on the server. A failed save puts both back and says so.
     func move(_ entry: PlaylistTrack, in id: String, to position: Int) async {
         guard let api = app?.api else { return }
         await move(entry, in: id, to: position) {
@@ -212,6 +212,7 @@ final class Playlists {
                 // A queue that changed after this move, also between two moves, only takes the playlist's old order.
                 if m.edits != edits || app?.player?.restore(queue?.before, ifStill: m.queue) != true { follow(m.saved) }
                 details[id] = m.saved
+                app?.nav.toast = Toast(symbol: "exclamationmark.circle", title: "Couldn’t move \(entry.track.title)")
                 // The save can have reached the server all the same: its order counts.
                 if let p = await reload(), moves[id] == nil { follow(p, from: m.saved) }
             }

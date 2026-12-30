@@ -84,8 +84,9 @@ those pages need 566's rail items: this task merges after 566. The build starts 
 
 ## Tests
 
-- Web, two new tests in `e2e/settings.spec.ts`, on phone and desktop: people who aren't admins see no bubble, and a newer release shows the bubble, and a click opens
-  Settings with the server's line in view. The existing "no update notice" tests also check that there is no bubble.
+- Web, two new tests in `e2e/settings.spec.ts`, on phone and desktop. A newer release shows the bubble, and a click opens
+  Settings with the server's line in view. People who aren't admins see no bubble. The existing "no update notice" tests
+  also check that there is no bubble.
 - Desktop: one test that a newer server sets the bubble, and that the built-in server and a user who isn't
   an admin don't. In 566's `ResizableBarsTests` check that the circle opens Settings, an update makes it open at About.
   `UpdateTests` checks the bubble through a download. `UpdatesViewTests` draws it in both sidebars.

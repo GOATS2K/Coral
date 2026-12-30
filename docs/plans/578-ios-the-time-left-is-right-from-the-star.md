@@ -57,6 +57,11 @@ answered a range 80 MB in within 0.01 s.
 - It is appended after the new load, asked for from 0. On `playlistPos` its own `Stream` takes over (`streamStart` 0).
 - Repeat one loops inside mpv, which would go back to `streamStart`. While `streamStart` is above 0, mpv's loop is off
   and nothing is appended. At the end the player loads the track from 0 as a new play. This costs a short gap, once.
+- A drag to the end, or +15 s near it, is a new load with about a second of audio left. mpv can go idle before the next
+  track's link is there. Today `.idle` takes that for the end of the queue: it pauses at 0:00 (only with gapless off does
+  it go on). In a stream that `grows`, `.idle` now loads the next track when there is one, the way gapless off does. It
+  also does so when the next track was appended just after mpv went idle, since mpv doesn't start that by itself. The
+  queue stops only after its last track. Repeat one loads the same track from 0 there. Other streams keep today's path.
 
 No new UI and no new copy.
 
@@ -73,7 +78,8 @@ No new UI and no new copy.
 Two new unit tests. Real mpv, no audio device, and a tiny HTTP server in the test that serves a playlist without its end:
 - The length stays the library's while the playlist grows.
 - A seek past the converted part asks for a link with `start` and plays from there. The bar shows the time of the track,
-  and no second play is logged.
+  and no second play is logged. The same test then seeks to the end while the next track's link is held back: the next
+  track starts from 0:00 when its link comes.
 
 They wait on the player's state, with no fixed sleeps.
 
@@ -85,6 +91,7 @@ By hand on the simulator, no sound, with and without the slow proxy, at 192 kbps
 - the length from the first second; a drag ahead; a drag back to before the stream's start
 - a pause during the new load; a drag while the link loads
 - a tune far into a mix; a track taken over from another device at 3:00
+- a drag to the end and +15 s near it, while the track converts: the next track starts; on the last track it stops
 - the next track after a drag plays without a gap from 0:00; repeat one after a drag
 - the server's log: one play, and the seconds heard before and after the drag added up
 - Original quality and a downloaded track: length, seek and the requests are as on main
@@ -94,7 +101,7 @@ None that stop the work. Assumed: playing the stored file for MP3 and AAC at a b
 same audio today.
 
 ## Size
-About 90 lines of app code.
+About 95 lines of app code.
 
 ## Next tasks
 None from here. The desktop app has the same fault and its own task.

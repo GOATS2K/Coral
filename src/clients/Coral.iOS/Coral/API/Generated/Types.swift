@@ -309,6 +309,11 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/page`.
     /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
     func trackPage(_ input: Operations.TrackPage.Input) async throws -> Operations.TrackPage.Output
+    /// The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/ids`.
+    /// - Remark: Generated from `#/paths//api/tracks/ids/get(TrackIds)`.
+    func trackIds(_ input: Operations.TrackIds.Input) async throws -> Operations.TrackIds.Output
     /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
     ///
     /// - Remark: HTTP `GET /api/tracks/shuffle`.
@@ -1077,6 +1082,19 @@ extension APIProtocol {
         headers: Operations.TrackPage.Input.Headers = .init()
     ) async throws -> Operations.TrackPage.Output {
         try await trackPage(Operations.TrackPage.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/ids`.
+    /// - Remark: Generated from `#/paths//api/tracks/ids/get(TrackIds)`.
+    internal func trackIds(
+        query: Operations.TrackIds.Input.Query = .init(),
+        headers: Operations.TrackIds.Input.Headers = .init()
+    ) async throws -> Operations.TrackIds.Output {
+        try await trackIds(Operations.TrackIds.Input(
             query: query,
             headers: headers
         ))

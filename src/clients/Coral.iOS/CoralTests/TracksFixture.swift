@@ -58,6 +58,8 @@ final class TracksServer: ClientTransport {
         case "TrackPage":
             let from = min(call.offset ?? 0, all.count), to = min(from + (call.limit ?? 200), all.count)
             data = try JSONEncoder().encode(Components.Schemas.TrackPageDto(total: Int32(all.count), tracks: Array(all[from..<to])))
+        case "TrackIds":
+            data = try JSONEncoder().encode(all.map(\.id).reversed() as [String])
         case "Shuffle":
             data = try JSONEncoder().encode(Array(all.shuffled().prefix(call.limit ?? 500)))
         case "GroupTracks":

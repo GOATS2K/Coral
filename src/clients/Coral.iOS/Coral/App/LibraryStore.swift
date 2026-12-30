@@ -31,6 +31,8 @@ final class LibraryStore: Sendable {
         /// An opened or changed playlist with its tracks.
         case playlist(Playlist)
         case removePlaylist(String)
+        /// Tracks whose place in Recently modified changed, and the album dates of the whole order.
+        case modifiedOrder([String: Int], removed: [String], mark: String)
         /// Covers kept on the phone, by their medium path.
         case pinned([String])
         /// Sign out: albums, artists and album details go. (The pinned covers stay on the phone, and so does the list.)
@@ -77,6 +79,9 @@ final class LibraryStore: Sendable {
         var mixes: [Track]?
         /// The saved tracklists, by their mix's track.
         var tracklists: [String: Mix] = [:]
+        /// `ModifiedOrder`'s places and mark.
+        var modifiedPlaces: [String: Int] = [:]
+        var modifiedMark: String?
     }
 
     /// For tests: what the writes did.
@@ -233,6 +238,7 @@ final class LibraryOwner {
         CREATE TABLE IF NOT EXISTS hidden_track (track_id TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS library_mix (track_id TEXT PRIMARY KEY, position INTEGER NOT NULL, track BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS mix_tracklist (track_id TEXT PRIMARY KEY, mix BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS modified_track (track_id TEXT PRIMARY KEY, position INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS library_value (key TEXT PRIMARY KEY, value BLOB NOT NULL);
         INSERT OR IGNORE INTO store_version (store, version) VALUES ('library', 1);
         """
@@ -290,6 +296,8 @@ final class LibraryOwner {
             if try value("mixes_saved", db) != nil {
                 l.mixes = try db.query("SELECT track FROM library_mix ORDER BY position") { s in s.blob(0).flatMap { SavedJSON.decode(Track.self, from: $0) } }.compactMap { $0 }
             }
+            for (id, place) in try db.query("SELECT track_id, position FROM modified_track", row: { ($0.text(0) ?? "", $0.int(1) ?? 0) }) { l.modifiedPlaces[id] = Int(place) }
+            l.modifiedMark = try value("modified_mark", db).map { String(decoding: $0, as: UTF8.self) }
             for (id, blob) in try db.query("SELECT track_id, mix FROM mix_tracklist", row: { ($0.text(0) ?? "", $0.blob(1)) }) {
                 if let blob, let m = SavedJSON.decode(Mix.self, from: blob) { l.tracklists[id] = m } else { log.error("tracklist \(id, privacy: .public) not read") }
             }
@@ -402,8 +410,17 @@ final class LibraryOwner {
         case .pinned(let paths):
             let s = try db.prepare("INSERT OR IGNORE INTO pinned_cover (path) VALUES (?)")
             for p in paths { try s.run([.text(p)]) }
+        case .modifiedOrder(let places, let removed, let mark):
+            let upsert = try db.prepare("INSERT OR REPLACE INTO modified_track (track_id, position) VALUES (?, ?)")
+            for (id, place) in places { try upsert.run([.text(id), .int(Int64(place))]) }
+            let delete = try db.prepare("DELETE FROM modified_track WHERE track_id = ?")
+            for id in removed { try delete.run([.text(id)]) }
+            try setValue("modified_mark", Data(mark.utf8), db)
         case .clearLibrary:
-            try db.exec("DELETE FROM library_album; DELETE FROM library_artist; DELETE FROM album_detail; DELETE FROM library_value WHERE key = 'artists_saved'")
+            try db.exec("""
+                DELETE FROM library_album; DELETE FROM library_artist; DELETE FROM album_detail; DELETE FROM modified_track;
+                DELETE FROM library_value WHERE key IN ('artists_saved', 'modified_mark')
+                """)
         case .hidden(let ids):
             let stored = try hidden(db)
             for id in ids.subtracting(stored) { try db.run("INSERT INTO hidden_track (track_id) VALUES (?)", .text(id)) }

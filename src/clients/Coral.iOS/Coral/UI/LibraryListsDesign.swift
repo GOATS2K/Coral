@@ -6,7 +6,7 @@ import SwiftUI
 /// views on models with design data, each with its own settings store, so a preview or shot leaves the app's alone.
 enum LibraryListsDesign {
     enum Case: String, CaseIterable {
-        case tracksTitle = "tracks-title", tracksArtist = "tracks-artist", tracksFind = "tracks-find", tracksNone = "tracks-find-none",
+        case tracksTitle = "tracks-title", tracksArtist = "tracks-artist", tracksModified = "tracks-modified", tracksFind = "tracks-find", tracksNone = "tracks-find-none",
              albumsTitle = "albums-title", albumsPlayed = "albums-played", homeFavourites = "home-favourites", playlist = "playlist-page"
     }
 
@@ -39,7 +39,8 @@ enum LibraryListsDesign {
     static var albums: [Album] {
         albumRows.enumerated().map { i, a in
             Album(id: "design-album-\(a.0)", name: a.0, artists: [.init(id: "design-artist-\(a.1)", name: a.1, favorited: false)],
-                  releaseYear: a.2, createdAt: Date(timeIntervalSince1970: 1_797_000_000 - Double(i) * 86_400), favorited: false)
+                  releaseYear: a.2, createdAt: Date(timeIntervalSince1970: 1_797_000_000 - Double(i) * 86_400),
+                  modifiedAt: Date(timeIntervalSince1970: 1_797_000_000 - Double((i * 5) % 8) * 86_400), favorited: false)
         }
     }
 
@@ -72,13 +73,14 @@ enum LibraryListsDesign {
         app.listening.design(history)
         app.catalog.design(albums: albums)
         app.library.design(tracks: tracks)
+        app.modifiedOrder.design(places: Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($1.id, ($0 * 7) % tracks.count) }))
         app.playlists.design(playlist)
         return app
     }
 
     static func store(_ c: Case) -> UserDefaults {
         let s = UserDefaults(suiteName: "app.coral.ios.design.\(c.rawValue)")!
-        s.set(c == .tracksArtist ? "artist" : "title", forKey: "tracksSort")
+        s.set(c == .tracksArtist ? "artist" : c == .tracksModified ? TrackQuery.modified : "title", forKey: "tracksSort")
         s.set(c == .albumsPlayed ? AlbumSort.played.rawValue : AlbumSort.title.rawValue, forKey: "albumsSort")
         s.set("list", forKey: "libraryLayout")
         s.set(false, forKey: "albumsDownloadedOnly")
@@ -99,7 +101,7 @@ enum LibraryListsDesign {
         var body: some View {
             Group {
                 switch c {
-                case .tracksTitle, .tracksArtist: NavigationStack { TracksView() }
+                case .tracksTitle, .tracksArtist, .tracksModified: NavigationStack { TracksView() }
                 case .tracksFind: NavigationStack { TracksView(query: "burial") }
                 case .tracksNone: NavigationStack { TracksView(query: "zzqx") }
                 case .albumsTitle, .albumsPlayed: NavigationStack { AlbumsLibraryPage() }.environment(\.tabSection, .library)
@@ -118,6 +120,7 @@ enum LibraryListsDesign {
 
 #Preview("Tracks by title") { LibraryListsDesign.Board(c: .tracksTitle) }
 #Preview("Tracks by artist") { LibraryListsDesign.Board(c: .tracksArtist) }
+#Preview("Tracks by recently modified") { LibraryListsDesign.Board(c: .tracksModified) }
 #Preview("Tracks, search") { LibraryListsDesign.Board(c: .tracksFind) }
 #Preview("Tracks, no match") { LibraryListsDesign.Board(c: .tracksNone) }
 #Preview("Albums by title") { LibraryListsDesign.Board(c: .albumsTitle) }

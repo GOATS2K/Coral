@@ -40,7 +40,8 @@ server's order for them:
 - It asks only when there are downloads, and only when an album date changed or a downloaded track has no place yet. It
   runs in the background after the library or a download's track list loads, one call at a time.
 - It saves the album dates' mark (count and sum) with the places, so a failed call is made again at the next load.
-- A track without a place comes last, by title. Sign out deletes the places.
+- A track the server no longer has gets the last place, so the phone doesn't ask for it at each load. Tracks without a
+  place come last, by title. Sign out deletes the places.
 
 **Letter headings.** With Recently modified, Tracks is one group with no heading.
 
@@ -78,6 +79,7 @@ In `src/clients/Coral.iOS/Coral`:
 - `App/AppModel.swift`, `Player/Downloads+Jobs.swift`: when `ModifiedOrder` runs, and sign out
 - `UI/LibraryTabs.swift`, `UI/Collections/TracksView.swift`: the options and the heading
 - `UI/LibraryListsDesign.swift`, `CoralTests/Shots/ShotCases.swift`: a shot of Tracks by Recently modified
+- `openapi/openapi-generator-config.yaml`: adds `TrackIds` to the generated calls
 - `API/Generated`: from `scripts/generate-client.sh`. `modifiedAt` is optional in the spec, so saved albums and older
   servers still read.
 - `docs/design/ios/README.md`: the sort menus and the letter headings
@@ -86,9 +88,10 @@ In `src/clients/Coral.iOS/Coral`:
 
 New, one for each thing a user would notice:
 - `AlbumOrderTests`: newest first, equal dates by title, with Downloaded only.
+- `AlbumOrderTests`: a server without the dates: no option, and a saved choice shows the default sort.
 - `TrackListTests`: downloaded tracks in the server's order with no letter headings, a track without a place last.
-- `LibraryTracksTests`: the order the server gave is there offline after a new start.
-- `LibraryTracksTests`: with an older server and a saved choice, Tracks opens by Title with no error.
+- `LibraryTracksTests`: the list loads again when a date changed, and the order the server gave is there offline after a
+  new start.
 
 Existing tests to run, in parts: `AlbumOrderTests` (its loop over all sorts compares with old code, so it leaves out
 the new one), `TrackListTests`, `LibraryTracksTests`, `TrackShuffleTests`, `LibraryStoreTests`, `OfflineFirstTests`,

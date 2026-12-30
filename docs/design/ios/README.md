@@ -273,9 +273,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Album menu**: Add to queue, Download (Stop download while it downloads, Remove download when it is on the phone),
   then "Go to <artist name>". A compilation has no Go to.
 - **Playlist menu**: Edit, Add to queue, Delete playlist.
-- **Sort menus** (Artists, Albums, Playlists): a 250pt glass menu under the button (as wide as the page at the accessibility sizes), rows of at least 44pt with a check on the
+- **Sort menus** (Artists, Albums, Tracks, Playlists): a 250pt glass menu under the button (as wide as the page at the accessibility sizes), rows of at least 44pt with a check on the
   current one, over the page dimmed by rgba(4,6,9,.25) (a faint ink scrim on light). Albums: Recently added (default),
-  Title, Artist, Year, Recently played. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
+  Recently modified, Title, Artist, Year, Recently played. Tracks: Title (default), Artist, Recently modified. Playlists: Recently changed (default), Recently added, Name. "Downloaded only"
   is a checkbox in its own section above the sort options. While it is on, the sort button is a filled accent
   circle.
 
@@ -425,7 +425,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   the content. Tracks has "Find in tracks", a count, and Play / Shuffle.
 - **Tracks**: the server sorts and finds, and the page loads 200 rows at a time (the Loading ring under the last row
   while more come). Letter headers: "#" first for numbers and symbols, A to Z, then a second "#" for names in other
-  scripts. An empty library says only "No tracks" in the count's place, with no Play or Shuffle. A search with no
+  scripts. Sorted by Recently modified it has no headers. An empty library says only "No tracks" in the count's place, with no Play or Shuffle. A search with no
   match says "0 tracks".
   - Shuffle with no text plays up to 500 random tracks, in another order each time. Tracks over 20 minutes and hidden
     tracks stay out. With text it plays exactly the matches, up to 500, long and hidden ones included.

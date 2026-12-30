@@ -28,7 +28,7 @@ final class AlbumOrderTests: XCTestCase {
     static func old(_ all: [Album], sort: AlbumSort, played: [String: Double]) -> [Album] {
         let byName = { (a: Album, b: Album) in a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
         switch sort {
-        case .added: return all
+        case .added, .modified: return all
         case .title: return all.sorted(by: byName)
         case .artist:
             return all.sorted { a, b in
@@ -44,12 +44,15 @@ final class AlbumOrderTests: XCTestCase {
         }
     }
 
+    /// The sorts the old code had.
+    private static let sorts = AlbumSort.allCases.filter { $0 != .modified }
+
     private let played: [String: Double] = ["3": 100, "6": 300, "9": 100, "2": 200]
 
     func testSortsMatchTheOldCode() {
         let order = AlbumOrder()
         order.update(albums: Self.albums, played: played)
-        for sort in AlbumSort.allCases {
+        for sort in Self.sorts {
             XCTAssertEqual(order.albums(sort).map(\.id), Self.old(Self.albums, sort: sort, played: played).map(\.id), "\(sort)")
         }
     }
@@ -58,11 +61,39 @@ final class AlbumOrderTests: XCTestCase {
         let order = AlbumOrder()
         order.update(albums: Self.albums, played: played)
         let kept: Set<String> = ["2", "3", "7", "10"]
-        for sort in AlbumSort.allCases {
+        for sort in Self.sorts {
             let old = Self.old(Self.albums.filter { kept.contains($0.id) }, sort: sort, played: played)
             XCTAssertEqual(order.albums(sort, downloaded: kept).map(\.id), old.map(\.id), "\(sort)")
         }
         XCTAssertTrue(order.albums(.title, downloaded: []).isEmpty)
+    }
+
+    /// Newest first, to the second as the web app; equal dates by title, "2" before "10"; no date: the added date.
+    func testRecentlyModified() {
+        func album(_ id: String, _ name: String, _ at: Double?) -> Album {
+            var a = Self.album(id, name, "Burial", year: 2007)
+            a.createdAt = Date(timeIntervalSince1970: 250)
+            a.modifiedAt = at.map { Date(timeIntervalSince1970: $0) }
+            return a
+        }
+        let order = AlbumOrder()
+        order.update(albums: [album("old", "A", 100), album("ten", "Vol 10", 300.1), album("none", "B", nil), album("two", "vol 2", 300)], played: [:])
+        XCTAssertEqual(order.albums(.modified).map(\.id), ["two", "ten", "none", "old"])
+        XCTAssertEqual(order.albums(.modified, downloaded: ["old", "ten"]).map(\.id), ["ten", "old"])
+    }
+
+    /// A server from before Recently modified refuses it: a saved choice shows the default, and the menu leaves it out.
+    func testAnOlderServerHasNoRecentlyModified() {
+        let order = AlbumOrder()
+        order.update(albums: Self.albums, played: [:])
+        XCTAssertFalse(order.sorts.contains(.modified))
+        XCTAssertEqual(order.usable(.modified), .added)
+        XCTAssertEqual(order.usable(tracks: TrackQuery.modified), "title")
+        var dated = Self.albums
+        dated[0].modifiedAt = .now
+        order.update(albums: dated, played: [:])
+        XCTAssertEqual(order.sorts, AlbumSort.allCases)
+        XCTAssertEqual(order.usable(tracks: TrackQuery.modified), TrackQuery.modified)
     }
 
     func testSameInputsBuildOnce() {

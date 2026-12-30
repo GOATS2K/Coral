@@ -17,13 +17,16 @@ struct TracksView: View {
         // The lists are made in LibraryTracks: body only reads. The rows of the last sort or text stay until the next
         // ones are here.
         let library = app.library
-        let asked = TrackQuery(sort: sort, find: query)
+        let order = app.catalog.albumOrder
+        let shown = order.usable(tracks: sort)
+        let asked = TrackQuery(sort: shown, find: query)
         CollectionPage(route: .tracks, title: "Tracks", trailing: {
             Button { sorting = true } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Sort tracks")
-            .sortMenu("Sort by", isPresented: $sorting, selection: $sort, options: [("title", "Title"), ("artist", "Artist")])
+            .sortMenu("Sort by", isPresented: $sorting, selection: Binding { shown } set: { sort = $0 },
+                      options: [("title", "Title"), ("artist", "Artist")] + (order.datesMark == nil ? [] : [(TrackQuery.modified, "Recently modified")]))
         }) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(accent.secondary)
@@ -52,8 +55,12 @@ struct TracksView: View {
                 }
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                     ForEach(list.groups) { g in
-                        Text(g.letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
-                            .frame(minHeight: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+                        if let letter = g.letter {
+                            Text(letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
+                                .frame(minHeight: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+                        } else {
+                            Color.clear.frame(height: 12).accessibilityHidden(true)
+                        }
                         // Keyed by track: keyed by place in the list, a search showed the old list's rows in places.
                         ForEach(list.rows(g)) { r in
                             LibraryTrackRow(track: r.track, marked: local) {

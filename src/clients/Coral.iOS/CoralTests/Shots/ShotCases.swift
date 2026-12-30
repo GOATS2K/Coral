@@ -75,6 +75,7 @@ enum ShotCases {
         Case("artists-nothing-downloaded") { ArtistsDesign.Board(c: .nothingDownloaded) },
         Case("tracks-title") { LibraryListsDesign.Board(c: .tracksTitle) },
         Case("tracks-artist") { LibraryListsDesign.Board(c: .tracksArtist) },
+        Case("tracks-modified") { LibraryListsDesign.Board(c: .tracksModified) },
         Case("tracks-find") { LibraryListsDesign.Board(c: .tracksFind) },
         Case("tracks-find-none") { LibraryListsDesign.Board(c: .tracksNone) },
         Case("albums-title") { LibraryListsDesign.Board(c: .albumsTitle) },

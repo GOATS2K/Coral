@@ -30,17 +30,25 @@ public static class CoverStore
         if (!ArtworkImage.DecodesCompletely(picture))
             throw new ArgumentException(NotAPicture);
         Directory.CreateDirectory(Folder);
-        var png = picture.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]);
-        if (!png && !picture.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8]))
-        {
-            var converted = PathOf($"{Guid.NewGuid():N}.jpg");
-            ArtworkImage.SaveAsJpeg(picture, converted);
-            picture = File.ReadAllBytes(converted);
-            File.Delete(converted);
-        }
-        var name = Hash(picture) + (png ? ".png" : ".jpg");
+        picture = AsJpegOrPng(picture);
+        var name = Hash(picture) + (IsPng(picture) ? ".png" : ".jpg");
         File.WriteAllBytes(PathOf(name), picture);
         return name;
+    }
+
+    public static bool IsPng(byte[] picture) => picture.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]);
+
+    /// <summary>JPEG and PNG byte for byte; any other type as a JPEG.</summary>
+    public static byte[] AsJpegOrPng(byte[] picture)
+    {
+        if (IsPng(picture) || picture.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8]))
+            return picture;
+        Directory.CreateDirectory(Folder);
+        var converted = PathOf($"{Guid.NewGuid():N}.jpg");
+        ArtworkImage.SaveAsJpeg(picture, converted);
+        picture = File.ReadAllBytes(converted);
+        File.Delete(converted);
+        return picture;
     }
 
     /// <summary>A save's changes for the file: the cover's row value becomes the picture itself.</summary>

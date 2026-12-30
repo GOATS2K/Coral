@@ -184,7 +184,7 @@ public class TrackDeliveryService : ITrackDeliveryService
 
         var tracks = await _context.Tracks
             .Where(t => trackIds.Contains(t.Id))
-            .Include(t => t.AudioFile)
+            .Include(t => t.AudioFile).ThenInclude(f => f.AudioMetadata)
             .Include(t => t.Album)
             .ToDictionaryAsync(t => t.Id);
         var dtos = await _context.Tracks

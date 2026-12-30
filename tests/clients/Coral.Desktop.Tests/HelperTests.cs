@@ -8,6 +8,7 @@ using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Tests;
 
+[Collection(nameof(Snapshots))]
 public class CoverColorsTests
 {
     private static readonly Color Ink = Color.Parse("#10141A");

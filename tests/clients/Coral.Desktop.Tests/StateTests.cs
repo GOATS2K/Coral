@@ -121,12 +121,31 @@ public class StateTests
     }
 
     [Fact]
-    public void UpNextLineIsTheSameWithAutoplayOnOrOff()
+    public async Task AnEmptyUpNextNamesTheLastTrackThatMoreLikeThisPlaysFrom()
     {
+        const string plain = "The queue is empty.";
+        var page = new QueuePageViewModel(_shell);
+        await page.EnsureLoaded();
+        // What the Queue page shows: the line as it was when the page last said it changed.
+        var shown = page.UpNextEmpty;
+        page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(page.UpNextEmpty)) shown = page.UpNextEmpty; };
+        _player.Play([new QueueItem(Make.Track("First"), null), new QueueItem(Make.Track("Last"), null)], 1);
+
         _player.Autoplay = true;
-        Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
+        Assert.Equal("The queue is empty, playing more like Last.", shown);
+        _player.Repeat = RepeatMode.All; // the queue starts again, More like this doesn't play
+        Assert.Equal(plain, shown);
+        _player.Repeat = RepeatMode.Off;
+        Assert.Equal("The queue is empty, playing more like Last.", shown);
         _player.Autoplay = false;
-        Assert.Equal("Nothing up next.", _shell.NowPlaying.UpNextEmpty);
+        Assert.Equal(plain, shown);
+
+        // Clear while a More like this track plays: the queue has none of the user's tracks, so none is named.
+        _player.Autoplay = true;
+        _player.PlayRecommendation(Make.Track("Similar"), null);
+        Assert.Equal("The queue is empty, playing more like Last.", page.UpNextEmpty);
+        _player.ClearQueue();
+        Assert.Equal(plain, page.UpNextEmpty);
     }
 
     // MARK: Settings

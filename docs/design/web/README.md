@@ -35,7 +35,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 | Region | Spec |
 |---|---|
-| Sidebar | 240px, and 200 to 420 or the 76px rail when its edge is dragged (see Bar widths). Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
+| Sidebar | 240px, and 200 to 420 or the 76px rail when its edge is dragged (see Bar widths). Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Mixes / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
 | Top bar | 64px over the content: back/forward circles 36px, and page actions (sort, New playlist) on the right. Transparent at rest. Frosted with a hairline once content scrolls under it. |
 | Player bar | 88px, full window width, frosted glass with a top hairline. Left (300px): art, title, artist, ···. Centre (520px): controls and the seek bar. Right (300px): Play on, Up next, volume, expand. |
 | Up next panel | 360px on the right, and 300 to 560 when its edge is dragged. Opened by the Up next toggle. Content reflows to 4 cards per row at 360. |
@@ -46,7 +46,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Breakpoints
 
 - **Desktop (≥1024):** the layout above. The sidebar has an edge to drag, and from 1100 Up next has one too.
-- **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and on web the player bar drops volume. The Search page shows its own search field.
+- **Tablet (768–1023):** A 76px icon rail with the same items replaces the sidebar, and the player bar drops volume: it moves to the Play on menu. The Search page shows its own search field.
 - **Narrow (<768):** the iOS layout: a floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
 
 ### Page frame
@@ -67,7 +67,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - The web keeps the widths per browser, the desktop in its preferences. A broken value gives the normal width, and one outside the limits the nearest allowed.
 - **The content keeps at least 420.** When both bars don't fit, Up next gives way first, down to 300, then the sidebar. In a window of 1100 with both at their widest: sidebar 380, content 420, Up next 300. The chosen widths stay saved and come back when there is room. A drag stops at the room there is and saves only the bar that is dragged. While the sidebar is dragged, Up next holds the width it shows, and takes its chosen width again when the mouse is let go. Only a sidebar pulled out of the rail can make it give way.
 - From 1024 to 1099 Up next is 360 with no edge. Under 1024 there are no edges, and the tablet and narrow layouts are as described below.
-- **With the rail in a wide window:** the Search page shows its own field and Playlists shows its Tracks tile, as at tablet width. The player bar and the page headers keep their wide form.
+- **With the rail in a wide window:** the Search page shows its own field, as at tablet width. The player bar and the page headers keep their wide form.
 - **While dragging** only the widths change, once per frame. The web leaves out blur, hover buttons and cards outside the window. The desktop has tiles only for the cards near the window.
 
 ### Content
@@ -84,8 +84,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - The brand row, the search field and the account row keep their height in a low window. The list of playlists gives way.
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
-- **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
-- **Mixes row:** under Artists, with the waveform glyph. It opens the Mixes page. Without the sidebar, the Playlists page has a Mixes tile beside its Tracks tile.
+- **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The narrow tab bar has no Tracks item.
+- **Mixes row:** under Artists, with the waveform glyph. It opens the Mixes page. The narrow tab bar has no Mixes item, so on phones the Playlists page has a Mixes tile beside its Tracks tile.
 - Active nav row: the Tile fill (`.08` dark, `rgba(17,24,33,.07)` light) with brand text (`#FF8A7F` dark, `#7C403C` light). Hover is the Row hover fill.
 - **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists. A lit pinned row has the Tile fill, and its name keeps the text colour.
 - While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph).
@@ -100,8 +100,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Top bar
 
-- 64 tall. Back and forward are 36px circles in the pill fill with 18px chevrons. Forward shows its chevron in the secondary colour when there is nothing to go forward to.
-- Page actions sit at the right, gap 8: icon buttons are 36px with the glyph in the text colour. "New playlist" is a 36px glass pill, 13px label, with a + glyph.
+- 64 tall. Back and forward are 36px circles in the pill fill with 18px chevrons. Forward is dimmed when there is nothing to go forward to. A browser that can't tell never dims it.
+- Page actions sit at the right, gap 8: icon buttons are 36px circles in the pill fill with the glyph in the text colour (phones: no circle). "New playlist" is a 36px glass pill, padding 0 16 0 12, 13px label, with a + glyph.
 - When content scrolls under it, it takes the Glass fill and blur and a 1px hairline at its bottom.
 
 ### Spacing
@@ -120,8 +120,12 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Tablet (834 wide)
 
-- The rail is 76 wide: padding 16 8, gap 4, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
-- Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom, in the colours of the sidebar's. On the web it is a link to Settings; the desktop's opens a menu (see "Tablet window").
+- The rail is 76 wide (88 in the desktop app on macOS, see "Tablet window"): padding 16 8, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
+- **Rail items:** everything in the sidebar, in its order, with its icons and the same item lit. Search, Home, Artists, Mixes, Albums, Tracks, Playlists, and Downloads where the sidebar has it: 60×48, r12, gap 2, the icon over a 10/600 label with 2 between. The active item uses the active nav colours. Desktop: while anything downloads, the 16px ring sits at the top right of Downloads.
+- **Rail playlists:** a hairline (margin 8 12), then Favourites, Recently played and the playlists: the sidebar's 32px pictures in 60×44, r12, gap 2. A lit one has the Tile fill. They scroll. The items above them stay.
+- **Names:** an item with no label shows its name in a tooltip, 8 right of the rail, after 500 ms. On the web also with keyboard focus.
+- **Low rail** (the window's height less the player bar): under 660 the items are 40 tall with no labels. Under 560 the items and the playlists scroll as one. The logo and the initial circle stay.
+- **Initial circle:** 28px at the bottom of the rail, in the colours of the sidebar's, in a 60×44 item, 8 above. It opens Settings, and its item has the Tile fill while Settings or one of its pages is open.
 - Content: padding 0 32, as on desktop. The top bar has padding 0 32 0 24.
 - Album header: 180px cover, gap 24, title 34/41, buttons level with the cover's bottom edge, 32 below the header.
 - Player bar: left group 240, centre 360, right group 240 with Up next and expand only, so Play stays in the window's centre.
@@ -201,11 +205,11 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - **Hue** comes from the cover: pick by area × colourfulness, ignoring near-black and near-white. With no colourful area, fall back to coral (hue 5). A release without a cover uses coral too, the same as when nothing is playing.
 - **Light accent L** starts at 36% and drops in 0.5% steps until it reaches 4.5:1 against the light Wash top `hsl(h 32% 84%)`. That leaves 36% for reds, blues and purples, and goes down to about 30% for yellows and greens (hues roughly 30–195). White on the fill then passes for every hue too.
 - **Playing row text, light:** the playing track's title and bars start at hsl(h 35% 36%) and drop in 0.25% lightness steps until relative luminance is at most 0.11. Yellow, green and cyan covers then clear 5:1 on the light surfaces. Reds and blues stay as they are.
-- Accent pills (Play here, Save) always take the cover accent. They never use a fixed coral.
+- Accent pills (Save) always take the cover accent. They never use a fixed coral.
 
 ### Washes
 
-- **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground. On the designs the stops are `hsl(h 40% 35%)`, `hsl(h−2 36% 30%)`, `hsl(h−6 30% 19%)`, then the ground. The hue drifts 2 and 6 degrees down the wash.
+- **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground.
 - **Artist page wash:** the newest release's colour, with no blurred cover behind it. Dark is an even gradient: the top colour at 0, mixed into the ground at 78% (22% down), 48% (46%), 20% (72%), then the ground. Light keeps the light wash.
 - **Wash heights:** Home 520px, album and playlist 640px, artist 600px (at least 62% of the window on the web), Queue 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
@@ -214,9 +218,10 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Cover glow
 
 - Album, playlist and Queue headers (desktop: album only, see "Not on desktop yet"): the cover image, 1200 wide and 480 tall (450 on Queue), from 160px down (150 on Queue), turned 180°, `blur(60px) saturate(1.8)`, blend mode overlay, opacity .5 in both themes.
-- **Mask:** turned 180° with the image. The mask rules apply wherever the glow is drawn.
+- The image reaches 180px past the glow on every side, so the blur has no see-through edge.
+- **Mask:** the mask rules apply wherever the glow is drawn.
   - Light: 0 at the glow's top, full by 60% of the header's height, and 0 at the header bottom (the Play / Shuffle row). The track list and everything below it sit on the plain light wash.
-  - Dark: black to transparent from 30% down, with the last ~20% of the glow box faded to 0 so there's no step. Desktop: it fades in over the top 25%, holds to 30%, then fades to 0 at the bottom.
+  - Dark: it fades in over the top 25%, holds to 30%, then fades to 0 at the bottom.
   - No visible one-row step bigger than 2 levels.
 - Desktop blur matches the web's blur(60px). Avalonia's σ = 0.289·r + 0.5, so set the radius to match.
 
@@ -226,7 +231,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 ### Secondary text on washes
 
-- Album, playlist and artist pages, Home's wash, the Up next and Now playing panels, and the sign-in and setup screens (whose wash uses Coral's own hue) take the cover's hue for secondary text.
+- Album, playlist and artist pages, Home's wash, the Up next and Now playing panels, and the sign-in and setup screens (whose wash uses Coral's own hue) take the cover's hue for secondary text. Pages without a wash keep the grey.
+- The hue comes from every third pixel of the medium cover, on web and desktop: another size, or a copy scaled by the app, can give another colour.
 - Dark: hsl(h 22% L), with L the lowest value at which it measures ≥4.6:1 on the wash's top band (lum .075, where the header's details line sits).
 - Light: hsl(h 25% L), with L the highest value at which it measures ≥4.6:1 on the wash top hsl(h 32% 84%).
 - Check it on the pixels. The lowest measured on the approved designs is 4.9:1.
@@ -273,11 +279,11 @@ glyph = #10141A or #FFFFFF, whichever contrast is higher
 
 ### Cards
 
-- The grid is auto-fill with a 150px minimum, gap 24 both ways. At 1440 that gives 6 columns of 169px.
+- The grid is auto-fill with a 150px minimum, cards 24 apart and rows 32 apart. At 1440 that gives 6 columns of 169px.
 - With the Up next panel open (840 content) the grid has 4 columns of 176px.
 - Tablet (758 content) shows 4 columns of 165px.
 - Art is square, r8, with the art inner edge as a .5px inset outline.
-- Title 15/20 600, 12 below the art, one line with "…". Subtitle 13/18, one line, secondary (the wash secondary on washed pages).
+- Title 15/20 600, 12 below the art, one line with "…". Subtitle 13/18, one line, secondary (the wash secondary on washed pages). Several artists read "A & B" and "A, B & C", in every line that names them.
 - **Album cards:** the subtitle reads "Artist · Year" (for example "Satl · 2024"). With no year, the artist only. On a long line the artist truncates and the year stays whole.
 - **Playlist cards** use a 2×2 mosaic with square quarters and the subtitle "N tracks".
 - **Section header row:** h2 and the "See all" (or "See discography") link on a shared baseline, 16 above the cards.
@@ -300,7 +306,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - A row aligned to the bottom, gap 32, margin 8 0 32 (Artist: 40 below).
 - Cover 232px, r8, the art inner edge, the level 1 shadow.
 - **Text column:** a column the cover's height. The title (48/56, 700, −.025em), the artist (17/24, 600, text colour) and the details line (13/18, wash secondary, tabular, gap 4) sit at the top of the column. The title's cap height lines up with the cover's top edge (margin-top −6 px; −8 on desktop, where the line box sits lower). Titles wrap to at most two lines, then end in "…".
-- **Buttons** sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Button row gap 12. Pills are 40 tall, padding 0 24 0 16, gap 8, full radius, 15/600, 18px glyph.
+- **Buttons** sit at the bottom, level with the cover's bottom edge (justify-content: space-between). Button row gap 12. Pills are 40 tall, padding 0 20 0 16, gap 8, full radius, 15/600, 18px glyph.
   - Play / Pause: the Accent fill with on-accent text and the accent glow. The album or playlist page the queue was started from shows Pause on it while playing.
   - Shuffle and Clear: the Pill fill with the glass pill edge. Clear has padding 0 24 and no glyph.
   - ♡ and ··· circles: 40px, the Pill fill with the glass pill edge.
@@ -339,7 +345,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Favourites and Recently played go to .4 during a drag. Letting go on one shows the toast "Tracks can only go to playlists."
   - Offline the playlists go to .4 too and take nothing. Over any of these rows the toast says why: "You’re offline" / "You can change playlists when you’re back online." on desktop, "Can’t reach the server." on the web.
   - A long list scrolls within 40px of its top and bottom.
-  - With the rail, dragging over its Playlists item opens the playlists beside it until the drag ends: 232 wide, padding 8, r12, 8 from the rail, the first row level with the item, the sidebar's pinned rows. The item takes the Row hover fill.
+  - The rail's playlists take them too, with the same ring (r12). The name shows at once, 8 right of the rail and level with the picture's top, clear of the chip.
   - Desktop: rows that change places (playlist rows, Up next and More like this in Now playing) do so in their list. The drag starts once the pointer is over the sidebar or the rail, or outside the window. Other rows start it after 8px. The Queue's handles only change places.
   - These never go to a playlist: a greyed row whose track is gone, a tune the library doesn't have, rows in dialogs.
   - **Into other apps** (desktop, where "Show in Explorer" is offered): the same drag gives the other app the music files, as a copy. The system shows its own drag pointer there. No file left: the toast "Can’t find this file." ("Can’t find these files.") once the pointer leaves the window. A playlist still takes the track.
@@ -403,7 +409,7 @@ A right column on mouse layouts, 360px until its edge is dragged (see Bar widths
   - 10 rows, then the "Show more" link (+10, up to 90). It is the playlist page's Show more.
   - Autoplay (∞) is on by default. On: the accent fill with the on-accent glyph. Off: the pill fill with the text-colour glyph (≥3:1). It is never white on a pale fill. A track with no analysis keeps the toggle enabled and shows the setting as it is.
 - **Empty lines** (15/20 secondary, padding 4 12, at the rows' left edge):
-  - Nothing queued after the current track: "Nothing up next. More like this plays after this track." With autoplay off: "Nothing up next."
+  - Nothing queued after the current track: "The queue is empty." With autoplay on and repeat off: "The queue is empty, playing more like {title}.", with the title of the last track in the queue. When the queue has no track, no title. A long title wraps. Now playing and the Queue page show the same line.
   - No analysis for the track: "Similar tracks appear here after Coral analyses this track."
 - Contrast, measured on rendered pixels: track titles are 8.2:1 dark and 12:1 light.
 
@@ -420,21 +426,22 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 - **Keyboard:** arrow keys move, Enter picks, → and ← open and close a submenu, and Esc closes and returns focus to whatever opened the menu.
 - **Avalonia:** the same menu, drawn by the app as a styled ContextMenu, so it looks the same on macOS, Windows and Linux.
 - **Track menu** (272px wide so its longest label fits; its right edge stays on the button's):
-  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Add to favourites / Remove from favourites, a separator, then Go to album and Go to artist.
+  - Play next, Add to queue, Start radio (radio glyph), Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites / Remove from favourites (the heart is filled on a favourite), a separator, then Go to album and Go to artist.
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
-  - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
+  - Then a group of its own with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
   - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. It follows Track details in that item's group, on track and Queue rows. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
 - **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to album, Go to artist, a separator, then Remove from queue (destructive, no confirmation). Play next moves the item. On desktop the recommend group sits before Remove from queue.
-- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
+- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
   - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites. For admins, a separator and "Merge with…" (merge glyph) come last.
-- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
+- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), Convert › (desktop), a separator, then Delete playlist (destructive).
+- **Convert ›** (desktop, two arrows): the presets, last used first, a separator, then "More…". Also in the menu of several picked tracks. See "Convert".
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
 
 ### Sort menus
@@ -450,18 +457,17 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 
 - **Toast:** a 48px glass pill. Web: centred on the window, above the player bar's Play. Desktop: the same, centred on the window over Play, also while the Up next panel is open. Its bottom is 108 from the window bottom (20 above the player bar). Use `role="status"`.
   - The cover at 30px (r4), the text 15/600 on one line, and an action in accent text.
-  - Padding 0 4 0 8 with Undo, 0 16 0 8 without. Gap 12. Radius 12.
-  - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
-  - Undo: a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
+  - Padding: 8 left of a cover, 16 left of a glyph or text. 4 right of a button, 16 without one. Gap 12. Radius 12.
+  - Surface: dark, the floating glass (`rgba(28,33,40,.42)`); light, the menu surface (`rgba(246,248,250,.92)`), so the button's accent text keeps 4.5:1 over any cover. Both blur 14 saturate 1.8, with the floating glass's edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
+  - The button (Undo, "Play here", "Show log" and every other one): a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
   - Desktop: the menu surface replaces the floating glass (see "Colour"). A desktop toast can wrap to two lines, so it keeps 8 above and below the content.
   - Web: a toast with an action (Undo) lasts 8 seconds. One without lasts 4. Desktop: 4 seconds with an action or a second line, 2.5 without. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
   - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
-  - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
+  - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 4 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's surface. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
-  - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
-  - Desktop: a toast with a glyph and a pill can have one line ("Something went wrong."). It is 48px high with the banner's sides: padding 8 8 8 16.
+  - The button is the toast's text button.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
 
 ### Dialogs
@@ -474,7 +480,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
-- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens a 720 wide dialog (at most the window less 32) titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
+- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens a 720 wide dialog (at most the window less 32) titled "Track details", in the middle of the window, at most the window less 64 tall (less 32 on a phone). A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
   - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
@@ -651,7 +657,8 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
 - **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
-- **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
+- **One row each:** a row shows as many cards as fit and hides the rest, up to 12. So does Sonically similar.
+- **Not played yet** (desktop): up to 12 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
 - **Scan card:** while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
   - "Waiting to scan" while the scan is queued or waits for the GPU answer, "Scanning" and then "Scanning · 12,400 files found" while the files are listed, then "Scanning · 3,240 of 8,300 tracks" and the ring fills. Until the files are counted the app's 22px spinner (the loading state's) turns in the ring's place. The numbers of several folders are added up.
   - On the web it stays above the rows until all tracks are in, also when the first albums show. An admin's Home also reads the folders, so a second folder held for the GPU answer shows "Waiting to scan". On a phone the line stays beside the ring.
@@ -778,7 +785,7 @@ The Discography page is gone: its old address opens the artist page.
 
 ### Playlists
 
-- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile, and a Mixes tile after it.
+- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. The sidebar and the rail have Tracks and Mixes, so the third column stays empty there. Narrow widths have a Tracks tile, and a Mixes tile after it.
 - Tile: 80 tall, padding 0 16, gap 16, r12, the Pill fill with the glass pill edge. A 48px icon tile (r8), the name 17/22 600, a 13px secondary line, and a chevron in the secondary colour at the right.
   - Favourites: a `#FF6B5E` tile with a white heart. Line: "86 tracks · 14 albums · 9 artists".
   - Recently played: a Tile-fill tile, no second line.
@@ -807,7 +814,7 @@ The Discography page is gone: its old address opens the artist page.
 
 - The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
 - The field is 36 tall, padding 0 12, r8, the Field fill, an 18px glyph and a 15px placeholder.
-- Reached from the sidebar's Tracks row (Playlists' Tracks tile at tablet and narrow widths).
+- Reached from the sidebar's Tracks row (Playlists' Tracks tile at narrow widths).
 - **Shuffle** with an empty field plays up to 500 random tracks from the library, in another order each time. Tracks over 20 minutes and hidden tracks are left out. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays exactly the tracks shown (up to 500), long and hidden ones included.
 - A click on a row plays from that row and the next 500 tracks of the list, in the same sort and Find. Previous goes back up to 100 rows. With the shuffle button on, the row plays first and the rest in random order. Play starts at the first row.
 - When Play or Shuffle fails, a toast says "Can’t play. Try again." or "Can’t shuffle. Try again."
@@ -861,6 +868,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
 - **Now playing:** after App. A card with one row and no icon, in the iOS app's words: "Time" with a value and ⌄ (a menu: "Remaining" with "-3:36", "Total" with "5:08"; Remaining by default) and the footer "The time at the end of the seek bar." A click on that time in the player switches it too. Kept in this browser (desktop: on this computer). Titles need no choice here: they wrap onto two lines.
 - **Key and BPM:** after Now playing, before Last.fm. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser (desktop: on this computer, with the other display settings). The notation also orders the key in Track details.
+  - From 768 wide a switch is 40×24 with a 20px white knob, on web and desktop. On phones it has the size of iOS, 51×31.
   - Desktop: each switch is a whole 52px row (the row hover on hover) with a 40×24 switch at its right end: r12, the Slider track fill off and the brand coral on, a 20px white knob. Keyboard focus shows a 2px ring, 2 out. Space toggles it.
 - **Last.fm:** after Key and BPM, before About. Header "Last.fm". One card in the GPU card's layout (padding 16): the title 17/600 with a 32px small pill at the right, then one 15px secondary line 8 below. Hidden when the server has no Last.fm key.
   - "Not connected", "Coral can send the tracks you play to Last.fm.", "Connect". Connect opens Last.fm's page in a new tab (desktop: in the browser).
@@ -959,9 +967,9 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Rows: 44px, padding 0 12, r8, gap 12. A 22px kind glyph (browser, computer, phone, tablet) in the secondary colour, and the name 15/20 in the text colour.
   - Order: this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Web and desktop have no platform output picker, so nothing follows.
   - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour.
-  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it: its player bar has the slider at every width. If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
+  - Volume row: only where the player bar has no volume slider (below 1024), so there is always one slider. The desktop app on "Use this computer" has no Play on, so its player bar keeps the slider at every width. If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
   - Offline devices and remote-only devices (`canPlay` false) are not listed. There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
-  - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024 on web) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
+  - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
   - Connecting: clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
   - A failed transfer closes the menu before its banner shows.
 - **Narrow (<768, web):** Play on opens as a bottom sheet, as on iOS. It has the same rows, the volume row under the active device, and a grabber, and it scrolls inside the sheet up to 70% of the height.
@@ -972,7 +980,13 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Track lists, the Up next panel and the Queue show the remote state as usual.
   - The music keeps playing where it was. The old device stops only once the new one has started.
 - **Banners** (with the kind glyph):
-  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a 32px accent "Play here" pill. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+  - **Playing device went offline** (after the 20 s grace): "<device> went offline" / "Continue here from where it stopped.", with a "Play here" button. It stays until Play here, until anything plays, until the device comes back, or until Esc dismisses it. Clicking its body does nothing. The player bar shows paused, and its Play also resumes here.
+  - **Server gone while another device plays (desktop):** "Can’t reach your Coral server", with the cloud-slash glyph, title only. The player bar shows paused, and nothing starts here by itself. When the server is back:
+    - The device still plays: it is shown and controlled as before.
+    - It doesn't: it carries on from where it stopped, with no banner. That takes 5 s, in case it is still playing.
+    - It couldn't, the server was gone for more than 10 minutes, or the server never restarted (only this computer lost it, and the music there ended since): "<device> stopped playing", title only, with a "Resume playback" button that plays there. It stays like the one above.
+    - It isn't back: the "went offline" banner above. If it comes back later, it carries on.
+    - Once music plays on this computer, the other device is forgotten.
   - **Timeout:** "Couldn’t play on <device>" / "It didn’t respond. Check that Coral is open there."
   - **Any other transfer failure** (other than Timeout, and NeedsUserGesture from a device that isn't a browser): "Couldn’t play on <device>" / "The music stayed on this browser." ("this computer" on desktop). If the music was playing on a third device, the line reads "The music stayed on <that device>." If nothing was playing anywhere (for example a pick from the can't-play banner), the banner is the title only.
   - **NeedsUserGesture** (browsers only; from any other device it uses the line above, or "Couldn’t play this on <device>" for a whole request): "Couldn’t play on <browser name>" / "Click in the Coral tab there, then try again." The same copy shows when a Play, PlayTracks or other command reaches a tab nobody has clicked, and that tab reports a NeedsUserGesture problem. It never falls through to "Nothing here is downloaded".
@@ -992,13 +1006,14 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 
 Admins only. "Edit tags" in the track, album, playlist and pick menus opens one dialog (920 wide on mouse layouts, 1160 for several files, the full width on narrow): the cover, "Edit tags" over the title, the artist and "13 files" under it, then **Fill from filename** and **Tag to filename**. The body scrolls; the buttons stay.
 
-- **Buttons:** "Save to" (Files · Only Coral) at the left, then Cancel and "Save". Save is on only when something would change. "Save to" is remembered per user, Web and Desktop alike; the first time it is Files. A save that takes a moment shows "Saving · 38 of 200" with a bar in its place.
+- **Buttons:** "Save to" (Files · Only Coral) at the left, then Cancel and "Save". Save is on only when something would change. "Save to" is remembered per user, Web and Desktop alike; the first time it is Files. Save closes the editor at once. A save of more than a second then shows "Saving · 38 of 200" with a bar in a toast. When the whole save fails, the editor opens again with everything typed, and says why above the buttons. For a rename the editor stays until it is done, with "Saving · 38 of 200" in the place of "Save to".
 - **Fields:** every field Coral stores has its place, also when empty: Album, Album artist, Year, Genre, Label, Catalogue number, Total tracks, Disc number, Total discs, UPC, Compilation (a check box, half ticked when the files differ) and Comment; for one file also Title, Artist, Track number, Key, BPM and ISRC, for several a table of tracks (#, Title, Artist, Key, BPM, ISRC). Names sit small above dense fields. Fields that differ read "Different values". A changed field gets a light edge, never red. Year shows and saves the whole tag ("2021-05-14").
 - **Track number and total are two plain numbers**, also when the file stores them as "1/12".
 - Next to Artist, small square pills show the guests and remixers Coral reads ("Guest …", "Remixer …"), from the server, so they show what Save gives.
 - **In the track table** Ctrl ↑ and Ctrl ↓ (⌘ on macOS) go to the same column of the next track. A line under the table says so.
 - **Other tags:** every other tag with room for its value, long text in a field of several lines, then "Add tag" (Name, Value). Under it "Data from other apps", closed until clicked: only the names of what other apps keep in the files (Serato's markers). It can't be edited.
 - **Fill from filename** opens over the fields and fills them while the user types. First Find in filename and Replace with (a + adds a row), then the template with curly braces and its Templates menu (Recent, the user's own, then Ready-made), then Case: As is, Title Case, Sentence case, lower, UPPER. Coral picks the template that fits the most names until the user types one. One file shows "Filename" and "Becomes"; for several the track table comes first, each row with its cleaned-up filename, and "No match" when the template doesn't fit. "01" fills in 1. What the user typed stays. "Undo fill" takes the filled values back, "Done" keeps them; Save is the editor's own.
+- **Optional tags in a template:** a `?` after the name. `{track? - }` is "01 - ", or nothing without a track number. A folder with only optional tags is left out when they are empty. Tag to filename, Fill from filename and Convert read the same templates.
 - **Tag to filename** takes the place of the fields: the template, then every file's new name with "Now 01_old.flac" under it. "Back" and "Rename 13 files" replace the editor's buttons, and "Save to" goes. The open one of the two buttons has an accent edge.
   - A file that keeps its name says why under it, in the error colour: "Title is empty", "Another file is named …", "Windows cannot use the name …", "The new name is too long", "Coral cannot reach the new folder". "Same name" when the name does not change. What is wrong with the template shows under it, and then there is no list.
   - **Folders:** a / or \ in the template starts a folder in the music folder. The list then has a heading for each folder (a folder icon 16, 14/20 semibold, 20 above it), with the files that are in it afterwards. A file that stays is under the folder it is in now. Without a folder in the template there are no headings.
@@ -1006,7 +1021,7 @@ Admins only. "Edit tags" in the track, album, playlist and pick menus opens one 
   - "Templates" has "Album folder" here, and the user's recent templates with folders. Fill from filename has neither.
   - With typed values: "Your changes are not saved. New names use the saved tags." They stay in the editor after the rename.
   - The toast is "Renamed 13 files." with Undo. Files that fail open "1 file not renamed" with their reasons.
-  - Desktop: an error of the check or the rename shows above the buttons, as a save's does. With the editor closed or behind a question it is a toast.
+  - An error of the rename shows above the buttons, as a save's does. Desktop: the check's too, and with the editor closed or behind a question it is a toast.
 - **Closing with changes** asks "Discard your changes?": Keep editing or Discard.
 - **The cover:** a click on the cover, on the album page or in the editor, shows it large, up to 760 wide, under the album's title. Everyone can look; admins get "Replace" ("Add cover" when there is none) and "Remove" under it. A click on the cover, a drop anywhere in the window and a paste take a new picture. A picture held over a cover rings it in the accent; in the large view it also darkens and says "Drop it here".
   - Before saving: the new cover (or the no-cover tile), "1000 × 1000 · 276 KB" or "The cover will be removed.", "Undo", then "Save to" (Files · Folder · Only Coral), Cancel and "Save cover". Folder shows only when the album is alone in its folder.
@@ -1034,7 +1049,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - The first time, the window opens at 1440×900, centred. After that it opens with the size, the place and the maximized state it had when it closed. If its top strip is no longer on a screen, it opens in the middle of the main one. It is never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
 - **Zoom:** Ctrl + and Ctrl − (⌘ on macOS) zoom the whole app in steps of 80, 90, 100, 110, 125, 150, 175 and 200 %, and Ctrl 0 goes back to 100 %. Every window, dialog, menu and tooltip follows, and the app remembers it. A toast shows the step ("125 %"). Widths and heights in these rules are the app's own units, so at 150 % a 1200 wide window uses the tablet layout. The layout is never below 768×640: the window's minimum is that times the zoom. Zoom In stops at the largest step the screen's work area holds, with the toast "150 %. That is the most this screen can hold." A smaller screen shows that step and keeps the user's choice for a larger one. macOS has View › Actual Size, Zoom In and Zoom Out.
 - macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
-- **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
+- **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur, the sidebar material) shows behind the sidebar only. It follows the light or dark theme, and looks the same when the window loses focus. Windows say their colours are sRGB, so they match the web app on every screen. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
 - **Windows 11:** `Mica` behind the sidebar, tint `rgba(15,19,24,.80)` / `rgba(227,233,239,.80)`. The sidebar's top padding is 44px.
   - Caption buttons: three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.25, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Hover fills the button with `rgba(255,255,255,.10)` dark or `rgba(17,24,33,.08)` light, and the glyph turns the text colour. Close on hover is `#C42B1C` with a white glyph. Pressed looks the same as hover.
@@ -1079,11 +1094,11 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 ### Tablet window
 
 From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above, with the rail also when the sidebar is pulled in. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
-- **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS (the traffic lights end at x 72, inside the 76 rail), 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
-- **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
-- **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.
+- **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS, 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
+- **Rail width on macOS:** 88 instead of 76, so the traffic lights, which end at x 70, have room. They don't zoom, so it stays at least 88 real pixels at every zoom.
+- **Initial circle:** its tooltip is "Settings", and its accessible name is the gear's.
 - **Search:** the rail's Search item opens the Search page with its own field focused. The field has the sidebar field's look, 8 below the top bar and 24 above the pills. Down in the empty field goes to the first recent search.
-- **Player bar:** the same controls as in a wide window, with the 96px volume slider, in left and right groups of at least 268. Under 848 wide the groups are 252, the right group has no gaps, and the playback buttons are 12 apart. While another device plays, the Play on pill shows only its glyph.
+- **Player bar:** the same controls as in a wide window, without the volume, which is in the Play on menu, in left and right groups of at least 268. Under 848 wide the groups are 252, the right group has no gaps, and the playback buttons are 12 apart. The Play on pill shows the device's name, and is at most 180 wide.
 - **Page headers** (album, playlist, artist, Queue): 180px art, 24 to the text, title 34/41.
 - **Up next** lies over the content at the right with the panel shadow. The cards keep their columns.
 
@@ -1164,6 +1179,20 @@ Downloads exist only when the desktop app talks to a server on **another machine
   - **Last:** "Remove all downloads", a 52px card, centred 15/600 in the error colour. It opens the dialog "Remove all downloads?" with the body "This removes <size> of music from this Mac. You can download it again later." and Cancel and a destructive "Remove all".
 - **Sign out** deletes the downloads. With downloads on the computer it first opens the dialog "Sign out?" with the body "Signing out also removes <size> of downloads from this Mac." ("this PC" on Windows, "this computer" on Linux) and Cancel and a destructive "Sign out". With none it signs out at once.
 
+### Convert
+
+Convert › in a menu starts with a preset at once. "More…" opens the window. The server makes the files, and the app writes them into a folder on this computer.
+
+- **Window:** 920 × 720 (at most the window less 32), centred, the dialog's surface. "Convert 7 tracks" 22/700. Under a hairline: Close and Convert. The focus starts on Convert.
+- **Left (232):** the presets as nav rows (40 tall). The picked one has a ··· with Copy and Delete. "New preset" is at the bottom. Delete shows a toast with Undo. The last preset stays.
+- **Right:** one page that scrolls, in Settings' cards with 44px rows. Name; Format (a segmented control: MP3, AIFF, WAV, FLAC, ALAC, AAC), Quality or Bit depth, Lossy tracks; Folder, If a file exists, the template; Tags; Other files; When done. A change is kept at once.
+- **ID3 version** shows for MP3 and AIFF.
+- **Template:** the tag editor's field and its Templates menu. Under it "{album?} can be empty. {track? - } adds “ - ” only after a number.", or what is wrong with the template, in the error colour. Convert is then off, and a click on that preset in the menu opens the window with it picked.
+- **New names:** as Tag to filename's list. Tracks with a problem come first, then four names, then "Show all 13".
+- **Files that exist** (If a file exists: Ask): "10 files exist already", with Cancel, Replace and Skip (the primary).
+- **Progress:** a toast that stays, "Converting · 5 of 13" with a bar and Cancel. Another toast takes its place for a moment.
+- **End:** "13 files converted." with Open folder. With failed files the dialog "2 files not converted" lists each with its reason.
+
 ### Offline on desktop
 
 With a server on another machine, when the server can't be reached.
@@ -1177,7 +1206,7 @@ With a server on another machine, when the server can't be reached.
 - Search under Tracks, Albums or Artists lists the results saved on this computer. The count is of the rows shown. The line under it, 13px in the same colour, reads "Offline. These are the saved results." All shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
 - If a page's data was never cached, show the page error with Downloads and Try again.
 - Everything restores in place on reconnect.
-- **Playlists page:** Favourites, Recently played and Tracks stay listed (Tracks as the sidebar row where the sidebar shows). Recently played and Tracks grey out when none of their tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
+- **Playlists page:** Favourites and Recently played stay listed. Recently played greys out when none of its tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
 - **Clicking a greyed item** shows a two-line toast (the banner layout) with a cloud-slash glyph:
   - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.";
   - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.";
@@ -1204,9 +1233,9 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
 - **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar stays as it is. The banner shows:
   - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." For LoadFailed: "Coral can’t load libmpv. …". For StartFailed: "Coral can’t start libmpv. …".
   - On Linux: "Coral can’t find libmpv. Install it with your package manager." When it loads but fails on Linux: "Coral can’t load libmpv. Install it with your package manager." ("Update it" for the older-version reason).
-  - When another device is online, it has a 32px "Play on…" pill that opens the Play on menu. With no other device online, there's no pill.
+  - When another device is online, it has a "Play on…" button that opens the Play on menu. With no other device online, there's no button.
   - It shows again on each attempt and goes away like the other banners.
-- **Where "Play on…" opens:** the device menu (280px) anchors to the pill, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing. The player bar stays hidden until something plays.
+- **Where "Play on…" opens:** the device menu (280px) anchors to the button, right-aligned with it, with its bottom 8px above the banner. The banner stays while the menu is open. This works whether or not the player bar is showing. The player bar stays hidden until something plays.
 - **Picking a device there** plays what the user tried to play (the album, playlist or tracks, from the track they picked) on that device. The menu and banner then close, and the player bar appears in remote mode.
 - **While another device plays,** the controls drive that device as usual.
 - **Play on menu:** "This computer" stays first, disabled at .4 with "Can’t play" (13px secondary) at the row's right end, so the user can see why. The other online devices work as usual. Picking one plays there (`Transfer` with `play: true`).
@@ -1228,7 +1257,7 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
 ### Errors
 
 For an error nobody expected. A failed click has its own words ("Couldn’t reach the server.").
-- All three are toasts with the 20px warning glyph and a "Show log" pill in the Pill fill, which shows coral-desktop.log selected in its folder. No stack traces on screen.
+- All three are toasts with the 20px warning glyph and a "Show log" button, which shows coral-desktop.log selected in its folder. No stack traces on screen.
 - **Error in the window:** "Something went wrong." for 4 seconds. The app goes on. The same error shows it once per run.
 - **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays on this computer (another device’s music leaves it). A kill or a power cut shows nothing.
 - **Settings can’t be read:** "Coral can’t read your settings" / "Coral now uses the default settings.". It stays the same way.

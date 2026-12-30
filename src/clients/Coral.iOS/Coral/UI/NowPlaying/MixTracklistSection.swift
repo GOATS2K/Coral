@@ -48,6 +48,8 @@ struct MixTuneRow: View {
     let line: Bool
     /// The start of the mix's last tune, its longest time: every row's time column is as wide as it, so the covers line up.
     let lastStart: Int32
+    /// "Maybe · 3 matches" on the mix's page, where the menu has Choose track.
+    var countMatches = false
     let action: () -> Void
 
     var body: some View {
@@ -69,9 +71,9 @@ struct MixTuneRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(tune.name).font(.body.weight(playing ? .semibold : .regular)).oneLine()
                         .foregroundStyle(playing ? accent.playingText : tune.unknown || tune.maybe ? accent.secondary : Theme.fg)
-                    if !tune.artistLine.isEmpty {
+                    if !tune.artistLine.isEmpty || tune.maybe {
                         LargeTextStack(spacing: 6) {
-                            if tune.maybe { MaybePill() }
+                            if tune.maybe { MaybePill(matches: countMatches ? tune.matches.count : 1) }
                             Text(tune.artistLine).font(.subheadline).foregroundStyle(accent.secondary).oneLine()
                         }
                     }

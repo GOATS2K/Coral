@@ -66,7 +66,7 @@ public class Qaac : IEncoder
         }
         else
         {
-            args.AddRange([.. Tags(request.SourceTrack), "-o", job.OutputFile]);
+            args.AddRange([.. request.Conversion == null ? Tags(request.SourceTrack) : [], "-o", job.OutputFile]);
         }
 
         job.TranscodingCommand = DecodedByFfmpeg(request) | Cli.Wrap(ExecutableName)
@@ -104,6 +104,7 @@ public class Qaac : IEncoder
         .. FfmpegInput.AudioFilesOnly,
         .. CommonEncoderMethods.Source(request),
         "-map", "0:a:0", // audio only: drop embedded artwork
+        .. CommonEncoderMethods.AacSampleRate(request),
         "-f", "wav", "-c:a", "pcm_f32le", "-",
     ]);
 }

@@ -5,6 +5,7 @@ using Coral.Desktop.Views.Controls;
 namespace Coral.Desktop.Tests;
 
 /// <summary>A release without artwork shows "No cover"; the player bar with nothing playing shows the plain tile.</summary>
+[Collection(nameof(Snapshots))]
 public class NoCoverTests
 {
     [AvaloniaFact]

@@ -85,7 +85,8 @@ zips bring their own, next to the app. `build.sh` makes them from the same FFmpe
 | | |
 |---|---|
 | Decoders | the same audio decoders as the library (`audio-decoders.txt`) |
-| Encoders | `aac`, `alac`, `flac`, `pcm_f32le`, `pcm_s16le`, and `aac_at` (AudioToolbox) on macOS |
+| Encoders | `aac`, `alac`, `flac`, `libmp3lame`, PCM (`f32le`, and `s16` and `s24` in both byte orders), and `aac_at` (AudioToolbox) on macOS |
+| LAME | linked in, for MP3. It is LGPL, so it needs no `--enable-gpl` |
 | Containers | every demuxer but the network streaming ones, every muxer but RTSP, RTP and SAP, every parser and bitstream filter |
 | Protocols | `file`, `pipe` and `fd`. No network, so no TLS: the programs are LGPLv2.1+ on every platform |
 | zlib | on Linux only, linked in: for M4A files with a compressed index, which old QuickTime files can have |

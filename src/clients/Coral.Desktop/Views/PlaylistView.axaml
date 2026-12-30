@@ -21,7 +21,7 @@
         </StackPanel>
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="12" IsEnabled="{Binding !AllGone}">
-            <Button AutomationProperties.Name="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
+            <Button AutomationProperties.Name="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=1, Converter={x:Static c:Converters.DimUnless}}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Panel>
                   <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
@@ -30,7 +30,7 @@
                 <TextBlock Text="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
+            <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=1, Converter={x:Static c:Converters.DimUnless}}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
                 <TextBlock Text="Shuffle" VerticalAlignment="Center" />
@@ -41,7 +41,7 @@
           <Button Classes="plain ib glass circle40" IsVisible="{Binding Download, Converter={x:Static ObjectConverters.IsNotNull}}"
                   Command="{Binding Download.ClickCommand, FallbackValue={x:Null}}" ToolTip.Tip="{Binding Download.Label, FallbackValue=''}"
                   AutomationProperties.Name="{Binding Download.Label, FallbackValue=''}"
-                  Opacity="{Binding Download.Offline, FallbackValue=False, Converter={x:Static c:Converters.DimWhen}}">
+                  Opacity="{Binding Download.Offline, FallbackValue=1, Converter={x:Static c:Converters.DimWhen}}">
             <Panel>
               <c:Icon Data="{x:Static t:Icons.Download}" Size="20" IsVisible="{Binding Download.IsIdle, FallbackValue=False}" />
               <c:ProgressRing Width="24" Height="24" Stop="True" Value="{Binding Download.Fraction, FallbackValue=0}"
@@ -64,7 +64,7 @@
             <v:TrackCoverRow>
               <v:TrackCoverRow.Handle>
                 <Border Classes="handle hoverOnly" Width="20" Height="20" Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="Drag to reorder"
-                        Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, FallbackValue=False, Converter={x:Static c:Converters.DimWhen}}">
+                        Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, FallbackValue=1, Converter={x:Static c:Converters.DimWhen}}">
                   <c:Icon Data="{x:Static t:Icons.Drag}" Size="18" Foreground="{DynamicResource Page.Secondary}" />
                 </Border>
               </v:TrackCoverRow.Handle>

@@ -35,7 +35,7 @@ public class TagTemplateTests
         if (c["values"] is null)
             Assert.Null(result.Values);
         else
-            Assert.Equal(c["values"]!.AsArray().Select(v => v!.GetValue<string>()), result.Values!);
+            Assert.Equal(c["values"]!.AsArray().Select(v => v?.GetValue<string>()), result.Values!);
     }
 
     [Theory]
@@ -61,6 +61,9 @@ public class TagTemplateTests
     [InlineData("{track", "A { has no }.")]
     [InlineData("track}", "A } has no {.")]
     [InlineData("{} {title}", "A {} has no tag name.")]
+    [InlineData("{? - }{title}", "A {} has no tag name.")]
+    [InlineData("{album?/}{title}", null)]
+    [InlineData("{album?/}/{title}", "The template gives no folder name.")]
     public void WriteError_SaysWhatIsWrongWithATemplate(string template, string? error) =>
         Assert.Equal(error, TagTemplate.WriteError(template));
 
@@ -73,4 +76,10 @@ public class TagTemplateTests
 
         Assert.Equal(c["out"]!.GetValue<string>(), TagTemplate.ApplyCase(c["text"]!.GetValue<string>(), to));
     }
+
+    [Theory]
+    [InlineData("{track? - }{title}", false)]
+    [InlineData("{album?}/{title}", true)]
+    [InlineData("{album?/}{title}", true)]
+    public void HasFolder_AlsoInAnOptionalPart(string template, bool folder) => Assert.Equal(folder, TagTemplate.HasFolder(template));
 }

@@ -59,5 +59,5 @@ export function useCoverStyle(url: string | undefined): CSSProperties {
 export function usePlayingStyle(): CSSProperties {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
-  return useCoverStyle(current ? art(trackArtwork(current.track, albums), 'small') : undefined)
+  return useCoverStyle(current ? art(trackArtwork(current.track, albums), 'medium') : undefined)
 }

@@ -175,7 +175,7 @@ public class SearchPagingTests : IDisposable
         ui.Shell.SearchText = "reef 0";
         await Reached(() => page.CountLine == "1,000 tracks");
         held.SetResult(Answer("1", SearchType.Tracks, 0, 200));
-        await Until(() => page.MatchRows[200].Track.Id != Guid.Empty);
+        await ServerModeViewTests.Pump(() => page.MatchRows[200].Track.Id != Guid.Empty, TimeSpan.FromMilliseconds(500));
         Assert.Equal(Guid.Empty, page.MatchRows[200].Track.Id);
     }
 
@@ -483,7 +483,7 @@ public class SearchPagingTests : IDisposable
     {
         var track = _tracks[0];
         await Download(track, "reef 0000 2016 ambient");
-        var (store, index) = OlderStore();
+        var (store, folder) = OlderStore();
         Assert.Equal([track.Id], store.Find("reef tidal").Select(t => t.Id));
         Assert.Empty(store.Find("2016"));
         _api.ClearReceivedCalls();
@@ -497,20 +497,20 @@ public class SearchPagingTests : IDisposable
         await store.Resume();
         _ = _api.Received(1).Sync(DownloadScope.Track, track.Id, "original", Arg.Any<CancellationToken>());
         _ = _api.ReceivedWithAnyArgs(1).CancelSync(default);
-        Assert.Contains("2016 ambient", File.ReadAllText(index));
+        Assert.Contains("2016 ambient", new DownloadFiles(folder).Load().Items.Single().Entries.Single().SearchText);
     }
 
-    /// <param name="Index">Its downloads.json.</param>
-    private sealed record SavedStore(DownloadStore Store, string Index);
+    /// <param name="Folder">The folder its list is in.</param>
+    private sealed record SavedStore(DownloadStore Store, string Folder);
 
     /// <summary>The downloads as an app from before search texts saved them, opened again.</summary>
     private SavedStore OlderStore()
     {
-        var index = Path.Combine(_root, "index", "downloads.json");
-        var old = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(index), ",\\s*\"searchText\":\\s*\"[^\"]*\"", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        Assert.DoesNotContain("searchText", old, StringComparison.OrdinalIgnoreCase);
-        File.WriteAllText(index, old);
-        return new SavedStore(new DownloadStore(() => _api, Path.Combine(_root, "music"), Path.Combine(_root, "index"), _files), index);
+        var folder = Path.Combine(_root, "index");
+        var files = new DownloadFiles(folder);
+        var list = files.Load();
+        Assert.Null(files.Save(list with { Items = list.Items.Select(i => i with { Entries = i.Entries.Select(e => e with { SearchText = null }).ToList() }).ToList() }));
+        return new SavedStore(new DownloadStore(() => _api, Path.Combine(_root, "music"), folder, _files), folder);
     }
 
     /// <summary>The app has one list of downloads for every library, so another library's server can be asked first.</summary>

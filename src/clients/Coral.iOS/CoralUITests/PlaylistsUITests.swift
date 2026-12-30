@@ -2,6 +2,16 @@ import XCTest
 
 /// Playlists: make one, add and remove tracks, swipe to delete, Add to playlist.
 final class PlaylistsUITests: CoralUITestCase {
+    /// For a failure's message: whether the server still has the playlist's track (the tap on Remove from playlist did
+    /// nothing, or the server didn't get it) or not (the app shows an old playlist).
+    private func serverTracks(in playlist: String) -> String {
+        let list = (try? TestLibrary.get("/api/playlists", env)) as? [[String: Any]]
+        guard let count = list?.first(where: { $0["name"] as? String == playlist })?["trackCount"] as? Int else {
+            return "couldn't ask the server"
+        }
+        return count == 0 ? "the server removed it, the app shows an old playlist" : "the server never removed it, the tap may have missed"
+    }
+
     /// Make a playlist, add a track from an album's track menu, open it, remove the track, delete it.
     func testPlaylistFlow() throws {
         signIn()
@@ -51,7 +61,9 @@ final class PlaylistsUITests: CoralUITestCase {
         let removeItem = app.buttons["Remove from playlist"].firstMatch
         tap(entry, opens: removeItem, "the track's menu on the playlist page")
         tapLastMenuItem(removeItem, "Remove from playlist in the track menu")
-        XCTAssertTrue(entry.disappears(within: 10), "removing the only track didn't empty the playlist")
+        let removed = entry.disappears(within: 10)
+        if !removed { shot("not-removed"); print(app.debugDescription) }
+        XCTAssertTrue(removed, "removing the only track didn't empty the playlist: \(serverTracks(in: name))")
         XCTAssertTrue(app.buttons["Add music"].firstMatch.appears(within: 10), "no Add music on the empty playlist")
         shot("pl-removed")
 

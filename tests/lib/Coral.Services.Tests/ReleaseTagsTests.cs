@@ -27,7 +27,7 @@ public class ReleaseTagsTests : IDisposable
         "mp3" => ["-c:a", "libmp3lame", "-id3v2_version", "4"],
         "mp3v23" => ["-c:a", "libmp3lame", "-id3v2_version", "3"],
         "m4a" => ["-c:a", "aac"],
-        "ogg" => ["-c:a", "libvorbis"],
+        "ogg" => Tagging.TagFixtures.Vorbis,
         "wav" => ["-c:a", "pcm_s16le"],
         "aiff" => ["-c:a", "pcm_s16be", "-write_id3v2", "1"],
         _ => throw new ArgumentOutOfRangeException(nameof(format)),

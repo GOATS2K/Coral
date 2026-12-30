@@ -39,6 +39,25 @@ public static class CommonEncoderMethods
     public static int RequireBitrate(TranscodingJobRequest request) =>
         request.Bitrate ?? throw new ArgumentException($"{request.Format} needs a bitrate.");
 
+    /// <summary>The bit depth a conversion asks for; streams and downloads keep the source's.</summary>
+    /// <param name="s16">The encoder's own name for 16-bit samples.</param>
+    /// <param name="s32">Its name for 32-bit ones, which hold the 24 bits.</param>
+    public static string[] BitDepth(TranscodingJobRequest request, string s16, string s32) => request.Conversion?.Bits switch
+    {
+        null => [],
+        16 => ["-sample_fmt", s16],
+        _ => ["-sample_fmt", s32, "-bits_per_raw_sample", "24"],
+    };
+
+    /// <summary>
+    /// FFmpeg arguments that keep AAC at 48 kHz or less (88.2 kHz becomes 44.1). More makes the file worse for its
+    /// size, and Apple's encoder refuses it.
+    /// </summary>
+    public static string[] AacSampleRate(TranscodingJobRequest request) =>
+        request.SourceTrack.AudioFile.AudioMetadata is { SampleRate: > 48000 and var rate }
+            ? ["-ar", rate % 44100 == 0 ? "44100" : "48000"]
+            : [];
+
     /// <summary>FFmpeg arguments that read the source from the request's start. It jumps there: an hour in takes no longer.</summary>
     public static string[] Source(TranscodingJobRequest request) =>
         [.. request.Start > 0 ? ["-ss", $"{request.Start}"] : Array.Empty<string>(), "-i", request.SourceTrack.AudioFile.FilePath];

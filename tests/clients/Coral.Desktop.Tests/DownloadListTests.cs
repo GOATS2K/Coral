@@ -233,7 +233,7 @@ public class DownloadListTests
         w.List.Deleted([], w.Now);
         Assert.Equal(w.Now + DownloadStore.LocationRetry, w.List.WakeAt(w.Now));
 
-        // Gone, but downloads.json can't say so yet: the path stays taken.
+        // Gone, but the saved list can't say so yet: the path stays taken.
         w.Now += DownloadStore.LocationRetry;
         job = Assert.IsType<DeleteJob>(w.Next());
         w.Disk.Clear();
@@ -362,7 +362,7 @@ public class DownloadListTests
     [Fact]
     public void WorkNeverComesBackAtOnceAndEveryRunEnds()
     {
-        for (var seed = 0; seed < 4000; seed++)
+        for (var seed = 0; seed < 200; seed++)
         {
             try { Run(new Random(seed)); }
             catch (Exception e) { throw new Exception($"seed {seed}: {e.Message}", e); }

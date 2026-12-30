@@ -71,6 +71,7 @@ public partial class TagEditService(
         var trackIds = ids.Distinct().ToList();
         var tracks = await context.Tracks
             .Include(t => t.AudioFile).ThenInclude(f => f.Library)
+            .Include(t => t.AudioFile).ThenInclude(f => f.AudioMetadata)
             .Where(t => trackIds.Contains(t.Id))
             .ToListAsync(cancellationToken);
         var overrides = await TagOverrideStore.ForTracks(context, trackIds, cancellationToken);
@@ -202,6 +203,9 @@ public partial class TagEditService(
         Add(TagKeys.Bpm, t.BPM is > 0 ? t.BPM.Value.ToString(CultureInfo.InvariantCulture) : null);
         Add(TagKeys.Isrc, t.ISRC);
         Add(TagKeys.Comment, t.Comment);
+        Add("composer", t.Composer);
+        Add("conductor", t.Conductor);
+        Add("copyright", t.Copyright);
         foreach (var (key, value) in t.AdditionalFields)
         {
             if (!AppDataDetector.IsAppData(value) && !value.Contains('\0'))

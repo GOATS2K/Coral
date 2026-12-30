@@ -95,6 +95,31 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
+    public void ARestartedServersQueueIsShownThoughItsNumbersStartAgain()
+    {
+        var s = PhonePlaying();
+        try
+        {
+            s.Hub.Events!.QueueChanged(Queue(s.Items, revision: 7));
+            s.Hub.Events.StateChanged(State(6, Phone, s.Items[1].Id, playing: true, queueRevision: 7));
+            Dispatcher.UIThread.RunJobs();
+
+            s.Hub.Events.Disconnected(null);
+            var next = new QueueItem(Make.Track("Four"), null);
+            s.Hub.Snapshot = Snapshot(Devices(Phone), State(1, Phone, next.Id, playing: true), Queue([next]));
+            s.Hub.Events.Reconnected();
+            Until(() => s.Remote.IsElsewhere);
+
+            Assert.Equal([next.Id], s.Player.Queue.Select(i => i.Id));
+            Assert.Equal(next.Id, s.Player.Current?.Id);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
     public void QueueEditsAddressItems()
     {
         var s = PhonePlaying();
@@ -477,6 +502,38 @@ public class RemoteControlTests
         }
     }
 
+    /// <summary>The server and the device that played were both replaced: the server knows nothing, and the device is paused.</summary>
+    [AvaloniaFact]
+    public void MusicThatStoppedWithTheServerCarriesOnWhereItPlayed()
+    {
+        var s = PhonePlaying();
+        var wait = RemoteControl.LostFor;
+        RemoteControl.LostFor = TimeSpan.FromMilliseconds(1);
+        try
+        {
+            s.Hub.Events!.Disconnected(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Can’t reach your Coral server", Assert.Single(s.Banners).Title);
+
+            s.Hub.Snapshot = Snapshot(Devices(), null);
+            s.Hub.Events.Reconnected();
+            Until(() => s.Hub.Transfers.Count == 1);
+            Assert.Equal(Phone, s.Hub.Transfers[0].Device);
+            s.Hub.Events.StateChanged(State(1, Phone, null, playing: false));
+            Until(() => s.Hub.Commands.Count == 3);
+            Assert.Equal([PlaybackCommandKind.SetShuffle, PlaybackCommandKind.PlayTracks, PlaybackCommandKind.Seek], s.Hub.Commands.Select(c => c.Kind));
+            Assert.Equal(s.Items.Select(i => i.Track.Id), s.Hub.Commands[1].TrackIds);
+            Assert.Equal(1, s.Hub.Commands[1].StartIndex);
+            Assert.InRange(s.Hub.Commands[2].PositionMs!.Value, 30_000, 40_000);
+            Assert.DoesNotContain(s.Engine!.Calls, c => c.StartsWith("replace")); // nothing started here
+        }
+        finally
+        {
+            RemoteControl.LostFor = wait;
+            Done(s);
+        }
+    }
+
     /// <summary>
     /// A click on a real Play on menu row sends the transfer. Button raises Click before running its
     /// Command, and the menu used to close on Click, which dropped the pick. Clicks "This computer" while the phone plays.
@@ -528,7 +585,7 @@ public class RemoteControlTests
     }
 
     [AvaloniaFact]
-    public void TheMenuHasNoVolumeRowAndThePlayerBarHasTheSlider()
+    public void TheVolumeIsInThePlayerBarOrInTheMenuWhenTheBarHasNoRoom()
     {
         var create = ViewShell.Create(engine: new FakeEngine { LoadsFiles = true }, name: "menu-volume");
         Run(create);
@@ -564,10 +621,9 @@ public class RemoteControlTests
                 }
                 app.RequestedThemeVariant = theme;
             }
-            Assert.Empty(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(menu).OfType<Coral.Desktop.Views.Controls.Bar>());
+            Assert.DoesNotContain(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(menu).OfType<Coral.Desktop.Views.Controls.Bar>(), b => b.IsEffectivelyVisible);
 
-            // The narrowest window (MinWidth 1024) still shows the bar's slider, so the menu never needs one.
-            // (A long device pill pushes the right group past the window edge, on main too: at least half of it shows.)
+            // The narrowest full layout still shows the bar's slider.
             flyout.Hide();
             window.Width = 1024;
             Dispatcher.UIThread.RunJobs();
@@ -575,6 +631,39 @@ public class RemoteControlTests
             Assert.True(volume.IsEffectivelyVisible);
             var left = Avalonia.VisualExtensions.TranslatePoint(volume, new Avalonia.Point(0, 0), window)!.Value.X;
             Assert.InRange(left, 700, 1024 - 48);
+
+            // Tablet, as on web: the pill keeps the device's name, and the menu has its volume.
+            shell.Tablet = true;
+            window.Width = 768;
+            Until(() => !volume.IsEffectivelyVisible && bar.Bounds.Width == 768);
+            var name = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(button).OfType<Avalonia.Controls.TextBlock>().Single(t => t.Text == shell.PlayOn.PlayingOn!.Name);
+            Assert.True(name.IsEffectivelyVisible);
+            // The widest pill still leaves the last button inside the bar.
+            name.Text = "A computer with a very long name";
+            Dispatcher.UIThread.RunJobs();
+            Assert.InRange(button.Bounds.Width, 160, 180);
+            var last = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(bar, "MiniButton")!;
+            Assert.True(Avalonia.VisualExtensions.TranslatePoint(last, new Avalonia.Point(last.Bounds.Width, 0), window)!.Value.X <= 768 - 15);
+            flyout.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var row = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(menu).OfType<Coral.Desktop.Views.Controls.Bar>().Single(b => b.IsEffectivelyVisible);
+            Assert.Equal(0.4, row.Value, 0.001);
+            if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } shots)
+            {
+                var end = DateTime.UtcNow + TimeSpan.FromMilliseconds(400);
+                while (DateTime.UtcNow < end) Dispatcher.UIThread.RunJobs();
+                Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)?.Save(Path.Combine(shots, "play-on-menu-tablet.png"));
+            }
+            row.Value = 0.6;
+            Assert.Equal(60, shell.Player.Volume, 0.5);
+
+            // The playing device reports its state while the slider is dragged: the drag goes on.
+            row.IsDragging = true;
+            hub.Events!.StateChanged(State(6, Browser, items[1].Id, playing: true, positionMs: 31_000, volume: 0.6));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(row, Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(menu).OfType<Coral.Desktop.Views.Controls.Bar>().Single(b => b.IsEffectivelyVisible));
+            Assert.True(Avalonia.VisualTree.VisualExtensions.IsAttachedToVisualTree(row));
+            row.IsDragging = false;
         }
         finally
         {

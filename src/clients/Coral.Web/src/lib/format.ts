@@ -50,7 +50,7 @@ export function isCompilation(a: { type?: string | null; artists: unknown[] }) {
 /** Compilations read "Various Artists", title-cased. */
 export function artistLine(artists: { name: string }[], type?: string | null) {
   if (isCompilation({ type, artists })) return 'Various Artists'
-  return artists.map((a) => a.name).join(', ')
+  return andList(artists.map((a) => a.name))
 }
 
 /** "A", "A & B", "A, B & C": an album's artist line ("Lenzman & Children of Zeus"). */

@@ -53,7 +53,7 @@ public interface ITranscoderService
 public class TranscoderService : ITranscoderService, IDisposable
 {
     /// <summary>Two requests with the same key produce the same output.</summary>
-    private record JobKey(Guid TrackId, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start);
+    private record JobKey(Guid TrackId, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start, Guid? Conversion);
 
     // Messages to the state loop. Answers complete asynchronously, so a caller's code never runs on the loop.
     private abstract record Message;
@@ -106,6 +106,7 @@ public class TranscoderService : ITranscoderService, IDisposable
     private readonly IEncoderFactory _encoderFactory;
     private readonly ILogger<TranscoderService> _logger;
     private readonly TranscodingSettings _settings;
+    private readonly string _transcodeDirectory;
 
     // Written only by the loop; GetJob reads it from any thread.
     private readonly ConcurrentDictionary<Guid, TranscodingJob> _jobs = new();
@@ -135,13 +136,35 @@ public class TranscoderService : ITranscoderService, IDisposable
         _encoderFactory = encoderFactory;
         _logger = logger;
         _settings = config.Value.Transcoding;
+        _transcodeDirectory = config.Value.Paths.TranscodeDirectory;
 
+        DeleteConversions();
         _ = Task.Run(RunLoop);
         _workers = Enumerable.Range(0, workers).Select(_ => Task.Run(RunWorker)).ToArray();
         _logger.LogInformation("Transcoder started with {Workers} workers", workers);
 
         var sweepInterval = TimeSpan.FromSeconds(Math.Max(1, _settings.AbandonedStreamSeconds / 4.0));
         _abandonedStreamSweep = new Timer(_ => _messages.Writer.TryWrite(new SweepMessage()), null, sweepInterval, sweepInterval);
+    }
+
+    /// <summary>Convert's files in the transcode directory: deleted once they are sent.</summary>
+    public const string ConversionPrefix = "convert-";
+
+    /// <summary>What a crash left of them.</summary>
+    private void DeleteConversions()
+    {
+        try
+        {
+            foreach (var file in Directory.Exists(_transcodeDirectory)
+                         ? Directory.GetFiles(_transcodeDirectory, ConversionPrefix + "*") : [])
+            {
+                File.Delete(file);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Couldn't delete old conversions");
+        }
     }
 
     /// <summary>Never fewer than the CPU's threads: config files written with an older default hold a lower number.</summary>
@@ -163,7 +186,8 @@ public class TranscoderService : ITranscoderService, IDisposable
             request.Output,
             request.Output == TranscodeOutput.Hls ? request.SegmentType : HlsSegmentType.Fmp4,
             request.Bitrate,
-            request.Start);
+            request.Start,
+            request.Conversion?.Id);
 
         var message = new StartMessage(key, encoder, request, priority, owner);
         Send(message);
@@ -312,7 +336,13 @@ public class TranscoderService : ITranscoderService, IDisposable
 
         if (job.Owners.Count == 0 && !job.Pinned)
         {
-            Cancel(job, "No sync job needs this file any more.");
+            Cancel(job, "Nobody needs this file any more.");
+            // A conversion never comes back: nothing asks for this job again
+            if (job.Request.Conversion != null)
+            {
+                _jobs.TryRemove(job.Id, out _);
+                _jobsByKey.Remove(_jobsByKey.First(j => j.Value == job).Key);
+            }
         }
     }
 
@@ -408,7 +438,7 @@ public class TranscoderService : ITranscoderService, IDisposable
         return job;
     }
 
-    private static TranscodingJob CreateFileJob(IEncoder encoder, TranscodingJobRequest request)
+    private TranscodingJob CreateFileJob(IEncoder encoder, TranscodingJobRequest request)
     {
         var source = new FileInfo(request.SourceTrack.AudioFile.FilePath);
         var bitrate = request.Bitrate != null ? $"-{request.Bitrate}" : "";
@@ -416,15 +446,16 @@ public class TranscoderService : ITranscoderService, IDisposable
         // Named after what it holds, so a file made before a restart is found again;
         // the source's modification time makes an edited source transcode again.
         var resultPath = Path.Combine(
-            ApplicationConfiguration.TranscodeDirectory,
-            $"{request.SourceTrack.Id}-{request.Format.ToString().ToLowerInvariant()}{bitrate}-{source.LastWriteTimeUtc.Ticks}.{extension}");
+            _transcodeDirectory, request.Conversion is { } conversion
+            ? $"{ConversionPrefix}{conversion.Id:N}.{extension}"
+            : $"{request.SourceTrack.Id}-{request.Format.ToString().ToLowerInvariant()}{bitrate}-{source.LastWriteTimeUtc.Ticks}.{extension}");
 
         // The encoder writes a partial file that's moved into place when complete,
         // so a half-written file is never served. Keep the extension: FFmpeg picks the muxer from it.
         var job = new TranscodingJob
         {
             Request = request,
-            OutputDirectory = ApplicationConfiguration.TranscodeDirectory,
+            OutputDirectory = _transcodeDirectory,
             OutputFile = $"{Guid.NewGuid()}.partial.{extension}",
             ResultPath = resultPath,
         };

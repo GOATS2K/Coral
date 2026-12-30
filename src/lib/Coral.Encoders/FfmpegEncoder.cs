@@ -17,7 +17,7 @@ public abstract class FfmpegEncoder : IEncoder
     /// <summary>The audio codec arguments, e.g. -c:a flac.</summary>
     protected abstract IEnumerable<string> CodecArguments(TranscodingJobRequest request);
 
-    public bool EnsureEncoderExists() => CommonEncoderMethods.CheckEncoderExists(ExecutableName);
+    public virtual bool EnsureEncoderExists() => CommonEncoderMethods.CheckEncoderExists(ExecutableName);
 
     public void ConfigureCommands(TranscodingJob job)
     {
@@ -32,10 +32,19 @@ public abstract class FfmpegEncoder : IEncoder
         ];
         args.AddRange(CodecArguments(request));
 
+        if (request.Conversion != null)
+        {
+            args.AddRange(["-map_metadata", "-1", "-map_chapters", "-1"]);
+        }
+
         // FFmpeg decodes DSD at 352.8 kHz or more, too much to stream; what is above 40 kHz is DSD's own noise
         if (request.SourceCodec == "dsd")
         {
-            args.AddRange(["-ar", request.Format == OutputFormat.AAC ? "44100" : "88200"]);
+            args.AddRange(["-ar", request.Format is OutputFormat.AAC or OutputFormat.MP3 ? "44100" : "88200"]);
+        }
+        else if (request.Format == OutputFormat.AAC)
+        {
+            args.AddRange(CommonEncoderMethods.AacSampleRate(request));
         }
 
         if (request.Output == TranscodeOutput.Hls)

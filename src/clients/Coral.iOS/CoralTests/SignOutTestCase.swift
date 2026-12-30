@@ -45,7 +45,7 @@ class SignOutTestCase: XCTestCase {
     }
 
     /// A hub that keeps what it is told.
-    final class FakeHub: PlaybackHub {
+    final class FakeHub: HubClient {
         var calls: [(target: String, args: [any Encodable])] = []
         var stopped = 0
         var answers = true

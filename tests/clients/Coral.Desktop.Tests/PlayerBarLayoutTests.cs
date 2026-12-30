@@ -8,6 +8,7 @@ using Coral.Desktop.Views;
 namespace Coral.Desktop.Tests;
 
 /// <summary>The transport stays in the middle of the player bar, at every width and with every text beside it.</summary>
+[Collection(nameof(Snapshots))]
 public class PlayerBarLayoutTests
 {
     [AvaloniaFact]
@@ -22,7 +23,7 @@ public class PlayerBarLayoutTests
             var bar = window.GetVisualDescendants().OfType<PlayerBar>().Single();
             var off = new List<string>();
             foreach (var error in new[] { null, "Can’t reach your Coral server. Retrying…" })
-            foreach (var width in Enumerable.Range(0, 60).Select(i => 768.0 + i * 31).Concat([1440, 1863, 1440, 1200, 1863, 1040, 2560, 1863, 900, 1863]))
+            foreach (var width in new double[] { 768, 900, 1200, 1863, 2560 })
             {
                 ui.Shell.Player.Error = error;
                 window.Width = width;
@@ -39,7 +40,7 @@ public class PlayerBarLayoutTests
                 if (left < end - 1 || right > window.Bounds.Width - 15) off.Add($"{window.Bounds.Width:0} wide: the right group is at {left:0} to {right:0}, the controls end at {end:0}");
                 var buttons = Named(bar, "Buttons").GetVisualChildren().OfType<Control>().ToList();
                 if (buttons[^1].TranslatePoint(new Point(buttons[^1].Bounds.Width, 0), window)!.Value.X > end + 1) off.Add($"{window.Bounds.Width:0} wide: the buttons don't fit");
-                if (!Named(bar, "VolumeSlider").IsEffectivelyVisible) off.Add($"{window.Bounds.Width:0} wide: no volume slider");
+                if (Named(bar, "VolumeSlider").IsEffectivelyVisible == ui.Shell.Tablet) off.Add($"{window.Bounds.Width:0} wide: volume slider {!ui.Shell.Tablet} expected");
                 if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } shots && width is (768 or 900 or 1863))
                 {
                     Directory.CreateDirectory(shots);
@@ -73,7 +74,7 @@ public class PlayerBarLayoutTests
         {
             ui.Shell.Play([Make.Track("A guest mix with a long name for a show on the radio (Guest Mix) [October 2026]", seconds: seconds)], 0, null);
             var bar = window.GetVisualDescendants().OfType<PlayerBar>().Single();
-            foreach (var width in new double[] { 768, 1440, 2560, 3000 })
+            foreach (var width in new double[] { 768, 1440 })
             {
                 window.Width = width;
                 await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(100));

@@ -6,6 +6,7 @@ using Coral.Desktop.Services;
 namespace Coral.Desktop.Tests;
 
 /// <summary>A try copy (.kiruna/try-desktop.ps1, -p:CoralTryTask=&lt;task&gt;) names its task in the window title.</summary>
+[Collection(nameof(Snapshots))]
 public class TryCopyTests
 {
     [Fact]

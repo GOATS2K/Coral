@@ -123,7 +123,7 @@
   <Style Selector="Button.pill">
     <Setter Property="Height" Value="40" />
     <Setter Property="CornerRadius" Value="20" />
-    <Setter Property="Padding" Value="16,0,24,0" />
+    <Setter Property="Padding" Value="16,0,20,0" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Background" Value="{DynamicResource Pill}" />
@@ -138,7 +138,7 @@
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
   <Style Selector="Button.pill.accent /template/ Border#PART_Border">
-    <Setter Property="BoxShadow" Value="0 6 18 0 #33000000" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Page.AccentGlow}" />
   </Style>
   <Style Selector="Button.pill.text">
     <Setter Property="Padding" Value="24,0" />
@@ -183,10 +183,10 @@
     </Setter>
     <Setter Property="Opacity" Value="1" />
   </Style>
-  <!-- Tablet rail items: 60×56, r12, the 22px icon over a 10/600 label, gap 2; active as the nav rows. -->
+  <!-- Rail items: 60×48, r12, the 22px icon over a 10/600 label, gap 2; active as the nav rows. In a low rail 40 tall with no label. -->
   <Style Selector="Button.rail">
     <Setter Property="Width" Value="60" />
-    <Setter Property="Height" Value="56" />
+    <Setter Property="Height" Value="48" />
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="FontSize" Value="10" />
@@ -235,8 +235,36 @@
   <Style Selector="Button.pl.noDrop, ItemsControl.noDrop Button.pl">
     <Setter Property="Opacity" Value="0.4" />
   </Style>
-  <Style Selector="Button.rail.open">
-    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  <!-- The rail's pinned rows: only their pictures. The tooltip has the name. -->
+  <Style Selector="Button.plain.pl.railTile">
+    <Setter Property="Width" Value="60" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.rail.account">
+    <Setter Property="Height" Value="44" />
+  </Style>
+  <Style Selector="Border#Rail Button">
+    <Setter Property="ToolTip.Placement" Value="Right" />
+    <Setter Property="ToolTip.HorizontalOffset"
+            Value="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=16}" />
+    <Setter Property="ToolTip.VerticalOffset" Value="0" />
+  </Style>
+  <Style Selector="Border#Rail:not(.low) StackPanel > Button.rail">
+    <Setter Property="ToolTip.ServiceEnabled" Value="False" />
+  </Style>
+  <Style Selector="Border#Rail.low StackPanel > Button.rail">
+    <Setter Property="Height" Value="40" />
+  </Style>
+  <Style Selector="Border#Rail.low StackPanel.railItem > TextBlock">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ScrollViewer.railItems, Border#Rail.lowest ScrollViewer.railList">
+    <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ScrollViewer.railList, Border#Rail.lowest ScrollViewer.railItems">
+    <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
   </Style>
 
   <!-- 52px track rows; hover shows ▶ in the number column. -->
@@ -592,7 +620,10 @@
       </ControlTemplate>
     </Setter>
   </Style>
+  <!-- The theme makes a Separator 1px high with a margin of its own, which cut the line off. -->
   <Style Selector="ContextMenu.coral Separator">
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="Margin" Value="0" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Height="1" Margin="12,8" Background="{DynamicResource Hairline}" />
@@ -773,33 +804,37 @@
   <Style Selector="Border.toast.overBar">
     <Setter Property="Margin" Value="0,0,0,108" />
   </Style>
-  <!-- One line with a glyph and a pill ("Something went wrong.", Show log): the banner's sides in a 48px toast. -->
-  <Style Selector="Border.toast.withPill">
-    <Setter Property="Padding" Value="16,8,8,8" />
-  </Style>
-  <Style Selector="Border.toast.withUndo">
+  <Style Selector="Border.toast.withAction">
     <Setter Property="Padding" Value="8,8,4,8" />
+  </Style>
+  <!-- One line with a glyph: the banner's left side in a 48px toast. -->
+  <Style Selector="Border.toast.withIcon">
+    <Setter Property="Padding" Value="16,8" />
+  </Style>
+  <Style Selector="Border.toast.withIcon.withAction">
+    <Setter Property="Padding" Value="16,8,4,8" />
   </Style>
   <Style Selector="Border.toast.banner">
     <Setter Property="Padding" Value="16,12,16,12" />
   </Style>
-  <Style Selector="Border.toast.banner.withPill">
-    <Setter Property="Padding" Value="16,12,12,12" />
+  <Style Selector="Border.toast.banner.withAction">
+    <Setter Property="Padding" Value="16,12,4,12" />
   </Style>
   <!-- The "can't play audio" banner keeps its second line on one line. -->
   <Style Selector="Border.toast.wide">
     <Setter Property="MaxWidth" Value="560" />
   </Style>
-  <!-- Undo: a text button, 32 tall, padding 0 12, r8, in the accent text colour. -->
-  <Style Selector="Button.undo">
+  <!-- A toast's button (Undo, Play here): a text button, 32 tall, padding 0 12, r8, in the accent text colour. -->
+  <Style Selector="Button.toastAction">
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Page.AccentText}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.undo:pointerover">
+  <Style Selector="Button.toastAction:pointerover">
     <Setter Property="Background" Value="{DynamicResource Pill}" />
   </Style>
 
@@ -1086,7 +1121,7 @@
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
   </Style>
   <Style Selector="Button.smallPill.accent /template/ Border#PART_Border">
-    <Setter Property="BoxShadow" Value="0 6 18 0 #33000000" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Now.AccentGlow}" />
   </Style>
   <!-- Settings › Updates: the line under the title, secondary, or the error colour when something failed. -->
   <Style Selector="TextBlock.updateLine">
@@ -1269,22 +1304,6 @@
   </Style>
   <Style Selector="Button.deviceRow.active c|Icon.glyph">
     <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
-  </Style>
-  <!-- Banner pill ("Play here"): 32px, accent fill. -->
-  <Style Selector="Button.bannerPill">
-    <Setter Property="Height" Value="32" />
-    <Setter Property="Padding" Value="16,0" />
-    <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
-    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <!-- "Play on…": the quiet pill; after .bannerPill so it wins. -->
-  <Style Selector="Button.bannerPill.quiet">
-    <Setter Property="Background" Value="{DynamicResource Pill}" />
-    <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
   <Style Selector="FlyoutPresenter.coral">
     <Setter Property="Background" Value="Transparent" />

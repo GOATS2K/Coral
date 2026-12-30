@@ -474,6 +474,7 @@ public sealed partial class ShellViewModel : ObservableObject
         SignIn.Password = "";
         ForgetGpuOffer();
         _addMusicWaits = false;
+        StopConversions();
         Modal = null;
         Toast = null;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
@@ -560,7 +561,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // MARK: Navigation
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] [NotifyPropertyChangedFor(nameof(RailSection))] private PageViewModel? _currentPage;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] private PageViewModel? _currentPage;
 
     partial void OnCurrentPageChanged(PageViewModel? value)
     {
@@ -575,9 +576,6 @@ public sealed partial class ShellViewModel : ObservableObject
         foreach (var p in Playlists) p.IsActive = p.Playlist.Id == open;
     }
     public NavSection Section => CurrentPage?.Section ?? NavSection.None;
-
-    /// <summary>The rail's lit item: as the sidebar, but a playlist lights Playlists (the rail has no playlist rows).</summary>
-    public NavSection RailSection => CurrentPage is PlaylistPageViewModel ? NavSection.Playlists : Section;
 
     public bool CanGoBack => _at > 0;
     public bool CanGoForward => _at < _history.Count - 1;
@@ -611,7 +609,7 @@ public sealed partial class ShellViewModel : ObservableObject
         CurrentPage = page;
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
-        Lighting?.SetPage(page.LightingCover);
+        Lighting?.SetPage(page.LightingCover, page.HasWash);
         // The field shows the page's text again on the way back to Search, and is empty elsewhere.
         var text = page is SearchPageViewModel { Query: var query } ? query : "";
         if (SearchText != text)
@@ -684,6 +682,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _tablet;
 
+    partial void OnTabletChanged(bool value) => PlaceVolume();
+    partial void OnOnThisComputerChanged(bool value) => PlaceVolume();
+
+    /// <summary>The tablet layout has the volume in the Play on menu. The library on this computer has no such menu.</summary>
+    private void PlaceVolume() => PlayOn.BarHasVolume = !Tablet || OnThisComputer;
+
     /// <summary>The icon rail shows: the tablet layout, or the sidebar pulled in. Set by the main window.</summary>
     [ObservableProperty] private bool _railShown;
 
@@ -704,21 +708,6 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     [RelayCommand] private void GoSearch() => OpenSearch();
-
-    /// <summary>The rail's initial circle lights for the pages its menu opens.</summary>
-    public bool RailMenuLit => Section is NavSection.Favourites or NavSection.RecentlyPlayed or NavSection.Downloads or NavSection.Settings;
-
-    /// <summary>The rail's initial circle: the pages the rail has no room for, and Settings.</summary>
-    public IReadOnlyList<MenuEntry> RailMenu()
-    {
-        var menu = new List<MenuEntry> { MenuEntry.Header(Username) };
-        menu.Add(new("Favourites", Theme.Icons.Heart, () => GoFavourites()));
-        menu.Add(new("Recently played", Theme.Icons.Clock, () => GoRecentlyPlayed()));
-        if (HasDownloads) menu.Add(new("Downloads", Theme.Icons.Download, () => GoDownloads()));
-        menu.Add(MenuEntry.Separator);
-        menu.Add(new("Settings", Theme.Icons.Settings, () => GoSettings()));
-        return menu;
-    }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 

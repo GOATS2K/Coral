@@ -111,7 +111,7 @@ public sealed partial class ShellViewModel
     /// <summary>A greyed row's menu: it can only leave the list.</summary>
     private IReadOnlyList<MenuEntry> GoneMenu(TrackRowViewModel row) => row is { PlaylistId: { } list, PlaylistTrackId: { } entry }
         ? [new("Remove from playlist", Icons.Trash, () => RemoveFromPlaylist(list, entry).Forget()) { Destructive = true }]
-        : [new("Remove from favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, row.Track.Id, false).Forget())];
+        : [new("Remove from favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Track, row.Track.Id, false).Forget()) { Filled = true }];
 
     /// <summary>The pick's menu: an "N tracks" header, Play next, Add to queue, Add to playlist ›, then for admins Edit tags.</summary>
     public IReadOnlyList<MenuEntry> PickMenu(IReadOnlyList<SimpleTrackDto> tracks) =>
@@ -127,6 +127,7 @@ public sealed partial class ShellViewModel
             new("Play next", Icons.PlayNext, () => QueuePick(count, load, next: true, cover).Forget()),
             new("Add to queue", Icons.AddToQueue, () => QueuePick(count, load, next: false, cover).Forget()),
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(() => load(true)) },
+            ConvertEntry(() => load(true)),
         ];
         if (EditTagsEntry(() => load(true), null, null) is { } edit) menu.AddRange([MenuEntry.Separator, edit]);
         return menu;

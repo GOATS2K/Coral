@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -71,7 +72,11 @@ public class TabletLayoutTests
         Assert.Equal(tablet, ui.Shell.Tablet);
         Assert.Equal(tablet, Shown(ui, "Rail"));
         Assert.Equal(!tablet, Shown(ui, "Sidebar"));
-        Assert.Equal(tablet ? 76 : 240, ui.Find<Avalonia.Controls.Grid>("Frame").ColumnDefinitions[0].ActualWidth, 1);
+        Assert.Equal(tablet ? MainWindow.RailWidth : 240, ui.Find<Avalonia.Controls.Grid>("Frame").ColumnDefinitions[0].ActualWidth, 1);
+        if (!tablet) return;
+        // The initial circle is under the logo and the items, also in the wider rail of macOS.
+        var panel = ui.Find<DockPanel>("RailPanel");
+        Assert.Equal(panel.Bounds.Width / 2, ui.Find<Button>("RailAccount").Bounds.Center.X, 1.0);
     }
 
     [AvaloniaFact]
@@ -97,38 +102,6 @@ public class TabletLayoutTests
         }
     }
 
-    /// <summary>Task 466: the sidebar has a Tracks row, so Playlists shows the Tracks card only in the tablet window.</summary>
-    [AvaloniaFact]
-    public async Task PlaylistsShowsTheTracksCardOnlyWithoutTheSidebar()
-    {
-        var api = Api();
-        api.FavoritesSummary(Arg.Any<CancellationToken>()).Returns(new FavoritesSummaryDto { Tracks = 0, Albums = 0, Artists = 0 });
-        api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new SearchResult
-        {
-            Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 40,
-        });
-        var ui = await Open(1440, api: api);
-        try
-        {
-            var page = new PlaylistsPageViewModel(ui.Shell);
-            ui.Shell.Navigate(page);
-            await Pump(() => !page.IsLoading && ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Any());
-            await Pump(() => false, 200);
-            Button Card(string name) => ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Single()
-                .GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            Assert.True(Card("Favourites").IsEffectivelyVisible);
-            Assert.False(Card("Tracks").IsEffectivelyVisible);
-
-            await Resize(ui, 1023);
-            AssertTablet(ui, true);
-            Assert.True(Card("Tracks").IsEffectivelyVisible);
-        }
-        finally
-        {
-            ui.Window.Close();
-        }
-    }
-
     [AvaloniaFact]
     public async Task At1023TheTabletLayoutShows()
     {
@@ -139,8 +112,13 @@ public class TabletLayoutTests
             ui.Shell.Play(Enumerable.Range(1, 3).Select(i => Make.Track($"T{i}", AlbumId)).ToList(), 0, null);
             await Pump(() => ui.Shell.NowPlaying.ShowsBar);
             await Pump(() => false, 200);
+            // As on web: the volume is in the Play on menu, except on this computer's library, which has no such menu.
+            Assert.False(Shown(ui, "VolumeSlider"));
+            Assert.False(Shown(ui, "MuteButton"));
+            ui.Shell.OnThisComputer = true;
+            await Pump(() => Shown(ui, "VolumeSlider"));
             Assert.True(Shown(ui, "VolumeSlider"));
-            Assert.True(Shown(ui, "MuteButton"));
+            ui.Shell.OnThisComputer = false;
             await OpenAlbum(ui);
             Assert.Equal(180, ui.Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("headArt")).Bounds.Width, 1);
             ui.Shell.OpenSearch();
@@ -317,36 +295,35 @@ public class TabletLayoutTests
     }
 
     [AvaloniaFact]
-    public async Task ThePlaylistPageLightsPlaylistsInTheRail()
+    public async Task TheRailHasTheSidebarsItemsInItsOrderAndLightsTheSame()
     {
-        var ui = await Open(950);
+        var api = Api();
+        var id = Guid.NewGuid();
+        api.Playlists(Arg.Any<CancellationToken>()).Returns([new PlaylistSummaryDto
+        {
+            Id = id, Name = "Night Drive", Description = "", TrackCount = 0, DurationInSeconds = 0, Artworks = [],
+            CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch,
+        }]);
+        var ui = await Open(1280, api: api);
         try
         {
-            ui.Shell.Navigate(new PlaylistPageViewModel(ui.Shell, Guid.NewGuid(), "Mix"));
-            Assert.Equal(NavSection.Playlists, ui.Shell.RailSection);
-            Assert.Equal(NavSection.None, ui.Shell.Section);
-            ui.Shell.GoFavouritesCommand.Execute(null);
-            Assert.True(ui.Shell.RailMenuLit);
+            ui.Shell.OpenPlaylist(id, "Night Drive");
+            await Resize(ui, 1280);
+            var sidebar = Items(ui, "Sidebar");
+            await Resize(ui, 950);
+            var rail = Items(ui, "Rail");
+            // The sidebar has a field for Search.
+            Assert.Equal(["Search", .. sidebar.Select(b => AutomationProperties.GetName(b))], rail.Select(b => AutomationProperties.GetName(b)));
+            Assert.Equal("Night Drive", AutomationProperties.GetName(Assert.Single(rail, b => b.Classes.Contains("active"))));
         }
         finally
         {
             ui.Window.Close();
         }
-    }
 
-    [AvaloniaFact]
-    public async Task TheRailMenuHasTheOtherPagesAndSettings()
-    {
-        var local = Make.Api();
-        local.Base.Returns(new Uri("http://127.0.0.1:5036/"));
-        var shell = (await ViewShell.Create(local, name: "tablet-local")).Shell;
-        Assert.Equal(["Favourites", "Recently played", "Settings"], Labels(shell));
-
-        var remote = (await ViewShell.Create(Make.Api(), name: "tablet-remote")).Shell;
-        Assert.Equal(["Favourites", "Recently played", "Downloads", "Settings"], Labels(remote));
-
-        static List<string> Labels(ShellViewModel s) =>
-            s.RailMenu().Where(e => e is { IsHeader: false, IsSeparator: false }).Select(e => e.Label).ToList();
+        static List<Button> Items(Ui ui, string bar) => ui.Find<Border>(bar).GetVisualDescendants().OfType<Button>()
+            .Where(b => b.IsEffectivelyVisible && AutomationProperties.GetName(b) != "Clear search")
+            .OrderBy(b => b.TranslatePoint(default, ui.Window)!.Value.Y).ToList();
     }
 
     [AvaloniaTheory]

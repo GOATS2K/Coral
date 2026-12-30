@@ -2,7 +2,11 @@ import SwiftUI
 
 /// A glass card about a mix: what Coral does with it, or an offer. In the look of Home's analysis card.
 struct MixCard: View {
-    enum Icon { case spinner, symbol(String) }
+    /// The ring fills once the server says how far the search is.
+    enum Icon { case spinner, ring(Double), symbol(String) }
+    @Environment(\.dynamicTypeSize) private var size
+    /// The icons grow with the text.
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
     let icon: Icon
     let title: String
     var text = ""
@@ -10,14 +14,18 @@ struct MixCard: View {
     var hide: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        // At the accessibility sizes the text goes under the icon and gets the whole width.
+        let large = size.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
             Group {
                 switch icon {
-                case .spinner: Spinner()
-                case .symbol(let name): Image(systemName: name).font(.system(size: 17, weight: .medium)).accessibilityHidden(true)
+                case .spinner: Spinner(diameter: 19.5 * scale, line: 2.5 * scale)
+                case .ring(let fraction): AnalysisRing(fraction: fraction, scale: scale).animation(Theme.ease, value: fraction)
+                case .symbol(let name): Image(systemName: name).font(.system(size: 17 * scale, weight: .medium)).accessibilityHidden(true)
                 }
             }
-            .frame(width: 22, height: 22)
+            .frame(width: 22 * scale, height: 22 * scale)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
                 if !text.isEmpty { Text(text).font(.subheadline).foregroundStyle(Theme.dim) }
@@ -26,14 +34,14 @@ struct MixCard: View {
             .monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, hide == nil ? 0 : 28)
+            .padding(.trailing, hide == nil || large ? 0 : 28)
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .overlay(alignment: .topTrailing) {
             if let hide {
                 Button(action: hide) {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
-                        .frame(width: 44, height: 44)
+                    Image(systemName: "xmark").font(.system(size: 13 * scale, weight: .semibold)).foregroundStyle(Theme.dim)
+                        .frame(width: max(44, 28 * scale), height: max(44, 28 * scale))
                 }
                 .buttonStyle(IconButtonStyle())
                 .accessibilityLabel("Hide")
@@ -45,6 +53,12 @@ struct MixCard: View {
 }
 
 extension MixCard {
+    /// "12 tracks found so far." / "45% of the mix searched."
+    init(_ p: Components.Schemas.MixProgressDto, action: (title: String, run: () -> Void)? = nil) {
+        self.init(icon: .ring(Double(p.percent) / 100), title: "\(plural(Int(p.found), "track")) found so far.",
+                  text: "\(p.percent)% of the mix searched.", action: action)
+    }
+
     /// What Coral does with the mix. Nil when there is nothing to say.
     init?(_ mix: Mix, progress: Components.Schemas.MixProgressDto?, again: @escaping () -> Void) {
         if let problem = mix.problem { self.init(icon: .symbol("exclamationmark.circle"), title: problem); return }
@@ -52,7 +66,7 @@ extension MixCard {
         case .ready, .notAMix, .removed, .marked: return nil
         case .searching:
             if let p = progress {
-                self.init(icon: .spinner, title: "\(plural(Int(p.found), "track")) found so far.", text: "\(p.percent)% of the mix searched.")
+                self.init(p)
             } else {
                 self.init(icon: .spinner, title: "Finding the tracks in this mix.", text: "This can take a few minutes.")
             }

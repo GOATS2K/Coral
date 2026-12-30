@@ -90,7 +90,7 @@ public static class MenuHost
                 { Mosaic: { } mosaic } => new Cover { Sources = mosaic, Width = 24, Height = 24, Radius = 4 },
                 { Checked: true } => new Icon { Data = Theme.Icons.Check, Size = 18 },
                 { Checked: false } => new Panel(),
-                { Icon: { } icon } => new Icon { Data = icon, Size = 18 },
+                { Icon: { } icon } => new Icon { Data = icon, Size = 18, Filled = e.Filled },
                 _ => null,
             },
             IsEnabled = e.Pick is not null || e.Children is { Count: > 0 },

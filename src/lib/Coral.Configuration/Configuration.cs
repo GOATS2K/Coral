@@ -82,7 +82,9 @@ public static class ApplicationConfiguration
         UpdateOutdatedConfiguration();
 
         return new ConfigurationBuilder()
-            .AddJsonFile(ConfigurationFile, optional: false, reloadOnChange: true)
+            // Not watched: Linux can be out of inotify instances, and then Coral wouldn't start.
+            // WriteConfiguration loads its own changes; after an edit by hand Coral needs a restart.
+            .AddJsonFile(ConfigurationFile, optional: false, reloadOnChange: false)
             .AddEnvironmentVariables(prefix: "CORAL_")
             .Build();
     }
@@ -203,6 +205,8 @@ public static class ApplicationConfiguration
     public static void WriteConfiguration(ServerConfiguration config)
     {
         WriteOwnerOnly(ConfigurationFile, Serialize(config));
+        if (IsLoaded)
+            ((IConfigurationRoot)GetConfiguration()).Reload();
         Console.WriteLine($"Configuration saved to: {ConfigurationFile}");
     }
 

@@ -23,6 +23,20 @@ Keep `/config` and `/data` on volumes. They hold your settings, accounts, playli
 
 The `release` image is the newest release, betas included. `latest` has the newest code on `main`, tested or not.
 
+### New music takes up to an hour to show up
+
+Coral watches your music folders for changes, and also scans them every hour. Linux limits how much can be watched, and
+all your containers can share the limits. On a NAS they are often low. When one is used up, only the hourly scan finds
+new music, and Coral's log says that the limit on `inotify instances` or `inotify watches` has been reached. Raise both
+on the machine that runs Docker, then restart Coral:
+
+```bash
+sudo sysctl fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
+```
+
+This lasts until the machine restarts. To keep it, put both settings in `/etc/sysctl.d/99-inotify.conf`, one on each
+line. On a NAS, run the command as a startup task instead.
+
 ## With the server download
 
 Download the zip for your system from [Releases](https://github.com/GOATS2K/Coral/releases). There are zips for Windows

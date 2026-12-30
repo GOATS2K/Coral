@@ -20,6 +20,8 @@ public class FileSystemWatcherWorker : BackgroundService
     private readonly IOptions<ServerConfiguration> _serverConfig;
     private readonly ILogger<FileSystemWatcherWorker> _logger;
     private readonly ConcurrentDictionary<Guid, LibraryWatcher> _libraryWatchers = new();
+    /// <summary>Libraries whose watcher didn't start. Tried again every minute, logged once.</summary>
+    private readonly HashSet<Guid> _notWatched = [];
     private readonly int _debounceSeconds;
 
     public FileSystemWatcherWorker(
@@ -122,10 +124,11 @@ public class FileSystemWatcherWorker : BackgroundService
                 CreateWatcher(library.Id, library.LibraryPath);
             }
 
-            if (librariesToRemove.Any() || librariesToAdd.Any())
+            var added = librariesToAdd.Count(l => _libraryWatchers.ContainsKey(l.Id));
+            if (librariesToRemove.Any() || added > 0)
             {
                 _logger.LogInformation("Updated watchers: {Added} added, {Removed} removed",
-                    librariesToAdd.Count, librariesToRemove.Count);
+                    added, librariesToRemove.Count);
             }
         }
         catch (Exception ex)
@@ -157,15 +160,24 @@ public class FileSystemWatcherWorker : BackgroundService
             }
 
             var watcher = new LibraryWatcher(libraryId, libraryPath, _debounceSeconds, _scanChannel, _logger, _ownChanges);
-            if (_libraryWatchers.TryAdd(libraryId, watcher))
+            try
             {
                 watcher.Start();
-                _logger.LogInformation("Started watching library {LibraryId} at {Path}", libraryId, libraryPath);
             }
+            catch
+            {
+                watcher.Dispose();
+                throw;
+            }
+
+            _libraryWatchers[libraryId] = watcher;
+            _notWatched.Remove(libraryId);
+            _logger.LogInformation("Started watching library {LibraryId} at {Path}", libraryId, libraryPath);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to create watcher for library {LibraryId} at {Path}", libraryId, libraryPath);
+            if (_notWatched.Add(libraryId))
+                _logger.LogError(ex, "Can't watch library {LibraryId} at {Path}. Trying again every minute", libraryId, libraryPath);
         }
     }
 
@@ -230,7 +242,11 @@ public class FileSystemWatcherWorker : BackgroundService
         private readonly int _debounceSeconds;
         private readonly IScanChannel _scanChannel;
         private readonly ILogger _logger;
+        /// <summary>ENOSPC in Linux's errno.h: inotify_add_watch gives it at max_user_watches.</summary>
+        private const int NoSpaceLeft = 28;
+
         private readonly FileSystemWatcher _watcher;
+        private bool _watchesUsedUp;
         // Paths the tag editor changed: Coral updated the library itself (see OwnChanges)
         private readonly Coral.Services.Tagging.OwnChanges _ownChanges;
         private readonly ConcurrentDictionary<string, DirectoryEventTracker> _directoryTrackers = new();
@@ -523,6 +539,18 @@ public class FileSystemWatcherWorker : BackgroundService
         private void OnError(object sender, ErrorEventArgs e)
         {
             var exception = e.GetException();
+
+            // Linux allows no more watched folders. The watcher keeps the ones it has, and a restart would fail the
+            // same way. It says this for each folder left out: log it once.
+            if (OperatingSystem.IsLinux() && exception is IOException { HResult: NoSpaceLeft })
+            {
+                if (!Interlocked.Exchange(ref _watchesUsedUp, true))
+                    _logger.LogWarning("Can't watch every folder of library {LibraryId} at {Path}: {Reason} " +
+                                       "The hourly scan finds new music in the others",
+                        _libraryId, _libraryPath, exception.Message);
+                return;
+            }
+
             _logger.LogError(exception, "FileSystemWatcher error for library {LibraryId} at {Path}",
                 _libraryId, _libraryPath);
 

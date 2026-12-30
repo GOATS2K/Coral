@@ -581,7 +581,8 @@ public sealed partial class ShellViewModel : ObservableObject
         LightPlaylistRow();
         // A pick belongs to the page it was made on.
         ClearPick();
-        TrackInfo.Mixing = value is TracksPageViewModel { ShowsKeyAndBpm: true };
+        if (value is TracksPageViewModel tracks) tracks.Opened();
+        else TrackInfo.Mixing = false;
     }
 
     private void LightPlaylistRow()

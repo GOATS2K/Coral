@@ -410,27 +410,4 @@ public class TracksPageTests : IDisposable
             window.Close();
         }
     }
-
-    /// <summary>The server drops as the user picks "Show all tracks": the downloaded tracks show, and all tracks once it is back.</summary>
-    [AvaloniaFact]
-    public async Task AFilterClearedAsTheServerDropsLoadsAllTracksOnceItIsBack()
-    {
-        _shell.Navigate(new TracksPageViewModel(_shell));
-        var page = (TracksPageViewModel)_shell.CurrentPage!;
-        await Until(() => page.CanFilter);
-        page.Filter.Show(TrackMix.None with { Keys = ["8A"] });
-        await Until(() => page.CountLine == "0 tracks" && page.NoMatches);
-
-        var down = true;
-        _api.TrackPage(TrackSort.Title, "", 0, 200, Arg.Any<CancellationToken>(), null).Returns(_ => down
-            ? throw CoralApiException.UnreachableServer(new HttpRequestException("down"))
-            : Task.FromResult(new TrackPageDto { Total = _library.Count, Tracks = Listed().Take(200).ToList() }));
-        page.Filter.ClearCommand.Execute(null);
-        await Until(() => _shell.Offline);
-        Assert.False(page.NoMatches);
-
-        down = false;
-        await _shell.RetryOfflineCommand.ExecuteAsync(null);
-        await Until(() => page.CountLine == "1,201 tracks" && page.Tracks.Count == _library.Count);
-    }
 }

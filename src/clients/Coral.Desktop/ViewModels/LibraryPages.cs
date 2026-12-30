@@ -634,10 +634,17 @@ public sealed partial class TracksPageViewModel : PageViewModel
         if (Shell.CurrentPage == this) Shell.TrackInfo.Mixing = ShowsKeyAndBpm;
     }
 
-    private Task RequeryIfChanged() => OtherList || _sortAsked != SortNow ? Requery() : Task.CompletedTask;
+    private Task RequeryIfChanged() => OtherList ? Requery() : Task.CompletedTask;
 
-    /// <summary>The list has another filter than it should, or is still the downloaded tracks with the server back.</summary>
-    private bool OtherList => _mixAsked != MixNow || (_offline is not null && !Shell.Offline);
+    /// <summary>The list has another filter or sort than it should, or is still the downloaded tracks with the server back.</summary>
+    private bool OtherList => _mixAsked != MixNow || _sortAsked != SortNow || (_offline is not null && !Shell.Offline);
+
+    /// <summary>The page shows, new or again. Online a page left behind loads again by itself (Stale), offline only here.</summary>
+    internal void Opened()
+    {
+        ToolsChanged();
+        if (Shell.Offline && Shell.HasDownloads) RequeryIfChanged().Forget();
+    }
 
     protected override bool Stale => base.Stale || OtherList;
 

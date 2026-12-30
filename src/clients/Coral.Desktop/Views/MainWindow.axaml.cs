@@ -601,20 +601,32 @@ public partial class MainWindow : Window
     }
 
     private bool _placing;
+    private int _placeGen;
 
-    /// <summary>A new page starts at the top. A page that keeps its place (back to Search or the artist page) goes back
-    /// to where it was, once its view is laid out.</summary>
+    /// <summary>A new page starts at the top. A page that keeps its place (Albums, Search, the artist page) goes back
+    /// to where it was before the first frame paints.</summary>
     private void ShowPlace(PageViewModel? page)
     {
         var y = page is { KeepsPlace: true } ? page.ScrollY : 0;
+        var gen = ++_placeGen;
         _placing = true;
-        Scroller.Offset = default;
-        if (y <= 0) { _placing = false; return; }
+        if (y <= 0) { Scroller.Offset = default; _placing = false; return; }
         Dispatcher.UIThread.Post(() =>
         {
-            if (Shell?.CurrentPage == page) Scroller.Offset = new Vector(0, y);
-            _placing = false;
-        }, DispatcherPriority.Loaded);
+            if (gen != _placeGen) return;
+            try
+            {
+                if (Shell?.CurrentPage == page)
+                {
+                    Scroller.UpdateLayout();
+                    Scroller.Offset = new Vector(0, y);
+                }
+            }
+            finally
+            {
+                if (gen == _placeGen) _placing = false;
+            }
+        }, DispatcherPriority.BeforeRender);
     }
 
     /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>

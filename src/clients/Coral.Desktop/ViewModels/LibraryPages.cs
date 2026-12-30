@@ -1057,6 +1057,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     public override string Heading => "Albums";
     public override NavSection Section => NavSection.Albums;
     public override bool HasWash => false;
+    public override bool KeepsPlace => true;
     /// <summary>Recently modified only when the server sends the dates.</summary>
     public override IReadOnlyList<string> SortOrders => _albums.Any(a => a.ModifiedAt is not null)
         ? ["Recently added", RecentlyModified, "Title", "Artist", "Year"]

@@ -139,6 +139,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   - Dark: saturation from the cover (its saturation × 1.6, between 35% and 85%; 85% on album, artist and
     discography pages), lightness at least 66%, raised until ink #10141A on it reaches 4.5:1.
   - Light: a flat 35% saturation, lightness at most 36%, lowered until white on it reaches 4.5:1.
+- The loaded part of the seek bar: the accent at .50 over the track token, in dark and light.
 - Accent text over washes and glass ("See all", the playing title, Cancel): hsl(h 85% 85%) on dark; the
   accent on light.
 - Playing title, bars and ··· on artwork lists, light: hsl(h 35% 36%), 2 points darker at a time until it reaches
@@ -579,6 +580,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   more, up to 90.
 - Loading: a 2pt ring spins around the play button and a glow sweeps the seek track. "Can’t reach your Coral server.
   Retrying…" shows 24pt under the controls and 28pt over Up next.
+- The loaded part of the track is a quieter fill on the seek bar (the accent at .50), over the track and under the glow, the
+  played part and the knob: 6pt high with round ends, with a mix's gaps. It runs from where the loaded part begins to
+  where it ends and grows over 500 ms (linear; Reduce Motion: no animation). A track on the phone, or loaded whole, has a
+  full fill. After a drag ahead it begins where loading started. While another device plays there is none. VoiceOver
+  does not read it. The compact bar and the mini player do not show it.
 - Can't play: "Can’t play this track. The file may be missing or damaged. Skipping to the next one…". It skips on its
   own.
 - Scrolled: a frosted compact bar with the cover, title and artist, a flat 44pt pause, and a 3pt progress line under

@@ -75,6 +75,8 @@ final class GrowingStreamTests: XCTestCase {
         player.seek(to: 100)  // while that link loads
         await eventually("doesn't play from there") { !player.waiting && player.position > 100 }
         XCTAssertEqual(player.position, 101, accuracy: 1)
+        await eventually("no loaded part") { player.loadedPart != nil }
+        XCTAssertEqual(player.loadedPart?.lowerBound ?? 0, 100, accuracy: 1, "the seek bar's fill begins there")
         XCTAssertEqual(player.duration, 200)
         XCTAssertTrue(asked.contains("t1 100.0"), "\(asked)")
         XCTAssertEqual(player.index, 0)

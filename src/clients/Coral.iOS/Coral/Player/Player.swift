@@ -37,6 +37,8 @@ final class Player {
     var duration: Double = 0
     /// The part of the track mpv has loaded around the position, in seconds. Nil: not known, or another device plays.
     var loadedPart: ClosedRange<Double>?
+    /// All mpv has loaded of the stream, as it last said.
+    @ObservationIgnored var loadedRanges = LoadedRanges()
     var error: String?
     /// The error is about this one track (it can be skipped), not the connection.
     var canSkipError = false

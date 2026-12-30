@@ -55,11 +55,30 @@ test('a newer release shows under the About card', async ({ page }) => {
   await expect(row(page, 'Server')).toHaveText('0.2.0 · 39acfc7 · 15 Dec 2026')
 })
 
+// The narrow sidebar and the phone's Home have the same link.
+const avatar = (page: Page) => page.getByRole('link', { name: 'update available' }).filter({ visible: true })
+
+test('a newer release shows a bubble on the avatar, and a click opens Settings at About', async ({ page }) => {
+  await withLatest(page, '1.1.0')
+  await page.goto('/')
+  await avatar(page).click()
+  await expect(notice(page)).toBeInViewport()
+})
+
+test('people who are not admins see no bubble', async ({ page, server }) => {
+  server.role = 'User'
+  await withLatest(page, '1.1.0')
+  await page.goto('/settings')
+  await expect(notice(page)).toBeVisible()
+  await expect(avatar(page)).toHaveCount(0)
+})
+
 for (const latest of ['0.2.0', '0.1.9', null]) {
   test(`no update notice when the newest release is ${latest ?? 'unknown'}`, async ({ page }) => {
     await withLatest(page, latest)
     await page.goto('/settings')
     await expect(row(page, 'Server')).toHaveText('0.2.0 · 39acfc7 · 15 Dec 2026')
     await expect(notice(page)).toHaveCount(0)
+    await expect(avatar(page)).toHaveCount(0)
   })
 }

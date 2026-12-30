@@ -210,6 +210,8 @@ struct StartFromSheet: View {
     @State var query = ""
     /// The matches for the text. Nil until they are here.
     @State var found: [Track]?
+    @State private var error: String?
+    @State private var attempt = 0
     let pick: (Track) -> Void
     @FocusState private var focused: Bool
 
@@ -227,6 +229,8 @@ struct StartFromSheet: View {
                                 .padding(.top, 16).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                             row(playing)
                         }
+                    } else if let error {
+                        PageError(message: error) { attempt += 1 }.padding(.top, 16)
                     } else if let found {
                         if found.isEmpty {
                             Text("No tracks found.").font(.subheadline).foregroundStyle(SheetInk2.secondary).padding(.top, 16)
@@ -242,6 +246,23 @@ struct StartFromSheet: View {
         .presentationBackground(SheetColor.card)
         .presentationDragIndicator(.visible)
         .onAppear { focused = true }
+        .task(id: [query, "\(attempt)"]) { await find() }
+    }
+
+    private func find() async {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        error = nil
+        guard !text.isEmpty else { found = nil; return }
+        try? await Task.sleep(for: .milliseconds(200))
+        guard !Task.isCancelled, let api = app.api else { return }
+        do {
+            let page = try await api.run { try await $0.page(.init(find: text), offset: 0, limit: 30) }
+            if !Task.isCancelled { found = page.tracks }
+        } catch {
+            guard !Task.isCancelled else { return }
+            Log.library.error("find a track failed: \(error.localizedDescription, privacy: .public)")
+            (found, self.error) = (nil, error.localizedDescription)
+        }
     }
 
     private func row(_ track: Track) -> some View {

@@ -22,10 +22,10 @@ struct TracksView: View {
         // ones are here.
         let library = app.library
         // An older server and the phone can't filter by key and BPM: the page is as it was before the filters.
-        let mixes = library.canFilter && !app.reachability.offline
+        let mixes = library.canFilter == true && !app.reachability.offline
         let filter = mixes ? library.filter : MixFilter()
-        let shown = filter.seed != nil ? filter.sort ?? TrackQuery.alike : usable(sort, mixes)
-        let asked = TrackQuery(sort: shown, find: query)
+        let shown = filter.seed != nil ? filter.sort ?? TrackQuery.alike : usable(sort)
+        let asked = TrackQuery(sort: shown, find: query, filter: filter)
         let facts = filter.isOn || shown == TrackQuery.bpm || shown == TrackQuery.key ? app.settings.keyNotation : nil
         CollectionPage(route: .tracks, title: "Tracks", trailing: {
             Button { sorting = true } label: {
@@ -103,6 +103,7 @@ struct TracksView: View {
             case .choices: MixChoicesSheet(filter: $library.filter)
             }
         }
+        .task(id: app.reachability.offline) { await library.checkFilters() }
         .task(id: asked) { await library.show(asked) }
         .task(id: library.downloadedVersion) { await library.downloadsChanged() }
         // The list loads again when the network comes back or the app is back online. The path can come back while
@@ -112,8 +113,9 @@ struct TracksView: View {
     }
 
     /// The saved sort, or Title when the server doesn't have it.
-    private func usable(_ sort: String, _ mixes: Bool) -> String {
-        !mixes && (sort == TrackQuery.bpm || sort == TrackQuery.key) ? "title" : app.catalog.albumOrder.usable(tracks: sort)
+    private func usable(_ sort: String) -> String {
+        let can = app.library.canFilter != false && !app.reachability.offline
+        return !can && (sort == TrackQuery.bpm || sort == TrackQuery.key) ? "title" : app.catalog.albumOrder.usable(tracks: sort)
     }
 
     private func sorts(_ filter: MixFilter, _ mixes: Bool) -> [(String, String)] {

@@ -11,11 +11,26 @@ struct TrackQuery: Hashable, Sendable {
 
     let sort: String
     let find: String
+    /// The filter, as the server takes it: Camelot keys (none: any key), the BPM, and the id of the track to start from.
+    let keys: [String]
+    let from: Double?
+    let to: Double?
+    let seed: String?
 
-    init(sort: String = "title", find: String = "") {
+    init(sort: String = "title", find: String = "", filter: MixFilter = MixFilter()) {
         self.sort = sort
         self.find = find.trimmingCharacters(in: .whitespacesAndNewlines)
+        keys = filter.keys.map(\.camelot)
+        from = filter.from
+        to = filter.to
+        seed = filter.seed?.id
     }
+
+    var filtered: Bool { !keys.isEmpty || from != nil || to != nil || seed != nil }
+
+    /// Only the server can answer it: the phone doesn't filter, or sort by BPM, key or sound. The downloaded tracks never
+    /// stand in for its list.
+    var needsServer: Bool { filtered || [Self.bpm, Self.key, Self.alike].contains(sort) }
 
     /// Title and Artist have letter headers.
     var hasLetters: Bool { ![Self.modified, Self.bpm, Self.key, Self.alike].contains(sort) }
@@ -25,6 +40,9 @@ struct TrackQuery: Hashable, Sendable {
         switch sort {
         case "artist": .artist
         case Self.modified: .modified
+        case Self.bpm: .bpm
+        case Self.key: .key
+        case Self.alike: .alike
         default: .title
         }
     }

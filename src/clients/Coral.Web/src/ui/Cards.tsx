@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, art, get, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import { dominantColor, type Dominant } from '../lib/color'
@@ -95,14 +95,80 @@ export function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = tru
   )
 }
 
-export function Section({ title, more, children }: { title: string; more?: { to: string; label?: string } | { onClick: () => void }; children: React.ReactNode }) {
+export function Section({ title, more, actions, children }: { title: string; more?: { to: string; label?: string } | { onClick: () => void }; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="section">
       <div className="h2">
         <h2>{title}</h2>
-        {more && ('to' in more ? <Link to={more.to}>{more.label ?? 'See all'}</Link> : <button className="link" onClick={more.onClick}>See all</button>)}
+        {(more || actions) && (
+          <div className="h2-actions">
+            {more && ('to' in more ? <Link to={more.to}>{more.label ?? 'See all'}</Link> : <button className="link" onClick={more.onClick}>See all</button>)}
+            {actions}
+          </div>
+        )}
       </div>
       {children}
     </section>
+  )
+}
+
+/** A single horizontally scrollable row of cards with left/right arrows when cards overflow. */
+export function ScrollSection({ title, more, children }: { title: string; more?: { to: string; label?: string } | { onClick: () => void }; children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [cols, setCols] = useState(4)
+  const [nav, setNav] = useState({ left: false, right: false })
+
+  const sync = useCallback(() => {
+    const el = row.current
+    if (!el) return
+    const left = el.scrollLeft > 1
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+    setNav((p) => (p.left === left && p.right === right ? p : { left, right }))
+  }, [])
+
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    const measure = () => {
+      const style = getComputedStyle(el)
+      const w = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const next = Math.max(1, Math.floor((w + 24) / (150 + 24)))
+      setCols((c) => (c === next ? c : next))
+      sync()
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [children, sync])
+
+  useLayoutEffect(sync, [cols, sync])
+
+  const step = (dir: -1 | 1) => {
+    const el = row.current
+    if (!el) return
+    const style = getComputedStyle(el)
+    const gap = parseFloat(style.columnGap) || 0
+    const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+    el.scrollBy({ left: dir * (el.clientWidth - pad + gap), behavior: 'smooth' })
+  }
+
+  const arrows = (nav.left || nav.right) ? (
+    <div className="scroll-arrows">
+      <button type="button" className="ib glass sm" aria-label={`Scroll ${title} left`} disabled={!nav.left} onClick={() => step(-1)}>
+        <I.Back size={16} />
+      </button>
+      <button type="button" className="ib glass sm" aria-label={`Scroll ${title} right`} disabled={!nav.right} onClick={() => step(1)}>
+        <I.Forward size={16} />
+      </button>
+    </div>
+  ) : null
+
+  return (
+    <Section title={title} more={more} actions={arrows}>
+      <div className="cards scroll-row" ref={row} onScroll={sync} style={{ '--cols': cols } as CSSProperties}>
+        {children}
+      </div>
+    </Section>
   )
 }

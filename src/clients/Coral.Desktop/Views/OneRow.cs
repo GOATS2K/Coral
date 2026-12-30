@@ -7,6 +7,7 @@ namespace Coral.Desktop.Views;
 public sealed class OneRow : Panel
 {
     public static readonly StyledProperty<int> ColumnsProperty = AvaloniaProperty.Register<OneRow, int>(nameof(Columns), 1);
+    public static readonly StyledProperty<int> OffsetProperty = AvaloniaProperty.Register<OneRow, int>(nameof(Offset), 0);
 
     public int Columns
     {
@@ -14,19 +15,26 @@ public sealed class OneRow : Panel
         set => SetValue(ColumnsProperty, value);
     }
 
+    public int Offset
+    {
+        get => GetValue(OffsetProperty);
+        set => SetValue(OffsetProperty, value);
+    }
+
     public OneRow() => Children.CollectionChanged += (_, _) => Hide();
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != ColumnsProperty) return;
+        if (change.Property != ColumnsProperty && change.Property != OffsetProperty) return;
         Hide();
         InvalidateMeasure();
     }
 
     private void Hide()
     {
-        for (var i = 0; i < Children.Count; i++) Children[i].IsVisible = i < Columns;
+        var start = Math.Max(0, Offset);
+        for (var i = 0; i < Children.Count; i++) Children[i].IsVisible = i >= start && i < start + Columns;
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -39,7 +47,8 @@ public sealed class OneRow : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var width = finalSize.Width / Columns;
-        for (var i = 0; i < Children.Count; i++) Children[i].Arrange(new Rect(i * width, 0, width, finalSize.Height));
+        var start = Math.Max(0, Offset);
+        for (var i = 0; i < Children.Count; i++) Children[i].Arrange(new Rect((i - start) * width, 0, width, finalSize.Height));
         return finalSize;
     }
 }

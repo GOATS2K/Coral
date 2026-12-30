@@ -11,7 +11,7 @@ import { keys, loadArtist } from '../api/queries'
 import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { contextAtom, currentAtom, pausedAtom, userAtom } from '../state/atoms'
-import { AlbumCard, Section } from '../ui/Cards'
+import { AlbumCard, ScrollSection } from '../ui/Cards'
 import { ArtistsLine } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
 import { openCover } from '../ui/CoverEditor'
@@ -131,16 +131,16 @@ export function Album() {
       </div>
       </PickList.Provider>
       {!!similar.data?.length && (
-        <Section title="Sonically similar">
-          <div className="cards one-row">{similar.data.map((s) => <AlbumCard key={s.id} album={s} />)}</div>
-        </Section>
+        <ScrollSection title="Sonically similar">
+          {similar.data.map((s) => <AlbumCard key={s.id} album={s} />)}
+        </ScrollSection>
       )}
       {!compilation && mainArtist && more.length > 0 && <>
         {/* A rule between Sonically similar and More by. */}
         {!!similar.data?.length && <hr className="section-rule" aria-hidden="true" />}
-        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}#discography`, label: 'See discography' }}>
-          <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
-        </Section>
+        <ScrollSection title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}#discography`, label: 'See discography' }}>
+          {more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}
+        </ScrollSection>
       </>}
     </Page>
   )

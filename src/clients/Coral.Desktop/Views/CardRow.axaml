@@ -25,15 +25,23 @@
       </Border.IsVisible>
     </Border>
     <DockPanel Margin="0,0,0,16">
-      <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
-      <TextBlock Classes="h2" Text="{Binding Title}" />
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
+        <Button Name="PrevButton" Classes="plain ib glass sm" Margin="4,0,0,0" IsVisible="False" ToolTip.Tip="Previous" AutomationProperties.Name="Previous">
+          <c:Icon Data="{x:Static t:Icons.Back}" Size="16" />
+        </Button>
+        <Button Name="NextButton" Classes="plain ib glass sm" IsVisible="False" ToolTip.Tip="Next" AutomationProperties.Name="Next">
+          <c:Icon Data="{x:Static t:Icons.Forward}" Size="16" />
+        </Button>
+      </StackPanel>
+      <TextBlock Classes="h2" Text="{Binding Title}" VerticalAlignment="Center" />
     </DockPanel>
     <TextBlock Text="{Binding EmptyLine}" IsVisible="{Binding EmptyLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
     <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,0" ClipToBounds="False">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-          <v:OneRow Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
+          <v:OneRow Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" Offset="{Binding $parent[v:CardRow].Offset}" />
         </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>

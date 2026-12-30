@@ -23,13 +23,13 @@ namespace Coral.Services
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
         /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
-        public Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit);
-        public Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count);
+        public Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit, TrackFilter? filter = null);
+        public Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count, TrackFilter? filter = null);
         /// <summary>
-        /// Up to <paramref name="limit"/> tracks in random order. No Find text: every track up to 20 minutes the user
-        /// hasn't hidden. With Find text: exactly the Tracks list's matches.
+        /// Up to <paramref name="limit"/> tracks in random order. No Find text or filter: every track up to 20 minutes the user
+        /// hasn't hidden. With one: exactly the Tracks list's matches.
         /// </summary>
-        public Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit);
+        public Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit, TrackFilter? filter = null);
         public Task<ArtistDto?> GetArtist(Guid artistId);
         /// <summary>
         /// The artist's releases with their tracks, as the artist page lists them: Albums, EPs, Singles, then Featured
@@ -211,26 +211,26 @@ namespace Coral.Services
         /// <summary>Shuffle with an empty Find leaves out mixes, audiobooks and other tracks longer than this.</summary>
         public const int ShuffleMaxSeconds = 20 * 60;
 
-        public async Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit)
+        public async Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit, TrackFilter? filter = null)
         {
-            var sorted = await SortedKeys(sort, find);
+            var sorted = await SortedKeys(sort, find, filter);
             var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
             return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
         }
 
         /// <summary>The ids of a range of the Tracks list, in the same sort and Find as its pages (a Shift range).</summary>
-        public async Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count)
+        public async Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count, TrackFilter? filter = null)
         {
-            var sorted = await SortedKeys(sort, find);
+            var sorted = await SortedKeys(sort, find, filter);
             return sorted.Skip(Math.Max(offset, 0)).Take(count).Select(t => t.Id).ToList();
         }
 
-        public async Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit)
+        public async Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit, TrackFilter? filter = null)
         {
             List<Guid> ids;
-            if (TrackListOrder.HasText(find))
+            if (TrackListOrder.HasText(find) || filter is { IsEmpty: false })
             {
-                ids = (await ListKeys()).Where(TrackListOrder.Matches(find)).Select(t => t.Id).ToList();
+                ids = (await SortedKeys(TrackSort.Title, find, filter)).Select(t => t.Id).ToList();
                 Random.Shared.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ids));
                 ids = ids.Take(limit).ToList();
             }
@@ -247,11 +247,32 @@ namespace Coral.Services
             return await LoadInOrder(ids);
         }
 
-        private async Task<List<TrackListKey>> SortedKeys(TrackSort sort, string? find)
+        private async Task<List<TrackListKey>> SortedKeys(TrackSort sort, string? find, TrackFilter? filter)
         {
             var keys = await ListKeys();
             var modified = sort == TrackSort.Modified ? await Modified(d => keys.All(k => d.Tracks.ContainsKey(k.Id))) : null;
-            return TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort, modified);
+            var found = keys.Where(TrackListOrder.Matches(find)).Where(TrackListOrder.Matches(filter ?? new TrackFilter()));
+            var start = filter?.Seed is { } id ? keys.FirstOrDefault(k => k.Id == id) : null;
+            if (start == null) return TrackListOrder.Sort(found, sort, modified);
+
+            var distances = sort is TrackSort.Alike or TrackSort.Key ? await DistancesFrom(start.Id, keys) : new Dictionary<Guid, double>();
+            var songs = new SongList();
+            songs.TryAdd(start.Title, start.ArtistNames);
+            return TrackListOrder.Sort(found, sort, modified, new ListSeed(start, distances))
+                .Where(t => t.Id != start.Id && songs.TryAdd(t.Title, t.ArtistNames))
+                .ToList();
+        }
+
+        /// <summary>How far each track's sound is from the seed's. Empty when Coral hasn't analysed the seed.</summary>
+        private async Task<IReadOnlyDictionary<Guid, double>> DistancesFrom(Guid seed, IReadOnlyList<TrackListKey> keys)
+        {
+            if (_trackList?.Distances(seed) is { } kept) return kept;
+            var version = _trackList?.Version ?? 0;
+            var own = await _embeddingService.GetEmbeddingsAsync([seed]);
+            if (!own.TryGetValue(seed, out var sound)) return new Dictionary<Guid, double>();
+            var distances = await _embeddingService.GetDistancesAsync(sound, keys.Select(k => k.Id).ToList());
+            _trackList?.Keep(seed, distances, version);
+            return distances;
         }
 
         private async Task SetModified(List<SimpleAlbumDto> albums)
@@ -290,7 +311,7 @@ namespace Coral.Services
         private async Task<List<TrackListKey>> LoadListKeys()
         {
             var tracks = await _context.Tracks.AsNoTracking()
-                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name))
+                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name, t.MusicalKey, t.Bpm))
                 .ToListAsync();
             var credits = (await _context.Set<TrackArtist>().AsNoTracking()
                     .Select(l => new CreditRow(l.TracksId, l.AppearanceOrder, l.ArtistWithRole.Role, l.ArtistWithRole.Artist.Name))
@@ -303,7 +324,7 @@ namespace Coral.Services
                 // trackArtists in Coral.Web: the main artists, else all of them.
                 var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
                 var line = string.Join(", ", (main.Count > 0 ? main : artists).Select(a => a.Name));
-                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList());
+                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList(), t.MusicalKey, t.Bpm);
             }).ToList();
         }
 
@@ -313,7 +334,7 @@ namespace Coral.Services
             return ids.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
         }
 
-        private record TrackRow(Guid Id, string Title, string Album);
+        private record TrackRow(Guid Id, string Title, string Album, string? MusicalKey, double? Bpm);
         private record ModifiedRow(Guid TrackId, Guid AlbumId, DateTime At);
         private record CreditRow(Guid TrackId, int Order, ArtistRole Role, string Name);
 

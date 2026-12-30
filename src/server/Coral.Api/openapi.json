@@ -5686,7 +5686,7 @@
         "tags": [
           "Tracks"
         ],
-        "summary": "One page of the Tracks list, sorted and found on the server, with the total for this Find.",
+        "summary": "One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter.",
         "operationId": "TrackPage",
         "parameters": [
           {
@@ -5719,6 +5719,40 @@
               "type": "integer",
               "format": "int32",
               "default": 200
+            }
+          },
+          {
+            "name": "keys",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "bpmFrom",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "bpmTo",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -5775,7 +5809,7 @@
         "tags": [
           "Tracks"
         ],
-        "summary": "The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.",
+        "summary": "The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.",
         "operationId": "TrackIds",
         "parameters": [
           {
@@ -5809,6 +5843,40 @@
               "format": "int32",
               "default": 500
             }
+          },
+          {
+            "name": "keys",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "bpmFrom",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "bpmTo",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -5834,7 +5902,7 @@
         "tags": [
           "Tracks"
         ],
-        "summary": "Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.",
+        "summary": "Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and the filter. With neither, tracks over 20 minutes and hidden tracks are left out.",
         "operationId": "Shuffle",
         "parameters": [
           {
@@ -5851,6 +5919,40 @@
               "type": "integer",
               "format": "int32",
               "default": 500
+            }
+          },
+          {
+            "name": "keys",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "bpmFrom",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "bpmTo",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -11424,7 +11526,10 @@
           "Title",
           "Artist",
           "Album",
-          "Modified"
+          "Modified",
+          "Bpm",
+          "Key",
+          "Alike"
         ],
         "type": "string"
       },

@@ -1,10 +1,15 @@
 using System.Globalization;
 using Coral.Dto.Models;
+using Coral.Services.Helpers;
 
 namespace Coral.Services;
 
 /// <summary>What the Tracks page sorts and finds on, for one track.</summary>
-public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames);
+public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames,
+    string? MusicalKey = null, double? Bpm = null);
+
+/// <summary>The track the list starts from, and how far each track's sound is from it (the ones Coral analysed).</summary>
+public record ListSeed(TrackListKey Track, IReadOnlyDictionary<Guid, double> Distances);
 
 /// <summary>The files' own modified dates, by track, and of each album's most recently modified file.</summary>
 public record ModifiedDates(IReadOnlyDictionary<Guid, DateTime> Tracks, IReadOnlyDictionary<Guid, DateTime> Albums);
@@ -23,7 +28,7 @@ public static class TrackListOrder
     private const CompareOptions FindOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace |
         CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth;
 
-    public static List<TrackListKey> Sort(IEnumerable<TrackListKey> tracks, TrackSort sort, ModifiedDates? modified = null)
+    public static List<TrackListKey> Sort(IEnumerable<TrackListKey> tracks, TrackSort sort, ModifiedDates? modified = null, ListSeed? seed = null)
     {
         Func<TrackListKey, string> key = sort switch
         {
@@ -32,15 +37,44 @@ public static class TrackListOrder
             TrackSort.Modified => _ => "",
             _ => t => t.Title,
         };
+        var place = Places(sort, seed);
         // Sort keys once per track: comparing strings with these options again on every compare is about 10 times slower.
         return tracks
-            .Select(t => new SortedTrack(t, Compare.GetSortKey(key(t), SortOptions), Compare.GetSortKey(t.Title, SortOptions)))
+            .Select(t => new SortedTrack(t, Compare.GetSortKey(key(t), SortOptions), Compare.GetSortKey(t.Title, SortOptions), place(t)))
             .OrderByDescending(s => modified?.Tracks.GetValueOrDefault(s.Track.Id))
+            .ThenBy(s => s.Place.First)
+            .ThenBy(s => s.Place.Second)
             .ThenBy(s => s.Key, SortKeyComparer.Instance)
             .ThenBy(s => s.Title, SortKeyComparer.Instance)
             .ThenBy(s => s.Track.Id)
             .Select(s => s.Track)
             .ToList();
+    }
+
+    /// <summary>What goes before the names: the BPM, key and sound sorts. The other sorts have one place for every track.</summary>
+    private static Func<TrackListKey, Place> Places(TrackSort sort, ListSeed? seed) => sort switch
+    {
+        TrackSort.Bpm => t => new Place(t.Bpm ?? double.MaxValue, MusicalKeys.Place(t.MusicalKey)),
+        TrackSort.Key when seed != null => t => new Place(MusicalKeys.PlaceFrom(seed.Track.MusicalKey, t.MusicalKey), Distance(seed, t)),
+        TrackSort.Key => t => new Place(MusicalKeys.Place(t.MusicalKey), t.Bpm ?? double.MaxValue),
+        TrackSort.Alike when seed != null => t => new Place(Distance(seed, t), MusicalKeys.PlaceFrom(seed.Track.MusicalKey, t.MusicalKey)),
+        _ => _ => new Place(0, 0),
+    };
+
+    private static double Distance(ListSeed seed, TrackListKey track) =>
+        seed.Distances.TryGetValue(track.Id, out var distance) ? distance : double.MaxValue;
+
+    /// <summary>The key and BPM rule, without the seed.</summary>
+    public static Func<TrackListKey, bool> Matches(TrackFilter filter)
+    {
+        var keys = filter.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var from = filter.BpmFrom ?? 0;
+        var to = filter.BpmTo ?? double.MaxValue;
+        var anyBpm = filter.BpmFrom == null && filter.BpmTo == null;
+        return t => (keys.Count == 0 || (t.MusicalKey != null && keys.Contains(t.MusicalKey)))
+                    && (anyBpm || (t.Bpm is { } bpm && (InRange(bpm) || InRange(bpm * 2) || InRange(bpm / 2))));
+
+        bool InRange(double bpm) => bpm >= from && bpm <= to;
     }
 
     /// <summary>The Find rule. An empty or blank text matches every track.</summary>
@@ -55,7 +89,9 @@ public static class TrackListOrder
 
     private static bool Contains(string text, string q) => Compare.IndexOf(text, q, FindOptions) >= 0;
 
-    private record SortedTrack(TrackListKey Track, SortKey Key, SortKey Title);
+    private record SortedTrack(TrackListKey Track, SortKey Key, SortKey Title, Place Place);
+
+    private readonly record struct Place(double First, double Second);
 
     private sealed class SortKeyComparer : IComparer<SortKey>
     {
@@ -79,7 +115,10 @@ public sealed class TrackListCache(TimeProvider? clock = null)
 
     private sealed record KeptDates(ModifiedDates Dates, long Version);
 
+    private sealed record KeptSeed(Guid Id, IReadOnlyDictionary<Guid, double> Distances, DateTimeOffset At, long Version);
+
     private Kept? _kept;
+    private KeptSeed? _seed;
     private KeptDates? _dates;
     private long _version;
 
@@ -94,6 +133,17 @@ public sealed class TrackListCache(TimeProvider? clock = null)
     public void Keep(IReadOnlyList<TrackListKey> keys, long version) =>
         Volatile.Write(ref _kept, new Kept(keys, _time.GetUtcNow(), version));
 
+    /// <summary>
+    /// The sound distances of the last seed, or null: each page of its list needs them, and reading them for 28,000 tracks
+    /// takes about 0.4 seconds.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, double>? Distances(Guid seed) =>
+        Volatile.Read(ref _seed) is { } s && s.Id == seed && s.Version == Version && _time.GetUtcNow() - s.At < KeepFor ? s.Distances : null;
+
+    /// <param name="version">The <see cref="Version"/> from before the load.</param>
+    public void Keep(Guid seed, IReadOnlyDictionary<Guid, double> distances, long version) =>
+        Volatile.Write(ref _seed, new KeptSeed(seed, distances, _time.GetUtcNow(), version));
+
     /// <summary>The kept dates, or null. Only a scan changes them, so they stay until the next <see cref="Clear"/>.</summary>
     public ModifiedDates? Dates => Volatile.Read(ref _dates) is { } d && d.Version == Version ? d.Dates : null;
 
@@ -105,5 +155,6 @@ public sealed class TrackListCache(TimeProvider? clock = null)
         Interlocked.Increment(ref _version);
         Volatile.Write(ref _kept, null);
         Volatile.Write(ref _dates, null);
+        Volatile.Write(ref _seed, null);
     }
 }

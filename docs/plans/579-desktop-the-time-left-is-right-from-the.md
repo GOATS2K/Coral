@@ -1,0 +1,102 @@
+# 579: The desktop app's time left is right while a converted track loads, and dragging ahead works
+
+## In the app now
+
+I ran main's desktop app without a screen, with the libmpv from the 2.1.0-beta.4 release and no sound device, against the
+coral service. Streaming quality was 192 kbps and the track a 56 minute FLAC (library length 3376 s).
+
+| What I did | What I saw |
+|---|---|
+| Play | "-56:16" until the stream opened, then "-0:04". mpv's length was 5 s |
+| Drag to 90% | It went to 4.5 s, 90% of those 5 s |
+| Seek to 3000 s (what a drag asks for once the length is right) | It stopped for 1.5 s, then **the next track played** |
+
+What I measured for the fix:
+
+- This server converts about 18 s of music per second, so the 56 minutes take 3 minutes. A copied track (a 7 minute MP3) was
+  complete at the first look.
+- With `start=3000` the answer said `start: 3000`. mpv opened it 10 ms after the link came, and its time starts at 0 there.
+- mpv's own repeat (`loop-file`) goes back to the start of the **stream**. For a stream from 3370 s that is 3370, so repeat one
+  needs care.
+- mpv sends its length after "file loaded", and reads the list of parts again only every few seconds. Its length is
+  often behind the server.
+- `Player.Buffering` is not drawn anywhere. The loading state people see today is the bar resting at the chosen time, with the
+  system media controls paused until sound comes (`Player.Starting`). This stays.
+
+## Goal
+
+1. A converted track shows the library's length from the start, everywhere. With no library length (0), it shows mpv's.
+2. A drag past what mpv has, or before where the stream starts, plays from there within a moment. So does a track that starts far in.
+3. It is the same play: no new play is logged and no heard second is lost.
+4. Original quality, files on this computer and downloads take the same path as today.
+
+## What changes
+
+**`Api/CoralApi.cs`**: `Stream` gets `int start = 0`. The address has `start` only when it is over 0.
+
+**`Playback/Player.cs`**
+
+- **What the engine plays.** `Link` returns a small record: the address, `Parts` (an HLS stream) and `Start` (from the answer).
+  The player keeps one for the playing entry and one for the next. A file or original quality has `Parts` false and `Start` 0,
+  so nothing below touches it.
+- **Length.** With `Parts`, mpv's length is kept as "how much mpv has". `Duration` stays the library's. If the library has 0,
+  `Duration` is `Start` plus mpv's.
+- **Position.** `Start` is added to mpv's times and taken off seeks to mpv.
+- **Seek.** With `Parts`, a time before `Start` or past what mpv has loads the track again from there. When mpv has the track to
+  its end (within 1 s), a seek goes to mpv as today, so a drag to the very end still ends the track.
+- **Loading again** uses `Load` with a "same play" flag. It then skips the end and start of the play in `PlayReporter`. The old
+  sound stops at once.
+  - It asks with `start` in whole seconds. A stream that starts there needs no seek, so it plays up to 1 s before the chosen
+    time. If the server has the whole track, the answer's `start` is 0 and the player seeks, as it does for a takeover today.
+  - A further drag while the link is on its way moves the target. When the link comes for another second, it asks once more. So
+    turning the wheel over the bar does not start one conversion per step.
+  - Pause and Play during this load change what happens when it is ready. Today a pause there is lost, because the load
+    unpauses mpv at the end. This applies only to loading the same play again.
+- **Starting far in** (takeover, resume, a tune of a mix) already goes through `Load`. It now asks with that `start`.
+- **Repeat one.** While the stream has a `Start` over 0, mpv's own repeat is off. At the end the player loads the track from 0,
+  which is a new play as today.
+- **The next track** is asked for with no `start`, so it stays gapless and starts at 0.
+- `SayWhyItWaits` asks with the playing `start`. Without this it would begin a second conversion of the whole track.
+- `WasCutOff` works for converted tracks as a result: it compares with the real length. `LoadFromCut` then asks with `start`.
+
+No new locks: all of this runs on the UI thread, as today. No new UI and no copy. No server change.
+
+## Files
+
+- `src/clients/Coral.Desktop/Api/CoralApi.cs`
+- `src/clients/Coral.Desktop/Playback/Player.cs`
+- `src/clients/Coral.Desktop/Services/PackageCheck.cs` (only if the new parameter needs it)
+- `tests/clients/Coral.Desktop.Tests/PlayerTests.cs`, and `Fakes.cs`, `UpdateTests.cs` for the new parameter
+
+## Tests
+
+Two tests in `PlayerTests`, with the fake engine: no waits and no sound.
+
+1. **A converted track keeps its length, and a drag ahead plays there.** mpv reports 5 s and the length stays the library's. A
+   drag to 150 s asks with `start` 150, and mpv's 1 s shows as 151. The play is logged once. The next track starts at 0.
+2. **A pause during that load holds, and a drag back works.** Drag, pause, the file loads: still paused. Then a drag to before the
+   stream's start asks for a new link there.
+
+Then I run `PlayerTests`, `PlayReportTests`, `RemoteControlTests`, `MediaSessionTests`, `MixTests`, `SeekBarTimeTests` and
+`GuardSourceTests`. CI runs the whole suite.
+
+By hand, with the released libmpv and no sound device, against the coral service (not committed):
+
+- the table above again
+- a drag when the server has the whole track
+- a drag back, repeat one after a drag, and the change to the next track
+- a takeover at 50 minutes
+- original quality before and after, with the calls to mpv compared
+
+Not checked: real sound, Windows and macOS. This box has none of them.
+
+## Open questions
+
+None that stop the work. Two things I assumed:
+
+- The length stays the library's when the conversion is done. mpv's exact one differs by under a second.
+- After a drag the server runs two conversions of the track for a while. Coral.Web has the same effect.
+
+## Size
+
+About 90 lines of app code, nearly all in `Player.cs`.

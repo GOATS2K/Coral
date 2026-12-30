@@ -12,11 +12,11 @@ extension Player {
         return repeatAll ? 0 : nil
     }
 
-    /// `takenOver`: carried on from another device, which logged the play.
-    func load(_ i: Int, at start: Double = 0, play: Bool = true, takenOver: Bool = false) {
+    /// `samePlay`: the track goes on with its play (see `Player.samePlay`).
+    func load(_ i: Int, at start: Double = 0, play: Bool = true, samePlay: Bool = false) {
         guard queue.indices.contains(i) else { return }
         // Another track, or the same one again: the play before ends here.
-        endPlay()
+        if !samePlay { endPlay() }
         loadedAt = Date()
         TrackTiming.mark("load start \(i): \(queue[i].track.title)")
         defer { TrackTiming.mark("load end") }
@@ -29,7 +29,7 @@ extension Player {
         paused = !play
         index = i
         startsAt = start
-        self.takenOver = takenOver
+        self.samePlay = samePlay
         position = start
         duration = Double(queue[i].track.durationInSeconds)
         error = nil
@@ -49,14 +49,22 @@ extension Player {
             // Another load or a sign-out came first: leave the session alone.
             guard gen == generation else { return }
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
-            guard let url = await streamURL(item.track), gen == generation else { return }
-            playing = url
+            var start = startsAt ?? start
+            guard var stream = await stream(item.track, from: start), gen == generation else { return }
+            // A seek can have come while the link loaded. A stream that grows was made for the time before it.
+            while let to = startsAt, to != start {
+                start = to
+                guard stream.grows else { break }
+                guard let again = await self.stream(item.track, from: to), gen == generation else { return }
+                stream = again
+            }
+            playing = stream
             TrackTiming.mark("mpv loadfile")
-            // A seek can have come while the link loaded.
-            let start = startsAt ?? start
             givenStart = start
-            mpv.expect(from: start)
-            mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
+            setLoop()
+            let inside = max(0, start - stream.start)
+            mpv.expect(from: inside)
+            mpv.command(["loadfile", stream.url.absoluteString, "replace"] + (inside > 0 ? ["-1", "start=\(inside)"] : []))
             // Pause or Play can have come while the link loaded.
             mpv.setPause(!wantsPlay)
             // mpv reports pause only when it changes; after a failed track or the end of the queue it may already
@@ -71,18 +79,44 @@ extension Player {
         app?.catalog.remember(item.track)
         played.insert(item.track.id)
         lineUpAuto()
-        if !takenOver { startPlay(item) }
+        if !samePlay { startPlay(item) }
+    }
+
+    /// The stream begins inside the track, so mpv has nothing before that.
+    var startsInside: Bool { (playing?.start ?? 0) > 0 }
+
+    /// Repeat one: mpv loops the file, but only one that begins where the track does. Without the loop the track ends,
+    /// and `.idle` loads it from its beginning.
+    func setLoop() {
+        mpv.command(["set", "loop-file", repeatMode == .one && !startsInside ? "inf" : "no"])
+    }
+
+    /// Seeks in the track mpv has. Outside the part of it that is there, the track loads again from that time: the same
+    /// play goes on.
+    func seekLoaded(to seconds: Double) {
+        let start = playing?.start ?? 0
+        if playing?.grows == true, let i = index, seconds < start || seconds >= start + made {
+            // Previous still counts from when the track began.
+            let began = loadedAt
+            load(i, at: seconds, play: wantsPlay, samePlay: true)
+            loadedAt = began
+            return
+        }
+        mpv.expect(from: seconds - start)
+        mpv.command(["seek", String(seconds - start), "absolute"])
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
     private func appendNext(_ gen: Int) {
         guard app?.settings.gapless != false, let i = index, let n = nextIndex(after: i) else { return }
+        // Repeat one without mpv's loop: the same track comes next.
+        if repeatMode == .one, startsInside { return }
         let track = queue[n].track
         Task {
-            guard let url = await streamURL(track), gen == generation, index == i, loaded == [i] else { return }
-            mpv.command(["loadfile", url.absoluteString, "append"])
+            guard let stream = await stream(track, from: 0), gen == generation, index == i, loaded == [i] else { return }
+            mpv.command(["loadfile", stream.url.absoluteString, "append"])
             loaded.append(n)
-            appended = url
+            appended = stream
         }
     }
 
@@ -137,18 +171,12 @@ extension Player {
         prefetchAhead()
     }
 
-    /// The server's link for a track at the current quality.
-    func serverLink(_ track: Track) async throws -> URL? {
+    /// The server's stream for a track at the current quality.
+    func serverLink(_ track: Track, from position: Double) async throws -> TrackStream? {
         guard let api = app?.api else { return nil }
-        // Original: the stored file, which mpv plays as is. A bitrate: AAC over HLS, encoded as it plays (the server
-        // only converts lossless sources; MP3 and AAC files come through untouched).
-        let query: Operations.GetStream.Input.Query = if let br = app?.quality.bitrate {
-            .init(delivery: "hls:fmp4", quality: "aac:\(br)")
-        } else {
-            .init(delivery: "original", quality: "original")
-        }
-        let link = try await api.run { try await $0.getStream(path: .init(trackId: track.id), query: query).ok.body.json.link }
-        return api.rebase(link)
+        let query = TrackStream.query(for: track, bitrate: app?.quality.bitrate, from: position)
+        let answer = try await api.run { try await $0.getStream(path: .init(trackId: track.id), query: query).ok.body.json }
+        return api.rebase(answer.link).map { TrackStream(url: $0, start: Double(answer.start ?? 0), grows: answer.delivery != "original") }
     }
 
     /// Load ahead: keep the next `loadAhead` songs on disk (Original quality only, see Prefetch).
@@ -159,18 +187,18 @@ extension Player {
         while wanted.count < n, let next = nextIndex(after: i), next != index {
             let track = queue[next].track
             if !wanted.contains(where: { $0.id == track.id }) {
-                wanted.append((track.id, { [weak self] in try? await self?.fetchLink(track) }))
+                wanted.append((track.id, { [weak self] in try? await self?.fetchLink(track, 0)?.url }))
             }
             i = next
         }
         prefetch.keep(wanted, playing: current?.track.id)
     }
 
-    private func streamURL(_ track: Track) async -> URL? {
-        if let f = app?.downloads.local(track.id) { return f }
-        if app?.quality.bitrate == nil, let f = prefetch.local(track.id) { return f }
+    private func stream(_ track: Track, from position: Double) async -> TrackStream? {
+        if let f = app?.downloads.local(track.id) { return TrackStream(url: f) }
+        if app?.quality.bitrate == nil, let f = prefetch.local(track.id) { return TrackStream(url: f) }
         do {
-            return try await fetchLink(track)
+            return try await fetchLink(track, position)
         } catch APIError.unreachable {
             // The server can't be reached; try the same track again shortly.
             self.error = "Can’t reach your Coral server. Retrying…"
@@ -178,7 +206,7 @@ extension Player {
             let gen = generation
             Task { @MainActor in
                 try? await Task.sleep(for: retryDelay)
-                if gen == generation, error != nil, let i = index { load(i, at: startsAt ?? 0, play: wantsPlay, takenOver: takenOver) }
+                if gen == generation, error != nil, let i = index { load(i, at: startsAt ?? 0, play: wantsPlay, samePlay: samePlay) }
             }
             return nil
         } catch {
@@ -197,6 +225,7 @@ extension Player {
             if case .idle(let i) = e { idle = i }
             return
         }
+        if case .duration(let d) = e { made = d }
         // The new track's link still loads: mpv holds the track before, and its events are about that one.
         if loaded.isEmpty, !idle {
             if case .idle(let i) = e { idle = i }
@@ -208,7 +237,10 @@ extension Player {
             guard current != nil else { return }
             paused = p
             if p { play?.report() }
-        case .timePos(let t):
+        case .timePos(let inStream):
+            // Until mpv has the file, a position is from the stream before.
+            if startsAt != nil, playing?.grows == true { return }
+            let t = inStream + (playing?.start ?? 0)
             // MPV's PositionThrottle sends a few values a second, and every value until audio flows after a load or
             // seek. While waiting, small steps (a late value from the track before, a keyframe just before the
             // target) leave the seek bar where it is.
@@ -217,16 +249,22 @@ extension Player {
             heard(t)
             if !waiting || abs(t - position) >= 0.25 || t < position { position = t }
         case .duration(let d):
-            if d > 0 { duration = d; updateNowPlaying() }
+            // The length of a stream that grows is only what is made so far: the library's stays.
+            let grows = playing?.grows == true
+            if d > 0, !grows || current?.track.durationInSeconds ?? 0 <= 0 { duration = (playing?.start ?? 0) + d; updateNowPlaying() }
         case .buffering(let b):
             buffering = b
         case .idle(let i):
             idle = i
+            // A seek to the end of a stream that grows: it can end before mpv has the next track, or just before it came.
+            if i, playing?.grows == true, startsAt == nil, !loaded.isEmpty, error == nil, let cur = index,
+               let n = repeatMode == .one ? cur : nextIndex(after: cur) { return load(n) }
             if i, loaded.count <= 1, let cur = index, !buffering {
                 // Gapless off: nothing was appended, so start the next song now.
                 if app?.settings.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }
                 // Played past the end of the queue. Pause mpv too, so its pause state matches ours.
                 endPlay()
+                playing = nil
                 mpv.setPause(true)
                 paused = true
                 position = 0
@@ -235,9 +273,9 @@ extension Player {
         case .fileLoaded:
             buffering = false
             if let to = startsAt, !loaded.isEmpty {
-                startsAt = nil; takenOver = false; idle = false
+                startsAt = nil; samePlay = false; idle = false
                 // A seek that came after mpv got the link, which mpv refuses before the file is there.
-                if to != givenStart { seekMPV(to: to) }
+                if to != givenStart { seekLoaded(to: to) }
             }
         case .endFile(let err):
             if let err {
@@ -245,12 +283,12 @@ extension Player {
                 error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
                 canSkipError = true
                 buffering = false
-                startsAt = nil; takenOver = false
+                startsAt = nil; samePlay = false
                 Log.player.error("mpv end-file error: \(err, privacy: .public)")
                 endPlay()
                 if let t = current?.track {
                     couldNotPlay?(t)
-                    PlayLog.add("can't play \(t.id) “\(t.title)” from \(playing.map(PlayLog.strip) ?? "?"): \(err)")
+                    PlayLog.add("can't play \(t.id) “\(t.title)” from \(playing.map { PlayLog.strip($0.url) } ?? "?"): \(err)")
                 }
                 // A song that can't play is skipped on its own: stop on the broken song long
                 // enough to read the line, then move to the next one. mpv doesn't run on into the entry we had
@@ -277,6 +315,7 @@ extension Player {
             let n = loaded[p]
             guard queue.indices.contains(n) else { return }
             playing = appended
+            setLoop()
             for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
             loaded = Array(loaded[p...])
             holdNowPlaying = true

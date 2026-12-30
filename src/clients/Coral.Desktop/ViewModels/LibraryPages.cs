@@ -596,7 +596,11 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     public override string Heading => "Tracks";
     public override NavSection Section => NavSection.Tracks;
     public override bool HasWash => false;
-    public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];
+    /// <summary>Recently modified: not for the downloaded tracks shown offline (they have no file date), nor on a server without it.</summary>
+    public override IReadOnlyList<string> SortOrders =>
+        (_offline is null || !Shell.Offline) && (Shell.SortsByModified ?? SavedSort == RecentlyModified)
+            ? ["Title", "Artist", "Album", RecentlyModified]
+            : ["Title", "Artist", "Album"];
 
     [ObservableProperty] private string _find = "";
     [ObservableProperty] private string _countLine = "";
@@ -612,11 +616,18 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     /// <summary>Counts the loads: a page that comes back for an older sort or Find is dropped.</summary>
     private int _generation;
     private int _findVersion;
+    private bool _askedForModified;
 
     public override bool ShowsLibrary => true;
     protected override TimeSpan FreshFor => WholeLibraryFreshFor;
 
-    private TrackSort SortNow => CurrentSort switch { "Artist" => TrackSort.Artist, "Album" => TrackSort.Album, _ => TrackSort.Title };
+    private TrackSort SortNow => CurrentSort switch
+    {
+        "Artist" => TrackSort.Artist,
+        "Album" => TrackSort.Album,
+        RecentlyModified => TrackSort.Modified,
+        _ => TrackSort.Title,
+    };
 
     partial void OnFindChanged(string value) => FindLater(value).Forget();
 
@@ -656,8 +667,22 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         var query = _query;
         // Another sort or Find puts other tracks at the picked rows
         Shell.ClearPick();
-        var first = await Api.TrackPage(sort, query, 0, PageSize);
-        if (gen != _generation) return;
+        TrackPageDto first;
+        try
+        {
+            first = await Api.TrackPage(sort, query, 0, PageSize);
+            if (gen != _generation) return;
+            if (sort == TrackSort.Modified) Shell.SortsByModified = true;
+        }
+        catch (CoralApiException e) when (sort == TrackSort.Modified && e.Status == System.Net.HttpStatusCode.BadRequest)
+        {
+            if (gen != _generation) return;
+            Console.Error.WriteLine($"[Coral] the server has no Recently modified: {e.Message}");
+            Shell.SortsByModified = false;
+            sort = SortNow;
+            first = await Api.TrackPage(sort, query, 0, PageSize);
+            if (gen != _generation) return;
+        }
         _offline = null;
         _sort = sort;
         _rows = new SimpleTrackDto?[first.Total];
@@ -667,6 +692,21 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         if (query.Length == 0) CountLine = ModelExtensions.Count(first.Total, "track");
         Tracks.ShowInstead(_rows.Select((t, i) => Row(t ?? Unloaded, i)).ToList());
         PlayerChanged();
+        if (Shell.SortsByModified != true && !_askedForModified) Extras = AskForModified();
+    }
+
+    /// <summary>
+    /// Once a visit, after the tracks show: a server that sends albums their modified date also sorts tracks by it.
+    /// </summary>
+    private async Task AskForModified()
+    {
+        _askedForModified = true;
+        var api = Api;
+        var albums = await api.RecentlyAddedAlbums();
+        if (Shell.Api != api) return;
+        Shell.SortsByModified = albums.Any(a => a.ModifiedAt is not null);
+        // The remembered order, on a server updated since it was last asked
+        if (_offline is null && SortNow != _sort) await Requery();
     }
 
     /// <summary>
@@ -875,13 +915,16 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
 
 // MARK: Albums
 
-/// <summary>Albums: the 6-column card grid (row gap 28) or the list; sort Recently added / Title / Artist / Year.</summary>
+/// <summary>Albums: the 6-column card grid (row gap 28) or the list; sort Recently added / Recently modified / Title / Artist / Year.</summary>
 public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Albums";
     public override NavSection Section => NavSection.Albums;
     public override bool HasWash => false;
-    public override IReadOnlyList<string> SortOrders => ["Recently added", "Title", "Artist", "Year"];
+    /// <summary>Recently modified only when the server sends the dates.</summary>
+    public override IReadOnlyList<string> SortOrders => _albums.Any(a => a.ModifiedAt is not null)
+        ? ["Recently added", RecentlyModified, "Title", "Artist", "Year"]
+        : ["Recently added", "Title", "Artist", "Year"];
     public override string? FilterKey => "Albums";
     public override bool HasViewSwitch => true;
     public ObservableCollection<CardViewModel> Cards { get; } = [];
@@ -899,6 +942,8 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
 
     internal static IEnumerable<SimpleAlbumDto> Sorted(IEnumerable<SimpleAlbumDto> albums, string sort) => sort switch
     {
+        // To the second, as Coral.Web
+        RecentlyModified => albums.OrderByDescending(a => (a.ModifiedAt ?? a.CreatedAt).ToUnixTimeSeconds()).ThenBy(a => a.Name, Grid.Text),
         "Title" => albums.OrderBy(a => a.Name, Grid.Text),
         "Artist" => albums.OrderBy(a => a.ArtistLine(), Grid.Text).ThenNewestFirst().ThenBy(a => a.Name, Grid.Text),
         "Year" => albums.NewestFirst().ThenBy(a => a.Name, Grid.Text),

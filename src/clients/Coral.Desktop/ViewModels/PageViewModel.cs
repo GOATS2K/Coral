@@ -71,24 +71,31 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     public IReadOnlyList<SortChoice> SortChoices =>
         SortOrders.Select(o => new SortChoice(o, o == CurrentSort, () => Sort = o)).ToList();
 
-    public string CurrentSort => Sort ?? RememberedSort ?? SortOrders.FirstOrDefault() ?? "";
+    /// <summary>A picked order the page no longer offers (the server went away) doesn't count.</summary>
+    public string CurrentSort => (Sort is { } s && SortOrders.Contains(s) ? s : RememberedSort) ?? SortOrders.FirstOrDefault() ?? "";
+
+    /// <summary>By the music files' own dates, newest first (Albums and Tracks).</summary>
+    protected const string RecentlyModified = "Recently modified";
 
     /// <summary>The key a screen's sort order is remembered under (one per kind of page).</summary>
     protected virtual string SortKey => GetType().Name;
+
+    /// <summary>The order last picked on this kind of page, also when the page doesn't offer it now.</summary>
+    protected string? SavedSort => Shell.Prefs.Sorts?.GetValueOrDefault(SortKey);
 
     /// <summary>Sort orders that were renamed: the old name, as remembered, and the one it is now.</summary>
     protected virtual IReadOnlyDictionary<string, string> RenamedSorts { get; } = new Dictionary<string, string>();
 
     /// <summary>The order last picked on this kind of page (under its new name if renamed), if it still offers it.</summary>
     private string? RememberedSort =>
-        Shell.Prefs.Sorts?.GetValueOrDefault(SortKey) is { } s && (RenamedSorts.GetValueOrDefault(s) ?? s) is var current
+        SavedSort is { } s && (RenamedSorts.GetValueOrDefault(s) ?? s) is var current
             && SortOrders.Contains(current) ? current : null;
 
     partial void OnSortChanged(string? value)
     {
         OnPropertyChanged(nameof(SortChoices));
         OnPropertyChanged(nameof(CurrentSort));
-        if (value is not null && Shell.Prefs.Sorts?.GetValueOrDefault(SortKey) != value)
+        if (value is not null && SavedSort != value)
         {
             var sorts = new Dictionary<string, string>(Shell.Prefs.Sorts ?? new Dictionary<string, string>()) { [SortKey] = value };
             Shell.SavePrefs(Shell.Prefs with { Sorts = sorts });

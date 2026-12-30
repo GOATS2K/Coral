@@ -276,4 +276,69 @@ public class TracksPageTests : IDisposable
         page.Find = "Tune 00";
         await Until(() => _shell.PickedRows.Count == 0);
     }
+
+    /// <summary>The API of a server with Recently modified: the library backwards is its order by date.</summary>
+    private List<SimpleTrackDto> ServeModified()
+    {
+        var byDate = _library.AsEnumerable().Reverse().ToList();
+        _api.TrackPage(TrackSort.Modified, "", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new TrackPageDto { Total = byDate.Count, Tracks = byDate.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
+        ServeAlbum(DateTimeOffset.UnixEpoch);
+        return byDate;
+    }
+
+    private void ServeAlbum(DateTimeOffset? modified)
+    {
+        IReadOnlyList<SimpleAlbumDto> albums =
+            [new() { Id = Guid.NewGuid(), Name = "Low Tide", ReleaseYear = 2020, Artists = [], CreatedAt = DateTimeOffset.UnixEpoch, ModifiedAt = modified, Favorited = false }];
+        _api.RecentlyAddedAlbums(Arg.Any<CancellationToken>()).Returns(albums);
+        _api.AllAlbums(Arg.Any<CancellationToken>()).Returns(albums);
+    }
+
+    [AvaloniaFact]
+    public async Task RecentlyModifiedPlaysInItsOrderAndIsRemembered()
+    {
+        var byDate = ServeModified();
+        var page = await Open();
+        await page.Extras;
+        Assert.Equal("Title", page.CurrentSort);
+
+        page.SortChoices.Single(c => c.Label == "Recently modified").PickCommand.Execute(null);
+        await Until(() => page.Tracks[0].Track.Id == byDate[0].Id);
+        page.Tracks[150].PlayCommand.Execute(null);
+        await Until(() => _player.Queue.Count == 600);
+
+        Assert.Equal(byDate.Skip(50).Take(600).Select(t => t.Id), QueueIds());
+        var again = await Open();
+        Assert.Equal("Recently modified", again.CurrentSort);
+        Assert.Equal(byDate[0].Id, again.Tracks[0].Track.Id);
+    }
+
+    [AvaloniaFact]
+    public async Task AServerFromBeforeRecentlyModified_HasNoSuchChoice_AndARememberedOneWaitsForItsUpdate()
+    {
+        ServeAlbum(modified: null);
+        _api.TrackPage(TrackSort.Modified, Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns<TrackPageDto>(_ => throw new CoralApiException(new ApiError { Error = "sort: The value 'Modified' is not valid." }, System.Net.HttpStatusCode.BadRequest));
+        _shell.SavePrefs(_shell.Prefs with
+        {
+            Sorts = new Dictionary<string, string> { [nameof(TracksPageViewModel)] = "Recently modified", [nameof(AlbumsPageViewModel)] = "Recently modified" },
+        });
+
+        var page = await Open();
+        await page.Extras;
+        Assert.Null(page.Error);
+        Assert.Equal(Listed()[0].Id, page.Tracks[0].Track.Id);
+        Assert.Equal("Title", page.SortChoices.Single(c => c.IsSelected).Label);
+        Assert.DoesNotContain("Recently modified", page.SortOrders);
+        var albums = new AlbumsPageViewModel(_shell);
+        await albums.EnsureLoaded();
+        Assert.Equal("Recently added", albums.CurrentSort);
+        Assert.DoesNotContain("Recently modified", albums.SortOrders);
+
+        var byDate = ServeModified();
+        var updated = await Open();
+        await Until(() => updated.Tracks[0].Track.Id == byDate[0].Id);
+        Assert.Equal("Recently modified", updated.CurrentSort);
+    }
 }

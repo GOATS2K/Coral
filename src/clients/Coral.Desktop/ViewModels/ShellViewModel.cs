@@ -149,8 +149,12 @@ public sealed partial class ShellViewModel : ObservableObject
     public bool HasDownloads => Api is not null && !_serverIsLocal;
     private bool _serverIsLocal;
 
+    /// <summary>Whether the server sorts tracks by Recently modified; null until the Tracks page knows. Its version doesn't tell.</summary>
+    internal bool? SortsByModified { get; set; }
+
     partial void OnApiChanged(ICoralApi? value)
     {
+        SortsByModified = null;
         _serverIsLocal = value is not null && Services.LocalServer.IsLocal(value.Base);
         OnPropertyChanged(nameof(HasDownloads));
         if (value is null || _serverIsLocal) return;

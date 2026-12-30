@@ -56,6 +56,11 @@ public class LibraryPageTests
         Assert.Equal(["Alpha", "beta", "Gamma"], AlbumsPageViewModel.Sorted(albums, "Title").Select(x => x.Name));
         Assert.Equal(["Alpha", "Gamma", "beta"], AlbumsPageViewModel.Sorted(albums, "Artist").Select(x => x.Name));
         Assert.Equal(["Alpha", "Gamma", "beta"], AlbumsPageViewModel.Sorted(albums, "Year").Select(x => x.Name));
+
+        // Gamma and Alpha changed in the same second: by title
+        var changed = DateTimeOffset.UnixEpoch.AddDays(9);
+        SimpleAlbumDto[] modified = [albums[0] with { ModifiedAt = changed.AddDays(-5) }, albums[2] with { ModifiedAt = changed.AddMilliseconds(500) }, albums[1] with { ModifiedAt = changed }];
+        Assert.Equal(["Alpha", "Gamma", "beta"], AlbumsPageViewModel.Sorted(modified, "Recently modified").Select(x => x.Name));
     }
 
     [Fact]

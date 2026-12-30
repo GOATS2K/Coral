@@ -456,7 +456,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - Albums: Recently added / Recently modified / Title / Artist / Year.
 - Artists: Name / Most releases (`releaseCount`, highest first, ties by name. The server sorts, so it holds across pages).
 - Tracks: Title / Artist / Album / Recently modified.
-- Recently modified goes by the music file's own date, newest first, ties by title. An album has the date of its most recently modified track.
+- Recently modified goes by the music file's own date, newest first, ties by title. An album has the date of its most recently modified track. Desktop's Tracks leaves it out offline: downloaded tracks have no file date.
 - Artist page discography: Newest / Oldest / Title.
 - Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 54 from the window top (4 under the button, as for every menu opened from a button).
 

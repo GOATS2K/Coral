@@ -76,7 +76,7 @@ public sealed partial class Player : ObservableObject
     private bool _awaitingFile;
     /// <summary>What the engine plays now, and the entry after it.</summary>
     private Source? _source, _nextSource;
-    /// <summary>With <see cref="Source.Parts"/>: how many seconds of the stream mpv has.</summary>
+    /// <summary>With <see cref="Source.Parts"/>: how many seconds of the stream mpv has read (its length, until the playlist is complete).</summary>
     private double _has;
     private List<Guid> _unshuffled = [];
     private string? _seed;
@@ -1073,7 +1073,10 @@ public sealed partial class Player : ObservableObject
 
     private int StreamStart => _source?.Start ?? 0;
 
-    /// <summary>mpv has no sound for this time: it is before the stream's start, or not there yet. A seek there would end the track.</summary>
+    /// <summary>
+    /// mpv has no sound for this time: it is before the stream's start, or past what mpv has read. A seek there ends the
+    /// track or gets stuck. Up to what it has read, mpv seeks in its own cache, also while the stream grows.
+    /// </summary>
     private bool OutsideTheStream(double seconds)
     {
         if (_source is not { Parts: true } source || Current is not { Track.DurationInSeconds: var length }) return false;
@@ -1123,8 +1126,9 @@ public sealed partial class Player : ObservableObject
     }
 
     /// <summary>
-    /// A stream from the track's start can still be growing (a copied track). mpv can't seek ahead in it until its
-    /// playlist has the end mark, also when the time is listed: to start part-way, wait for that.
+    /// A stream from the track's start can still be growing (a copied track). Until its playlist has the end mark, mpv
+    /// can't seek past what it has read, also when the time is listed. A file just opened has read almost nothing: to
+    /// start part-way, wait for the end mark.
     /// </summary>
     private async Task UntilComplete(Source source, int gen)
     {

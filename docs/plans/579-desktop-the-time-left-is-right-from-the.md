@@ -63,8 +63,8 @@ stream's playlist as text (`api/stream` answers are never cached).
 - **Waiting for a copied track.** With `Parts`, `Start` 0 and a chosen time over 0, the player reads the playlist before it gives
   the link to mpv. It goes on when the playlist has its end mark (`#EXT-X-ENDLIST`). Else it looks again after 0.5 s, on the
   player's clock.
-  - Measured while building: mpv can't seek ahead in a playlist with no end mark, also when the time is listed. It got stuck
-    near the start. So waiting for the listed time, as `untilMade` does in Coral.Web, is not enough here.
+  - Measured while building: in a playlist with no end mark, mpv can't seek past what it has read, also when the time is
+    listed. Right after opening that is almost nothing, and it got stuck near the start. So waiting for the listed time, as `untilMade` does in Coral.Web, is not enough here.
   - A 3 hour MP3 took about 4 s to copy. A converted track with no library length waits for its whole conversion, because the
     server gives it no `start`.
   - Each look uses the newest target, so a further drag during the wait counts. Another track or load ends the wait.
@@ -129,6 +129,8 @@ The built app with the 2.1.0-beta.4 libmpv, no screen and no sound device, again
 | Takeover at 3000.6 s | It played from 3000 s |
 | Takeover, or a tune's start, then pause at once | Still paused when loaded |
 | A 3 hour MP3, drag to 10000 s while the server copies it | It waited about 3.7 s, then played from there. A pause in the wait held |
+| 56 minute FLAC while it converts: seeks to just under mpv's length (at 5, 80 and 1095 s), then back to 5 s and ahead to 600 s | Each played from there |
+| 3 hour MP3 in its first seconds: a seek to just under mpv's length (15 s) | It played on from there after up to 4.5 s, when mpv read the playlist again |
 | Original quality: play, seek, drag to the end | The same calls to mpv as on main |
 
 With the fake engine: the server goes away during a drag. The retry and a press on Play both went on with the same play.

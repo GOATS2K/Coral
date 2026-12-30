@@ -183,13 +183,6 @@ change there before the PR.
     itself, so the built-in server must keep honouring that variable. It must not use port 5031 or `%LOCALAPPDATA%\Coral`. The publish already passes
     `-p:SkipFrontendBuild=true -p:SkipSwaggerGen=true` for the Coral.Api build steps.
 
-## What a box has besides .NET
-
-- **Coral.Web's packages**: the server, web and desktop setups install them. The desktop setup goes on without them when
-  the package registry is away, and prints the command to run later.
-- **A C compiler**: gcc, make, nasm and pkgconf, for Coral's ffmpeg and ffprobe
-  (`src/tools/libmpv-build/README.md`, "Trying a change in a kiruna box").
-
 ## Tests in a box with little memory
 
 A box can have 3 GB of memory. A command that uses more is stopped with exit code 137.

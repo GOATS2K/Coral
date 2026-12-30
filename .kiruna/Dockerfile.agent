@@ -9,13 +9,11 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0
 # git, ca-certificates: kiruna. curl, unzip: the Bun download below. ffmpeg: AtlCodecTests (ffmpeg and ffprobe).
 # fontconfig, freetype, X11 libs: SkiaSharp and Avalonia for the headless Coral.Desktop.Tests. python3 (no pip): for
 # agents' small scripts, about 28 MB; its byte-compiled cache is dropped to keep it at that. nodejs: Playwright's test
-# runner and CLI need Node 20 or newer (neither runs on Bun). gcc, libc6-dev, make, nasm, pkgconf: for
-# `src/tools/libmpv-build/build.sh linux-x64 programs`, about 229 MB (the same list as in the repo's Dockerfile).
+# runner and CLI need Node 20 or newer (neither runs on Bun).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       git ca-certificates curl unzip ffmpeg \
       libfontconfig1 libfreetype6 libx11-6 libice6 libsm6 python3 nodejs \
-      gcc libc6-dev make nasm pkgconf \
  && find /usr/lib/python3* -name __pycache__ -type d -prune -exec rm -rf {} + \
  && rm -rf /var/lib/apt/lists/*
 

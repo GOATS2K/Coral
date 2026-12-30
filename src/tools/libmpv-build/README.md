@@ -103,16 +103,6 @@ The server runs them by name, and .NET looks in the app's folder before PATH, so
 (`src/clients/Coral.Desktop/Packaging/check-package.sh`) and each server zip
 (`src/server/Coral.Api/Packaging/check-server.py`: every command line of the server on the test media).
 
-### Trying a change in a kiruna box
-
-The agent image has the tools for the programs, but not for libmpv. Sources and output go outside the repo:
-
-```bash
-WORK=/tmp/libmpv-work OUT=/tmp/libmpv-out ./build.sh linux-x64 programs   # linux-arm64 on an arm64 machine
-```
-
-It takes about a minute on 20 cores. The result needs the box's newer glibc, so releases use the Ubuntu 22.04 build.
-
 ## Verifying
 
 ```bash

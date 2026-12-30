@@ -4,7 +4,7 @@ using Avalonia.Platform;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>The 320×456 mini player. Its expand circle brings back the full window; closing it does the same.</summary>
+/// <summary>The 320×460 mini player. Its expand circle brings back the full window; closing it does the same.</summary>
 public partial class MiniPlayerWindow : Window
 {
     private readonly MainWindow _main;
@@ -28,7 +28,7 @@ public partial class MiniPlayerWindow : Window
             ExtendClientAreaChromeHints = OperatingSystem.IsMacOS() ? ExtendClientAreaChromeHints.PreferSystemChrome : ExtendClientAreaChromeHints.NoChrome;
             ExtendClientAreaTitleBarHeightHint = OperatingSystem.IsMacOS() ? 44 : -1;
         }
-        // Zoom: 320×456 times the app's zoom, or the largest step its own screen holds. The zoom keys work in the main
+        // Zoom: 320×460 times the app's zoom, or the largest step its own screen holds. The zoom keys work in the main
         // window, where their toast shows; this window has no toast.
         ApplyZoom();
         Zoom.Shared.PropertyChanged += OnZoom;
@@ -44,7 +44,7 @@ public partial class MiniPlayerWindow : Window
     }
 
     /// <summary>The mini player at 100 %.</summary>
-    public static readonly Avalonia.Size Layout = new(320, 456);
+    public static readonly Avalonia.Size Layout = new(320, 460);
 
     private void OnZoom(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

@@ -279,10 +279,10 @@ public class ZoomViewTests
             mini.Show();
             Pump();
             Assert.Equal(1.5, mini.ShownZoom);
-            Assert.Equal(new Size(480, 684), mini.ClientSize);
+            Assert.Equal(new Size(480, 690), mini.ClientSize);
             ui.Shell.ResetZoom();
             Pump();
-            Assert.Equal(new Size(320, 456), mini.ClientSize);
+            Assert.Equal(new Size(320, 460), mini.ClientSize);
             // Its own keys don't zoom: it has no toast to show the step.
             mini.KeyPressQwerty(PhysicalKey.Equal, RawInputModifiers.Control);
             Pump();

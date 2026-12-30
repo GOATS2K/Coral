@@ -27,6 +27,8 @@ test('shows scrolling arrows when cards overflow and scrolls both directions', a
   await page.goto(`/albums/${album.id}`)
 
   for (const title of ['Sonically similar', `More by ${artist.name}`]) {
+    const section = page.locator('section.section', { has: page.getByRole('heading', { name: title }) })
+    const row = section.locator('.cards.scroll-row')
     const left = page.getByRole('button', { name: `Scroll ${title} left` })
     const right = page.getByRole('button', { name: `Scroll ${title} right` })
     await expect(left).toBeVisible()
@@ -37,10 +39,12 @@ test('shows scrolling arrows when cards overflow and scrolls both directions', a
     // Click right: scrolls forward, enabling left arrow.
     await right.click()
     await expect(left).toBeEnabled()
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
 
     // Click left: scrolls back to start, disabling left arrow again.
     await left.click()
     await expect(left).toBeDisabled()
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBe(0)
   }
 
   // Wide viewport (1600px): 4-item "More by" fits in one row so its arrows hide, while 6-item "Sonically similar" still fits or hides accordingly.

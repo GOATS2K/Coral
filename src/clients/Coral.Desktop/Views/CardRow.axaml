@@ -38,17 +38,19 @@
     </DockPanel>
     <TextBlock Text="{Binding EmptyLine}" IsVisible="{Binding EmptyLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
-    <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,0" ClipToBounds="False">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <v:OneRow Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" Offset="{Binding $parent[v:CardRow].Offset}" />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardViewModel">
-          <v:CardTile Margin="0,0,24,0" />
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <Border ClipToBounds="True" Margin="-4,-6,-4,-6" Padding="4,6,4,6">
+      <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,0" ClipToBounds="False">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <v:OneRow Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" Offset="{Binding $parent[v:CardRow].Offset}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CardViewModel">
+            <v:CardTile Margin="0,0,24,0" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
   </StackPanel>
 </UserControl>

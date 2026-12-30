@@ -595,7 +595,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .page-title { display: none; }
   .cards { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; }
   .cards.one-row { overflow-x: auto; }
-  .cards.scroll-row { display: flex; margin: 0 -16px; padding: 0 16px; scroll-padding-inline: 16px; }
+  .cards.scroll-row { display: flex; margin: 0 -16px; padding: 0 16px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; }
   .cards > * { flex: 0 0 150px; scroll-snap-align: start; }
   .cards.wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
   .h2 { margin-bottom: 12px; }
@@ -1367,7 +1367,6 @@ textarea.te-in { height: auto; max-height: 120px; padding: 7px 10px; line-height
 .rb-mini-art { width: 44px; height: 44px; border-radius: 4px; flex: none; object-fit: cover; }
 .rb-mini b { font-size: 17px; line-height: 22px; font-weight: 600; }
 .rb-mini .ib.lg { width: 40px; height: 40px; }
-.ib.sm { width: 32px; height: 32px; }
 .rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
 .rb-link:active { opacity: .6; }
 .rb-link:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }

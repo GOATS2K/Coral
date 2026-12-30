@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Children, useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, art, get, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import { dominantColor, type Dominant } from '../lib/color'
@@ -126,6 +126,8 @@ export function ScrollSection({ title, more, children }: { title: string; more?:
     setNav((p) => (p.left === left && p.right === right ? p : { left, right }))
   }, [])
 
+  const count = Children.count(children)
+
   useLayoutEffect(() => {
     const el = row.current
     if (!el) return
@@ -140,15 +142,15 @@ export function ScrollSection({ title, more, children }: { title: string; more?:
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [children, sync])
+  }, [sync])
 
-  useLayoutEffect(sync, [cols, sync])
+  useLayoutEffect(sync, [cols, count, sync])
 
   const step = (dir: -1 | 1) => {
     const el = row.current
     if (!el) return
     const style = getComputedStyle(el)
-    const gap = parseFloat(style.columnGap) || 0
+    const gap = parseFloat(style.columnGap) || parseFloat(style.gap) || 0
     const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
     el.scrollBy({ left: dir * (el.clientWidth - pad + gap), behavior: 'smooth' })
   }

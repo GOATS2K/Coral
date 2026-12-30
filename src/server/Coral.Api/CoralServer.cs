@@ -72,7 +72,8 @@ public static class CoralServer
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
-            Args = options.Args,
+            // appsettings.json isn't watched either (see ApplicationConfiguration.LoadConfiguration)
+            Args = ["--hostBuilder:reloadConfigOnChange=false", .. options.Args],
             // MVC finds controllers from the application name; inside the desktop app the entry assembly isn't this one
             ApplicationName = typeof(CoralServer).Assembly.GetName().Name,
             ContentRootPath = options.Embedded ? AppContext.BaseDirectory : null,

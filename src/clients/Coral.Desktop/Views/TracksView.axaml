@@ -94,7 +94,7 @@
       <WrapPanel ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
         <Button Classes="plain filter open" IsVisible="{Binding ShowsFilters}" Content="Start from a track">
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnPanelOpening" Opened="OnStartOpened">
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnStartOpening" Opened="OnStartOpened">
               <Border Classes="menuPanel mixPanel" Padding="0,12" Width="440" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
                 <StackPanel>
                   <Border Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" Margin="12,0,12,8">
@@ -130,7 +130,7 @@
         </Button>
         <Button Classes="plain filter open num" IsVisible="{Binding ShowsFilters}" Classes.selected="{Binding Filter.HasKey}" Content="{Binding Filter.KeyLabel}">
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnPanelOpening">
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnKeyOpening">
               <Border Classes="menuPanel mixPanel" Padding="0,12,0,0" Width="260" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
                 <StackPanel>
                   <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}" Margin="12,0,12,8">
@@ -163,7 +163,7 @@
         </Button>
         <Button Classes="plain filter open num" IsVisible="{Binding ShowsFilters}" Classes.selected="{Binding Filter.HasBpm}" Content="{Binding Filter.BpmLabel}">
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnPanelOpening">
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnBpmOpening">
               <Border Classes="menuPanel mixPanel" Padding="16" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
                 <StackPanel Spacing="16">
                   <StackPanel Orientation="Horizontal" Spacing="12">

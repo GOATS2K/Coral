@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
@@ -114,7 +115,45 @@ public sealed partial class MixFilter : ObservableObject
     [ObservableProperty] private bool _showsPlaying;
     [ObservableProperty] private bool _noStarts;
 
-    public MixStart Start(SimpleTrackDto t) =>
+    private int _startVersion;
+
+    /// <summary>The panel opens with an empty field and the playing track.</summary>
+    public void OpenStart()
+    {
+        StartFind = "";
+        FindStarts("").Forget();
+    }
+
+    partial void OnStartFindChanged(string value) => FindStarts(value.Trim()).Forget();
+
+    /// <summary>Asks the server once typing stops for 200 ms.</summary>
+    private async Task FindStarts(string text)
+    {
+        var version = ++_startVersion;
+        NoStarts = false;
+        if (text.Length == 0)
+        {
+            Starts = _shell.Player.Current is { Track: var playing } ? [Start(playing)] : [];
+            ShowsPlaying = Starts.Count > 0;
+            return;
+        }
+        await Task.Delay(200);
+        if (version != _startVersion || _shell.Api is not { } api) return;
+        try
+        {
+            var found = await api.TrackPage(TrackSort.Title, text, 0, 30);
+            if (version != _startVersion) return;
+            Starts = found.Tracks.Select(Start).ToList();
+            ShowsPlaying = false;
+            NoStarts = Starts.Count == 0;
+        }
+        catch (CoralApiException e)
+        {
+            _shell.Failed(e);
+        }
+    }
+
+    private MixStart Start(SimpleTrackDto t) =>
         new(t, _shell.AlbumArt(t.Album.Id), Facts(t), new RelayCommand(() => Show(TrackMix.StartingFrom(t))));
 
     // MARK: Key
@@ -127,6 +166,9 @@ public sealed partial class MixFilter : ObservableObject
     [ObservableProperty] private bool _major;
     [ObservableProperty] private bool _withMixing;
     public IReadOnlyList<MixChoice> Keys { get; private set; } = [];
+
+    /// <summary>The panel opens on the side of the picked key.</summary>
+    public void OpenKey() => Major = Picked?.EndsWith('B') ?? Major;
 
     [RelayCommand] private void ShowMinor() => Major = false;
     [RelayCommand] private void ShowMajor() => Major = true;
@@ -157,10 +199,36 @@ public sealed partial class MixFilter : ObservableObject
     [ObservableProperty] private string _fromText = "";
     [ObservableProperty] private string _toText = "";
 
+    private int _bpmVersion;
+
+    /// <summary>The panel opens with the filter's range. Filling the fields changes no filter.</summary>
+    public void OpenBpm()
+    {
+        FromText = $"{Mix.From}";
+        ToText = $"{Mix.To}";
+        _bpmVersion++;
+    }
+
+    partial void OnFromTextChanged(string value) => TakeBpm().Forget();
+    partial void OnToTextChanged(string value) => TakeBpm().Forget();
+
+    /// <summary>The range counts once typing stops for 400 ms: "1" on the way to "174" is no range.</summary>
+    private async Task TakeBpm()
+    {
+        var version = ++_bpmVersion;
+        await Task.Delay(400);
+        if (version != _bpmVersion || HasSeed) return;
+        Show(Mix with { From = Number(FromText), To = Number(ToText) });
+    }
+
+    private static double? Number(string text) =>
+        double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
+
     [RelayCommand]
     private void AnyBpm()
     {
         FromText = ToText = "";
+        _bpmVersion++;
         Show(Mix with { From = null, To = null });
     }
 }

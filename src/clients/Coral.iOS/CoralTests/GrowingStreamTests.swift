@@ -42,7 +42,7 @@ final class GrowingStreamTests: XCTestCase {
         asked.append("\(track.id) \(position)")
         while position == 60, player?.position == 60 { try await Task.sleep(for: .milliseconds(10)) }
         while held == track.id { try await Task.sleep(for: .milliseconds(10)) }
-        let start = Int(position)
+        let start = min(Int(position), 198)
         return try TrackStream(url: XCTUnwrap(URL(string: "http://127.0.0.1:\(XCTUnwrap(server.port))/\(start)/playlist.m3u8")),
                                start: Double(start), grows: true)
     }
@@ -86,6 +86,26 @@ final class GrowingStreamTests: XCTestCase {
         held = nil
         await eventually("the next track didn't start") { player.index == 1 && !player.waiting && player.position > 0 }
         XCTAssertLessThan(player.position, 5)
+        XCTAssertFalse(player.paused)
+    }
+
+    /// Dragged to the very end while paused: it stays paused, and Play goes on to the next track.
+    func testASeekToTheEndWhilePaused() async {
+        server.made = 4
+        player.play(tracks: [PlayerNowPlayingTests.track(1), PlayerNowPlayingTests.track(2)], from: "Test")
+        await eventually("no sound") { player.position > 0 && player.made > 0 }
+        player.setPaused(true)
+        await eventually("not paused") { player.paused }
+        held = "t2"
+        player.seek(to: 200.5)  // where the test's stream has no audio
+        await eventually("not loaded") { !player.buffering }
+        XCTAssertTrue(player.paused)
+        XCTAssertNil(player.error)
+        player.setPaused(false)
+        await eventually("the track didn't end") { player.index == 1 }
+        XCTAssertNil(player.error)
+        held = nil
+        await eventually("the next track didn't start") { !player.waiting && player.position > 0 }
         XCTAssertFalse(player.paused)
     }
 }
@@ -158,7 +178,7 @@ private final class PlaylistServer {
     }
 
     private func playlist(from start: Int) -> String {
-        let left = (201 - start) / 2
+        let left = (200 - start) / 2
         let parts = (0..<min(made, left)).map { "#EXTINF:2.048,\n\($0).m4s\n" }.joined()
         return "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI=\"init.mp4\"\n"
             + parts + (made >= left ? "#EXT-X-ENDLIST\n" : "")

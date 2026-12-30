@@ -58,6 +58,13 @@ extension Player {
                 guard let again = await self.stream(item.track, from: to), gen == generation else { return }
                 stream = again
             }
+            // At the very end there can be no audio left, which mpv calls a broken file: start in the last second.
+            let last = Double(item.track.durationInSeconds) - 1
+            if stream.grows, last > 0, start > last {
+                start = last
+                startsAt = start
+                wait(from: start)
+            }
             playing = stream
             TrackTiming.mark("mpv loadfile")
             givenStart = start
@@ -257,8 +264,9 @@ extension Player {
         case .idle(let i):
             idle = i
             // A seek to the end of a stream that grows: it can end before mpv has the next track, or just before it came.
+            // A pause holds.
             if i, playing?.grows == true, startsAt == nil, !loaded.isEmpty, error == nil, let cur = index,
-               let n = repeatMode == .one ? cur : nextIndex(after: cur) { return load(n) }
+               let n = repeatMode == .one ? cur : nextIndex(after: cur) { return load(n, play: wantsPlay) }
             if i, loaded.count <= 1, let cur = index, !buffering {
                 // Gapless off: nothing was appended, so start the next song now.
                 if app?.settings.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }

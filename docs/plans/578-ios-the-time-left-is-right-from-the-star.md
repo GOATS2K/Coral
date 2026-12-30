@@ -62,6 +62,8 @@ answered a range 80 MB in within 0.01 s.
   it go on). In a stream that `grows`, `.idle` now loads the next track when there is one, the way gapless off does. It
   also does so when the next track was appended just after mpv went idle, since mpv doesn't start that by itself. The
   queue stops only after its last track. Repeat one loads the same track from 0 there. Other streams keep today's path.
+  A pause holds there too.
+- mpv calls a start past the last audio a broken file, so in a stream that `grows` a start is at most 1 s before the end.
 
 No new UI and no new copy.
 
@@ -75,11 +77,12 @@ No new UI and no new copy.
 `Player.swift` is over 500 lines already. If it grows, `seek` moves to `Player+Engine.swift`.
 
 ## Tests
-Two new unit tests. Real mpv, no audio device, and a tiny HTTP server in the test that serves a playlist without its end:
+Three new unit tests. Real mpv, no audio device, and a tiny HTTP server in the test that serves a playlist without its end:
 - The length stays the library's while the playlist grows.
 - A seek past the converted part asks for a link with `start` and plays from there. The bar shows the time of the track,
   and no second play is logged. The same test then seeks to the end while the next track's link is held back: the next
   track starts from 0:00 when its link comes.
+- A seek to the very end while paused shows no error and stays paused. Play goes on to the next track.
 
 They wait on the player's state, with no fixed sleeps.
 

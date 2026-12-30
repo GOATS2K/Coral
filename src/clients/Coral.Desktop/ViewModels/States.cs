@@ -110,6 +110,8 @@ public sealed partial class ShellViewModel
     {
         Offline = false;
         _offlineWatch++;
+        // The server can be back with its update.
+        CheckServerUpdate().Forget();
         if (CurrentPage is { Error: not null } page) page.Reload().Forget();
     }
 }

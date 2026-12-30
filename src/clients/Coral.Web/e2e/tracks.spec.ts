@@ -157,3 +157,32 @@ test('with shuffle on, a row plays first and then its 500 in random order', asyn
   expect(ids).not.toEqual(from)
   expect(errors).toEqual([])
 })
+
+test('start from a track: its card, the tracks in the keys that mix, and all tracks again', async ({ page, errors }) => {
+  const asked: URLSearchParams[] = []
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/tracks/page') asked.push(u.searchParams) })
+  await page.goto('/tracks')
+  await page.getByRole('button', { name: 'Start from a track' }).click()
+  await page.getByRole('searchbox', { name: 'Find a track' }).fill('low tide 1')
+  await page.locator('.start-list').getByRole('button', { name: /Low Tide 1/ }).click()
+
+  const card = page.getByRole('region', { name: 'Tracks that mix with Low Tide 1' })
+  await expect(card.getByRole('group', { name: 'Key' }).getByRole('button')).toHaveText(['7A', '8A', '9A', '10A', '8B', 'Any'])
+  await expect(page.locator('.count')).toHaveText('400 tracks')
+  const last = asked.at(-1)!
+  expect(last.get('sort')).toBe('Alike')
+  expect(last.getAll('keys').sort()).toEqual(['10A', '7A', '8A', '8B', '9A'])
+  expect(Number(last.get('bpmFrom'))).toBeCloseTo(167.2, 1)
+
+  await card.getByRole('button', { name: '8A' }).click()
+  await expect(page.getByText('No tracks match.')).toBeVisible()
+  await card.getByRole('button', { name: 'Show all tracks' }).click()
+  await expect(page.locator('.count')).toHaveText(`${libraryTracks.length.toLocaleString('en-GB')} tracks`)
+
+  // Without a track: a key from the dropdown
+  await page.getByRole('button', { name: 'Key', exact: true }).click()
+  await page.locator('.key-list').getByRole('button', { name: /^8A/ }).click()
+  await expect(page.getByRole('button', { name: '8A', exact: true })).toBeVisible()
+  await expect(page.locator('.count')).toHaveText('401 tracks')
+  expect(errors).toEqual([])
+})

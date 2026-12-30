@@ -42,12 +42,13 @@ public class TracksController : ControllerBase
 
     [HttpGet]
     [Route("page")]
-    [EndpointSummary("One page of the Tracks list, sorted and found on the server, with the total for this Find.")]
+    [EndpointSummary("One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find " +
+        "and filter.")]
     [ProducesResponseType<TrackPageDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<TrackPageDto>> TrackPage(TrackSort sort = TrackSort.Title, string? find = null,
-        int offset = 0, int limit = 200)
+        int offset = 0, int limit = 200, [FromQuery] TrackFilterQuery? filter = null)
     {
-        return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
+        return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600), filter?.Filter));
     }
 
     [HttpPost]
@@ -65,23 +66,24 @@ public class TracksController : ControllerBase
 
     [HttpGet]
     [Route("ids")]
-    [EndpointSummary("The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range " +
+    [EndpointSummary("The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range " +
         "over rows that have not loaded. Ids only. Every signed-in user.")]
     [ProducesResponseType<List<Guid>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<List<Guid>>> TrackIds(TrackSort sort = TrackSort.Title, string? find = null,
-        int offset = 0, int count = 500)
+        int offset = 0, int count = 500, [FromQuery] TrackFilterQuery? filter = null)
     {
-        return Ok(await _libraryService.GetTrackIds(sort, find, Math.Max(offset, 0), Math.Clamp(count, 1, MaxIds)));
+        return Ok(await _libraryService.GetTrackIds(sort, find, Math.Max(offset, 0), Math.Clamp(count, 1, MaxIds), filter?.Filter));
     }
 
     [HttpGet]
     [Route("shuffle")]
-    [EndpointSummary("Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. " +
-        "With no find, tracks over 20 minutes and hidden tracks are left out.")]
+    [EndpointSummary("Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and " +
+        "the filter. With neither, tracks over 20 minutes and hidden tracks are left out.")]
     [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<List<SimpleTrackDto>>> Shuffle(string? find = null, int limit = 500)
+    public async Task<ActionResult<List<SimpleTrackDto>>> Shuffle(string? find = null, int limit = 500,
+        [FromQuery] TrackFilterQuery? filter = null)
     {
-        return Ok(await _libraryService.GetShuffle(find, Math.Clamp(limit, 1, 500)));
+        return Ok(await _libraryService.GetShuffle(find, Math.Clamp(limit, 1, 500), filter?.Filter));
     }
 
     [HttpGet]

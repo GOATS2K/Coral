@@ -17,8 +17,8 @@ namespace Coral.Services.Tests;
 /// </summary>
 public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
-    private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
-        Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
+    private LibraryService Library(IEmbeddingService? embeddings = null) => new(TestDatabase.Context, new ScanChannel(),
+        Substitute.For<ILogger<LibraryService>>(), embeddings ?? Substitute.For<IEmbeddingService>(),
         new AlbumMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     private async Task OnlyTheseTracks()
@@ -163,6 +163,45 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
         Assert.Equal(2, found.Total);
         Assert.Equal(["Something"], (await Library().GetTrackPage(TrackSort.Title, "creme", 0, 200)).Tracks.Select(t => t.Title));
         Assert.Equal(["Other"], (await Library().GetTrackPage(TrackSort.Title, "bjork", 0, 200)).Tracks.Select(t => t.Title));
+    }
+
+    // The user, for a DJ set: start from one tune, and see what mixes with it, the most alike first.
+    [Fact]
+    public async Task FromATrack_ShowsWhatMixesWithIt_MostAlikeFirst()
+    {
+        await OnlyTheseTracks();
+        Track Tune(string title, string? key, double? bpm, string artist = "Artist")
+        {
+            var track = Add(title, artist: artist);
+            track.MusicalKey = key;
+            track.Bpm = bpm;
+            return track;
+        }
+        var seed = Tune("Start", "12A", 174);
+        var twoUp = Tune("Two up", "2A", 172);
+        var same = Tune("Same key", "12A", 175);
+        var half = Tune("Half tempo", "1A", 87);
+        var again = Tune("Two up", "2A", 172);
+        Tune("Start", "12A", 174);
+        Tune("Other key", "6A", 174);
+        Tune("Too slow", "12A", 140);
+        Tune("Not analysed", null, null);
+        await Save();
+        float[] sound = [1, 0];
+        var embeddings = Substitute.For<IEmbeddingService>();
+        embeddings.GetEmbeddingsAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new Dictionary<Guid, float[]> { [seed.Id] = sound });
+        embeddings.GetDistancesAsync(sound, Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new Dictionary<Guid, double>
+            { [twoUp.Id] = 0.1, [again.Id] = 0.1, [half.Id] = 0.2, [same.Id] = 0.3 });
+        var library = Library(embeddings);
+        var filter = new TrackFilter { Seed = seed.Id, Keys = ["12A", "1A", "2A", "11A", "12B"], BpmFrom = 167, BpmTo = 181 };
+
+        // Without the tune itself, and a song on two releases is there once
+        var alike = await library.GetTrackPage(TrackSort.Alike, null, 0, 200, filter);
+        Assert.Equal(["Two up", "Half tempo", "Same key"], alike.Tracks.Select(t => t.Title));
+        Assert.Equal(3, alike.Total);
+        var byKey = await library.GetTrackPage(TrackSort.Key, null, 0, 200, filter);
+        Assert.Equal(["Same key", "Half tempo", "Two up"], byKey.Tracks.Select(t => t.Title));
+        Assert.Equal(alike.Tracks.Select(t => t.Id).Order(), (await library.GetShuffle(null, 500, filter)).Select(t => t.Id).Order());
     }
 
     private async Task<List<Guid>> Shuffle(string? find = null, int limit = 500) =>

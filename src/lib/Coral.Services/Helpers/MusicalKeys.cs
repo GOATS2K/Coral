@@ -148,6 +148,21 @@ public static partial class MusicalKeys
         }
     }
 
+    /// <summary>A key's place in the order 1A, 1B, 2A and so on. An unknown key comes last.</summary>
+    public static int Place(string? key) => TryRead(key, out var number, out var minor) ? number * 2 + (minor ? 0 : 1) : int.MaxValue;
+
+    /// <summary>
+    /// A key's place in a list that starts from a track in <paramref name="from"/>: the same key, one and two steps up the
+    /// wheel, one down, the relative major or minor, then the rest upwards. An unknown key comes last.
+    /// </summary>
+    public static int PlaceFrom(string? from, string? key)
+    {
+        if (!TryRead(from, out var start, out var startMinor) || !TryRead(key, out var number, out var minor)) return int.MaxValue;
+        var up = (number - start + 12) % 12;
+        if (minor != startMinor) return up == 0 ? 4 : 20 + up;
+        return up switch { <= 2 => up, 11 => 3, _ => 5 + up };
+    }
+
     private static string? Field(ATL.Track track, string name) =>
         track.AdditionalFields.FirstOrDefault(f => string.Equals(f.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
 

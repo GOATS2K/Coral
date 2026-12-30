@@ -1894,6 +1894,9 @@ public enum TrackSort
     Artist,
     Album,
     Modified,
+    Bpm,
+    Key,
+    Alike,
 }
 
 public sealed record TrackTagsChangeDto

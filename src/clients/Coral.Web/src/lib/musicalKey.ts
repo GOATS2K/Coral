@@ -47,3 +47,28 @@ export function bpmLabel(track: Track): string | null {
 export function valenceEnergyPercent(value: number): number {
   return Math.round(Math.min(Math.max((value - 1) / 8, 0), 1) * 100)
 }
+
+/** Names by Camelot number, 1 to 12, as the server spells them. */
+const tonics = {
+  A: ['G#', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'],
+  B: ['B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E'],
+}
+const modes = { A: 'minor', B: 'major' }
+export type KeySide = keyof typeof modes
+
+/** "8A" as "A minor". */
+export const traditionalKey = (camelot: string) => {
+  const s: KeySide = camelot.endsWith('B') ? 'B' : 'A'
+  return `${tonics[s][parseInt(camelot) - 1]} ${modes[s]}`
+}
+const notes = ['A', 'Bb', 'B', 'C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'Ab']
+
+/** The twelve minor (A) or major (B) keys as Camelot codes: along the wheel, or by note from A in traditional notation. */
+export function keysOf(s: KeySide, notation: KeyNotation): string[] {
+  const keys = tonics[s].map((tonic, i) => ({ code: `${i + 1}${s}`, tonic }))
+  if (notation === 'traditional') keys.sort((a, b) => notes.indexOf(a.tonic) - notes.indexOf(b.tonic))
+  return keys.map((k) => k.code)
+}
+
+/** A key as buttons and menus show it, in the chosen notation. */
+export const showKey = (camelot: string, notation: KeyNotation) => notation === 'camelot' ? camelot : traditionalKey(camelot)

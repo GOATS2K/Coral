@@ -13,7 +13,8 @@ import * as I from './icons'
 export type SortOption = { value: string; label: string }
 
 /** The top-bar sort button: opens the menu (220px) with a checkmark column, as for every sort. */
-export function SortMenu({ options, value, onChange }: { options: SortOption[]; value: string; onChange: (v: string) => void }) {
+/** `named`: a chip with the sort's name, beside a list's filters. */
+export function SortMenu({ options, value, onChange, named }: { options: SortOption[]; value: string; onChange: (v: string) => void; named?: boolean }) {
   const spec = (): MenuSpec => ({
     label: 'Sort by', width: 220,
     groups: [options.map((o) => ({
@@ -21,6 +22,11 @@ export function SortMenu({ options, value, onChange }: { options: SortOption[]; 
       icon: o.value === value ? <I.Check /> : <span style={{ width: 18 }} />, onSelect: () => onChange(o.value),
     }))],
   })
+  if (named) return (
+    <button className="chip mix-open" aria-haspopup="menu" onClick={(e) => openMenuAt(spec(), e.currentTarget, null, e.detail === 0)}>
+      <I.Sort size={16} />Sort by: {options.find((o) => o.value === value)?.label}<I.ChevronDown size={14} />
+    </button>
+  )
   return <button className="ib plain" aria-label="Sort" aria-haspopup="menu" onClick={(e) => openMenuAt(spec(), e.currentTarget, null, e.detail === 0)}><I.Sort size={20} /></button>
 }
 

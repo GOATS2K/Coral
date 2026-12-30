@@ -1908,7 +1908,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the Tracks list, sorted and found on the server, with the total for this Find. */
+        /** One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter. */
         get: operations["TrackPage"];
         put?: never;
         post?: never;
@@ -1942,7 +1942,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user. */
+        /** The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user. */
         get: operations["TrackIds"];
         put?: never;
         post?: never;
@@ -1959,7 +1959,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. */
+        /** Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and the filter. With neither, tracks over 20 minutes and hidden tracks are left out. */
         get: operations["Shuffle"];
         put?: never;
         post?: never;
@@ -3608,7 +3608,7 @@ export interface components {
             tracks: components["schemas"]["SimpleTrackDto"][];
         };
         /** @enum {string} */
-        TrackSort: "Title" | "Artist" | "Album" | "Modified";
+        TrackSort: "Title" | "Artist" | "Album" | "Modified" | "Bpm" | "Key" | "Alike";
         TrackTagsChangeDto: {
             /** Format: uuid */
             trackId: string;
@@ -8170,6 +8170,10 @@ export interface operations {
                 find?: string;
                 offset?: number;
                 limit?: number;
+                keys?: string[];
+                bpmFrom?: number;
+                bpmTo?: number;
+                seed?: string;
             };
             header?: never;
             path?: never;
@@ -8219,6 +8223,10 @@ export interface operations {
                 find?: string;
                 offset?: number;
                 count?: number;
+                keys?: string[];
+                bpmFrom?: number;
+                bpmTo?: number;
+                seed?: string;
             };
             header?: never;
             path?: never;
@@ -8242,6 +8250,10 @@ export interface operations {
             query?: {
                 find?: string;
                 limit?: number;
+                keys?: string[];
+                bpmFrom?: number;
+                bpmTo?: number;
+                seed?: string;
             };
             header?: never;
             path?: never;

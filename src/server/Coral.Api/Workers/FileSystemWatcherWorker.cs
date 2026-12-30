@@ -2,10 +2,12 @@ using Coral.Configuration;
 using Coral.Configuration.Models;
 using Coral.Database;
 using Coral.Services.ChannelWrappers;
+using Coral.Services.Helpers;
 using Coral.Services.Indexer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Collections.Concurrent;
+using MusicLibrary = Coral.Database.Models.MusicLibrary;
 
 namespace Coral.Api.Workers;
 
@@ -22,6 +24,8 @@ public class FileSystemWatcherWorker : BackgroundService
     private readonly ConcurrentDictionary<Guid, LibraryWatcher> _libraryWatchers = new();
     /// <summary>Libraries whose watcher didn't start. Tried again every minute, logged once.</summary>
     private readonly HashSet<Guid> _notWatched = [];
+    /// <summary>Libraries the system doesn't watch, or not every folder of: checked every minute instead.</summary>
+    private readonly Dictionary<Guid, FolderDates> _folderDates = [];
     private readonly int _debounceSeconds;
 
     public FileSystemWatcherWorker(
@@ -130,11 +134,37 @@ public class FileSystemWatcherWorker : BackgroundService
                 _logger.LogInformation("Updated watchers: {Added} added, {Removed} removed",
                     added, librariesToRemove.Count);
             }
+
+            foreach (var gone in _folderDates.Keys.Where(id => !activeLibraries.Any(l => l.Id == id)).ToList())
+                _folderDates.Remove(gone);
+            foreach (var library in activeLibraries)
+                await CheckFolders(library, cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to update file system watchers");
         }
+    }
+
+    /// <summary>Queues a scan when something changed in a library the system doesn't watch (all of).</summary>
+    private async Task CheckFolders(MusicLibrary library, CancellationToken cancellationToken)
+    {
+        var watched = _libraryWatchers.TryGetValue(library.Id, out var watcher) && watcher.WatchesEveryFolder;
+        if (!_folderDates.TryGetValue(library.Id, out var dates))
+        {
+            if (watched) return;
+            dates = new FolderDates(Path.GetFullPath(library.LibraryPath), TimeSpan.FromSeconds(_debounceSeconds));
+            _folderDates[library.Id] = dates;
+        }
+
+        var changed = await SlowDisk.Read(() => dates.Changed(cancellationToken), cancellationToken);
+        // Watched from now on: that was the last check, for the minute before
+        if (watched) _folderDates.Remove(library.Id);
+        if (!changed) return;
+
+        _logger.LogInformation("Library {LibraryId} changed at {Path}, queuing a scan", library.Id, library.LibraryPath);
+        await _scanChannel.Queue(new ScanJob(library, RequestId: Guid.NewGuid(), Trigger: ScanTrigger.FileSystemEvent),
+            cancellationToken);
     }
 
     private void CreateWatcher(Guid libraryId, string libraryPath)
@@ -177,7 +207,7 @@ public class FileSystemWatcherWorker : BackgroundService
         catch (Exception ex)
         {
             if (_notWatched.Add(libraryId))
-                _logger.LogError(ex, "Can't watch library {LibraryId} at {Path}. Trying again every minute", libraryId, libraryPath);
+                _logger.LogError(ex, "Can't watch library {LibraryId} at {Path}. Checking for new music every minute", libraryId, libraryPath);
         }
     }
 
@@ -247,6 +277,8 @@ public class FileSystemWatcherWorker : BackgroundService
 
         private readonly FileSystemWatcher _watcher;
         private bool _watchesUsedUp;
+
+        public bool WatchesEveryFolder => !Volatile.Read(ref _watchesUsedUp);
         // Paths the tag editor changed: Coral updated the library itself (see OwnChanges)
         private readonly Coral.Services.Tagging.OwnChanges _ownChanges;
         private readonly ConcurrentDictionary<string, DirectoryEventTracker> _directoryTrackers = new();
@@ -546,7 +578,7 @@ public class FileSystemWatcherWorker : BackgroundService
             {
                 if (!Interlocked.Exchange(ref _watchesUsedUp, true))
                     _logger.LogWarning("Can't watch every folder of library {LibraryId} at {Path}: {Reason} " +
-                                       "The hourly scan finds new music in the others",
+                                       "Checking for new music every minute",
                         _libraryId, _libraryPath, exception.Message);
                 return;
             }

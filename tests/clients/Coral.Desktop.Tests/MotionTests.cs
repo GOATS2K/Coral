@@ -4,6 +4,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Tests;
@@ -48,6 +49,29 @@ public class MotionTests
         Assert.Equal(Colors.Red, Pixel(window));
         brush.Color = Colors.Blue;
         Assert.Equal(Colors.Blue, Pixel(window));
+    }
+
+    /// <summary>A spinner that turned in a hidden part of the window kept redrawing all of it, at half a CPU core.</summary>
+    [AvaloniaFact]
+    public void ASpinnerTurnsOnlyWhileItIsOnScreen()
+    {
+        var spinner = new Arc { Classes = { "spinner" }, Width = 22, Height = 22, Stroke = Brushes.Red };
+        var page = new Panel { Children = { spinner } };
+        var window = new Window { Width = 40, Height = 40, Content = page };
+        window.Show();
+        Assert.True(Turns(spinner));
+        page.IsVisible = false;
+        Assert.False(Turns(spinner));
+        page.IsVisible = true;
+        Assert.True(Turns(spinner));
+        window.Close();
+    }
+
+    private static bool Turns(Arc spinner)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return spinner.RenderTransform is TransformGroup group
+            && group.Children.OfType<RotateTransform>().Single().IsAnimating(RotateTransform.AngleProperty);
     }
 
     private static Color Pixel(Window w)

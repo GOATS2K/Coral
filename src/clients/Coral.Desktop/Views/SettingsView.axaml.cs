@@ -14,15 +14,19 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        AttachedToVisualTree += (_, _) => ShowOpenedPart();
+        // Settings opened again while it is open: the same view gets the new page.
+        DataContextChanged += (_, _) => { if (this.IsAttachedToVisualTree()) ShowOpenedPart(); };
+    }
+
+    private void ShowOpenedPart()
+    {
         // Opened from the "Can’t reach …" card: the focus ring on Library, the row that switches the library.
-        AttachedToVisualTree += (_, _) =>
-        {
-            if (DataContext is SettingsPageViewModel { FocusLibrary: true })
-                Dispatcher.UIThread.Post(() => LibraryButton.Focus(NavigationMethod.Tab));
-            // Opened from the update bubble: About at the top, 16 under the top bar (64, or 92 on Windows).
-            if (DataContext is SettingsPageViewModel { ShowAbout: true } page)
-                Dispatcher.UIThread.Post(() => ScrollToAbout(page).Forget(), DispatcherPriority.Loaded);
-        };
+        if (DataContext is SettingsPageViewModel { FocusLibrary: true })
+            Dispatcher.UIThread.Post(() => LibraryButton.Focus(NavigationMethod.Tab));
+        // Opened from the update bubble: About at the top, 16 under the top bar (64, or 92 on Windows).
+        if (DataContext is SettingsPageViewModel { ShowAbout: true } page)
+            Dispatcher.UIThread.Post(() => ScrollToAbout(page).Forget(), DispatcherPriority.Loaded);
     }
 
     private async Task ScrollToAbout(SettingsPageViewModel page)

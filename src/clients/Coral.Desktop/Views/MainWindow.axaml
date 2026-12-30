@@ -126,7 +126,7 @@
               <Button Name="AccountUpdate" Classes="plain" CornerRadius="14" ToolTip.Tip="Update available" ToolTip.Placement="TopEdgeAlignedLeft" ToolTip.VerticalOffset="-8" AutomationProperties.Name="Update available"
                       Command="{Binding GoUpdateCommand}" IsVisible="{Binding Updates.HasNotice}">
                 <Panel Width="28" Height="28" Background="Transparent">
-                  <Panel Classes="updateBubble" IsVisible="{Binding Updates.HasNotice}">
+                  <Panel Classes="updateBubble">
                     <Ellipse Fill="{DynamicResource BrandNav}" />
                     <c:Icon Data="{x:Static t:Icons.ArrowUp}" Size="10" StrokeWidth="3" Foreground="{DynamicResource AvatarText}" />
                   </Panel>

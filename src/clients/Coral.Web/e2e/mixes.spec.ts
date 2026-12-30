@@ -296,6 +296,7 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
   }, [mixTrack, low3])
   await expect(now).toContainText('Low Tide 1')
   await expect(now).toContainText('Night Ferry Mix')
+  if (wide) await expect(now.getByRole('link', { name: / · Night Ferry Mix$/ })).toHaveAttribute('href', page1)
   await expect(rows(page).nth(0)).toHaveClass(/playing/)
 
   const next = page.getByRole('button', { name: 'Next track' })

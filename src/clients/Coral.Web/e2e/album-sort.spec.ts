@@ -61,9 +61,17 @@ test('back from an album returns to its place in the album grid', { tag: '@firef
 
   await cards.last().click()
   await expect(page).toHaveURL(`/albums/${albums[0].id}`)
+  const firstPaintedScroll = page.evaluate(() => new Promise<number>((resolve) => {
+    const el = document.querySelector<HTMLElement>('.content')!
+    const tick = () => {
+      if (location.pathname === '/albums' && el.querySelector('.cards.wrap .card')) resolve(el.scrollTop)
+      else requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }))
   await page.goBack()
   await expect(page).toHaveURL('/albums')
-  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(before)
+  expect(await firstPaintedScroll).toBe(before)
   await expect(cards.last()).toBeInViewport()
   expect(errors).toEqual([])
 })

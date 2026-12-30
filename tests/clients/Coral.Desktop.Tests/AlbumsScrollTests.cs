@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
 using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views;
 using NSubstitute;
 
 namespace Coral.Desktop.Tests;
@@ -12,7 +14,7 @@ namespace Coral.Desktop.Tests;
 public class AlbumsScrollTests
 {
     [AvaloniaFact]
-    public async Task BackFromAnAlbumReturnsToItsPlaceInTheGrid()
+    public async Task BackFromAnAlbumReturnsDirectlyToItsPlaceInTheGrid()
     {
         var api = Make.Api();
         var albums = Enumerable.Range(0, 120).Select(i => new SimpleAlbumDto
@@ -45,9 +47,19 @@ public class AlbumsScrollTests
             ui.Shell.OpenAlbum(chosen.Id);
             await ServerModeViewTests.Pump(() => scroller.Offset.Y == 0, TimeSpan.FromSeconds(10));
 
+            double? atFirstRender = null;
+            IReadOnlyList<int>? shownAtFirstRender = null;
             ui.Shell.GoBackCommand.Execute(null);
-            await ServerModeViewTests.Pump(() => Math.Abs(scroller.Offset.Y - place) < 1, TimeSpan.FromSeconds(10));
-            Assert.InRange(scroller.Offset.Y, place - 1, place + 1);
+            Dispatcher.UIThread.Post(() =>
+            {
+                atFirstRender = scroller.Offset.Y;
+                shownAtFirstRender = window.GetVisualDescendants().OfType<CardGrid>().FirstOrDefault()?.ShownCards;
+            }, DispatcherPriority.Render);
+            await ServerModeViewTests.Pump(() => atFirstRender is not null, TimeSpan.FromSeconds(10));
+            Assert.InRange(atFirstRender!.Value, place - 1, place + 1);
+            Assert.NotNull(shownAtFirstRender);
+            Assert.Contains(albums.Count - 1, shownAtFirstRender);
+            Assert.DoesNotContain(0, shownAtFirstRender);
         }
         finally { window.Close(); }
     }

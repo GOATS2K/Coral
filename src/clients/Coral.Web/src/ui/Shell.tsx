@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { usePlaylists } from '../api/queries'
 import { userAtom } from '../state/atoms'
@@ -132,7 +132,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
   const [scrolled, setScrolled] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current?.closest('.content')
     if (!el) return
     el.scrollTop = restoreScroll ?? 0

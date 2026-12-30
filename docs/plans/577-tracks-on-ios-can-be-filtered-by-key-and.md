@@ -77,6 +77,8 @@ After approval:
 
 - New, one UI test in `TracksUITests`: start from a track, turn a key off, back to all tracks. It checks the count each time.
   It is skipped with a server that can't filter. Sound is off (`CORAL_TEST_MPV_AO=null`).
+- New after QA, one unit test in `LibraryTracksTests`: rows of the old list, still on screen while a new one loads, add
+  nothing to the new list.
 - Changed code: `TrackListTests`, `LibraryTracksTests`, `TrackShuffleTests`, `TrackAnalysisTests`. Those that check the
   exact requests follow the new ones.
 - Code that uses it: `TracksUITests`, `LibraryTabUITests`, `TrackDetailsUITests`, and what `ci-smoke-tests.sh` picks.

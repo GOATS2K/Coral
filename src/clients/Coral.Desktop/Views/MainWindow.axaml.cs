@@ -614,14 +614,19 @@ public partial class MainWindow : Window
         Dispatcher.UIThread.Post(() =>
         {
             if (gen != _placeGen) return;
-            if (Shell?.CurrentPage == page)
+            try
             {
-                Scroller.UpdateLayout();
-                Scroller.Offset = new Vector(0, y);
-                Scroller.UpdateLayout();
+                if (Shell?.CurrentPage == page)
+                {
+                    Scroller.UpdateLayout();
+                    Scroller.Offset = new Vector(0, y);
+                }
             }
-            _placing = false;
-        }, DispatcherPriority.Send);
+            finally
+            {
+                if (gen == _placeGen) _placing = false;
+            }
+        }, DispatcherPriority.BeforeRender);
     }
 
     /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>

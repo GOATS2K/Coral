@@ -60,6 +60,14 @@ public class AlbumsScrollTests
             Assert.NotNull(shownAtFirstRender);
             Assert.Contains(albums.Count - 1, shownAtFirstRender);
             Assert.DoesNotContain(0, shownAtFirstRender);
+
+            // Rapid forward/back settles at the saved place and keeps recording subsequent scrolls.
+            ui.Shell.GoForwardCommand.Execute(null);
+            ui.Shell.GoBackCommand.Execute(null);
+            await ServerModeViewTests.Pump(() => Math.Abs(scroller.Offset.Y - place) < 1, TimeSpan.FromSeconds(10));
+            scroller.Offset = new Vector(0, 400);
+            await ServerModeViewTests.Pump(() => Math.Abs(page.ScrollY - 400) < 1, TimeSpan.FromSeconds(10));
+            Assert.InRange(page.ScrollY, 399, 401);
         }
         finally { window.Close(); }
     }

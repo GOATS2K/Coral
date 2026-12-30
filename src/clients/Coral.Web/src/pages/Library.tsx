@@ -308,9 +308,9 @@ export function Recent() {
 
 // MARK: Tracks
 
-const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }]
+const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }, { value: 'modified', label: 'Recently modified' }]
 
-const serverSort = { title: 'Title', artist: 'Artist', album: 'Album' } as const satisfies Record<string, Schemas['TrackSort']>
+const serverSort = { title: 'Title', artist: 'Artist', album: 'Album', modified: 'Modified' } as const satisfies Record<string, Schemas['TrackSort']>
 const tracksContext = { kind: 'tracks', id: 'tracks' } as const
 /** The server sorts and finds, 200 rows at a time: a big library opens as fast as a small one. */
 export function Tracks() {
@@ -398,14 +398,20 @@ export function Artists() {
 
 // MARK: Albums
 
-const albumSorts = [{ value: 'added', label: 'Recently added' }, { value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'year', label: 'Year' }]
+const albumSorts = [
+  { value: 'added', label: 'Recently added' }, { value: 'modified', label: 'Recently modified' }, { value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'year', label: 'Year' },
+]
+
+/** An album found on another page before the full list has it goes by its added date until then. To the second: the server leaves out the fraction of a whole second, and as text "46Z" comes after "46.5Z". */
+const modified = (a: SimpleAlbum) => (a.modifiedAt ?? a.createdAt).slice(0, 19)
 
 function sortAlbums(list: SimpleAlbum[], sort: string) {
   return [...list].sort((a, b) =>
     sort === 'title' ? byName(a.name, b.name)
       : sort === 'artist' ? byName(a.artists[0]?.name ?? '', b.artists[0]?.name ?? '') || byName(a.name, b.name)
         : sort === 'year' ? byRelease()(a, b)
-          : b.createdAt.localeCompare(a.createdAt))
+          : sort === 'modified' ? (modified(a) === modified(b) ? byName(a.name, b.name) : modified(a) < modified(b) ? 1 : -1)
+            : b.createdAt.localeCompare(a.createdAt))
 }
 
 export function Albums() {

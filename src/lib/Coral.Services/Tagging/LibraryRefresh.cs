@@ -1,13 +1,14 @@
 using Microsoft.Extensions.Logging;
 using Coral.Database;
 using Coral.Services.ChannelWrappers;
+using Coral.Services.Indexer;
 using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services.Tagging;
 
 /// <summary>
 /// Shows a change at once: the changed files are read again by a scan (it reads only files whose write time differs
-/// from the one stored, so this clears the stored one), and the save waits for that scan for a short while.
+/// from the one stored, so this changes the stored one), and the save waits for that scan for a short while.
 /// </summary>
 public interface ILibraryRefresh
 {
@@ -28,7 +29,7 @@ public class LibraryRefresh(CoralDbContext context, IScanChannel scans, ILogger<
             .Select(t => new { t.AudioFileId, t.AudioFile.LibraryId }).ToListAsync(cancellationToken);
         var fileIds = files.Select(f => f.AudioFileId).ToList();
         await context.AudioFiles.Where(f => fileIds.Contains(f.Id))
-            .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue), cancellationToken);
+            .ReadAgain(cancellationToken);
 
         var waits = new List<Task>();
         foreach (var libraryId in files.Select(f => f.LibraryId).Distinct())

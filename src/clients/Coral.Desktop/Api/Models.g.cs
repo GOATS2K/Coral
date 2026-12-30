@@ -64,6 +64,8 @@ public sealed record AlbumDto
     public ArtworkDto? Artworks { get; init; }
     [JsonPropertyName("createdAt")]
     public required DateTimeOffset CreatedAt { get; init; }
+    [JsonPropertyName("modifiedAt")]
+    public DateTimeOffset? ModifiedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
     [JsonPropertyName("trackCount")]
@@ -1534,6 +1536,8 @@ public sealed record SimpleAlbumDto
     public ArtworkDto? Artworks { get; init; }
     [JsonPropertyName("createdAt")]
     public required DateTimeOffset CreatedAt { get; init; }
+    [JsonPropertyName("modifiedAt")]
+    public DateTimeOffset? ModifiedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
     [JsonPropertyName("trackCount")]
@@ -1889,6 +1893,7 @@ public enum TrackSort
     Title,
     Artist,
     Album,
+    Modified,
 }
 
 public sealed record TrackTagsChangeDto

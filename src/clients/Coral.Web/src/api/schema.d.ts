@@ -2335,6 +2335,11 @@ export interface components {
             artworks?: components["schemas"]["ArtworkDto"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
+             */
+            modifiedAt?: string | null;
             favorited: boolean;
             /** Format: int32 */
             trackCount: number;
@@ -3370,6 +3375,11 @@ export interface components {
             artworks?: components["schemas"]["ArtworkDto"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
+             */
+            modifiedAt?: string | null;
             favorited: boolean;
             /** Format: int32 */
             trackCount: number;
@@ -3598,7 +3608,7 @@ export interface components {
             tracks: components["schemas"]["SimpleTrackDto"][];
         };
         /** @enum {string} */
-        TrackSort: "Title" | "Artist" | "Album";
+        TrackSort: "Title" | "Artist" | "Album" | "Modified";
         TrackTagsChangeDto: {
             /** Format: uuid */
             trackId: string;

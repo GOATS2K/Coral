@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { usePlaylists } from '../api/queries'
 import { userAtom } from '../state/atoms'
 import { scrollNearEdge } from '../state/trackDrag'
+import { AccountAvatar, SettingsAvatar } from './Avatar'
 import * as I from './icons'
 import { MiniPlayer } from './Player'
 import { SearchField } from './SearchField'
@@ -57,7 +58,7 @@ export function Sidebar() {
       <div className="side-sep" />
       <div className="side-list" onDragOver={(e) => scrollNearEdge(e)}><PinnedRows /></div>
       <div className="account">
-        <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>
+        <AccountAvatar />
         <span className="ell">{user?.username}</span>
         <NavLink to="/settings" className="ib dim gear" aria-label="Settings" style={{ marginLeft: 'auto' }}><I.Gear size={20} /></NavLink>
       </div>
@@ -67,7 +68,6 @@ export function Sidebar() {
 
 /** The narrow sidebar: the same items in the same order. In a low window the names go, and then it all scrolls as one (index.css). */
 export function Rail() {
-  const user = useAtomValue(userAtom)
   const pinned = usePinnedOpen()
   const { tip, over } = useRailTip()
   return (
@@ -84,7 +84,7 @@ export function Rail() {
         <div className="side-sep" />
         <div className="rail-list" onDragOver={(e) => scrollNearEdge(e)}><PinnedRows /></div>
       </div>
-      <NavLink to="/settings" className="rail-account" aria-label="Settings"><span className="avatar">{user?.username[0]?.toUpperCase()}</span></NavLink>
+      <SettingsAvatar className="rail-account" />
       {tip}
     </nav>
   )
@@ -132,7 +132,6 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
   const [scrolled, setScrolled] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const user = useAtomValue(userAtom)
   useEffect(() => {
     const el = ref.current?.closest('.content')
     if (!el) return
@@ -178,7 +177,7 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
         {!topLevel.includes(location.pathname) && <button className="ib back" aria-label="Back" onClick={() => void navigate(-1)}><I.Back /></button>}
         {narrowTitle !== undefined ? narrowTitle : title}
         {actions && <div className="narrow-actions">{actions}</div>}
-        {title === 'Home' && <Link to="/settings" className="avatar" aria-label="Settings">{user?.username[0]?.toUpperCase()}</Link>}
+        {title === 'Home' && <SettingsAvatar className="avatar-link" />}
       </div>
       <div style={{ position: 'relative' }}><OfflineCard />{children}</div>
     </div>

@@ -149,7 +149,7 @@ public static class UpdateText
 }
 
 /// <summary>
-/// Settings › Updates and the quiet notice on the Settings gear. Services/UpdateController.cs sets the fields on the
+/// Settings › Updates and the bubble on the user's initial circle. Services/UpdateController.cs sets the fields on the
 /// UI thread and runs the pill (docs/plans/438-the-desktop-app-checks-for-updates-when.md).
 /// </summary>
 public sealed partial class UpdatesViewModel : ObservableObject
@@ -159,7 +159,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(PillLabel), nameof(HasPill), nameof(IsError), nameof(IsChecking),
-        nameof(IsDownloading), nameof(IsUpToDate), nameof(IsReady), nameof(HasNotes), nameof(HasNotice), nameof(SettingsName))]
+        nameof(IsDownloading), nameof(IsUpToDate), nameof(IsReady), nameof(HasNotes), nameof(HasNotice), nameof(SettingsTip), nameof(SettingsName))]
     private UpdateState _state;
 
     /// <summary>The newest release ("0.3.0"), when there is one.</summary>
@@ -190,10 +190,17 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [RelayCommand] private void Pill() => Act?.Invoke();
 
-    /// <summary>The Settings gear's accessible name: it says when there is an update.</summary>
+    /// <summary>The server on another machine has an update, and this user can install it (ServerUpdate.cs).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotice), nameof(SettingsTip), nameof(SettingsName))] private bool _serverHasUpdate;
+
+    /// <summary>The tooltip of the rail's initial circle, which opens Settings.</summary>
+    public string SettingsTip => HasNotice ? "Update available" : "Settings";
+
+    /// <summary>The rail's initial circle for screen readers.</summary>
     public string SettingsName => HasNotice ? "Settings, update available" : "Settings";
 
-    /// <summary>The quiet notice: a dot on the Settings gear (and the tablet rail's initial circle).</summary>
-    public bool HasNotice => State is UpdateState.Available or UpdateState.Ready or UpdateState.NeedsNewerServer
-        or UpdateState.CantUpdateHere;
+    /// <summary>The bubble on the user's initial circle: an update for this app or for the server.</summary>
+    public bool HasNotice => ServerHasUpdate || State is UpdateState.Available or UpdateState.Downloading or UpdateState.Ready
+        or UpdateState.DownloadStopped or UpdateState.Damaged or UpdateState.NoSpace or UpdateState.NotInstalled
+        or UpdateState.NeedsNewerServer or UpdateState.CantUpdateHere;
 }

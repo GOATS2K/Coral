@@ -1130,14 +1130,33 @@
   <Style Selector="TextBlock.updateLine.error">
     <Setter Property="Foreground" Value="{DynamicResource Error}" />
   </Style>
-  <!-- The quiet update notice: an 8px dot in the brand text colour at the top right of the Settings gear and of the
-       tablet rail's initial circle, with a 2px ring in the ground colour so it stands apart from the circle. -->
-  <Style Selector="Ellipse.updateDot">
+  <!-- The user's initial circle in the sidebar and the rail. -->
+  <Style Selector="Border.initial">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Background" Value="{DynamicResource AvatarFill}" />
+  </Style>
+  <Style Selector="Border.initial > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AvatarText}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- An update: a 12px bubble at the circle's top right, with a 2px gap cut out of the circle, so it fits every ground. -->
+  <Style Selector="Border.initial.update">
+    <Setter Property="Clip">
+      <CombinedGeometry GeometryCombineMode="Exclude">
+        <CombinedGeometry.Geometry1><RectangleGeometry Rect="0,0,28,28" /></CombinedGeometry.Geometry1>
+        <CombinedGeometry.Geometry2><EllipseGeometry Rect="18,-6,16,16" /></CombinedGeometry.Geometry2>
+      </CombinedGeometry>
+    </Setter>
+  </Style>
+  <Style Selector="Panel.updateBubble">
     <Setter Property="Width" Value="12" />
     <Setter Property="Height" Value="12" />
-    <Setter Property="Fill" Value="{DynamicResource BrandNav}" />
-    <Setter Property="Stroke" Value="{DynamicResource Ground}" />
-    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="Margin" Value="0,-4,-4,0" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="IsHitTestVisible" Value="False" />

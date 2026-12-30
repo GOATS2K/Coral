@@ -48,6 +48,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// <summary>Opened from the "Can’t reach …" card: the Library row gets the keyboard focus.</summary>
     public bool FocusLibrary { get; init; }
 
+    /// <summary>Opened from the update bubble: the page starts at About, with Updates under it.</summary>
+    public bool ShowAbout { get; init; }
+
     [ObservableProperty] private string _username = "";
     [ObservableProperty] private string _accountLine = "";
     [ObservableProperty] private bool _isAdmin;
@@ -156,15 +159,18 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     {
         // A reload (Try again) shows no update line while it loads or when it fails.
         ServerUpdate = "";
+        var api = Api;
         try
         {
-            var v = await Api.ServerVersion();
+            var v = await api.ServerVersion();
+            Shell.ServerVersionRead(api, v);
             ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
             ServerUpdate = UpdateVersion(v) is { } latest ? $"Server update available: {latest}" : "";
         }
         catch (Exception e)
         {
             Guard.Log("server version", e);
+            Shell.ServerVersionRead(api, null);
             ServerVersion = ServerVersionError(e);
             ServerUpdate = "";
         }
@@ -623,6 +629,17 @@ public sealed partial class ShellViewModel
 
     /// <summary>The "Can’t reach …" card and the Offline popover: Settings, with the focus on Library to switch.</summary>
     [RelayCommand] private void GoLibrarySettings() => Navigate(new SettingsPageViewModel(this) { FocusLibrary = true });
+
+    /// <summary>The bubble on the user's initial circle: Settings at About and Updates.</summary>
+    [RelayCommand] private void GoUpdate() => Navigate(new SettingsPageViewModel(this) { ShowAbout = true });
+
+    /// <summary>The rail's initial circle: Settings, at About when there is an update.</summary>
+    [RelayCommand]
+    private void GoAccount()
+    {
+        if (Updates.HasNotice) GoUpdate();
+        else GoSettings();
+    }
 
     public static string RoleName(UserRole role) => role == UserRole.Admin ? "Admin" : "User";
 

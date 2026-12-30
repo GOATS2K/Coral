@@ -129,6 +129,8 @@ public static class Icons
 
     /// <summary>The ⌄ after a value that opens a menu.</summary>
     public const string ChevronDown = "M7 10l5 5 5-5";
+    /// <summary>An update: ↑, in the bubble on the user's initial circle.</summary>
+    public const string ArrowUp = "M12 19V5M6 11l6-6 6 6";
     /// <summary>Download: ↓ onto a line.</summary>
     public const string Download = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14";
     /// <summary>Convert: one arrow each way.</summary>

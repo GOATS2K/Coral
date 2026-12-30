@@ -37,7 +37,8 @@ function Seek() {
   )
 }
 
-export function PlayerBar() {
+/** `shared`: on a shared album. No links, menus or other devices. */
+export function PlayerBar({ shared }: { shared?: boolean }) {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
   const cantPlay = useAtomValue(cantPlayAtom)
@@ -61,8 +62,11 @@ export function PlayerBar() {
 
   return (
     <div className="player" role="region" aria-label="Player">
-      <div className="now" onContextMenu={(e) => openMenuAtPointer(playerMenu(track), e)}>
+      <div className="now" onContextMenu={shared ? undefined : (e) => openMenuAtPointer(playerMenu(track), e)}>
         {/* Artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
+        {shared ? <><span className="art"><Cover artwork={trackArtwork(track, albums)} alt="" size="small" className="" /></span>
+          <div style={{ minWidth: 0 }}><b className="ell">{track.title}</b><div className="ell share-artist">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : trackArtists(track)}</div></div>
+        </> : <>
         <Link to={`/albums/${(tune?.track ?? track).album.id}`} className="art" onDragStart={onDragStart}>
           <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(track, albums)} alt={`Cover of ${(tune?.track ?? track).album.name}`} size="small" className="" />
         </Link>
@@ -74,6 +78,7 @@ export function PlayerBar() {
         </div>
         <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
           onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
+        </>}
       </div>
       <div className="centre">
         <div className="controls">
@@ -89,8 +94,8 @@ export function PlayerBar() {
         {error ? <div className="error" role="status">{error}</div> : <Seek />}
       </div>
       <div className="right">
-        <PlayOnButton />
-        <button className="ib dim" aria-label="Up next" aria-pressed={open} onClick={() => setOpen(!open)}><I.UpNext size={20} /></button>
+        {!shared && <PlayOnButton />}
+        {!shared && <button className="ib dim" aria-label="Up next" aria-pressed={open} onClick={() => setOpen(!open)}><I.UpNext size={20} /></button>}
         {/* The playing device's volume, when it has one (the iPhone doesn't). */}
         {(!playingOn || playingOn.supportsVolume) && (
           <>
@@ -125,7 +130,7 @@ function PlayingFromTitle({ track, from, onDragStart }: { track: { title: string
 }
 
 /** Narrow: the 56px glass pill with a 2px progress line. */
-export function MiniPlayer() {
+export function MiniPlayer({ shared }: { shared?: boolean }) {
   const current = useAtomValue(currentAtom)
   const albums = useAtomValue(albumsAtom)
   const cantPlay = useAtomValue(cantPlayAtom)
@@ -139,12 +144,13 @@ export function MiniPlayer() {
     <div className="mini" role="region" aria-label="Player">
       <div className="progress" aria-hidden="true" style={{ width: `${length ? (position / length) * 100 : 0}%` }} />
       <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(t, albums)} alt={`Cover of ${(tune?.track ?? t).album.name}`} size="small" className="mini-art" />
-      <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
+      {shared ? <div className="t"><b className="ell">{t.title}</b><i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : trackArtists(t)}</i></div>
+      : <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
         <b className="ell">{tune ? tuneTitle(tune) : t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
           : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), t.title].filter(Boolean).join(' · ')}</>
           : trackArtists(t)}</i>
-      </Link>
+      </Link>}
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>
       <button className="ib lg" aria-label="Next track" onClick={() => engine.next()}><I.Next size={20} /></button>
     </div>

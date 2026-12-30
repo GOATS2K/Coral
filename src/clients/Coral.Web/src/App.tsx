@@ -21,6 +21,7 @@ import { Albums, Artists, Favourites, Playlist, Recent, Tracks } from './pages/L
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
+import { SharedAlbum } from './pages/SharedAlbum'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
@@ -37,6 +38,7 @@ import { TrackDetailsDialog } from './ui/TrackDetails'
 import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { TagEditor } from './ui/TagEditor'
+import { ShareAlbumDialog } from './ui/ShareAlbum'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -127,6 +129,7 @@ function Shell() {
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
       <TagEditor />
+      <ShareAlbumDialog />
       <HeldScanOffer />
       <QuickSearch />
     </div>
@@ -212,7 +215,14 @@ export default function App() {
   if (down) return <CantReachPage onBack={recheck} />
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn local={local} onSignedIn={recheck} />
-  return <BrowserRouter><Shell /></BrowserRouter>
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/share/:id" element={<SharedAlbum />} />
+        <Route path="*" element={<Shell />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }
 
 /** The old Discography page: its releases are on the artist page now. */

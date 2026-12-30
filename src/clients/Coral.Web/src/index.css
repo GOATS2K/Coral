@@ -1673,3 +1673,22 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .start-art { width: 40px; height: 40px; border-radius: 4px; flex: none; }
 /* The panels open from the row's left edge on a phone, so none runs off the screen. */
 @media (max-width: 767px) { .mix-pills { position: relative; flex-wrap: wrap; } .mix-pop { position: static; } }
+
+/* MARK: a shared album */
+.shared .app { grid-template-columns: minmax(0, 1fr); }
+.shared .page { padding-inline: max(var(--gutter), calc((100% - 1136px) / 2)); }
+.shared .topbar { margin: 0 calc(-1 * max(var(--gutter), (100cqw - 1136px) / 2)); padding: 0 max(var(--gutter), calc((100cqw - 1136px) / 2)); }
+.share-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.share-brand img { width: 24px; height: 24px; }
+.share-artist { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.share-ended { margin-top: 120px; text-align: center; }
+.share-ended h1 { font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 8px; }
+.share-ended p { font-size: 15px; line-height: 22px; color: var(--secondary); }
+.share-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; }
+.share .dlg-body { margin-bottom: 16px; }
+.share-stop { font-size: 15px; font-weight: 600; color: var(--error); }
+@media (max-width: 767px) {
+  .shared .page { padding-inline: 16px; padding-bottom: 112px; }
+  .shared .mini { bottom: 18px; }
+  .shared .toast-lane { bottom: 88px; }
+}

@@ -103,6 +103,8 @@ private final class Core: @unchecked Sendable {
         set("keep-open", "no")
         set("cache", "yes")
         set("demuxer-max-bytes", "64MiB")
+        // ffmpeg takes a playlist the server is still making for a live stream and starts near its end: start at its first part.
+        set("demuxer-lavf-o", "live_start_index=0")
         set("network-timeout", "20")
         set("user-agent", "Coral iOS")
         set("input-default-bindings", "no")

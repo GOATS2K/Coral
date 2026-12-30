@@ -55,6 +55,9 @@ answered a range 80 MB in within 0.01 s.
 
 **The next track**
 - It is appended after the new load, asked for from 0. On `playlistPos` its own `TrackStream` takes over (`streamStart` 0).
+- mpv opens it early, often while its playlist still grows. ffmpeg takes such a playlist for a live stream and starts three
+  parts from its end, so the track began in the middle (found by QA; it was so before this task). mpv now gets
+  `live_start_index=0`: every playlist starts at its first part.
 - Repeat one loops inside mpv, which would go back to `streamStart`. While `streamStart` is above 0, mpv's loop is off
   and nothing is appended. At the end the player loads the track from 0 as a new play. This costs a short gap, once.
 - A drag to the end, or +15 s near it, is a new load with about a second of audio left. mpv can go idle before the next
@@ -70,6 +73,7 @@ No new UI and no new copy.
 ## Files
 - `Coral/Player/Player+Engine.swift`: the link, `load`, the events.
 - `Coral/Player/Player.swift`: `seek`, the state, `repeatMode`.
+- `Coral/Player/MPV.swift`: `live_start_index`.
 - `Coral/Player/Player+PlayOn.swift`: `resume`, and the reset on `mirror`, `halt` and sign-out.
 - `Coral/Player/TrackStream.swift` (new): the `TrackStream` type and which delivery a track gets.
 - `CoralTests/GrowingStreamTests.swift` (new); `PauseWhileLoadingTests.swift` for `fetchLink`'s new shape.
@@ -77,12 +81,13 @@ No new UI and no new copy.
 `Player.swift` is over 500 lines already. If it grows, `seek` moves to `Player+Engine.swift`.
 
 ## Tests
-Three new unit tests. Real mpv, no audio device, and a tiny HTTP server in the test that serves a playlist without its end:
+Four new unit tests. Real mpv, no audio device, and a tiny HTTP server in the test that serves a playlist without its end:
 - The length stays the library's while the playlist grows.
 - A seek past the converted part asks for a link with `start` and plays from there. The bar shows the time of the track,
   and no second play is logged. The same test then seeks to the end while the next track's link is held back: the next
   track starts from 0:00 when its link comes.
 - A seek to the very end while paused shows no error and stays paused. Play goes on to the next track.
+- The next track starts at 0:00 when mpv opens it with much of it made, but not all.
 
 They wait on the player's state, with no fixed sleeps.
 

@@ -89,6 +89,15 @@ final class GrowingStreamTests: XCTestCase {
         XCTAssertFalse(player.paused)
     }
 
+    /// mpv opens the next track before this one ends, when much of it is made but not all.
+    func testTheNextTrackStartsAtItsBeginning() async {
+        server.made = 40
+        player.play(tracks: [PlayerNowPlayingTests.track(1), PlayerNowPlayingTests.track(2)], position: 194, from: "Test")
+        await eventually("the next track didn't start") { player.index == 1 && !player.waiting && player.position > 0 }
+        XCTAssertLessThan(player.position, 5)
+        XCTAssertEqual(asked, ["t1 194.0", "t2 0.0"], "it follows on its own")
+    }
+
     /// Dragged to the very end while paused: it stays paused, and Play goes on to the next track.
     func testASeekToTheEndWhilePaused() async {
         server.made = 4

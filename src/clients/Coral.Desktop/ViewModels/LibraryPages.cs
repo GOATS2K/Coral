@@ -634,9 +634,12 @@ public sealed partial class TracksPageViewModel : PageViewModel
         if (Shell.CurrentPage == this) Shell.TrackInfo.Mixing = ShowsKeyAndBpm;
     }
 
-    private Task RequeryIfChanged() => _mixAsked != MixNow || _sortAsked != SortNow ? Requery() : Task.CompletedTask;
+    private Task RequeryIfChanged() => OtherList || _sortAsked != SortNow ? Requery() : Task.CompletedTask;
 
-    protected override bool Stale => base.Stale || _mixAsked != MixNow;
+    /// <summary>The list has another filter than it should, or is still the downloaded tracks with the server back.</summary>
+    private bool OtherList => _mixAsked != MixNow || (_offline is not null && !Shell.Offline);
+
+    protected override bool Stale => base.Stale || OtherList;
 
     public const int PageSize = 200;
     private static readonly PlaybackContext Ctx = new(PlaybackContextKind.Tracks, Guid.Empty);
@@ -726,6 +729,21 @@ public sealed partial class TracksPageViewModel : PageViewModel
     }
 
     protected override async Task Load()
+    {
+        var gen = _generation + 1;
+        try
+        {
+            await LoadList();
+        }
+        catch when (gen == _generation)
+        {
+            // The old list still shows: what was asked for loads with the next change, visit or time online.
+            (_sortAsked, _mixAsked) = (_sort, _mix);
+            throw;
+        }
+    }
+
+    private async Task LoadList()
     {
         var gen = ++_generation;
         var sort = _sortAsked = SortNow;
@@ -902,7 +920,7 @@ public sealed partial class TracksPageViewModel : PageViewModel
         };
         _offline = list.ToList();
         _rows = _offline.ToArray<SimpleTrackDto?>();
-        _mix = null;
+        (_sort, _mix) = (SortNow, null);
         ShowCount(_offline.Count);
         Tracks.ShowInstead(_offline.Select((t, i) => Row(t, i)).ToList());
         PlayerChanged();

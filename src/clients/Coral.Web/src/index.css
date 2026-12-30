@@ -1631,6 +1631,9 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 .ms-choice > span { font-size: 13px; color: var(--secondary); }
 .mix-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-right: auto; }
 .mix-pills { display: flex; gap: 8px; }
+/* Where Find, the filters, Play and Shuffle don't fit on one line, the filters get the next one. Above the rows, for the panels. */
+.tracks-bar { container-type: inline-size; position: relative; z-index: 1; }
+@media (min-width: 768px) { @container (max-width: 1100px) { .tab-row:has(.mix-tools) { flex-wrap: wrap; } .mix-tools { order: 1; width: 100%; } } }
 .mix-pop { position: relative; }
 .mix-open { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .mix-panel { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; padding: 16px; border-radius: 12px; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow); backdrop-filter: blur(30px) saturate(1.6); }

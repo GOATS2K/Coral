@@ -152,7 +152,8 @@ export function ScrollSection({ title, more, children }: { title: string; more?:
     const style = getComputedStyle(el)
     const gap = parseFloat(style.columnGap) || parseFloat(style.gap) || 0
     const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-    el.scrollBy({ left: dir * (el.clientWidth - pad + gap), behavior: 'smooth' })
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    el.scrollBy({ left: dir * (el.clientWidth - pad + gap), behavior })
   }
 
   const arrows = (nav.left || nav.right) ? (

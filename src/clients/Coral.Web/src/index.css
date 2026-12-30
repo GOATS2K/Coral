@@ -596,6 +596,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .cards { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; }
   .cards.one-row { overflow-x: auto; }
   .cards.scroll-row { display: flex; margin: 0 -16px; padding: 0 16px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; }
+  .scroll-arrows { display: none; }
   .cards > * { flex: 0 0 150px; scroll-snap-align: start; }
   .cards.wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
   .h2 { margin-bottom: 12px; }
@@ -904,6 +905,7 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 @media (prefers-reduced-motion: reduce) {
   .np, .npp { transition: none; }
   .xfade > .in, .swap-out, .swap-in { animation: none; }
+  .cards.scroll-row { scroll-behavior: auto; }
 }
 
 /* MARK: Play on */

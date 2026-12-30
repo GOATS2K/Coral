@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Coral.Desktop.ViewModels;
@@ -77,7 +78,22 @@ public partial class CardRow : UserControl
         var max = Math.Max(0, count - cols);
         if (Offset > max) Offset = max;
         var show = section?.Scrollable == true && count > cols;
-        if (_prev is not null) { _prev.IsVisible = show; _prev.IsEnabled = Offset > 0; }
-        if (_next is not null) { _next.IsVisible = show; _next.IsEnabled = Offset < max; }
+        var title = section?.Title ?? "";
+        if (_prev is not null)
+        {
+            var label = $"Scroll {title} left";
+            _prev.IsVisible = show;
+            _prev.IsEnabled = Offset > 0;
+            AutomationProperties.SetName(_prev, label);
+            ToolTip.SetTip(_prev, label);
+        }
+        if (_next is not null)
+        {
+            var label = $"Scroll {title} right";
+            _next.IsVisible = show;
+            _next.IsEnabled = Offset < max;
+            AutomationProperties.SetName(_next, label);
+            ToolTip.SetTip(_next, label);
+        }
     }
 }

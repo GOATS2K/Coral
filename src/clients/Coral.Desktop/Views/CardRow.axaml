@@ -27,10 +27,10 @@
     <DockPanel Margin="0,0,0,16">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Button Classes="plain seeAll" Content="{Binding SeeAll}" Command="{Binding OpenAllCommand}" IsVisible="{Binding HasSeeAll}" />
-        <Button Name="PrevButton" Classes="plain ib glass sm" Margin="4,0,0,0" IsVisible="False" ToolTip.Tip="Previous" AutomationProperties.Name="Previous">
+        <Button Name="PrevButton" Classes="plain ib glass sm" Margin="4,0,0,0" IsVisible="False">
           <c:Icon Data="{x:Static t:Icons.Back}" Size="16" />
         </Button>
-        <Button Name="NextButton" Classes="plain ib glass sm" IsVisible="False" ToolTip.Tip="Next" AutomationProperties.Name="Next">
+        <Button Name="NextButton" Classes="plain ib glass sm" IsVisible="False">
           <c:Icon Data="{x:Static t:Icons.Forward}" Size="16" />
         </Button>
       </StackPanel>

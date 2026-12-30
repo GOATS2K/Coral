@@ -547,7 +547,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var others = a.Releases.Where(r => r.Id != album.Id).NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             _moreBy = others.Count > 0
-                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenArtist(artist.Id, artist.Name, atDiscography: true)) { Scrollable = true }
+                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenArtist(artist.Id, artist.Name, atDiscography: true))
                 : null;
             ShowSections();
         }

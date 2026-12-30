@@ -3,6 +3,7 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Views;
@@ -104,7 +105,7 @@ public sealed class OneRow : Panel
         InvalidateMeasure();
 
         SetValue(SlideOffsetProperty, (double)target);
-        _ = HideAfterSlideAsync();
+        HideAfterSlideAsync().Forget();
     }
 
     private async Task HideAfterSlideAsync()
@@ -115,7 +116,6 @@ public sealed class OneRow : Panel
             await Task.Delay(HideDelay, cts.Token);
             if (!cts.IsCancellationRequested) Hide();
         }
-        catch (OperationCanceledException) { }
         finally
         {
             if (_hideCts == cts)

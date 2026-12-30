@@ -1,6 +1,6 @@
 import { albums, expect, real, test } from './mock-api.ts'
 
-// Scrolling arrows on "Sonically similar" and "More by" in Album view when cards overflow.
+// Scrolling arrows on "Sonically similar" in Album view when cards overflow (desktop/tablet; hidden on phones).
 
 test.beforeEach(() => test.skip(real, 'uses mocked recommendations and artist releases'))
 
@@ -12,7 +12,7 @@ function makeExtraAlbums(prefix: string, count: number) {
   }))
 }
 
-test('shows scrolling arrows when cards overflow and scrolls both directions', async ({ page }) => {
+test('shows scrolling arrows on Sonically similar when cards overflow, hides on phones and More by', async ({ page }) => {
   const album = albums[0]
   const similar = makeExtraAlbums('sim', 6)
   const more = makeExtraAlbums('mor', 4)
@@ -22,32 +22,38 @@ test('shows scrolling arrows when cards overflow and scrolls both directions', a
     r.fulfill({ json: similar.map((a) => ({ album: a, similarity: 0.9 })) }))
   await page.route((u) => u.pathname === `/api/artists/${artist.id}`, (r) => r.fulfill({ json: artist }))
 
-  // Narrow desktop width (780px): 3 cards fit, so both 6-item "Sonically similar" and 4-item "More by" overflow.
+  // Narrow desktop/tablet width (780px): 3 cards fit, so 6-item "Sonically similar" overflows.
   await page.setViewportSize({ width: 780, height: 800 })
   await page.goto(`/albums/${album.id}`)
 
-  for (const title of ['Sonically similar', `More by ${artist.name}`]) {
-    const section = page.locator('section.section', { has: page.getByRole('heading', { name: title }) })
-    const row = section.locator('.cards.scroll-row')
-    const left = page.getByRole('button', { name: `Scroll ${title} left` })
-    const right = page.getByRole('button', { name: `Scroll ${title} right` })
-    await expect(left).toBeVisible()
-    await expect(right).toBeVisible()
-    await expect(left).toBeDisabled()
-    await expect(right).toBeEnabled()
+  const section = page.locator('section.section', { has: page.getByRole('heading', { name: 'Sonically similar' }) })
+  const row = section.locator('.cards.scroll-row')
+  const left = page.getByRole('button', { name: 'Scroll Sonically similar left' })
+  const right = page.getByRole('button', { name: 'Scroll Sonically similar right' })
+  await expect(left).toBeVisible()
+  await expect(right).toBeVisible()
+  await expect(left).toBeDisabled()
+  await expect(right).toBeEnabled()
 
-    // Click right: scrolls forward, enabling left arrow.
-    await right.click()
-    await expect(left).toBeEnabled()
-    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-
-    // Click left: scrolls back to start, disabling left arrow again.
-    await left.click()
-    await expect(left).toBeDisabled()
-    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBe(0)
-  }
-
-  // Wide viewport (1600px): 4-item "More by" fits in one row so its arrows hide, while 6-item "Sonically similar" still fits or hides accordingly.
-  await page.setViewportSize({ width: 1600, height: 800 })
+  // "More by" stays a static row with no scroll arrows.
   await expect(page.getByRole('button', { name: `Scroll More by ${artist.name} right` })).toHaveCount(0)
+
+  // Click right: scrolls forward, enabling left arrow.
+  await right.click()
+  await expect(left).toBeEnabled()
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+
+  // Click left: scrolls back to start, disabling left arrow again.
+  await left.click()
+  await expect(left).toBeDisabled()
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBe(0)
+
+  // Phone width (<768px): arrows hide because users swipe.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect(left).toBeHidden()
+  await expect(right).toBeHidden()
+
+  // Wide viewport (1600px): all 6 cards fit, so arrows are not rendered.
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await expect(right).toHaveCount(0)
 })

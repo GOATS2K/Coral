@@ -37,9 +37,10 @@ final class GrowingStreamTests: XCTestCase {
         await MPVLeaks.assertBack(to: mpvBefore)
     }
 
-    /// As the server answers: the stream begins at the whole second.
+    /// As the server answers: the stream begins at the whole second. A link from 60 s comes only after the next seek.
     private func link(_ track: Track, _ position: Double) async throws -> TrackStream? {
         asked.append("\(track.id) \(position)")
+        while position == 60, player?.position == 60 { try await Task.sleep(for: .milliseconds(10)) }
         while held == track.id { try await Task.sleep(for: .milliseconds(10)) }
         let start = Int(position)
         return try TrackStream(url: XCTUnwrap(URL(string: "http://127.0.0.1:\(XCTUnwrap(server.port))/\(start)/playlist.m3u8")),
@@ -64,12 +65,14 @@ final class GrowingStreamTests: XCTestCase {
         XCTAssertEqual(player.publishedNowPlaying?.duration, 200)
     }
 
-    /// Dragged ahead of what is converted, then to the end before the next track's link came.
+    /// Dragged ahead of what is converted, twice, then to the end before the next track's link came.
     func testASeekPastTheConvertedPart() async {
         server.made = 4
         player.play(tracks: [PlayerNowPlayingTests.track(1), PlayerNowPlayingTests.track(2)], from: "Test")
         await eventually("no sound") { player.position > 0 && player.made > 0 }
-        player.seek(to: 100)
+        player.seek(to: 60)
+        await eventually("no link asked for") { asked.contains("t1 60.0") }
+        player.seek(to: 100)  // while that link loads
         await eventually("doesn't play from there") { !player.waiting && player.position > 100 }
         XCTAssertEqual(player.position, 101, accuracy: 1)
         XCTAssertEqual(player.duration, 200)

@@ -22,7 +22,7 @@ answered a range 80 MB in within 0.01 s.
 
 ## What changes
 **The link** (`serverLink`, `fetchLink`)
-- `fetchLink` takes the track and where it will play, and returns a small `Stream`: `url`, `start` (seconds of the track)
+- `fetchLink` takes the track and where it will play, and returns a small `TrackStream`: `url`, `start` (seconds of the track)
   and `grows` (HLS: the playlist can still be growing).
 - A lossless track at a bitrate: HLS as today, with `start` when it plays from inside the track. `start` stays under the
   track's length, because the server ignores one past the end.
@@ -36,10 +36,10 @@ answered a range 80 MB in within 0.01 s.
 - Seek bar, time left, mini player, lock screen and repeat one's loop check already read `duration`.
 
 **Positions**
-- The player knows where the playing stream starts (`streamStart`, 0 for everything but a converted stream asked for
+- The player knows where the playing stream starts (its `start`, `streamStart` below, 0 for everything but a converted stream asked for
   further in). It is added to mpv's positions and taken off seeks, `start=` and `mpv.expect`.
-- It takes effect with mpv's `fileLoaded`. During a new load of the same track, mpv's older positions are dropped, so the
-  bar stays where the user let go.
+- It takes effect when mpv gets the link. Positions that come before mpv's `fileLoaded` are from the stream before and
+  are dropped, so the bar stays where the user let go.
 
 **The seek**
 - Inside what mpv has: an mpv seek, as today.
@@ -54,7 +54,7 @@ answered a range 80 MB in within 0.01 s.
 - The new load follows `wantsPlay`, so a pause holds. `loadedAt` stays, so Previous behaves as before.
 
 **The next track**
-- It is appended after the new load, asked for from 0. On `playlistPos` its own `Stream` takes over (`streamStart` 0).
+- It is appended after the new load, asked for from 0. On `playlistPos` its own `TrackStream` takes over (`streamStart` 0).
 - Repeat one loops inside mpv, which would go back to `streamStart`. While `streamStart` is above 0, mpv's loop is off
   and nothing is appended. At the end the player loads the track from 0 as a new play. This costs a short gap, once.
 - A drag to the end, or +15 s near it, is a new load with about a second of audio left. mpv can go idle before the next
@@ -69,7 +69,7 @@ No new UI and no new copy.
 - `Coral/Player/Player+Engine.swift`: the link, `load`, the events.
 - `Coral/Player/Player.swift`: `seek`, the state, `repeatMode`.
 - `Coral/Player/Player+PlayOn.swift`: `resume`, and the reset on `mirror`, `halt` and sign-out.
-- `Coral/Player/Stream.swift` (new): the `Stream` type and which delivery a track gets.
+- `Coral/Player/TrackStream.swift` (new): the `TrackStream` type and which delivery a track gets.
 - `CoralTests/GrowingStreamTests.swift` (new); `PauseWhileLoadingTests.swift` for `fetchLink`'s new shape.
 
 `Player.swift` is over 500 lines already. If it grows, `seek` moves to `Player+Engine.swift`.

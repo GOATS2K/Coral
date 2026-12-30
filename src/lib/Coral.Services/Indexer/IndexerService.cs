@@ -1621,7 +1621,7 @@ public partial class IndexerService : IIndexerService
         {
             var others = (await StoredLooseFiles(folder)).Select(f => f.Path).ToList();
             await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !EF.Parameter(missingFileIds).Contains(f.Id))
-                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
+                .ReadAgain(CancellationToken.None);
         }
         _looseFoldersToRead.UnionWith(looseFolders);
 

@@ -7050,6 +7050,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "modifiedAt": {
+            "type": "string",
+            "description": "The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.",
+            "format": "date-time",
+            "nullable": true
+          },
           "favorited": {
             "type": "boolean"
           },
@@ -10642,6 +10648,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "modifiedAt": {
+            "type": "string",
+            "description": "The modified date of the album's most recently modified music file. Only in GET /api/albums/all, else null.",
+            "format": "date-time",
+            "nullable": true
+          },
           "favorited": {
             "type": "boolean"
           },
@@ -11411,7 +11423,8 @@
         "enum": [
           "Title",
           "Artist",
-          "Album"
+          "Album",
+          "Modified"
         ],
         "type": "string"
       },

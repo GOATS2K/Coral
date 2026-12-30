@@ -4,7 +4,8 @@ using Coral.Dto.Models;
 namespace Coral.Services;
 
 /// <summary>What the Tracks page sorts and finds on, for one track.</summary>
-public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames);
+public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames,
+    DateTime ModifiedAt);
 
 /// <summary>
 /// The Tracks page's order and Find, as Coral.Web has them: localeCompare with sensitivity 'base' and numeric
@@ -26,12 +27,14 @@ public static class TrackListOrder
         {
             TrackSort.Artist => t => t.ArtistLine,
             TrackSort.Album => t => t.Album,
+            TrackSort.Modified => _ => "",
             _ => t => t.Title,
         };
         // Sort keys once per track: comparing strings with these options again on every compare is about 10 times slower.
         return tracks
             .Select(t => new SortedTrack(t, Compare.GetSortKey(key(t), SortOptions), Compare.GetSortKey(t.Title, SortOptions)))
-            .OrderBy(s => s.Key, SortKeyComparer.Instance)
+            .OrderByDescending(s => sort == TrackSort.Modified ? s.Track.ModifiedAt : default)
+            .ThenBy(s => s.Key, SortKeyComparer.Instance)
             .ThenBy(s => s.Title, SortKeyComparer.Instance)
             .ThenBy(s => s.Track.Id)
             .Select(s => s.Track)

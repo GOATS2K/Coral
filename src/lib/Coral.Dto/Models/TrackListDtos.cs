@@ -6,6 +6,8 @@ public enum TrackSort
     Title,
     Artist,
     Album,
+    /// <summary>The music file's own modified date, newest first.</summary>
+    Modified,
 }
 
 /// <summary>One page of the Tracks list, in the asked sort and Find.</summary>

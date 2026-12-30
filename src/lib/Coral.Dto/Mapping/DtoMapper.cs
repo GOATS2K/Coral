@@ -27,13 +27,15 @@ public static partial class DtoMapper
 
     // ---- albums ----
 
-    // Artworks, label, catalogue number and genres are mapped after the query (AlbumMappingHelper): artworks are a
+    // Artworks, label, catalogue number and genres are mapped after the query (AlbumMappingHelper), and the modified date
+    // in LibraryService.GetAlbums: artworks are a
     // JSON column, and labels and genres go by their merged names. Main artists in credit order.
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Artists), Use = nameof(MainArtists))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Favorited), Use = nameof(IsFavorite))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.TrackCount), Use = nameof(AlbumTrackCount))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.DiscCount), Use = nameof(AlbumDiscCount))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Artworks))]
+    [MapperIgnoreTarget(nameof(SimpleAlbumDto.ModifiedAt))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Label))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.CatalogNumber))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Genres))]

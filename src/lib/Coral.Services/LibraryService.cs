@@ -199,8 +199,14 @@ namespace Coral.Services
 
             await _albumMappingHelper.MapAlbums(albums);
 
+            var modified = await _context.Tracks
+                .GroupBy(t => t.AlbumId, t => t.AudioFile.UpdatedAt > DateTime.MinValue ? t.AudioFile.UpdatedAt : t.AudioFile.CreatedAt)
+                .Select(g => new AlbumModified(g.Key, g.Max()))
+                .ToDictionaryAsync(a => a.AlbumId, a => a.At);
+
             foreach (var album in albums)
             {
+                album.ModifiedAt = modified.TryGetValue(album.Id, out var at) ? at : null;
                 yield return album;
             }
         }
@@ -257,7 +263,9 @@ namespace Coral.Services
         private async Task<List<TrackListKey>> LoadListKeys()
         {
             var tracks = await _context.Tracks.AsNoTracking()
-                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name))
+                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name,
+                    // An older Coral reset the date to have the file read again: the date it was added, until a scan does
+                    t.AudioFile.UpdatedAt > DateTime.MinValue ? t.AudioFile.UpdatedAt : t.AudioFile.CreatedAt))
                 .ToListAsync();
             var credits = (await _context.Set<TrackArtist>().AsNoTracking()
                     .Select(l => new CreditRow(l.TracksId, l.AppearanceOrder, l.ArtistWithRole.Role, l.ArtistWithRole.Artist.Name))
@@ -270,7 +278,7 @@ namespace Coral.Services
                 // trackArtists in Coral.Web: the main artists, else all of them.
                 var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
                 var line = string.Join(", ", (main.Count > 0 ? main : artists).Select(a => a.Name));
-                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList());
+                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList(), t.ModifiedAt);
             }).ToList();
         }
 
@@ -280,7 +288,8 @@ namespace Coral.Services
             return ids.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
         }
 
-        private record TrackRow(Guid Id, string Title, string Album);
+        private record TrackRow(Guid Id, string Title, string Album, DateTime ModifiedAt);
+        private record AlbumModified(Guid AlbumId, DateTime At);
         private record CreditRow(Guid TrackId, int Order, ArtistRole Role, string Name);
 
         public async Task<ArtistDto?> GetArtist(Guid artistId)

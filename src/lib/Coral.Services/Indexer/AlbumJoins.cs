@@ -445,7 +445,7 @@ public static class AlbumJoins
         if (reread.Count > 0)
         {
             await context.AudioFiles.Where(f => context.Tracks.Any(t => t.AudioFileId == f.Id && reread.Contains(t.Id)))
-                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue), CancellationToken.None);
+                .ReadAgain(CancellationToken.None);
         }
 
         if (transaction != null)

@@ -28,6 +28,18 @@ by key and BPM. The server does all sorting and filtering.
 - **Older server and offline**: no chips, no card, no new sorts. The page asks the server once with `sort=Bpm`. A 400 means
   an older server. The filter comes back when the phone is online again.
 - Play, Shuffle and a tapped row use the same filter as the list.
+- **A filtered request that fails or is slow, while the app is not offline.** The phone can't filter or sort by key, BPM or
+  sound. So downloaded tracks never stand in for the server's list while a filter is on, or the sort is BPM, Key or Most
+  alike:
+  - It fails: the rows go. The chips or the card stay, and under Find is the page error of today with Try again. There is
+    no count, Play or Shuffle. The user can also change the filter, or show all tracks with ✕.
+  - It loads, and the server's list is on screen: those rows stay until the answer, as with a new sort today.
+  - It loads after coming back online: the downloaded rows go with the return of the chips or the card, and the loading ring
+    shows until the answer. A download that lands meanwhile adds no rows.
+  - Play, Shuffle or a row fails: "Can’t play. Try again." or "Can’t shuffle. Try again." and nothing plays, also when the
+    app turns offline during that request. It never plays the unfiltered downloaded tracks.
+  - Once the app is offline, the chips and the card go, and the page lists the downloaded tracks as today.
+  - Without a filter, a failed load shows the downloaded tracks under the notice, as today.
 
 ### Copy
 
@@ -55,8 +67,10 @@ After approval:
 - `Coral/API/Generated`: `scripts/generate-client.sh`.
 - `Coral/App/TrackList.swift`: `TrackQuery` carries the filter and the new sorts.
 - `Coral/App/LibraryTracks.swift`: sends the filter, asks once if the server can filter, keeps the library's count apart
-  from the matches.
-- `Coral/App/TrackShuffle.swift`: the filter for Shuffle, and offline with a filtered list on screen.
+  from the matches. `TrackQuery` says if the phone can answer it (`needsServer`). When it can't, `show` and
+  `downloadsChanged` leave the downloaded tracks out, and a failure clears the list and sets the error.
+- `Coral/App/TrackShuffle.swift`: the filter for Shuffle. A query that needs the server has no downloaded fallback.
+- `docs/design/ios/README.md`: the failed and loading states with a filter.
 - `MixFilterSheets.swift`: Find a track asks the server.
 
 ## Tests
@@ -67,6 +81,8 @@ After approval:
   exact requests follow the new ones.
 - Code that uses it: `TracksUITests`, `LibraryTabUITests`, `TrackDetailsUITests`, and what `ci-smoke-tests.sh` picks.
 - By hand on the simulator: this branch's API, the older coral service, going offline and back with a track chosen.
+  A small proxy that drops one request with a track chosen: the error and Try again show, no unfiltered row shows, and Play
+  and Shuffle start nothing.
 - The whole suite runs in the PR's checks.
 
 ## Open questions
@@ -77,5 +93,5 @@ None that stop the work. Assumptions to check in the design:
 
 ## Size
 
-About 720 lines of app code: 680 are the design in this commit, about 40 are the wiring. Previews (100) and the generated
+About 740 lines of app code: 680 are the design in this commit, about 60 are the wiring. Previews (100) and the generated
 client (160) come on top.

@@ -21,11 +21,15 @@ public sealed partial class TrackColumns : ObservableObject
         _notation = notation;
     }
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Any))] private bool _showKey;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Any))] private bool _showBpm;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(KeyShown), nameof(Any))] private bool _showKey;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(BpmShown), nameof(Any))] private bool _showBpm;
+    /// <summary>The Tracks page is open and filters or sorts by key or BPM: its rows show both, whatever Settings says.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(KeyShown), nameof(BpmShown), nameof(Any))] private bool _mixing;
+    public bool KeyShown => ShowKey || Mixing;
+    public bool BpmShown => ShowBpm || Mixing;
 
     /// <summary>Rows keep no space for the cells while both are off.</summary>
-    public bool Any => ShowKey || ShowBpm;
+    public bool Any => KeyShown || BpmShown;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(KeyWidth), nameof(NotationName))] private KeyNotation _notation;
 
     /// <summary>The key column: 48 wide for Camelot ("8A"), 80 for Traditional ("A minor").</summary>
@@ -35,12 +39,44 @@ public sealed partial class TrackColumns : ObservableObject
     public string NotationName => MusicalKey.NotationName(Notation);
 }
 
+/// <summary>A key and where it is on the Camelot wheel from another one.</summary>
+public sealed record KeyStep(string Key, string Step);
+
 /// <summary>A track's key, BPM and mood as Coral shows them. The same text as Coral.Web (src/lib/musicalKey.ts).</summary>
 public static class MusicalKey
 {
     public static readonly IReadOnlyList<NotationOption> Notations = [new(KeyNotation.Camelot, "8A"), new(KeyNotation.Traditional, "A minor")];
 
     public static string NotationName(KeyNotation n) => n == KeyNotation.Camelot ? "Camelot" : "Traditional";
+
+    private static readonly string[] Minors = ["G#", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
+    private static readonly string[] Majors = ["B", "F#", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E"];
+    private static readonly string[] Notes = ["A", "Bb", "B", "C", "C#", "Db", "D", "Eb", "E", "F", "F#", "G", "G#", "Ab"];
+
+    private static string Tonic(string camelot) => (camelot[^1] == 'B' ? Majors : Minors)[int.Parse(camelot[..^1]) - 1];
+
+    /// <summary>"8A" as "A minor", spelled as the server does.</summary>
+    public static string Traditional(string camelot) => $"{Tonic(camelot)} {(camelot[^1] == 'B' ? "major" : "minor")}";
+
+    /// <summary>The twelve minor (A) or major (B) keys as Camelot codes: along the wheel, or by note from A in Traditional.</summary>
+    public static IReadOnlyList<string> KeysOf(char side, KeyNotation n)
+    {
+        var keys = Enumerable.Range(1, 12).Select(i => $"{i}{side}");
+        return (n == KeyNotation.Camelot ? keys : keys.OrderBy(k => Array.IndexOf(Notes, Tonic(k)))).ToList();
+    }
+
+    /// <summary>The keys that mix with this one, in the order of the wheel.</summary>
+    public static IReadOnlyList<KeyStep> Wheel(string camelot)
+    {
+        var (n, side) = (int.Parse(camelot[..^1]), camelot[^1]);
+        string Up(int steps) => $"{(n - 1 + steps) % 12 + 1}{side}";
+        return [new(Up(11), "One step down"), new(camelot, "Same key"), new(Up(1), "One step up"), new(Up(2), "Two steps up"),
+            side == 'A' ? new($"{n}B", "Relative major") : new($"{n}A", "Relative minor")];
+    }
+
+    /// <summary>The key itself first, then the others that mix with it.</summary>
+    public static IReadOnlyList<string> Mixing(string camelot) =>
+        [camelot, .. Wheel(camelot).Select(s => s.Key).Where(k => k != camelot)];
 
     private static string Name(SimpleTrackDto t, KeyNotation n) => t.Key is not { } k ? "" : n == KeyNotation.Camelot ? k.Camelot : k.Name;
 

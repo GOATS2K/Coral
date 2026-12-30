@@ -68,11 +68,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     [ObservableProperty] private string? _sort;
     [ObservableProperty] private bool _listView;
 
-    public IReadOnlyList<SortChoice> SortChoices =>
+    public virtual IReadOnlyList<SortChoice> SortChoices =>
         SortOrders.Select(o => new SortChoice(o, o == CurrentSort, () => Sort = o)).ToList();
 
     /// <summary>A picked order the page no longer offers (the server went away) doesn't count.</summary>
-    public string CurrentSort => (Sort is { } s && SortOrders.Contains(s) ? s : RememberedSort) ?? SortOrders.FirstOrDefault() ?? "";
+    public virtual string CurrentSort => (Sort is { } s && SortOrders.Contains(s) ? s : RememberedSort) ?? SortOrders.FirstOrDefault() ?? "";
 
     /// <summary>By the music files' own dates, newest first (Albums and Tracks).</summary>
     protected const string RecentlyModified = "Recently modified";

@@ -11,8 +11,8 @@
     <AutomationProperties.HelpText>
       <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
         <Binding Path="Track" />
-        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey" />
-        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm" />
+        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.KeyShown" />
+        <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.BpmShown" />
         <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
         <Binding Path="$parent[v:TrackCoverRow].Handle" Converter="{x:Static ObjectConverters.IsNotNull}" />
       </MultiBinding>

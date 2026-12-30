@@ -581,8 +581,50 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 /// Tracks: the server sorts and finds, 200 rows at a time. The list has a row for every track from the start (so the
 /// scroll bar is the whole library's); a page loads when one of its rows is shown. Offline: the downloaded tracks.
 /// </summary>
-public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+public sealed partial class TracksPageViewModel : PageViewModel
 {
+    private const string Alike = "Most alike", Bpm = "BPM", Key = "Key";
+
+    public TracksPageViewModel(ShellViewModel shell) : base(shell)
+    {
+        Filter = new MixFilter(shell);
+        Filter.PropertyChanged += (_, e) => { if (e.PropertyName is "") FilterChanged(); };
+        Shell.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ShellViewModel.Offline)) FilterChanged(); };
+    }
+
+    /// <summary>Key, BPM and the tune the list starts from.</summary>
+    public MixFilter Filter { get; }
+    /// <summary>The server filters: not for the downloaded tracks shown offline, nor on a server without it.</summary>
+    public bool CanFilter => Shell.FiltersTracks == true && !Shell.Offline;
+    public bool ShowsCard => CanFilter && Filter.HasSeed;
+    public bool ShowsFilters => CanFilter && !Filter.HasSeed;
+    private bool IsFiltered => CanFilter && Filter.Mix.IsFiltered;
+    /// <summary>The rows show their key and BPM while the list filters or sorts by them.</summary>
+    public bool ShowsKeyAndBpm => IsFiltered || CurrentSort is Bpm or Key;
+    public bool NoMatches => IsFiltered && Tracks.Count == 0;
+
+    /// <summary>The sort is a chip beside the filters, so the top bar has no button for it.</summary>
+    public override bool HasSort => false;
+    public string SortChip => $"Sort by: {CurrentSort}";
+    /// <summary>The sort picked while the list starts from a track. It goes with the track, and isn't remembered.</summary>
+    private string _seedSort = Alike;
+    private Guid? _seed;
+    public override string CurrentSort => ShowsCard ? _seedSort : base.CurrentSort;
+    public override IReadOnlyList<SortChoice> SortChoices => !ShowsCard ? base.SortChoices :
+        SortOrders.Prepend(Alike).Select(o => new SortChoice(o, o == _seedSort, () =>
+        {
+            _seedSort = o;
+            FilterChanged();
+        })).ToList();
+
+    private void FilterChanged()
+    {
+        if (_seed != Filter.Mix.Seed?.Id) _seedSort = Alike;
+        _seed = Filter.Mix.Seed?.Id;
+        OnPropertyChanged("");
+        if (Shell.CurrentPage == this) Shell.TrackInfo.Mixing = ShowsKeyAndBpm;
+    }
+
     public const int PageSize = 200;
     private static readonly PlaybackContext Ctx = new(PlaybackContextKind.Tracks, Guid.Empty);
 
@@ -598,9 +640,11 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     public override bool HasWash => false;
     /// <summary>Recently modified: not for the downloaded tracks shown offline (they have no file date), nor on a server without it.</summary>
     public override IReadOnlyList<string> SortOrders =>
-        (_offline is null || !Shell.Offline) && (Shell.SortsByModified ?? SavedSort == RecentlyModified)
-            ? ["Title", "Artist", "Album", RecentlyModified]
-            : ["Title", "Artist", "Album"];
+    [
+        "Title", "Artist", "Album",
+        .. (_offline is null || !Shell.Offline) && (Shell.SortsByModified ?? SavedSort == RecentlyModified) ? [RecentlyModified] : Array.Empty<string>(),
+        .. CanFilter ? [Bpm, Key] : Array.Empty<string>(),
+    ];
 
     [ObservableProperty] private string _find = "";
     [ObservableProperty] private string _countLine = "";

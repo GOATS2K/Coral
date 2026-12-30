@@ -151,10 +151,13 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Whether the server sorts tracks by Recently modified; null until the Tracks page knows. Its version doesn't tell.</summary>
     internal bool? SortsByModified { get; set; }
+    /// <summary>Whether the server filters and sorts tracks by key and BPM (2.1); null until the Tracks page knows.</summary>
+    internal bool? FiltersTracks { get; set; }
 
     partial void OnApiChanged(ICoralApi? value)
     {
         SortsByModified = null;
+        FiltersTracks = null;
         _serverIsLocal = value is not null && Services.LocalServer.IsLocal(value.Base);
         OnPropertyChanged(nameof(HasDownloads));
         if (value is null || _serverIsLocal) return;
@@ -574,6 +577,7 @@ public sealed partial class ShellViewModel : ObservableObject
         LightPlaylistRow();
         // A pick belongs to the page it was made on.
         ClearPick();
+        TrackInfo.Mixing = value is TracksPageViewModel { ShowsKeyAndBpm: true };
     }
 
     private void LightPlaylistRow()

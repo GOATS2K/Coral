@@ -6,32 +6,200 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.TracksView"
              x:DataType="vm:TracksPageViewModel">
-  <!-- Tracks: h1, count line 13, "Find in tracks" (320px) left of Play and Shuffle, then every track. -->
+  <!-- Tracks: h1, count line 13, "Find in tracks" (320px), the filters and the sort, Play and Shuffle, then every track. -->
+  <UserControl.Styles>
+    <Style Selector="Border.mixCard">
+      <Setter Property="Margin" Value="0,0,0,24" />
+      <Setter Property="Padding" Value="16" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Background" Value="{DynamicResource Pill}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource PillEdge}" />
+    </Style>
+    <Style Selector="StackPanel.mixChips">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="ItemsControl.mixChips">
+      <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Classes="mixChips" /></ItemsPanelTemplate></Setter>
+      <Setter Property="ItemTemplate">
+        <DataTemplate DataType="vm:MixChoice">
+          <Button Classes="plain filter num" Classes.selected="{Binding On}" Content="{Binding Label}" Command="{Binding PickCommand}" ToolTip.Tip="{Binding Detail}" />
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <!-- A chip that opens a panel or a menu: its text and ⌄, and the sort glyph first on the sort chip. -->
+    <Style Selector="Button.filter.open">
+      <Setter Property="ContentTemplate">
+        <DataTemplate DataType="x:String">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:Icon Classes="sortGlyph" Data="{x:Static t:Icons.Sort}" Size="16" />
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            <c:Icon Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" />
+          </StackPanel>
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.filter:not(.sort) c|Icon.sortGlyph"><Setter Property="IsVisible" Value="False" /></Style>
+    <!-- 8 under its chip; the rest is room for the shadow. -->
+    <Style Selector="Border.mixPanel">
+      <Setter Property="Margin" Value="24,8,24,40" />
+      <Setter Property="Background" Value="{DynamicResource MenuBg}" />
+    </Style>
+    <Style Selector="Button.mixRow">
+      <Setter Property="Padding" Value="12,0,16,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.mixRow:pointerover"><Setter Property="Background" Value="{DynamicResource RowHover}" /></Style>
+    <Style Selector="Button.mixRow:pressed"><Setter Property="RenderTransform" Value="none" /></Style>
+  </UserControl.Styles>
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Tracks" Margin="0,0,0,4" />
     <TextBlock Classes="num t13 pageDim" Text="{Binding CountLine}" Margin="0,0,0,24" />
-    <DockPanel Margin="0,0,0,24">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12">
-          <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
-              <TextBlock Text="Play" VerticalAlignment="Center" />
-            </StackPanel>
+    <!-- The tune the list starts from, and the keys and tempo around it. -->
+    <Border Classes="mixCard" IsVisible="{Binding ShowsCard}" AutomationProperties.Name="{Binding Filter.SeedLabel}">
+      <StackPanel Spacing="16" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
+        <DockPanel>
+          <c:Cover DockPanel.Dock="Left" Width="56" Height="56" Radius="8" Source="{Binding SeedCover}" Edge="{DynamicResource ArtEdge}" />
+          <Button DockPanel.Dock="Right" Classes="plain ib" Margin="16,0,0,0" Command="{Binding ClearCommand}" ToolTip.Tip="Show all tracks" AutomationProperties.Name="Show all tracks">
+            <c:Icon Data="{x:Static t:Icons.Close}" Size="18" />
           </Button>
-          <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
-              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </StackPanel>
-      <Border Width="320" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" HorizontalAlignment="Left">
+          <TextBlock DockPanel.Dock="Right" Classes="num" Text="{Binding SeedFacts}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,0,0" />
+          <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+            <TextBlock Classes="t13 dim" Text="Mixes with" />
+            <TextBlock Text="{Binding SeedTitle}" FontSize="17" LineHeight="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="t13 dim" Text="{Binding SeedArtists}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+        <WrapPanel ItemSpacing="32" LineSpacing="12">
+          <StackPanel Classes="mixChips" IsVisible="{Binding Wheel.Count}">
+            <TextBlock Classes="t13 dim" Text="Key" VerticalAlignment="Center" />
+            <ItemsControl Classes="mixChips" ItemsSource="{Binding Wheel}" AutomationProperties.Name="Key" />
+          </StackPanel>
+          <StackPanel Classes="mixChips" IsVisible="{Binding Spreads.Count}">
+            <TextBlock Classes="t13 dim" Text="BPM" VerticalAlignment="Center" />
+            <ItemsControl Classes="mixChips" ItemsSource="{Binding Spreads}" AutomationProperties.Name="BPM" />
+            <TextBlock Classes="num t13 dim" Text="{Binding Range}" VerticalAlignment="Center" />
+          </StackPanel>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <c:ToolsRow Margin="0,0,0,24">
+      <Border Width="320" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0">
         <DockPanel>
           <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
           <TextBox Classes="bare" Watermark="Find in tracks" Text="{Binding Find}" FontSize="15" />
         </DockPanel>
       </Border>
-    </DockPanel>
+      <WrapPanel ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
+        <Button Classes="plain filter open" IsVisible="{Binding ShowsFilters}" Content="Start from a track">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnPanelOpening" Opened="OnStartOpened">
+              <Border Classes="menuPanel mixPanel" Padding="0,12" Width="440" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
+                <StackPanel>
+                  <Border Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" Margin="12,0,12,8">
+                    <DockPanel>
+                      <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
+                      <TextBox Name="StartFind" Classes="bare" Watermark="Find a track" Text="{Binding StartFind}" FontSize="15" />
+                    </DockPanel>
+                  </Border>
+                  <TextBlock Classes="t13 dim" Text="Playing now" IsVisible="{Binding ShowsPlaying}" Margin="16,4,16,8" />
+                  <TextBlock Classes="t13 dim" Text="No tracks found." IsVisible="{Binding NoStarts}" Margin="16,4,16,8" />
+                  <ScrollViewer Name="StartList" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Starts}" Button.Click="OnPicked">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:MixStart">
+                          <Button Classes="plain mixRow" Height="52" Command="{Binding Pick}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Artists}">
+                            <DockPanel>
+                              <c:Cover DockPanel.Dock="Left" Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
+                              <TextBlock DockPanel.Dock="Right" Classes="num t13 dim" Text="{Binding Facts}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                              <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Classes="t15" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="t13 dim" Text="{Binding Artists}" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                            </DockPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </StackPanel>
+              </Border>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="plain filter open num" IsVisible="{Binding ShowsFilters}" Classes.selected="{Binding Filter.HasKey}" Content="{Binding Filter.KeyLabel}">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnPanelOpening">
+              <Border Classes="menuPanel mixPanel" Padding="0,12,0,0" Width="260" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
+                <StackPanel>
+                  <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}" Margin="12,0,12,8">
+                    <UniformGrid Rows="1">
+                      <Button Classes="plain appearance" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes.on="{Binding !Major}" Content="Minor" Command="{Binding ShowMinorCommand}" />
+                      <Button Classes="plain appearance" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes.on="{Binding Major}" Content="Major" Command="{Binding ShowMajorCommand}" />
+                    </UniformGrid>
+                  </Border>
+                  <ScrollViewer Name="KeyList" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Keys}" Button.Click="OnPicked">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:MixChoice">
+                          <Button Classes="plain mixRow" Height="36" Command="{Binding PickCommand}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Detail}">
+                            <DockPanel>
+                              <Panel DockPanel.Dock="Left" Width="18" Margin="0,0,8,0"><c:Icon Data="{x:Static t:Icons.Check}" Size="18" IsVisible="{Binding On}" /></Panel>
+                              <TextBlock DockPanel.Dock="Right" Classes="num t13 dim" Text="{Binding Detail}" VerticalAlignment="Center" />
+                              <TextBlock Classes="num t15" Text="{Binding Label}" VerticalAlignment="Center" />
+                            </DockPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                  <Border Height="1" Background="{DynamicResource Hairline}" />
+                  <ToggleButton Classes="set" HorizontalAlignment="Stretch" IsChecked="{Binding WithMixing}" Content="Include keys that mix" AutomationProperties.Name="Include keys that mix" />
+                </StackPanel>
+              </Border>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="plain filter open num" IsVisible="{Binding ShowsFilters}" Classes.selected="{Binding Filter.HasBpm}" Content="{Binding Filter.BpmLabel}">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="coral" Opening="OnPanelOpening">
+              <Border Classes="menuPanel mixPanel" Padding="16" DataContext="{Binding Filter}" x:DataType="vm:MixFilter">
+                <StackPanel Spacing="16">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="t13 dim" Text="From" />
+                      <TextBox Classes="field num" Width="96" Height="36" FontSize="15" Padding="12,0" Text="{Binding FromText}" AutomationProperties.Name="From" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="t13 dim" Text="To" />
+                      <TextBox Classes="field num" Width="96" Height="36" FontSize="15" Padding="12,0" Text="{Binding ToText}" AutomationProperties.Name="To" />
+                    </StackPanel>
+                  </StackPanel>
+                  <Button Classes="plain smallPill" HorizontalAlignment="Left" Content="Any BPM" Command="{Binding AnyBpmCommand}" Click="OnPicked" />
+                </StackPanel>
+              </Border>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="plain filter open sort" Content="{Binding SortChip}" Click="OnSort" />
+      </WrapPanel>
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+            <TextBlock Text="Play" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+            <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </c:ToolsRow>
+    <TextBlock Text="No tracks match." IsVisible="{Binding NoMatches}" FontSize="15" Foreground="{DynamicResource Secondary}" />
     <ItemsControl x:Name="Rows" ItemsSource="{Binding Tracks}" Margin="-12,0">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>

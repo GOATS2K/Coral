@@ -10,7 +10,7 @@
   <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
     <TextBlock Classes="num t13 pageDim" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Background="Transparent"
                Width="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.KeyWidth, FallbackValue=48}"
-               IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey, FallbackValue=False}"
+               IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.KeyShown, FallbackValue=False}"
                ToolTip.ShowDelay="500">
       <TextBlock.Text>
         <MultiBinding Converter="{x:Static c:Converters.KeyText}">
@@ -27,6 +27,6 @@
     </TextBlock>
     <TextBlock Classes="num t13 pageDim" Width="80" TextAlignment="Right" VerticalAlignment="Center"
                Text="{Binding Track, Converter={x:Static c:Converters.BpmText}}"
-               IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm, FallbackValue=False}" />
+               IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.BpmShown, FallbackValue=False}" />
   </StackPanel>
 </UserControl>

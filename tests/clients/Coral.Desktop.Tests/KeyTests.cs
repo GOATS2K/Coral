@@ -20,8 +20,7 @@ public class KeyTests
             Api = Make.Api(),
         };
         _player.Play([new QueueItem(Make.Track("A"), null), new QueueItem(Make.Track("B"), null)]);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Idle(false));
+        _player.Handle(_engine.Loaded);
         _engine.Calls.Clear();
     }
 

@@ -30,11 +30,11 @@ public class PlayReportLiveTests
         var engine = new FakeEngine();
         var player = new Player(engine, () => api) { Autoplay = false };
         player.Play([skipped, heard], _ => null);
-        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(engine.Loaded);
         // A skip after 3 s, or just short of the threshold for a shorter track (tests/Content has 2 s tracks).
         Hear(player, 0, Math.Min(3, PlayReporter.Threshold(skipped.DurationInSeconds) - 0.25));
         player.Next();
-        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(engine.Loaded);
         Hear(player, 0, PlayReporter.Threshold(heard.DurationInSeconds));
         await player.EndPlay();
 
@@ -82,6 +82,6 @@ public class PlayReportLiveTests
 
     private static void Hear(Player player, double from, double to)
     {
-        for (var at = from; at <= to + 1e-9; at += 0.25) player.Handle(new EngineEvent.TimePos(at));
+        for (var at = from; at <= to + 1e-9; at += 0.25) player.Handle(new EngineEvent.Position(at));
     }
 }

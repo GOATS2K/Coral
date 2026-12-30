@@ -34,16 +34,16 @@ public class PlayReportTests
     private void Play(IReadOnlyList<SimpleTrackDto> tracks, int start = 0)
     {
         _player.Play(tracks, _ => null, start);
-        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(_engine.Loaded);
     }
 
     /// <summary>mpv's time-pos while playing, every 0.25 s from <paramref name="from"/> to <paramref name="to"/>.</summary>
     private void Hear(double from, double to)
     {
-        for (var at = from; at <= to + 1e-9; at += 0.25) _player.Handle(new EngineEvent.TimePos(at));
+        for (var at = from; at <= to + 1e-9; at += 0.25) _player.Handle(new EngineEvent.Position(at));
     }
 
-    private void Pause() => _player.Handle(new EngineEvent.Pause(true));
+    private void Pause() => _player.Handle(new EngineEvent.Paused(true));
 
     private Guid Play0 => Logs[0].PlayId;
 
@@ -76,7 +76,7 @@ public class PlayReportTests
         Hear(0, 5);
         Pause();
         Pause(); // paused for a while: no reports, the same value isn't sent again
-        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(new EngineEvent.Paused(false));
         Hear(5, 10);
         Pause();
 
@@ -89,7 +89,7 @@ public class PlayReportTests
         Play([Make.Track("One")]);
         Hear(0, 5);
         _player.Seek(100);
-        _player.Handle(new EngineEvent.TimePos(5.1)); // a late report from before the seek
+        _player.Handle(new EngineEvent.Position(5.1)); // a late report from before the seek
         Hear(100, 105);
         Pause();
 
@@ -187,7 +187,7 @@ public class PlayReportTests
         Hear(0, 9.5);
 
         _player.Seek(0);
-        _player.Handle(new EngineEvent.TimePos(9.6)); // late, from before the seek
+        _player.Handle(new EngineEvent.Position(9.6)); // late, from before the seek
         Hear(0, 2);
 
         Assert.Single(Logs);
@@ -212,7 +212,7 @@ public class PlayReportTests
         Play([track, track]);
         Hear(0, 2);
 
-        _player.Handle(new EngineEvent.PlaylistPos(1)); // the gapless change
+        _player.Handle(_engine.GoesOn()); // the gapless change
 
         Assert.Equal([track.Id, track.Id], Logs.Select(l => l.TrackId));
         Assert.NotEqual(Logs[0].PlayId, Logs[1].PlayId);
@@ -226,7 +226,7 @@ public class PlayReportTests
         Play(tracks);
         Hear(0, 1);
         _player.Next();
-        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(_engine.Loaded);
         Hear(0, 2);
 
         _player.Previous();
@@ -241,7 +241,7 @@ public class PlayReportTests
     {
         Play([Make.Track("One", seconds: 10)]);
         Hear(0, 9.75);
-        _player.Handle(new EngineEvent.Idle(true));
+        _player.Handle(_engine.RanOut);
 
         Assert.Null(_player.PlayId);
         Assert.Equal(new Put(Play0, 9), Puts[^1]);
@@ -272,8 +272,8 @@ public class PlayReportTests
         var track = Make.Track("One");
         _player.Mirror(new PlayerState([new QueueItem(track, null)], 0, true, 0, false, null, RepeatMode.Off, false, null, null));
         Hear(0, 10);
-        _player.Handle(new EngineEvent.Pause(true));
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(new EngineEvent.Paused(true));
+        _player.Handle(_engine.GoesOn());
 
         Assert.Empty(Logs);
         Assert.Empty(Puts);
@@ -284,7 +284,7 @@ public class PlayReportTests
     {
         var track = Make.Track("One");
         _player.Resume(new PlayerState([new QueueItem(track, null)], 0, true, 50, false, null, RepeatMode.Off, false, null, null));
-        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(_engine.Loaded);
         Hear(50, 60);
         Pause();
 
@@ -305,7 +305,7 @@ public class PlayReportTests
         Assert.Empty(Puts);
         Assert.Equal(0, _player.Index);
         Assert.Null(_player.Error);
-        Assert.Contains($"append /stream/{tracks[1].Id}", _engine.Calls);
+        Assert.Contains($"next /stream/{tracks[1].Id}", _engine.Calls);
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public class PlayReportTests
         Play(tracks);
         Hear(0, 5);
         Pause();
-        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(new EngineEvent.Paused(false));
         Hear(5, 8);
 
         _player.Next();

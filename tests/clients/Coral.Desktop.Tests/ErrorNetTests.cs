@@ -297,7 +297,7 @@ public class ErrorNetTests
         };
         player.Play([new QueueItem(Make.Track("One"), null), new QueueItem(Make.Track("Two"), null)]);
         var run = player.Run();
-        engine.Raise(new EngineEvent.Pause(false));
+        engine.Raise(new EngineEvent.Paused(false));
         engine.Raise(new EngineEvent.Duration(321));
         await screen.Pump();
         Assert.False(run.IsCompleted);

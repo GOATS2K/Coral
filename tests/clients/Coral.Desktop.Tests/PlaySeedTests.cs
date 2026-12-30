@@ -14,12 +14,13 @@ namespace Coral.Desktop.Tests;
 public class PlaySeedTests
 {
     private readonly ICoralApi _api = Make.Api();
+    private readonly FakeEngine _engine = new();
     private readonly Player _player;
     private readonly ShellViewModel _shell;
 
     public PlaySeedTests()
     {
-        _player = new Player(new FakeEngine(), () => _api) { Autoplay = false };
+        _player = new Player(_engine, () => _api) { Autoplay = false };
         _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(TestTemp.Root, "coral-play-seed-tests", Guid.NewGuid().ToString("N"))), null)
         {
             Api = _api,
@@ -31,7 +32,7 @@ public class PlaySeedTests
     private List<LogPlayRequest> Logs => _api.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ICoralApi.LogPlay))
         .Select(c => (LogPlayRequest)c.GetArguments()[0]!).ToList();
 
-    private void Loaded() => _player.Handle(new EngineEvent.FileLoaded());
+    private void Loaded() => _player.Handle(_engine.Loaded);
 
     [Fact]
     public void AnAlbumPlaySendsNoSeed()
@@ -75,7 +76,7 @@ public class PlaySeedTests
         for (var n = 0; n < 200 && _player.Queue.Count < 2; n++) await Task.Delay(10);
         Assert.Equal(next.Id, _player.Queue[1].Track.Id);
 
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(_engine.GoesOn());
 
         Assert.Equal(next.Id, Logs[^1].TrackId);
         Assert.Equal(playing.Id, Logs[^1].SeedTrackId);
@@ -91,7 +92,7 @@ public class PlaySeedTests
 
         await _shell.StartRadio(seed);
         Loaded();
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(_engine.GoesOn());
 
         Assert.Equal([seed.Id, similar.Id], Logs.Select(l => l.TrackId));
         Assert.Null(Logs[0].SeedTrackId);

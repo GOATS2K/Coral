@@ -839,7 +839,7 @@ public class UpdateTests : IDisposable
         var player = new Player(engine, () => api) { Autoplay = false };
         player.Resume(new PlayerState([new QueueItem(Make.Track("One"), null)], 0, false, 42, false, null, RepeatMode.Off, false, null, null));
         await Until(() => engine.Playlist.Count > 0); // it asks again after 5 s
-        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(engine.Loaded);
         Assert.True(player.Paused);
         Assert.Equal(42, player.Position);
         Assert.DoesNotContain("play", engine.Calls);

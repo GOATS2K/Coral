@@ -201,7 +201,7 @@ public class PlaylistReorderTests
         Assert.Equal("Track 1", ui.Player.Current?.Track.Title);
         Assert.Equal(42, ui.Player.Position);
         Assert.True(page.Tracks[2].IsPlaying);
-        Assert.All(engine.Calls, c => Assert.True(c == "clear-upcoming" || c.StartsWith("append"), c));
+        Assert.All(engine.Calls, c => Assert.True(c == "next none" || c.StartsWith("next"), c));
         ui.Player.Next();
         Assert.Equal("Track 3", ui.Player.Current?.Track.Title);
     }

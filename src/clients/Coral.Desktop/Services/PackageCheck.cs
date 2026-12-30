@@ -193,49 +193,39 @@ public static class PackageCheck
         for (var i = 0; i < 5; i++)
         {
             var engine = new MpvEngine();
-            // Its first events have been read: the loop waits.
-            await foreach (var e in engine.Events.ReadAllAsync())
-                if (e is EngineEvent.Idle) break;
+            // Its first event has come: the loop waits for more.
+            var started = new TaskCompletionSource();
+            var run = engine.Run(_ => started.TrySetResult());
+            await started.Task;
             var clock = Stopwatch.StartNew();
             await Task.Run(engine.Dispose);
             if (clock.Elapsed > TimeSpan.FromSeconds(1.5)) throw new CheckFailed($"The player took {clock.Elapsed.TotalSeconds:0.0} s to stop.");
+            await run;
         }
     }
 
     /// <summary>Plays <paramref name="file"/> with no audio output until its time passes 0.5 s.</summary>
-    private static unsafe void PlayFile(string file, CancellationToken ct)
+    private static void PlayFile(string file, CancellationToken ct)
     {
-        LibMpv.UseResolver();
-        var mpv = LibMpv.Create();
-        if (mpv == IntPtr.Zero) throw new CheckFailed("mpv_create failed.");
-        try
+        using var mpv = Mpv.Create() ?? throw new CheckFailed("mpv_create failed.");
+        mpv.SetOption("ao", "null");
+        mpv.SetOption("vid", "no");
+        var init = mpv.Initialize();
+        if (init < 0) throw new CheckFailed($"mpv_initialize: {LibMpv.Error(init)}");
+        mpv.ObserveDouble("time-pos");
+        var load = mpv.Command("loadfile", file);
+        if (load < 0) throw new CheckFailed($"loadfile: {LibMpv.Error(load)}");
+        var deadline = Stopwatch.StartNew();
+        while (deadline.Elapsed < TimeSpan.FromSeconds(30))
         {
-            LibMpv.SetOptionString(mpv, "ao", "null");
-            LibMpv.SetOptionString(mpv, "vid", "no");
-            var init = LibMpv.Initialize(mpv);
-            if (init < 0) throw new CheckFailed($"mpv_initialize: {LibMpv.Error(init)}");
-            var load = LibMpv.Command(mpv, "loadfile", file);
-            if (load < 0) throw new CheckFailed($"loadfile: {LibMpv.Error(load)}");
-            var deadline = Stopwatch.StartNew();
-            while (deadline.Elapsed < TimeSpan.FromSeconds(30))
+            ct.ThrowIfCancellationRequested();
+            switch (mpv.WaitEvent(0.2))
             {
-                ct.ThrowIfCancellationRequested();
-                var e = LibMpv.WaitEvent(mpv, 0.2);
-                if (e->EventId == LibMpv.IdEndFile)
-                {
-                    var end = (LibMpv.EventEndFile*)e->Data;
-                    throw new CheckFailed(end->Reason == LibMpv.EndFileReasonError
-                        ? $"libmpv could not play the file: {LibMpv.Error(end->Error)}"
-                        : "libmpv ended the file before 0.5 s.");
-                }
-                double time = 0;
-                if (LibMpv.GetProperty(mpv, "time-pos", LibMpv.FormatDouble, &time) >= 0 && time > 0.5) return;
+                case MpvEvent.EndFile { Error: { } error }: throw new CheckFailed($"libmpv could not play the file: {error}");
+                case MpvEvent.EndFile: throw new CheckFailed("libmpv ended the file before 0.5 s.");
+                case MpvEvent.Property { Name: "time-pos", Value: > 0.5 }: return;
             }
-            throw new CheckFailed("libmpv did not play 0.5 s in 30 s.");
         }
-        finally
-        {
-            LibMpv.TerminateDestroy(mpv);
-        }
+        throw new CheckFailed("libmpv did not play 0.5 s in 30 s.");
     }
 }

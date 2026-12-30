@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
@@ -8,17 +7,17 @@ namespace Coral.Desktop.EmbeddedTests;
 /// <summary>An engine that plays nothing and records what it was told to open.</summary>
 internal sealed class RecordingEngine : IAudioEngine
 {
-    private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>();
     public List<Uri> Opened { get; } = [];
-    public ChannelReader<EngineEvent> Events => _events.Reader;
-    public void Replace(Uri url) => Opened.Add(url);
-    public void Append(Uri url) => Opened.Add(url);
-    public void ClearUpcoming() { }
-    public void RemoveEntry(int index) { }
+    public Task Run(Action<EngineEvent> report) => Task.CompletedTask;
+    public void Play(AudioEntry entry, double startAt = 0, bool paused = false) => Opened.Add(entry.Url);
+    public void SetNext(AudioEntry? entry)
+    {
+        if (entry is not null) Opened.Add(entry.Url);
+    }
     public void Stop() { }
     public void SetPause(bool paused) { }
     public void Seek(double seconds) { }
-    public void SetLoopFile(bool loop) { }
+    public void SetRepeatOne(bool repeat) { }
     public void SetVolume(double volume) { }
     public void Dispose() { }
 }

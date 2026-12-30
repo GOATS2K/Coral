@@ -1,33 +1,41 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Threading.Channels;
 
 namespace Coral.Desktop.Playback;
 
 /// <summary>
-/// Audio-only libmpv, set up like the iOS app and the Electron client (gapless, prefetching the next entry).
-/// A dedicated thread waits on mpv's events and writes them to an unbounded channel; the player reads them on the
-/// UI thread.
+/// Audio-only libmpv, set up like the iOS app and the Electron client (gapless, prefetching the next entry). mpv's
+/// playlist holds at most the playing entry and the next one.
+/// A dedicated thread waits on mpv's events and writes them to an unbounded channel. <see cref="Run"/> reads them on the
+/// UI thread, which also sends the commands, so what is loaded has one owner.
 /// </summary>
-public sealed unsafe class MpvEngine : IAudioEngine
+public sealed class MpvEngine : IAudioEngine
 {
-    private readonly IntPtr _ctx;
-    private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+    /// <summary>An entry in mpv's playlist, with mpv's id for it.</summary>
+    private sealed record InPlaylist(AudioEntry Entry, long Id);
+
+    private readonly Mpv _mpv;
+    private readonly Channel<MpvEvent> _events = Channel.CreateUnbounded<MpvEvent>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly Thread _thread;
     private volatile bool _disposed;
-    /// <summary>The entry the last Replace loaded (mpv's playlist entry ids only grow).</summary>
-    private long _replacedId;
 
-    public bool IsReplaced(long entry) => entry > 0 && entry < Interlocked.Read(ref _replacedId);
-
-    public ChannelReader<EngineEvent> Events => _events.Reader;
+    private InPlaylist? _playing;
+    private InPlaylist? _next;
+    /// <summary>The entry mpv started last, as far as its events have been read. Right after Play it is still the one before.</summary>
+    private long _started;
+    /// <summary>The playing entry's file is open.</summary>
+    private bool _open;
+    /// <summary>The playing entry has ended.</summary>
+    private bool _ended;
+    /// <summary>Where the playing entry goes once its file is open; null: it just plays from its start.</summary>
+    private double? _startAt;
+    private bool _paused;
 
     public MpvEngine()
     {
-        LibMpv.UseResolver();
         try
         {
-            _ctx = LibMpv.Create();
+            _mpv = Mpv.Create() ?? throw StartFailed(null);
         }
         catch (EntryPointNotFoundException e)
         {
@@ -36,7 +44,6 @@ public sealed unsafe class MpvEngine : IAudioEngine
             throw new AudioEngineException(new AudioEngineFailure(AudioEngineProblem.LoadFailed, LibMpv.FileName, [],
                 Reason: LoadFailureReason.OlderVersion), e.Message, e);
         }
-        if (_ctx == IntPtr.Zero) throw StartFailed(null);
 
         Option("vo", "null");
         Option("vid", "no");
@@ -67,20 +74,19 @@ public sealed unsafe class MpvEngine : IAudioEngine
         // defaults to yes, so without a CA file every https stream is refused. Windows and macOS use the OS store.
         if (OperatingSystem.IsLinux() && CaFile() is { } ca) Option("tls-ca-file", ca);
         if (Environment.GetEnvironmentVariable("CORAL_MPV_AO") is { Length: > 0 } ao) Option("ao", ao);
-        Check(LibMpv.RequestLogMessages(_ctx, Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
-        if (LibMpv.Initialize(_ctx) is var status and < 0)
+        Check(_mpv.RequestLog(Environment.GetEnvironmentVariable("CORAL_MPV_LOG") ?? "warn"), "log");
+        if (_mpv.Initialize() is var status and < 0)
         {
             var error = LibMpv.Error(status);
-            LibMpv.TerminateDestroy(_ctx);
+            _mpv.Dispose();
             throw StartFailed(error);
         }
 
-        LibMpv.ObserveProperty(_ctx, 1, "pause", LibMpv.FormatFlag);
-        LibMpv.ObserveProperty(_ctx, 2, "time-pos", LibMpv.FormatDouble);
-        LibMpv.ObserveProperty(_ctx, 3, "duration", LibMpv.FormatDouble);
-        LibMpv.ObserveProperty(_ctx, 4, "playlist-pos", LibMpv.FormatInt64);
-        LibMpv.ObserveProperty(_ctx, 5, "idle-active", LibMpv.FormatFlag);
-        LibMpv.ObserveProperty(_ctx, 6, "paused-for-cache", LibMpv.FormatFlag);
+        _mpv.ObserveFlag("pause");
+        _mpv.ObserveDouble("time-pos");
+        _mpv.ObserveDouble("duration");
+        _mpv.ObserveFlag("idle-active");
+        _mpv.ObserveFlag("paused-for-cache");
 
         _thread = new Thread(Loop) { Name = "mpv-events", IsBackground = true };
         _thread.Start();
@@ -95,14 +101,14 @@ public sealed unsafe class MpvEngine : IAudioEngine
         "/etc/ssl/cert.pem",
     }.FirstOrDefault(File.Exists);
 
-    private void Option(string name, string value) => Check(LibMpv.SetOptionString(_ctx, name, value), $"option {name}");
+    private void Option(string name, string value) => Check(_mpv.SetOption(name, value), $"option {name}");
 
     /// <summary>MPV_ERROR_OPTION_NOT_FOUND: the build doesn't have the feature, so there's nothing to turn off.</summary>
     private const int OptionNotFound = -5;
 
     private void ScriptingOption(string name, string value)
     {
-        var status = LibMpv.SetOptionString(_ctx, name, value);
+        var status = _mpv.SetOption(name, value);
         if (status != OptionNotFound) Check(status, $"option {name}");
     }
 
@@ -119,81 +125,155 @@ public sealed unsafe class MpvEngine : IAudioEngine
     private void Command(params string[] args)
     {
         if (_disposed) return;
-        Check(LibMpv.Command(_ctx, args), $"command {args[0]}");
-    }
-
-    public void Replace(Uri url)
-    {
-        Command("loadfile", url.AbsoluteUri, "replace");
-        if (_disposed) return;
-        long id = 0;
-        if (LibMpv.GetProperty(_ctx, "playlist/0/id", LibMpv.FormatInt64, &id) >= 0) Interlocked.Exchange(ref _replacedId, id);
-    }
-    public void Append(Uri url) => Command("loadfile", url.AbsoluteUri, "append");
-    public void ClearUpcoming() => Command("playlist-clear");
-    public void RemoveEntry(int index) => Command("playlist-remove", index.ToString(CultureInfo.InvariantCulture));
-    public void Stop() => Command("stop");
-    public void Seek(double seconds) => Command("seek", seconds.ToString(CultureInfo.InvariantCulture), "absolute");
-    public void SetLoopFile(bool loop) => Property("loop-file", loop ? "inf" : "no");
-    public void SetVolume(double volume) => Property("volume", Math.Clamp(volume, 0, 100).ToString(CultureInfo.InvariantCulture));
-
-    public void SetPause(bool paused)
-    {
-        if (_disposed) return;
-        var flag = paused ? 1 : 0;
-        Check(LibMpv.SetProperty(_ctx, "pause", LibMpv.FormatFlag, &flag), "set pause");
+        Check(_mpv.Command(args), $"command {args[0]}");
     }
 
     private void Property(string name, string value)
     {
         if (_disposed) return;
-        Check(LibMpv.SetPropertyString(_ctx, name, value), $"set {name}");
+        Check(_mpv.SetProperty(name, value), $"set {name}");
+    }
+
+    private static string Text(double number) => number.ToString(CultureInfo.InvariantCulture);
+
+    public void Play(AudioEntry entry, double startAt = 0, bool paused = false)
+    {
+        _startAt = startAt > 0 ? startAt : null;
+        _paused = paused;
+        _open = false;
+        _ended = false;
+        _next = null;
+        var hold = paused || _startAt is not null;
+        if (hold) PauseMpv(true);
+        Command("loadfile", entry.Url.AbsoluteUri, "replace");
+        _playing = Added(entry);
+        if (!hold) PauseMpv(false);
+    }
+
+    public void SetNext(AudioEntry? entry)
+    {
+        _next = null;
+        // Leaves only the playing entry.
+        Command("playlist-clear");
+        if (entry is null) return;
+        Command("loadfile", entry.Url.AbsoluteUri, "append");
+        _next = Added(entry);
+    }
+
+    /// <summary>The entry that was just loaded: the last one in mpv's playlist.</summary>
+    private InPlaylist? Added(AudioEntry entry)
+    {
+        if (_disposed) return null;
+        var last = _mpv.GetInt64("playlist-count") - 1;
+        return _mpv.GetInt64($"playlist/{last}/id") is { } id ? new InPlaylist(entry, id) : null;
+    }
+
+    public void Stop()
+    {
+        _playing = null;
+        _next = null;
+        _open = false;
+        Command("stop");
+    }
+
+    public void SetPause(bool paused)
+    {
+        _paused = paused;
+        // Playing on waits until it is there (GoToStart)
+        if (paused || _startAt is null) PauseMpv(paused);
+    }
+
+    private void PauseMpv(bool paused) => Property("pause", paused ? "yes" : "no");
+
+    public void Seek(double seconds)
+    {
+        if (_open) Command("seek", Text(seconds), "absolute");
+        else if (!_ended) _startAt = seconds;
+    }
+
+    public void SetRepeatOne(bool repeat) => Property("loop-file", repeat ? "inf" : "no");
+    public void SetVolume(double volume) => Property("volume", Text(Math.Clamp(volume, 0, 100)));
+
+    public async Task Run(Action<EngineEvent> report)
+    {
+        await foreach (var e in _events.Reader.ReadAllAsync())
+            if (Read(e) is { } news) report(news);
+    }
+
+    /// <summary>What an mpv event means for the entries the player knows; null for nothing.</summary>
+    private EngineEvent? Read(MpvEvent e)
+    {
+        switch (e)
+        {
+            case MpvEvent.StartFile start:
+                _started = start.Entry;
+                if (_next?.Id == start.Entry) MoveOn(_next);
+                // mpv had already gone on to the next one when the player took it away. The one it set instead plays, or
+                // mpv stops and says that it is idle.
+                else if (_ended && _next is { } other) Play(other.Entry, paused: _paused);
+                else if (_ended) Command("stop");
+                return _playing?.Id == start.Entry ? new EngineEvent.Started(_playing.Entry) : null;
+            case MpvEvent.FileLoaded when _playing?.Id == _started:
+                _open = true;
+                GoToStart();
+                return new EngineEvent.Loaded(_playing.Entry);
+            case MpvEvent.EndFile end when _playing?.Id == end.Entry:
+                _open = false;
+                _ended = true;
+                return end.Error is { } error ? new EngineEvent.Failed(_playing.Entry, error) : new EngineEvent.Ended(_playing.Entry);
+            case MpvEvent.EndFile { Error: { } stale }:
+                Console.Error.WriteLine($"[Coral] ignored an error from a replaced track: {stale}");
+                return null;
+            case MpvEvent.Property { Name: "idle-active", Value: true } when _ended && _playing is not null:
+                if (_next is null) return new EngineEvent.RanOut(_playing.Entry);
+                // The next entry came just after mpv had run out of music.
+                Play(_next.Entry, paused: _paused);
+                return null;
+            // At the end of a track mpv may have no position before it says that the track ended. As 0 it looked like a
+            // track cut off at its start, and the player loaded it again.
+            case MpvEvent.Property { Name: "time-pos", Value: double seconds } when _open:
+                return new EngineEvent.Position(seconds);
+            case MpvEvent.Property { Name: "duration", Value: double seconds } when _playing?.Id == _started:
+                return new EngineEvent.Duration(seconds);
+            case MpvEvent.Property { Name: "pause", Value: bool paused }:
+                return new EngineEvent.Paused(paused);
+            case MpvEvent.Property { Name: "paused-for-cache", Value: bool waits }:
+                return new EngineEvent.Buffering(waits);
+            default:
+                return null;
+        }
+    }
+
+    private void MoveOn(InPlaylist next)
+    {
+        _playing = next;
+        _next = null;
+        _open = false;
+        _ended = false;
+        _startAt = null;
+        // The entry that ended.
+        Command("playlist-remove", "0");
+    }
+
+    private void GoToStart()
+    {
+        if (_startAt is not { } at) return;
+        _startAt = null;
+        Seek(at);
+        PauseMpv(_paused);
     }
 
     /// <summary>Never waits for the UI thread, which waits for it in <see cref="Dispose"/>.</summary>
     private void Loop()
     {
-        var w = _events.Writer;
         while (!_disposed)
         {
-            var ev = LibMpv.WaitEvent(_ctx, -1);
-            if (ev == null) continue;
-            switch (ev->EventId)
-            {
-                case LibMpv.EventShutdown:
-                    w.TryComplete();
-                    return;
-                case LibMpv.IdLogMessage:
-                    var log = (LibMpv.EventLogMessage*)ev->Data;
-                    Console.Error.WriteLine($"[Coral] mpv[{Marshal.PtrToStringUTF8(log->Prefix)}] {Marshal.PtrToStringUTF8(log->Text)?.TrimEnd()}");
-                    break;
-                case LibMpv.EventFileLoaded:
-                    w.TryWrite(new EngineEvent.FileLoaded());
-                    break;
-                case LibMpv.IdEndFile:
-                    var end = (LibMpv.EventEndFile*)ev->Data;
-                    w.TryWrite(new EngineEvent.EndFile(end->Reason == LibMpv.EndFileReasonError ? LibMpv.Error(end->Error) : null, end->PlaylistEntryId));
-                    break;
-                case LibMpv.EventPropertyChange:
-                    var p = (LibMpv.EventProperty*)ev->Data;
-                    var has = p->Format != LibMpv.FormatNone && p->Data != IntPtr.Zero;
-                    EngineEvent? e = ev->ReplyUserdata switch
-                    {
-                        1 when has => new EngineEvent.Pause(*(int*)p->Data != 0),
-                        // At the end of a track mpv may have no position before it says that the track ended. As 0 it
-                        // looked like a track cut off at its start, and the player loaded it again.
-                        2 when has => new EngineEvent.TimePos(*(double*)p->Data),
-                        3 => new EngineEvent.Duration(has ? *(double*)p->Data : 0),
-                        4 => new EngineEvent.PlaylistPos(has ? (int)*(long*)p->Data : -1),
-                        5 when has => new EngineEvent.Idle(*(int*)p->Data != 0),
-                        6 when has => new EngineEvent.Buffering(*(int*)p->Data != 0),
-                        _ => null,
-                    };
-                    if (e is not null) w.TryWrite(e);
-                    break;
-            }
+            var e = _mpv.WaitEvent();
+            if (e is MpvEvent.Shutdown) break;
+            if (e is MpvEvent.Log log) Console.Error.WriteLine($"[Coral] mpv[{log.Prefix}] {log.Text}");
+            else if (e is not null) _events.Writer.TryWrite(e);
         }
-        w.TryComplete();
+        _events.Writer.TryComplete();
     }
 
     /// <summary>Longest wait for each step of <see cref="Dispose"/>: an audio device that doesn't answer mustn't keep Coral open.</summary>
@@ -208,13 +288,13 @@ public sealed unsafe class MpvEngine : IAudioEngine
         if (_disposed) return;
         _disposed = true;
         // Also when the loop isn't waiting right now: its next wait then returns at once.
-        LibMpv.Wakeup(_ctx);
+        _mpv.Wakeup();
         if (!_thread.Join(StepLimit))
         {
             Console.Error.WriteLine("[Coral] mpv's event loop didn’t stop: leaving mpv as it is");
             return;
         }
-        var destroy = new Thread(() => LibMpv.TerminateDestroy(_ctx)) { Name = "mpv-destroy", IsBackground = true };
+        var destroy = new Thread(_mpv.Dispose) { Name = "mpv-destroy", IsBackground = true };
         destroy.Start();
         if (!destroy.Join(StepLimit)) Console.Error.WriteLine("[Coral] mpv didn’t stop in time");
     }

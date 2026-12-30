@@ -308,8 +308,7 @@ public class QuickSearchTests
         try
         {
             ui.Shell.Player.Play([new QueueItem(Make.Track("A"), null)]);
-            ui.Shell.Player.Handle(new EngineEvent.FileLoaded());
-            ui.Shell.Player.Handle(new EngineEvent.Idle(false));
+            ui.Shell.Player.Handle(_engine.Loaded);
             _engine.Calls.Clear();
             var panel = await Type(ui, "a", wait: false);
             Press(ui.Window, PhysicalKey.Space);

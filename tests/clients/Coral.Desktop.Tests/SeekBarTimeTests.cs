@@ -20,14 +20,15 @@ public class SeekBarTimeTests
     [AvaloniaFact]
     public async Task ItSwitchesFromTheBarAndFromSettingsAndIsKept()
     {
-        var ui = await ViewShell.Create(preferences: _preferences);
+        var engine = new FakeEngine();
+        var ui = await ViewShell.Create(engine: engine, preferences: _preferences);
         var window = ui.Window(1280, 860);
         try
         {
             ui.Shell.Play([Make.Track("Need U", seconds: 308)], 0, null);
-            ui.Player.Handle(new EngineEvent.FileLoaded());
+            ui.Player.Handle(engine.Loaded);
             ui.Player.Handle(new EngineEvent.Duration(308));
-            ui.Player.Handle(new EngineEvent.TimePos(92));
+            ui.Player.Handle(new EngineEvent.Position(92));
             var settings = new SettingsPageViewModel(ui.Shell);
             ui.Shell.Navigate(settings);
             await ServerModeViewTests.Pump(() => window.GetVisualDescendants().OfType<SettingsView>().Any() && !settings.IsLoading, TimeSpan.FromSeconds(10));

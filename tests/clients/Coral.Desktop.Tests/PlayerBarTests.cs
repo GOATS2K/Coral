@@ -181,9 +181,9 @@ public class PlayerBarTests
     {
         _player.Play([new QueueItem(Make.Track("Disc 2 Track 1"), null), new QueueItem(Make.Track("Next"), null)],
             context: new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Pause(false));
-        _player.Handle(new EngineEvent.TimePos(42));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Paused(false));
+        _player.Handle(new EngineEvent.Position(42));
         _shell.IsAdmin = true;
 
         _shell.SignOut();

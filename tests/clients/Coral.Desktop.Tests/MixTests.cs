@@ -37,6 +37,7 @@ public class MixTests
         _pier = Track("Under the Pier", "Tallow"), _water = Track("Slack Water", "Ines Corrie"), _next = Track("Last Boat", "North Quay");
 
     private MixDto _mix;
+    private readonly FakeEngine _engine = new();
     private readonly ICoralApi _api = Make.Api();
     private MixTunesUpdateDto? _saved;
 
@@ -75,7 +76,7 @@ public class MixTests
 
     private async Task<ViewShell> Playing(double at)
     {
-        var ui = await ViewShell.Create(_api, name: "mix");
+        var ui = await ViewShell.Create(_api, engine: _engine, name: "mix");
         await ui.Shell.LoadMixes();
         ui.Player.Play([new QueueItem(_mix.Track.Simple(), null), new QueueItem(_next.Simple(), null)]);
         await Until(() => ui.Player.Mix is not null);
@@ -183,7 +184,7 @@ public class MixTests
     public async Task AMixThatCantPlay_IsLeftAtOnce()
     {
         var ui = await Playing(100);
-        ui.Player.Handle(new EngineEvent.EndFile("loading failed"));
+        ui.Player.Handle(_engine.Failed("loading failed"));
         Assert.NotNull(ui.Player.Error);
         ui.Player.Next();
         Assert.Equal(_next.Id, ui.Player.Current?.Track.Id);

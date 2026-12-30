@@ -1,48 +1,57 @@
-using System.Threading.Channels;
-
 namespace Coral.Desktop.Playback;
 
-/// <summary>What the audio engine reports. Read in order from <see cref="IAudioEngine.Events"/>.</summary>
+/// <summary>One time a track is loaded. The same track twice in the queue gives two of these.</summary>
+public sealed class AudioEntry(Uri url)
+{
+    public Uri Url { get; } = url;
+}
+
+/// <summary>What the audio engine reports to <see cref="IAudioEngine.Run"/>, in order.</summary>
 public abstract record EngineEvent
 {
-    public sealed record Pause(bool Paused) : EngineEvent;
-    public sealed record TimePos(double Seconds) : EngineEvent;
+    /// <summary>It's this entry's turn, after Play or because the one before it ended. Comes before its other events.</summary>
+    public sealed record Started(AudioEntry Entry) : EngineEvent;
+    /// <summary>The entry's file is open: it can be heard now.</summary>
+    public sealed record Loaded(AudioEntry Entry) : EngineEvent;
+    /// <summary>
+    /// The entry's file ended, or its stream was cut off. Its last second or so can still be playing: pausing now would
+    /// cut it off.
+    /// </summary>
+    public sealed record Ended(AudioEntry Entry) : EngineEvent;
+    /// <summary>The entry has been heard to its end, and nothing follows it.</summary>
+    public sealed record RanOut(AudioEntry Entry) : EngineEvent;
+    /// <summary>The entry couldn't be played.</summary>
+    public sealed record Failed(AudioEntry Entry, string Error) : EngineEvent;
+
+    public sealed record Position(double Seconds) : EngineEvent;
     public sealed record Duration(double Seconds) : EngineEvent;
-    /// <summary>The engine's playlist moved to this entry (-1: none).</summary>
-    public sealed record PlaylistPos(int Index) : EngineEvent;
-    public sealed record Idle(bool IsIdle) : EngineEvent;
+    public sealed record Paused(bool IsPaused) : EngineEvent;
     public sealed record Buffering(bool IsBuffering) : EngineEvent;
-    public sealed record FileLoaded : EngineEvent;
-    /// <summary>A file ended; <see cref="Error"/> is set when it couldn't be played. <see cref="Entry"/>: the engine's id for it.</summary>
-    public sealed record EndFile(string? Error, long Entry = 0) : EngineEvent;
 }
 
 /// <summary>
-/// The player's audio backend: a playlist the player keeps at most two entries long (the playing track and the
-/// next one, for gapless playback). Commands may be sent from any thread.
+/// The player's audio backend: the entry that plays, and the one that follows it without a gap. Commands are sent from
+/// the thread that called <see cref="Run"/> (the UI thread). An entry that Play, SetNext or Stop took away is never
+/// reported again.
 /// </summary>
 public interface IAudioEngine : IDisposable
 {
-    ChannelReader<EngineEvent> Events { get; }
-    /// <summary>Plays the URL now, replacing the playlist.</summary>
-    void Replace(Uri url);
-    /// <summary>Adds the URL after the playing entry.</summary>
-    void Append(Uri url);
-    /// <summary>Removes every entry but the playing one.</summary>
-    void ClearUpcoming();
-    void RemoveEntry(int index);
+    /// <summary>Reports events on the calling thread until the engine shuts down.</summary>
+    Task Run(Action<EngineEvent> report);
+    /// <summary>
+    /// Plays this now, in place of everything loaded. With <paramref name="startAt"/> it is paused until the file is
+    /// open and the engine has gone there.
+    /// </summary>
+    void Play(AudioEntry entry, double startAt = 0, bool paused = false);
+    /// <summary>What follows the playing entry; null for nothing. Takes the place of the one set before.</summary>
+    void SetNext(AudioEntry? entry);
     void Stop();
     void SetPause(bool paused);
+    /// <summary>Before the file is open: it starts there.</summary>
     void Seek(double seconds);
-    void SetLoopFile(bool loop);
+    void SetRepeatOne(bool repeat);
     /// <summary>0...100.</summary>
     void SetVolume(double volume);
-
-    /// <summary>
-    /// True for an entry a later <see cref="Replace"/> took the place of. Its end (an error, say) can still be queued
-    /// after Replace, but it's about a track the player has left.
-    /// </summary>
-    bool IsReplaced(long entry) => false;
 }
 
 /// <summary>
@@ -54,17 +63,13 @@ public sealed class NoAudioEngine(AudioEngineFailure? failure = null) : IAudioEn
     /// <summary>Why (the audio engine dialog and the can't-play banner say so); null when that isn't known.</summary>
     public AudioEngineFailure? Failure { get; } = failure;
 
-    private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>();
-
-    public ChannelReader<EngineEvent> Events => _events.Reader;
-    public void Replace(Uri url) { }
-    public void Append(Uri url) { }
-    public void ClearUpcoming() { }
-    public void RemoveEntry(int index) { }
+    public Task Run(Action<EngineEvent> report) => Task.CompletedTask;
+    public void Play(AudioEntry entry, double startAt = 0, bool paused = false) { }
+    public void SetNext(AudioEntry? entry) { }
     public void Stop() { }
     public void SetPause(bool paused) { }
     public void Seek(double seconds) { }
-    public void SetLoopFile(bool loop) { }
+    public void SetRepeatOne(bool repeat) { }
     public void SetVolume(double volume) { }
-    public void Dispose() => _events.Writer.TryComplete();
+    public void Dispose() { }
 }

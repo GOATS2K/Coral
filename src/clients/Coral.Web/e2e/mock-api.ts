@@ -324,6 +324,43 @@ function newFolder(f: S['AddMusicFolderRequest'], held: boolean, i: number): S['
   }
 }
 
+/** A shared album's visitor finds its tracks by number (no ids of the library's), on the 4 s stream. */
+function sharedRoutes(server: MockServer): Routes {
+  const working = () => server.links.filter((l) => !server.disabled.has(l.id))
+  const gone = { status: 404, json: { error: 'This shared album is no longer available.' } }
+  const linkOf = (token: string) => working().find((l) => l.token === token)
+  return [
+    ['GET', /^\/api\/shared-links$/, () => ({ json: working() })],
+    ['POST', /^\/api\/shared-links$/, (_, body) => {
+      const { albumId, ...settings } = body as S['CreateSharedLinkRequest']
+      const n = server.links.length + 1
+      const link: S['SharedLinkDto'] = { ...linkSettings(settings), id: `00000000-0000-4000-8000-00000000055${n}`, token: `token-${n}`, album: simple.find((a) => a.id === albumId)! }
+      server.links = [link, ...server.links]
+      return { json: link }
+    }],
+    ['PUT', /^\/api\/shared-links\/([^/]+)$/, (m, body) => {
+      server.links = server.links.map((l) => l.id === m[1] ? { ...l, ...linkSettings(body as S['ChangeSharedLinkRequest']) } : l)
+      return { json: server.links.find((l) => l.id === m[1]) }
+    }],
+    ['DELETE', /^\/api\/shared-links\/([^/]+)$/, (m) => { server.disabled.add(m[1]); return { status: 204 } }],
+    ['POST', /^\/api\/shared-links\/([^/]+)\/restore$/, (m) => { server.disabled.delete(m[1]); return { status: 204 } }],
+    ['GET', /^\/api\/shared\/([^/]+)$/, (m) => {
+      const link = linkOf(m[1])
+      const a = albums.find((x) => x.id === link?.album.id)
+      if (!link || !a) return gone
+      return { json: {
+        name: a.name, artists: a.artists.map((x) => x.name), type: a.type, releaseYear: a.releaseYear, downloads: link.downloads,
+        tracks: a.tracks.map((t) => ({
+          key: `key-${t.trackNumber}`, title: t.title, durationInSeconds: 4, trackNumber: t.trackNumber, discNumber: 1, artists: [{ name: artist.name, role: 'Main' }], genre: genre.name, format: t.format,
+        })),
+      } satisfies S['SharedAlbumDto'] }
+    }],
+    ['GET', /^\/api\/shared\/([^/]+)\/tracks\/[^/]+\/stream$/, (m) => linkOf(m[1]) ? { json: stream } : gone],
+  ]
+}
+const linkSettings = ({ downloads, days }: S['ChangeSharedLinkRequest']) =>
+  ({ downloads, days, endsAt: days ? new Date(Date.now() + days * 86_400_000).toISOString() : null })
+
 /** Favourite albums and the session, per page, so a test can change them and see the change on another page. */
 function userRoutes(server: MockServer): Routes {
   const favourites = new Set<string>()
@@ -499,6 +536,9 @@ export class MockServer {
   /** What "Music folder" saved. */
   changes: S['ChangeMusicFolderRequest'][] = []
   role: S['UserRole'] = 'Admin'
+  /** The links to albums. One in `disabled` stops for its visitors, and Undo takes it out. */
+  links: S['SharedLinkDto'][] = []
+  disabled = new Set<string>()
   analysed: string[] = []
   /** Track details' file-info by track id. Any other track answers an M4A file named after it. */
   files = new Map<string, S['TrackFileInfoDto']>()
@@ -599,7 +639,7 @@ function growingPlaylist(text: string, shown: number) {
 /** Routes /api to the fake library and serves the HLS fixture. */
 async function mock(page: Page, unmocked: string[], server: MockServer) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
-  const own = [...mixRoutes(server), ...userRoutes(server), ...playlistRoutes()]
+  const own = [...mixRoutes(server), ...userRoutes(server), ...sharedRoutes(server), ...playlistRoutes()]
   await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own, server))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
     const path = new URL(r.request().url()).pathname

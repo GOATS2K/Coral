@@ -484,6 +484,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Buttons are 40px pills, padding 0 24, 15/600. Cancel is glass. The primary is the accent fill: the playing cover's accent, or coral (hue 5) when nothing plays. Destructive is the error colour filled, with `#10141A` text dark / white text light. The confirm button in delete and remove dialogs is destructive. Every other dialog keeps the cover accent.
   - Enter confirms, Esc cancels, focus is trapped, and on open focus goes to the field (or to Cancel when there's no field).
 - **Text field:** 44px, r8, 17px, padding 0 16. Background `rgba(255,255,255,.06)` dark / white light. A 1px hairline at rest and a 2px accent ring when focused. The focus ring is the accent text colour in dark (`hsl(h 85% 85%)`) and the accent fill in light, the same accent as the dialog's primary button. The caret is the browser's own (desktop: the text colour).
+- **Share album (web, admins only):** "Share album" in an album's menu. The body "Anyone with the link can play {album}. The link always has the newest version.", then two 44px rows: "Allow downloads" with a switch, and "Link ends" with the segments Never / 7 days / 30 days. Cancel / Copy link. An album with a link also has "Disable link" at the left, 15/600 in the error colour. A link that is out there follows each change at once. An error shows in the dialog, above the buttons.
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
@@ -733,6 +734,14 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Compilations:** a compilation is type Compilation, or has more than 3 album artists in the Main role. Remixers and featured artists never count, so a remix album with 1 Main artist and 27 remixers is no compilation. Its artist line reads "Various Artists" as plain text with no link. Each track shows its own artists.
 - **Artist line with 2+ artists:** opens the artist chooser dialog.
 
+### Shared album (web)
+
+What anyone with a link sees, with no account: `/share/<token>`.
+- The album page's header and track list, at most 1136 wide, with no sidebar. The top bar has Coral's logo (24px) and name in place of Back and Forward.
+- Play, Shuffle, and Download when the link allows it. No heart, no links to artists, no Play on, no Up next panel, no More like this.
+- One click on a track plays it, also in Up next of the phone player. A track's menu has Play next, Add to queue and Download.
+- The link is disabled or over: "This shared album is no longer available." 22/700 in the middle, 120 below the top, and the music stops.
+
 ### Artist page
 
 The whole discography is on the artist page. Web and desktop draw it the same way (desktop, wide window and tablet).
@@ -879,7 +888,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **Account card:** a 76px row with a 52px initial circle, the username 17/22 600 and the role 13/18 secondary (desktop: `host · role`, for example "coral.home:7124 · Admin", or "This computer · Admin"), leading to Account. Under it, Sessions with its count, then "Hidden from recommendations".
   - Desktop: a **Library** row under the account row (the computer or server glyph, the value "This computer" or the server's host and port, a ⌄). It opens a menu with the checkmark column: "This computer", "A Coral server". See "This computer".
   - The circle is `#FF6B5E` with `#10141A` text 22/600 (light `#7C403C` with white).
-- **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
+- **Server (admins only):** Music folders (count), Sound analysis ("N at once"), Manage artists, then Shared links (count, a link glyph).
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
 - **Now playing:** after App. A card with one row and no icon, in the iOS app's words: "Time" with a value and ⌄ (a menu: "Remaining" with "-3:36", "Total" with "5:08"; Remaining by default) and the footer "The time at the end of the seek bar." A click on that time in the player switches it too. Kept in this browser (desktop: on this computer). Titles need no choice here: they wrap onto two lines.
 - **Key and BPM:** after Now playing, before Last.fm. A card with no icons: "Show key" (switch), "Key notation" with a value and ⌄ (a menu: "Camelot" with "8A", "Traditional" with "A minor"; Camelot by default), "Show BPM" (switch). Both switches are off by default. Kept in this browser (desktop: on this computer, with the other display settings). The notation also orders the key in Track details.
@@ -924,6 +933,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - It opens the 420 dialog "Remove this folder?": the path as in "Music folder", then "596 tracks and 31 albums leave Coral. In playlists the tracks stay, greyed out. The files stay on the disk.", 12 below it "Everything comes back when you add the folder again.", Cancel / Remove (destructive). The albums are those with no track in another folder. A folder with no tracks shows only the files sentence. Remove is off until the numbers are there. Cancel and Esc go back to "Music folder". An error stays in the dialog, above the buttons.
   - Meanwhile the row reads "Removing", has no chevron and is no button. It goes when the folder is out.
   - Rows are at least 52 tall with the path 15px. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
+- **Shared links page (web, admins only):** a card with a row for each link that works, the newest first, with no line under the title. Rows are at least 76 tall: the 40px cover, the album 15/20, the artists, then "No expiry" or "Ends 6 Jan" and " · Downloads" (it wraps on phones). A click opens the Share album dialog. At the right a small glass link circle ("Copy link") and the small pill "Disable", 8 apart. No links: "To share an album, open its menu and choose “Share album”."
 - **Sound analysis time left:** while tracks are analysed, one 15px secondary line under the bar, 8 below it: "About 2 h 45 min left" (the total length format: "About 39 min left", "About 2 h left"). The server sends it from the speed of the last 10 minutes. No line until it knows.
 - **GPU** (admins only, Sound analysis page): a group under "Tracks at once", shown only when the server has an NVIDIA GPU the GPU files can use, or is a Mac with Apple Silicon. Header "GPU". One card in the Sound analysis progress style (padding 16): the GPU's name 17/600 with a small glass pill at the right (32 tall), then one 15px secondary line 8 below.
   - Available: "Download 2 GB of files to use it." (the pinned download size) and "Download", which opens Files to download.

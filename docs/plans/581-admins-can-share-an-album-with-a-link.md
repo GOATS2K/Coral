@@ -41,7 +41,7 @@ album with no account. The link gives nothing else.
 ### After new tags
 
 New tags can give an album a new id, or move its tracks into an album that exists already. So a link moves only when
-the new album holds nothing else. One step (`SharedLinkService.FollowAlbums`) decides it at the end of a scan, a
+the new album holds nothing else. One step (`SharedLinkAlbums.Follow`) decides it at the end of a scan, a
 regroup or a tag save, after the emptied albums are handled and remembered ones are back. For each link:
 
 | The shared album | The link |
@@ -130,6 +130,8 @@ The design branch is merged in, and its look and words stay. What changes:
 - `App` opens `/share/…` before it asks for the session. No sign-in, no Play on, no library calls.
 - The player gets a shared mode (`player/shared.ts`). In it, streams come from the link, and no play is logged, no
   recommendations are loaded and the media controls get the link's cover. Autoplay's setting is left alone.
+- One click on a track plays it, on the shared album and in Up next of its phone player. The library's own album page
+  keeps its clicks.
 - The shared album becomes an `AlbumDto` in the page, so `TrackRow`, `Details` and the player stay as they are.
 - `state/share.ts`: localStorage goes. The links come from the API through TanStack Query. The dialog, the page and the
   count in Settings read the same list.
@@ -181,14 +183,15 @@ Removed: The prototype has no downloads.
 Server:
 - `Coral.Database.Models/SharedLink.cs`, `Coral.Database/CoralDbContext.cs`, a migration that only adds the table
 - `Coral.Dto/Models/SharedLinkDtos.cs`
-- `Coral.Services/Sharing/`: `SharedLinkService.cs` (links and keys), `SharedAlbumService.cs` (album, streams, zip),
-  `SharedLinkCutoff.cs`, `SharedStreams.cs`
-- `Coral.Api/Controllers/SharedLinksController.cs` (admins) and `SharedAlbumController.cs` (visitors, with the filter
-  that checks the link)
-- `Coral.Api/Controllers/StreamController.cs`: sending an HLS file moves to a helper that both controllers use
+- `Coral.Services/Sharing/`: `SharedLinkService.cs` (links), `SharedLinkAlbums.cs` (new tags), `SharedAlbumService.cs`
+  (album, cover, zip), `SharedLinkCutoff.cs`, `SharedStreams.cs` (keys and streams)
+- `Coral.Api/Controllers/SharedLinksController.cs` (admins) and `SharedAlbumController.cs` (visitors), and
+  `Coral.Api/SharedLinkFilter.cs`, which checks the link of every visitor's request
+- `Coral.Api/Controllers/StreamController.cs`: sending an HLS file moves to `HlsFiles.cs`, which both controllers use. A
+  stream whose folder is gone now answers 404 (it was 500), so the web player asks for a new one
 - `Coral.Api/CoralServer.cs`: the headers for `/share`. `ServiceCollectionExtensions.cs`: the services
 - `Coral.Services/TranscoderService.cs`: `JobKey`
-- `Coral.Services/Indexer/IndexerService.cs` and `IndexerService.Regroup.cs`: call `FollowAlbums` at the end
+- `Coral.Services/Indexer/IndexerService.cs` and `IndexerService.Regroup.cs`: call `SharedLinkAlbums.Follow` at the end
 - Made by the build and the scripts: `openapi.json`, `schema.d.ts`, `Models.g.cs`
 
 Web: the files of the design branch, `player/shared.ts`, `player/engine.ts`, `player/stream.ts`, `lib/copyText.ts` and

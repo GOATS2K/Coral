@@ -5,8 +5,6 @@ import type { SimpleAlbum, Track, User } from '../api/client'
 // MARK: session and appearance
 
 export const userAtom = atom<User | null | undefined>(undefined) // undefined: still checking
-/** A newer server release that this user should see: the bubble on the avatar (ui/Avatar.tsx). */
-export const serverUpdateAtom = atom(false)
 export const themeAtom = atomWithStorage<'system' | 'dark' | 'light'>('coral.theme', 'system')
 export const systemDarkAtom = atom(true)
 export const isLightAtom = atom((get) => {

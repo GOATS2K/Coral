@@ -29,7 +29,7 @@ export function useRailTip() {
     at.current = item
     const label = item?.lastElementChild as HTMLElement | null
     // A hidden name is 1px wide (index.css)
-    const name = item?.getAttribute('aria-label') ?? (label && label.offsetWidth <= 1 ? label.textContent : null)
+    const name = item?.dataset.tip ?? item?.getAttribute('aria-label') ?? (label && label.offsetWidth <= 1 ? label.textContent : null)
     if (!item || !name) return
     const box = item.getBoundingClientRect()
     // During a drag at the item's top, clear of the chip under the pointer

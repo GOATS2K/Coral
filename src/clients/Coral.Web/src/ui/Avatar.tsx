@@ -1,6 +1,7 @@
 import { useAtomValue } from 'jotai'
-import { Link } from 'react-router'
-import { serverUpdateAtom, userAtom } from '../state/atoms'
+import { Link, NavLink } from 'react-router'
+import { useServerUpdate } from '../lib/serverVersion'
+import { userAtom } from '../state/atoms'
 import * as I from './icons'
 import { HoverTip } from './Tip'
 
@@ -20,7 +21,7 @@ function Initial({ update }: { update: boolean }) {
 
 /** The full sidebar's initial circle. With an update it is a link to it. */
 export function AccountAvatar() {
-  const update = useAtomValue(serverUpdateAtom)
+  const update = useServerUpdate()
   if (!update) return <Initial update={false} />
   return (
     <HoverTip label="Update available" className="avatar-tip">
@@ -29,14 +30,13 @@ export function AccountAvatar() {
   )
 }
 
-/** The rail's and the narrow Home's initial circle: the link to Settings. */
-export function SettingsAvatar({ tip }: { tip?: boolean }) {
-  const update = useAtomValue(serverUpdateAtom)
+/** The rail's and the narrow Home's initial circle: the link to Settings. The rail's tooltip shows `data-tip`. */
+export function SettingsAvatar({ className }: { className: string }) {
+  const update = useServerUpdate()
   return (
-    <HoverTip label={tip ? (update ? 'Update available' : 'Settings') : null} className="avatar-tip">
-      <Link to={update ? updateLink : '/settings'} className="avatar-link" aria-label={update ? 'Settings, update available' : 'Settings'}>
-        <Initial update={update} />
-      </Link>
-    </HoverTip>
+    <NavLink to={update ? updateLink : '/settings'} className={className} aria-label={update ? 'Settings, update available' : 'Settings'}
+      data-tip={update ? 'Update available' : undefined}>
+      <Initial update={update} />
+    </NavLink>
   )
 }

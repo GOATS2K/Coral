@@ -380,10 +380,8 @@ public sealed class DownloadWorkerTests : IDisposable
         Assert.Empty(Directory.GetFiles(Music));
     }
 
-    [AvaloniaTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task TheNextTrackPlaysAfterItMoved(bool errorFirst)
+    [AvaloniaFact]
+    public async Task TheNextTrackPlaysAfterItMoved()
     {
         var (store, item) = await Downloaded(3);
         var engine = new FakeEngine();
@@ -396,16 +394,16 @@ public sealed class DownloadWorkerTests : IDisposable
         await MoveEnded();
 
         // The first track ends. mpv can't open the path it was given for the next one.
-        player.Handle(new EngineEvent.EndFile(null, 1));
-        if (!errorFirst) player.Handle(new EngineEvent.PlaylistPos(1));
-        player.Handle(new EngineEvent.EndFile("loading failed", 2));
+        player.Handle(engine.Ended);
+        player.Handle(engine.GoesOn());
+        player.Handle(engine.Failed("loading failed"));
         await Until(() => engine.Playlist.Count == 2 && engine.Playlist[0].LocalPath == store.Local(next));
         Assert.StartsWith(Elsewhere, engine.Playlist[0].LocalPath);
         Assert.Equal(next, player.Current!.Track.Id);
         Assert.Null(player.Error);
 
         // Still no luck at the same path: it skips, as before.
-        player.Handle(new EngineEvent.EndFile("loading failed", 3));
+        player.Handle(engine.Failed("loading failed"));
         await Until(() => player.Error is not null);
     }
 

@@ -11,52 +11,57 @@ internal sealed class FakeEngine : IAudioEngine
 {
     private readonly Channel<EngineEvent> _events = Channel.CreateUnbounded<EngineEvent>();
     public List<string> Calls { get; } = [];
-    public List<Uri> Playlist { get; } = [];
+    public AudioEntry? Playing { get; private set; }
+    public AudioEntry? Next { get; private set; }
 
-    public ChannelReader<EngineEvent> Events => _events.Reader;
+    /// <summary>What the engine has: the playing file, then the next one.</summary>
+    public List<Uri> Playlist => new[] { Playing, Next }.OfType<AudioEntry>().Select(e => e.Url).ToList();
+
+    public EngineEvent Loaded => new EngineEvent.Loaded(Playing!);
+    public EngineEvent Ended => new EngineEvent.Ended(Playing!);
+    public EngineEvent RanOut => new EngineEvent.RanOut(Playing!);
+    public EngineEvent Failed(string error) => new EngineEvent.Failed(Playing!, error);
+
+    /// <summary>The next entry's turn comes.</summary>
+    public EngineEvent GoesOn()
+    {
+        Playing = Next;
+        Next = null;
+        return new EngineEvent.Started(Playing!);
+    }
+
     public void Raise(EngineEvent e) => _events.Writer.TryWrite(e);
 
-    /// <summary>Entries a later Replace took the place of (<see cref="IAudioEngine.IsReplaced"/>).</summary>
-    public HashSet<long> Replaced { get; } = [];
-    public bool IsReplaced(long entry) => Replaced.Contains(entry);
+    public async Task Run(Action<EngineEvent> report)
+    {
+        await foreach (var e in _events.Reader.ReadAllAsync()) report(e);
+    }
 
     /// <summary>Report loaded files and pause changes, like mpv does (read by <see cref="Player.Run"/>).</summary>
     public bool LoadsFiles { get; init; }
 
-    public void Replace(Uri url)
+    public void Play(AudioEntry entry, double startAt = 0, bool paused = false)
     {
-        Calls.Add($"replace {url.AbsolutePath}");
-        Playlist.Clear();
-        Playlist.Add(url);
-        if (LoadsFiles) _events.Writer.TryWrite(new EngineEvent.FileLoaded());
+        Calls.Add($"load {entry.Url.AbsolutePath}{(startAt > 0 ? $" at {startAt}" : "")}{(paused ? " paused" : "")}");
+        Playing = entry;
+        Next = null;
+        if (LoadsFiles) Raise(Loaded);
     }
 
-    public void Append(Uri url)
+    public void SetNext(AudioEntry? entry)
     {
-        Calls.Add($"append {url.AbsolutePath}");
-        Playlist.Add(url);
-    }
-
-    public void ClearUpcoming()
-    {
-        Calls.Add("clear-upcoming");
-        if (Playlist.Count > 1) Playlist.RemoveRange(1, Playlist.Count - 1);
-    }
-
-    public void RemoveEntry(int index)
-    {
-        Calls.Add($"remove {index}");
-        Playlist.RemoveAt(index);
+        Calls.Add($"next {entry?.Url.AbsolutePath ?? "none"}");
+        Next = entry;
     }
 
     public void Stop() => Calls.Add("stop");
     public void SetPause(bool paused)
     {
         Calls.Add(paused ? "pause" : "play");
-        if (LoadsFiles) _events.Writer.TryWrite(new EngineEvent.Pause(paused));
+        if (LoadsFiles) Raise(new EngineEvent.Paused(paused));
     }
     public void Seek(double seconds) => Calls.Add($"seek {seconds}");
-    public void SetLoopFile(bool loop) => Calls.Add($"loop {loop}");
+    public void SetRepeatOne(bool repeat) => Calls.Add($"repeat one {repeat}");
     public void SetVolume(double volume) => Calls.Add($"volume {volume}");
     public void Dispose() { }
 }

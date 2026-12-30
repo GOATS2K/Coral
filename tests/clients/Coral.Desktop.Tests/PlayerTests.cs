@@ -27,7 +27,7 @@ public class PlayerTests
 
         Assert.Equal(1, _player.Index);
         Assert.Equal("Two", _player.Current!.Track.Title);
-        Assert.Equal([$"replace {Path(1)}", "play", $"append {Path(2)}"], _engine.Calls.Where(c => !c.StartsWith("volume")));
+        Assert.Equal([$"load {Path(1)}", $"next {Path(2)}"], _engine.Calls.Where(c => !c.StartsWith("volume")));
     }
 
     [Fact]
@@ -61,10 +61,10 @@ public class PlayerTests
         _player.Play(_tracks, _ => null);
         _engine.Calls.Clear();
 
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(_engine.GoesOn());
 
         Assert.Equal(1, _player.Index);
-        Assert.Equal(["remove 0", $"append {Path(2)}"], _engine.Calls);
+        Assert.Equal([$"next {Path(2)}"], _engine.Calls);
         _api.Received().LogPlay(Arg.Is<LogPlayRequest>(r => r.TrackId == _tracks[1].Id && r.PlaylistId == null && r.Id != null), Arg.Any<CancellationToken>());
     }
 
@@ -95,8 +95,8 @@ public class PlayerTests
     public void Previous_PastThreeSeconds_RestartsTheTrack()
     {
         _player.Play(_tracks, _ => null, start: 1);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.TimePos(42));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(42));
         _engine.Calls.Clear();
 
         _player.Previous();
@@ -110,16 +110,16 @@ public class PlayerTests
     {
         _player.Play(_tracks, _ => null, start: 1);
         Assert.True(_player.Starting);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.TimePos(0));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(0));
         Assert.True(_player.Starting); // loaded, but no audio yet
-        _player.Handle(new EngineEvent.TimePos(0.12));
+        _player.Handle(new EngineEvent.Position(0.12));
         Assert.False(_player.Starting);
         Assert.Equal(0.12, _player.Position);
 
         _player.Seek(60);
         Assert.True(_player.Starting);
-        _player.Handle(new EngineEvent.TimePos(60.1));
+        _player.Handle(new EngineEvent.Position(60.1));
         Assert.False(_player.Starting);
     }
 
@@ -134,10 +134,8 @@ public class PlayerTests
         _player.Seek(300);
         Assert.DoesNotContain("seek 300", _engine.Calls); // the engine may still have the track before
         link.SetResult(stream);
-        Assert.Contains($"replace {Path(0)}", _engine.Calls);
-        _engine.Calls.Clear();
-        _player.Handle(new EngineEvent.FileLoaded());
-        Assert.Equal(["seek 300", "play"], _engine.Calls);
+        Assert.Contains($"load {Path(0)} at 300", _engine.Calls);
+        _player.Handle(_engine.Loaded);
         Assert.Equal(300, _player.Position);
     }
 
@@ -155,10 +153,10 @@ public class PlayerTests
     public void Previous_IgnoresALatePositionFromTheTrackBefore()
     {
         _player.Play(_tracks, _ => null, start: 0);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.TimePos(150));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(150));
         _player.Next();
-        _player.Handle(new EngineEvent.TimePos(151)); // the old track's, arriving after the change
+        _player.Handle(new EngineEvent.Position(151)); // the old track's, arriving after the change
 
         _player.Previous();
 
@@ -185,7 +183,7 @@ public class PlayerTests
         _player.Move(2, 1);
 
         Assert.Equal(["One", "Three", "Two"], _player.Queue.Select(q => q.Track.Title));
-        Assert.Contains($"append {Path(2)}", _engine.Calls);
+        Assert.Contains($"next {Path(2)}", _engine.Calls);
     }
 
     private readonly Guid _playlist = Guid.NewGuid();
@@ -201,15 +199,15 @@ public class PlayerTests
     {
         var entries = Entries();
         _player.Play(entries.Select(e => QueueItem.Of(e, _playlist)).ToList());
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.TimePos(90));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(90));
         _engine.Calls.Clear();
 
         Follow(entries, 0, 2, 1);
 
-        Assert.Equal(["clear-upcoming", $"append {Path(2)}"], _engine.Calls);
+        Assert.Equal(["next none", $"next {Path(2)}"], _engine.Calls);
         Assert.Equal(90, _player.Position);
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(_engine.GoesOn());
         Assert.Equal("Three", _player.Current?.Track.Title);
     }
 
@@ -234,7 +232,7 @@ public class PlayerTests
 
         Follow(entries, 1, 2, 0);
 
-        Assert.Equal($"append {Path(1)}", _engine.Calls[^1]);
+        Assert.Equal($"next {Path(1)}", _engine.Calls[^1]);
     }
 
     [Fact]
@@ -250,7 +248,7 @@ public class PlayerTests
         Assert.Equal(["Two", "Three", "One", "Similar"], _player.Queue.Select(q => q.Track.Title));
         Follow(entries, 0, 1, 2);
         Assert.Equal(["One", "Two", "Three"], _player.Queue.Select(q => q.Track.Title));
-        Assert.Equal($"append {Path(1)}", _engine.Calls[^1]);
+        Assert.Equal($"next {Path(1)}", _engine.Calls[^1]);
     }
 
     [Fact]
@@ -295,7 +293,7 @@ public class PlayerTests
         for (var i = 0; i < 100 && _engine.Playlist.Count < 2; i++) await Task.Delay(10);
 
         Assert.Equal([Path(0), Path(2)], _engine.Playlist.Select(u => u.AbsolutePath));
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(_engine.GoesOn());
         Assert.Equal("Three", _player.Current?.Track.Title);
     }
 
@@ -336,7 +334,7 @@ public class PlayerTests
     {
         _player.Play(_tracks, _ => null);
 
-        _player.Handle(new EngineEvent.EndFile("loading failed"));
+        _player.Handle(_engine.Failed("loading failed"));
 
         Assert.True(_player.Paused);
         Assert.NotNull(_player.Error);
@@ -347,22 +345,25 @@ public class PlayerTests
     public void FailedTrack_ThatWasReplaced_IsNotAnErrorForTheNewOne()
     {
         _player.Play(_tracks, _ => null);
-        _engine.Replaced.Add(1); // the user picked another track before the old one's error was read
+        var late = _engine.Failed("loading failed");
+        _player.Next(); // the user picked another track before the old one's error was read
 
-        _player.Handle(new EngineEvent.EndFile("loading failed", Entry: 1));
+        _player.Handle(late);
 
         Assert.Null(_player.Error);
         Assert.DoesNotContain("stop", _engine.Calls);
     }
 
     [Fact]
-    public void Idle_AfterTheLastTrack_StopsAtTheStart()
+    public void AfterTheLastTrack_StopsAtTheStart()
     {
         _player.Play(_tracks, _ => null, start: 2);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.TimePos(150));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(_player.Duration));
 
-        _player.Handle(new EngineEvent.Idle(true));
+        _player.Handle(_engine.Ended);
+        Assert.DoesNotContain("pause", _engine.Calls); // its last second still plays
+        _player.Handle(_engine.RanOut);
 
         Assert.True(_player.Paused);
         Assert.Equal(0, _player.Position);
@@ -380,7 +381,7 @@ public class PlayerTests
 
         _player.Seek(150.4);
         Loaded(has: 5);
-        _player.Handle(new EngineEvent.TimePos(1));
+        _player.Handle(new EngineEvent.Position(1));
         Assert.Equal($"{Path(0)}/150", _engine.Playlist[0].AbsolutePath);
         Assert.Equal(151, _player.Position);
         Assert.Equal(200, _player.Duration);
@@ -393,10 +394,32 @@ public class PlayerTests
         Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("seek"));
         _api.Received(1).LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>());
 
-        _player.Handle(new EngineEvent.PlaylistPos(1));
-        _player.Handle(new EngineEvent.TimePos(1));
+        _player.Handle(_engine.GoesOn());
+        _player.Handle(new EngineEvent.Position(1));
         Assert.Equal(1, _player.Index);
         Assert.Equal(1, _player.Position);
+    }
+
+    /// <summary>mpv can't loop such a stream: it would go back to where the stream begins.</summary>
+    [Fact]
+    public void RepeatOne_AfterADragInAConvertedTrack_StartsTheTrackAgainOnceItWasHeard()
+    {
+        Converts(copied: false);
+        _player.Repeat = RepeatMode.One;
+        _player.Play(_tracks, _ => null);
+        Loaded(has: 5);
+        _player.Seek(150);
+        Loaded(has: 50);
+        Assert.Single(_engine.Playlist);
+        Assert.Equal("repeat one False", _engine.Calls.Last(c => c.StartsWith("repeat")));
+
+        _player.Handle(new EngineEvent.Position(49));
+        _player.Handle(_engine.Ended);
+        Assert.Equal($"{Path(0)}/150", _engine.Playlist[0].AbsolutePath); // its last second still plays
+        _player.Handle(_engine.RanOut);
+
+        Assert.Equal($"{Path(0)}/0", _engine.Playlist[0].AbsolutePath);
+        Assert.Equal("repeat one True", _engine.Calls.Last(c => c.StartsWith("repeat")));
     }
 
     /// <summary>A copied track always begins at 0, and the copy can still be running.</summary>
@@ -413,13 +436,12 @@ public class PlayerTests
         _player.Seek(150);
         _player.Toggle();
         Assert.True(_player.Paused);
-        Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("replace") || c.StartsWith("seek"));
+        Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("load") || c.StartsWith("seek"));
 
         playlist += "#EXT-X-ENDLIST\n";
         _time.Advance(TimeSpan.FromSeconds(0.5));
         Loaded(has: 200);
-        Assert.Contains($"replace {Path(0)}/0", _engine.Calls);
-        Assert.Contains("seek 150", _engine.Calls);
+        Assert.Contains($"load {Path(0)}/0 at 150 paused", _engine.Calls);
         Assert.DoesNotContain("play", _engine.Calls);
         Assert.True(_player.Paused);
         Assert.Equal(150, _player.Position);
@@ -442,8 +464,7 @@ public class PlayerTests
 
     private void Loaded(double has)
     {
-        _player.Handle(new EngineEvent.Idle(false));
-        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(_engine.Loaded);
         _player.Handle(new EngineEvent.Duration(has));
     }
 
@@ -452,20 +473,19 @@ public class PlayerTests
     public void ATrackThatIsCutOff_CarriesOnWhereItWas()
     {
         _player.Play(_tracks, _ => null);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.TimePos(50));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(50));
         _engine.Calls.Clear();
 
-        _player.Handle(new EngineEvent.EndFile(null));
-        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(_engine.Ended);
+        _player.Handle(_engine.Loaded);
 
         Assert.Equal(0, _player.Index);
-        Assert.Contains($"replace {Path(0)}", _engine.Calls);
-        Assert.Contains("seek 50", _engine.Calls);
+        Assert.Contains($"load {Path(0)} at 50", _engine.Calls);
 
         // It ends there again: the file is that short.
-        _player.Handle(new EngineEvent.EndFile(null));
-        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(_engine.Ended);
+        _player.Handle(_engine.GoesOn());
         Assert.Equal(1, _player.Index);
     }
 
@@ -477,29 +497,30 @@ public class PlayerTests
         _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(_ => throw new CoralApiException(new ApiError { Error = "away" }), _ => link);
         _player.Play(_tracks, _ => null);
-        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(_engine.Loaded);
         Assert.DoesNotContain("stop", _engine.Calls);
         Assert.Null(_player.Error);
 
-        _player.Handle(new EngineEvent.TimePos(_player.Duration));
-        _player.Handle(new EngineEvent.EndFile(null));
-        _player.Handle(new EngineEvent.Idle(true));
+        _player.Handle(new EngineEvent.Position(_player.Duration));
+        _player.Handle(_engine.Ended);
+        _player.Handle(_engine.RanOut);
 
         Assert.Equal(1, _player.Index);
-        Assert.Equal($"replace {Path(1)}", _engine.Calls.Last(c => c.StartsWith("replace")));
+        Assert.Equal($"load {Path(1)}", _engine.Calls.Last(c => c.StartsWith("load")));
     }
 
     [Fact]
-    public void Toggle_AfterIdle_ReloadsTheTrack()
+    public void Toggle_AfterTheLastTrack_ReloadsTheTrack()
     {
         _player.Play(_tracks, _ => null, start: 2);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Idle(true));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Position(_player.Duration));
+        _player.Handle(_engine.RanOut);
         _engine.Calls.Clear();
 
         _player.Toggle();
 
-        Assert.Equal($"replace {Path(2)}", _engine.Calls[0]);
+        Assert.Equal($"load {Path(2)}", _engine.Calls[0]);
     }
 
     [Fact]

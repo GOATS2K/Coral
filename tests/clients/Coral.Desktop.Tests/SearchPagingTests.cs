@@ -257,13 +257,13 @@ public class SearchPagingTests : IDisposable
         Assert.Equal(_tracks[450].Id, ui.Player.Current?.Track.Id);
         Assert.Equal(200, ui.Player.Queue.Count);
         var entry = ui.Player.Current!.Id;
-        await Until(() => engine.Calls.Any(c => c.StartsWith("replace")));
+        await Until(() => engine.Calls.Any(c => c.StartsWith("load")));
         ui.Player.SetPaused(true);
         go.SetResult();
         await Reached(() => ui.Player.Queue.Count == 600);
 
         Assert.Equal(entry, ui.Player.Current!.Id);
-        Assert.Single(engine.Calls, c => c.StartsWith("replace"));
+        Assert.Single(engine.Calls, c => c.StartsWith("load"));
         var all = _tracks.Skip(350).Take(600).Select(t => t.Id).ToList();
         if (shuffle)
         {

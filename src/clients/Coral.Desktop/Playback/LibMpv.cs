@@ -1,20 +1,31 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Coral.Desktop.Playback;
+
+/// <summary>mpv_handle. .NET frees it only after the calls that use it have returned.</summary>
+internal sealed class MpvSafeHandle() : SafeHandleZeroOrMinusOneIsInvalid(ownsHandle: true)
+{
+    protected override bool ReleaseHandle()
+    {
+        LibMpv.TerminateDestroy(handle);
+        return true;
+    }
+}
 
 /// <summary>
 /// The few libmpv client API calls Coral uses (mpv/client.h, API 2.x). libmpv is LGPL, so it is linked
 /// dynamically: loaded at runtime from next to the app, else from the system (Homebrew on macOS, the distro's
-/// libmpv2 on Linux, libmpv-2.dll from an mpv build on Windows). It is never compiled in.
+/// libmpv2 on Linux, libmpv-2.dll from an mpv build on Windows). It is never compiled in. <see cref="Mpv"/> calls it.
 /// </summary>
-internal static unsafe partial class LibMpv
+internal static partial class LibMpv
 {
     private const string Lib = "mpv";
 
-    public const int FormatNone = 0, FormatString = 1, FormatFlag = 3, FormatInt64 = 4, FormatDouble = 5;
+    public const int FormatFlag = 3, FormatInt64 = 4, FormatDouble = 5;
 
-    public const int EventNone = 0, EventShutdown = 1, IdLogMessage = 2, IdEndFile = 7, EventFileLoaded = 8,
+    public const int EventShutdown = 1, IdLogMessage = 2, IdStartFile = 6, IdEndFile = 7, EventFileLoaded = 8,
         EventPropertyChange = 22;
 
     public const int EndFileReasonError = 4;
@@ -37,6 +48,12 @@ internal static unsafe partial class LibMpv
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct EventStartFile
+    {
+        public long PlaylistEntryId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct EventEndFile
     {
         public int Reason;
@@ -56,60 +73,43 @@ internal static unsafe partial class LibMpv
     }
 
     [LibraryImport(Lib, EntryPoint = "mpv_create")]
-    public static partial IntPtr Create();
+    public static partial MpvSafeHandle Create();
 
     [LibraryImport(Lib, EntryPoint = "mpv_initialize")]
-    public static partial int Initialize(IntPtr ctx);
+    public static partial int Initialize(MpvSafeHandle ctx);
 
     [LibraryImport(Lib, EntryPoint = "mpv_terminate_destroy")]
     public static partial void TerminateDestroy(IntPtr ctx);
 
     [LibraryImport(Lib, EntryPoint = "mpv_set_option_string", StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int SetOptionString(IntPtr ctx, string name, string data);
+    public static partial int SetOptionString(MpvSafeHandle ctx, string name, string data);
 
     [LibraryImport(Lib, EntryPoint = "mpv_set_property_string", StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int SetPropertyString(IntPtr ctx, string name, string data);
-
-    [LibraryImport(Lib, EntryPoint = "mpv_set_property", StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int SetProperty(IntPtr ctx, string name, int format, void* data);
+    public static partial int SetPropertyString(MpvSafeHandle ctx, string name, string data);
 
     [LibraryImport(Lib, EntryPoint = "mpv_get_property", StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int GetProperty(IntPtr ctx, string name, int format, void* data);
+    public static partial int GetProperty(MpvSafeHandle ctx, string name, int format, out long data);
 
     [LibraryImport(Lib, EntryPoint = "mpv_observe_property", StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int ObserveProperty(IntPtr ctx, ulong replyUserdata, string name, int format);
+    public static partial int ObserveProperty(MpvSafeHandle ctx, ulong replyUserdata, string name, int format);
 
-    [LibraryImport(Lib, EntryPoint = "mpv_command")]
-    public static partial int Command(IntPtr ctx, IntPtr* args);
+    /// <summary>The last argument must be null: it ends the list.</summary>
+    [LibraryImport(Lib, EntryPoint = "mpv_command", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int Command(MpvSafeHandle ctx, string?[] args);
 
     [LibraryImport(Lib, EntryPoint = "mpv_wait_event")]
-    public static partial Event* WaitEvent(IntPtr ctx, double timeout);
+    public static partial IntPtr WaitEvent(MpvSafeHandle ctx, double timeout);
 
     [LibraryImport(Lib, EntryPoint = "mpv_wakeup")]
-    public static partial void Wakeup(IntPtr ctx);
+    public static partial void Wakeup(MpvSafeHandle ctx);
 
     [LibraryImport(Lib, EntryPoint = "mpv_request_log_messages", StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int RequestLogMessages(IntPtr ctx, string minLevel);
+    public static partial int RequestLogMessages(MpvSafeHandle ctx, string minLevel);
 
     [LibraryImport(Lib, EntryPoint = "mpv_error_string")]
     public static partial IntPtr ErrorString(int error);
 
     public static string Error(int code) => Marshal.PtrToStringUTF8(ErrorString(code)) ?? code.ToString();
-
-    /// <summary>Runs a command such as ["loadfile", url, "append"].</summary>
-    public static int Command(IntPtr ctx, params string[] args)
-    {
-        var ptrs = new IntPtr[args.Length + 1];
-        try
-        {
-            for (var i = 0; i < args.Length; i++) ptrs[i] = Marshal.StringToCoTaskMemUTF8(args[i]);
-            fixed (IntPtr* p = ptrs) return Command(ctx, p);
-        }
-        finally
-        {
-            foreach (var p in ptrs) if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p);
-        }
-    }
 
     // MARK: Finding the library
 

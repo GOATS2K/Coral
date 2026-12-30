@@ -314,8 +314,7 @@ public class ArtistPageTests
 
         // A later track plays (a click on its row), so a restart would show. The engine says it loaded and plays.
         solo.Rows[4].PlayCommand.Execute(null);
-        player.Handle(new EngineEvent.FileLoaded());
-        player.Handle(new EngineEvent.Idle(false));
+        player.Handle(engine.Loaded);
         Assert.True(solo.ShowsPause);
         Assert.Equal("Pause Earth Sounds", solo.PlayName);
         Assert.Equal("Pause", solo.PlayTip);
@@ -326,7 +325,7 @@ public class ArtistPageTests
         engine.Calls.Clear();
         await solo.PlayCommand.ExecuteAsync(null);
         Assert.Equal(["pause"], engine.Calls);
-        player.Handle(new EngineEvent.Pause(true));
+        player.Handle(new EngineEvent.Paused(true));
         Assert.False(solo.ShowsPause);
         Assert.Equal("Play Earth Sounds", solo.PlayName);
         Assert.Equal(playing, player.Current!.Track.Id);
@@ -337,7 +336,7 @@ public class ArtistPageTests
         engine.Calls.Clear();
         await solo.PlayCommand.ExecuteAsync(null);
         Assert.Equal(["play"], engine.Calls);
-        player.Handle(new EngineEvent.Pause(false));
+        player.Handle(new EngineEvent.Paused(false));
         Assert.True(solo.ShowsPause);
         Assert.Equal(playing, player.Current!.Track.Id);
     }

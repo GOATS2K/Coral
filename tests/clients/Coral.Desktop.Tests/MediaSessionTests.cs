@@ -39,10 +39,9 @@ public class MediaSessionTests
     {
         // Queue entries carry no artwork (as from shuffle, Play next, Play on): the cover comes from the track's album.
         _player.Play([new QueueItem(Make.Track("A", artist: "DJ Rashad"), null), new QueueItem(Make.Track("B"), null)]);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Idle(false));
-        _player.Handle(new EngineEvent.Pause(false));
-        _player.Handle(new EngineEvent.TimePos(1));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Paused(false));
+        _player.Handle(new EngineEvent.Position(1));
     }
 
     /// <summary>A mix alone in the queue: its tracklist comes after the sound, when the search ends while it plays.</summary>
@@ -51,9 +50,9 @@ public class MediaSessionTests
     {
         PlayTwo();
         _player.Play([new QueueItem(Make.Track("Night Ferry Mix", seconds: 3600), null)]);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Pause(false));
-        _player.Handle(new EngineEvent.TimePos(1));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Paused(false));
+        _player.Handle(new EngineEvent.Position(1));
         Assert.False(_session.States[^1].CanNext);
 
         var t = _player.Current!.Track;
@@ -69,7 +68,7 @@ public class MediaSessionTests
         };
         Assert.True(_session.States[^1].CanNext);
 
-        _player.Handle(new EngineEvent.TimePos(601)); // the last tune
+        _player.Handle(new EngineEvent.Position(601)); // the last tune
         Assert.False(_session.States[^1].CanNext);
     }
 
@@ -142,7 +141,7 @@ public class MediaSessionTests
     public void PausingAndSeekingUpdateTheState()
     {
         PlayTwo();
-        _player.Handle(new EngineEvent.Pause(true));
+        _player.Handle(new EngineEvent.Paused(true));
         Assert.False(_session.States[^1].Playing);
         _player.Seek(42);
         Assert.Equal(42, _session.States[^1].Position);
@@ -155,14 +154,14 @@ public class MediaSessionTests
         _session.NeedsPosition = true;
         PlayTwo();
         _session.States.Clear();
-        for (var second = 1.0; second <= 20; second += 0.5) _player.Handle(new EngineEvent.TimePos(second));
+        for (var second = 1.0; second <= 20; second += 0.5) _player.Handle(new EngineEvent.Position(second));
         // It heard 1 s when the track started.
         Assert.Equal([6, 11, 16], _session.States.Select(s => s.Position));
         Assert.All(_session.States, s => Assert.True(s.Playing));
 
-        _player.Handle(new EngineEvent.Pause(true));
+        _player.Handle(new EngineEvent.Paused(true));
         _session.States.Clear();
-        _player.Handle(new EngineEvent.TimePos(30));
+        _player.Handle(new EngineEvent.Position(30));
         Assert.Empty(_session.States);
     }
 
@@ -171,7 +170,7 @@ public class MediaSessionTests
     {
         PlayTwo();
         _session.States.Clear();
-        for (var second = 1; second <= 20; second++) _player.Handle(new EngineEvent.TimePos(second));
+        for (var second = 1; second <= 20; second++) _player.Handle(new EngineEvent.Position(second));
         Assert.Empty(_session.States);
     }
 

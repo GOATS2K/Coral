@@ -42,9 +42,8 @@ public class TaskbarButtonsTests
     private void PlayTwo()
     {
         _player.Play([new QueueItem(Make.Track("A"), null), new QueueItem(Make.Track("B"), null)]);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Idle(false));
-        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Paused(false));
     }
 
     [Fact]
@@ -67,7 +66,7 @@ public class TaskbarButtonsTests
         Assert.All(_taskbar.Shown, b => Assert.True(b.Enabled));
         Assert.Equal(new TaskbarButton(TaskbarButtons.PlayPause, Icons.Pause, "Pause", true), _taskbar.Shown[1]);
         _player.SetPaused(true);
-        _player.Handle(new EngineEvent.Pause(true));
+        _player.Handle(new EngineEvent.Paused(true));
         Assert.Equal(new TaskbarButton(TaskbarButtons.PlayPause, Icons.Play, "Play", true), _taskbar.Shown[1]);
         // Added once, then only changed.
         Assert.Equal("add", _taskbar.Calls[0]);
@@ -80,7 +79,7 @@ public class TaskbarButtonsTests
         PlayTwo();
         _buttons.Created();
         _player.Next();
-        _player.Handle(new EngineEvent.TimePos(5));
+        _player.Handle(new EngineEvent.Position(5));
         Assert.Equal(["add"], _taskbar.Calls);
     }
 
@@ -105,8 +104,8 @@ public class TaskbarButtonsTests
         Assert.Equal("B", _player.Current?.Track.Title);
         _buttons.Clicked(TaskbarButtons.Previous);
         Assert.Equal("A", _player.Current?.Track.Title);
-        _player.Handle(new EngineEvent.FileLoaded());
-        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(_engine.Loaded);
+        _player.Handle(new EngineEvent.Paused(false));
         _engine.Calls.Clear();
         _buttons.Clicked(TaskbarButtons.PlayPause);
         Assert.Equal(["pause"], _engine.Calls);

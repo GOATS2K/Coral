@@ -17,7 +17,7 @@ public class StartupTests
         {
             var engine = App.CreateEngine(() => throw new DllNotFoundException("libmpv wasn’t found."));
             Assert.Equal(AudioEngineProblem.NotFound, Assert.IsType<NoAudioEngine>(engine).Failure?.Kind);
-            engine.Replace(new Uri("https://example.invalid/a.flac")); // plays nothing, throws nothing
+            engine.Play(new AudioEntry(new Uri("https://example.invalid/a.flac"))); // plays nothing, throws nothing
             engine.Dispose();
             Assert.Contains("audio engine unavailable", err.ToString());
             Assert.Contains("libmpv wasn’t found.", err.ToString());

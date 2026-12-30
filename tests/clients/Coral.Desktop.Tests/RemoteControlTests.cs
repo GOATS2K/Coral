@@ -525,7 +525,7 @@ public class RemoteControlTests
             Assert.Equal(s.Items.Select(i => i.Track.Id), s.Hub.Commands[1].TrackIds);
             Assert.Equal(1, s.Hub.Commands[1].StartIndex);
             Assert.InRange(s.Hub.Commands[2].PositionMs!.Value, 30_000, 40_000);
-            Assert.DoesNotContain(s.Engine!.Calls, c => c.StartsWith("replace")); // nothing started here
+            Assert.DoesNotContain(s.Engine!.Calls, c => c.StartsWith("load")); // nothing started here
         }
         finally
         {
@@ -859,7 +859,8 @@ public class RemoteControlTests
     [AvaloniaFact]
     public void ReportsPlayingOnlyOnceAudioFlows()
     {
-        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var engine = new FakeEngine();
+        var player = new Player(engine, Make.Api) { Autoplay = false };
         var remote = new RemoteControl(player);
         var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
         Run(remote.Connect(hub, Me));
@@ -868,8 +869,8 @@ public class RemoteControlTests
         while (hub.States.Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
         Assert.False(hub.States[^1].IsPlaying);
 
-        player.Handle(new EngineEvent.FileLoaded());
-        player.Handle(new EngineEvent.TimePos(0.4));
+        player.Handle(engine.Loaded);
+        player.Handle(new EngineEvent.Position(0.4));
         var before = hub.States.Count;
         while (hub.States.Count == before && clock.Elapsed < TimeSpan.FromSeconds(5)) Dispatcher.UIThread.RunJobs();
         Assert.True(hub.States[^1].IsPlaying);
@@ -880,18 +881,18 @@ public class RemoteControlTests
     [AvaloniaFact]
     public void AnIdlePlayerReportsNothingPlayingAndPlayStartsIt()
     {
-        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var engine = new FakeEngine();
+        var player = new Player(engine, Make.Api) { Autoplay = false };
         var remote = new RemoteControl(player);
         var hub = new FakeHub { Snapshot = Snapshot(Devices(), null) };
         Run(remote.Connect(hub, Me));
-        player.Handle(new EngineEvent.Idle(true));
-        player.Handle(new EngineEvent.Pause(false));
+        player.Handle(new EngineEvent.Paused(false));
         Dispatcher.UIThread.RunJobs();
         Assert.True(player.Paused);
         Assert.False(player.Playing);
         Assert.DoesNotContain(hub.States, st => st.IsPlaying);
 
-        PlayFromHere(player, hub);
+        PlayFromHere(player, engine, hub);
         Run(remote.Disconnect());
     }
 
@@ -906,9 +907,8 @@ public class RemoteControlTests
         var remote = new RemoteControl(player);
         var items = new[] { "One", "Two" }.Select(t => new QueueItem(Make.Track(t), null)).ToList();
         var hub = new FakeHub { Snapshot = Snapshot(Devices(Phone), State(5, Phone, items[1].Id, playing: true, positionMs: 30_000), Queue(items)) };
-        // mpv starts before the hub connects: idle, then pause=no.
-        player.Handle(new EngineEvent.Idle(true));
-        player.Handle(new EngineEvent.Pause(false));
+        // mpv starts before the hub connects: pause=no.
+        player.Handle(new EngineEvent.Paused(false));
         Run(remote.Connect(hub, Me));
         Dispatcher.UIThread.RunJobs();
         Assert.DoesNotContain(hub.States, st => st.IsPlaying);
@@ -923,7 +923,8 @@ public class RemoteControlTests
     [AvaloniaFact]
     public void APhantomPlayingStateFromTheLastRunIsCorrectedAndPlayStartsIt()
     {
-        var player = new Player(new FakeEngine(), Make.Api) { Autoplay = false };
+        var engine = new FakeEngine();
+        var player = new Player(engine, Make.Api) { Autoplay = false };
         var remote = new RemoteControl(player);
         var hub = new FakeHub { Snapshot = Snapshot(Devices(Me), State(7, Me, null, playing: true, positionMs: 10_000)) };
         Run(remote.Connect(hub, Me));
@@ -934,7 +935,7 @@ public class RemoteControlTests
         Assert.True(player.Paused);
         Assert.False(remote.IsElsewhere);
 
-        PlayFromHere(player, hub);
+        PlayFromHere(player, engine, hub);
         Run(remote.Disconnect());
     }
 
@@ -961,17 +962,17 @@ public class RemoteControlTests
 
         player.Toggle();
         Assert.Equal(items[1].Id, player.Current!.Id);
-        Until(() => engine.Calls.Any(c => c.StartsWith("replace")));
-        player.Handle(new EngineEvent.FileLoaded());
-        Assert.Contains("seek 42", engine.Calls.Select(c => c.Split('.')[0]));
+        Until(() => engine.Calls.Any(c => c.StartsWith("load")));
+        player.Handle(engine.Loaded);
+        Assert.Contains(engine.Calls, c => c.Contains(" at 42"));
         Run(remote.Disconnect());
     }
 
-    private static void PlayFromHere(Player player, FakeHub hub)
+    private static void PlayFromHere(Player player, FakeEngine engine, FakeHub hub)
     {
         player.Play([new QueueItem(Make.Track("One"), null)]);
-        player.Handle(new EngineEvent.FileLoaded());
-        player.Handle(new EngineEvent.TimePos(0.4));
+        player.Handle(engine.Loaded);
+        player.Handle(new EngineEvent.Position(0.4));
         Assert.True(player.Playing);
         Until(() => hub.States.Count > 0 && hub.States[^1].IsPlaying && hub.States[^1].CurrentItemId == player.Current!.Id);
     }

@@ -108,15 +108,7 @@ struct DiscographyView: View {
 
     private func chip(_ title: String) -> some View {
         let on = filter == title
-        let light = scheme == .light
-        return Button { withAnimation(.easeOut(duration: 0.18)) { filter = title } } label: {
-            Text(title).font(.subheadline.weight(.semibold))
-                .foregroundStyle(on ? (light ? Color.white : Theme.onCoral) : Theme.fg)
-                .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 34)
-                .background(Capsule().fill(on ? AnyShapeStyle(accent.pageCoral) : AnyShapeStyle(PagePill.fill(light))))
-                .overlay(Capsule().strokeBorder(PagePill.sheen(light, hidden: on), lineWidth: 1))
-                .frame(minHeight: 44).contentShape(Rectangle())
-        }
+        return Button { withAnimation(.easeOut(duration: 0.18)) { filter = title } } label: { ChipLabel(title: title, on: on, fill: accent.pageCoral) }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }

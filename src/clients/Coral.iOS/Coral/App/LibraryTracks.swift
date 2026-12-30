@@ -16,6 +16,10 @@ final class LibraryTracks {
     /// The server didn't answer the last query.
     private(set) var tracksError: String?
     private(set) var loadingMore = false
+    /// The keys, the tempo and the track the list starts from. It stays while the user goes to other pages.
+    var filter = MixFilter()
+    /// The server can filter by key and BPM and start from a track. Older ones can't: the page shows none of it.
+    private(set) var canFilter = false
     @ObservationIgnored weak var app: AppModel?
     /// The query asked for last.
     @ObservationIgnored private var asked: TrackQuery?
@@ -29,6 +33,7 @@ final class LibraryTracks {
     @ObservationIgnored private var wantsMore = false
     #if DEBUG
     @ObservationIgnored private var designed: [Track]?
+    @ObservationIgnored private var designedTotal: Int?
     #endif
 
     /// Changes when a download lands or goes. Reading it in `body` follows the downloads.
@@ -41,6 +46,7 @@ final class LibraryTracks {
     /// Shows the list for `query`. The page's task calls it, so new text cancels the wait for the old.
     func show(_ query: TrackQuery) async {
         #if DEBUG
+        if let designed, canFilter { list = TrackList(query: query, page: designed, total: designedTotal ?? designed.count); return }
         if let designed { list = TrackList(downloaded: designed, query: query, places: app?.modifiedOrder.places ?? [:]); return }
         #endif
         guard let app else { return }
@@ -162,12 +168,21 @@ final class LibraryTracks {
     func reset() {
         number += 1
         list = nil; total = nil; tracksError = nil; loadingMore = false
+        filter = MixFilter(); canFilter = false
         asked = nil; whole = [:]; stale = false; wantsMore = false
     }
 
     #if DEBUG
     /// Previews and shot cases: a fixed track list, no server.
     func design(tracks: [Track]) { designed = tracks; total = tracks.count }
+
+    /// The same for the filters: the first of `total` matches, in the order they show in.
+    func design(tracks: [Track], total: Int, filter: MixFilter) {
+        design(tracks: tracks)
+        designedTotal = total
+        self.filter = filter
+        canFilter = true
+    }
     #endif
 }
 

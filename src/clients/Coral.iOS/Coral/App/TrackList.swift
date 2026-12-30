@@ -1,9 +1,13 @@
 import Foundation
 
-/// What the Tracks page asks for: its sort ("title", "artist" or `modified`) and the trimmed text in Find in tracks.
+/// What the Tracks page asks for: its sort ("title", "artist", `modified`, `bpm`, `key` or `alike`) and the trimmed text in Find in tracks.
 struct TrackQuery: Hashable, Sendable {
     /// Recently modified, as the Tracks page saves it.
     static let modified = "modified"
+    static let bpm = "bpm"
+    static let key = "key"
+    /// Most alike: only while the list starts from a track.
+    static let alike = "alike"
 
     let sort: String
     let find: String
@@ -12,6 +16,9 @@ struct TrackQuery: Hashable, Sendable {
         self.sort = sort
         self.find = find.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// Title and Artist have letter headers.
+    var hasLetters: Bool { ![Self.modified, Self.bpm, Self.key, Self.alike].contains(sort) }
 
     /// The server's name for the sort.
     var serverSort: Components.Schemas.TrackSort {
@@ -24,7 +31,7 @@ struct TrackQuery: Hashable, Sendable {
 }
 
 /// A run of tracks under one letter on the Tracks page: `range` indexes `TrackList.tracks`. "#" can come twice:
-/// numbers and symbols first, names in other scripts last. No letter: Recently modified, one run with no heading.
+/// numbers and symbols first, names in other scripts last. No letter: a sort that isn’t by name, one run with no heading.
 struct TrackGroup: Equatable, Sendable, Identifiable {
     let letter: String?
     let range: Range<Int>
@@ -83,7 +90,7 @@ struct TrackList: Sendable {
         // An empty page ends the list, whatever the total says.
         self.total = page.isEmpty ? min(total, fetched) : total
         for t in page where ids.insert(t.id).inserted {
-            let letter = query.sort == TrackQuery.modified ? nil : Self.letter(query.sort == "artist" ? t.artistLine : t.title)
+            let letter = !query.hasLetters ? nil : Self.letter(query.sort == "artist" ? t.artistLine : t.title)
             if let last = groups.last, last.letter == letter {
                 groups[groups.count - 1] = TrackGroup(letter: letter, range: last.range.lowerBound..<(tracks.count + 1))
             } else {

@@ -2,6 +2,7 @@ using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
+using Coral.Services.Tagging;
 using Coral.TestProviders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -98,6 +99,49 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
 
         Assert.Equal(["a", "b", "c"], byArtist.Tracks.Select(t => t.Title));
         Assert.Equal(["c", "a", "b"], byAlbum.Tracks.Select(t => t.Title));
+    }
+
+    [Fact]
+    public async Task RecentlyModified_NewestFirst_TiesByTitle_WithFind_AndTheSameWhileAFileWaitsForAScan()
+    {
+        await OnlyTheseTracks();
+        var day = new DateTime(2024, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+        Track Modified(string title, string album, int days)
+        {
+            var track = Add(title, album);
+            track.AudioFile.UpdatedAt = day.AddDays(days);
+            return track;
+        }
+        var old = Modified("Old", "", 0);
+        Modified("Track 11", "Latest", 2);
+        Modified("Track 10", "Later", 2);
+        Modified("track 2", "Middle", 1);
+        var newest = Modified("Newest", "Old and new", 3);
+        old.Album = newest.Album;
+        await Save();
+        async Task AssertOrder()
+        {
+            var all = await Library().GetTrackPage(TrackSort.Modified, null, 0, 200);
+            Assert.Equal(["Newest", "Track 10", "Track 11", "track 2", "Old"], all.Tracks.Select(t => t.Title));
+            var found = await Library().GetTrackPage(TrackSort.Modified, "track", 0, 200);
+            Assert.Equal(["Track 10", "Track 11", "track 2"], found.Tracks.Select(t => t.Title));
+            // An album goes by its newest file
+            var albums = await Library().GetAlbums().Where(a => a.ModifiedAt != null).ToListAsync();
+            Assert.Equal(["Old and new", "Middle"], new[] { albums.MaxBy(a => a.ModifiedAt)!.Name, albums.MinBy(a => a.ModifiedAt)!.Name });
+            // Home's row has the same dates: the web puts its albums in the Albums list during a scan
+            var added = await Library().GetRecentlyAddedAlbums();
+            Assert.All(albums, a => Assert.Equal(a.ModifiedAt, added.Single(x => x.Id == a.Id).ModifiedAt));
+        }
+        await AssertOrder();
+
+        // A tag change has the file read again
+        var refresh = new LibraryRefresh(TestDatabase.Context, new ScanChannel(), Substitute.For<ILogger<LibraryRefresh>>());
+        await refresh.Refresh([newest.Id], CancellationToken.None, wait: false);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var stored = await TestDatabase.Context.AudioFiles.Where(f => f.Id == newest.AudioFileId).Select(f => f.UpdatedAt).SingleAsync();
+        Assert.NotEqual(day.AddDays(3), stored);   // so the scan reads it
+        await AssertOrder();
     }
 
     [Fact]

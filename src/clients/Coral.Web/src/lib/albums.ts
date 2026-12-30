@@ -12,12 +12,15 @@ export async function loadAlbums() {
   return all
 }
 
-/** Adds albums we've seen elsewhere (search, pages) so their covers are known. */
+/**
+ * Adds albums we've seen elsewhere (search, pages) so their covers are known. Most of those answers leave out
+ * modifiedAt, so a known album keeps its own: Recently modified sorts by it.
+ */
 export function rememberAlbums(albums: SimpleAlbum[]) {
   const map = store.get(albumsAtom)
   if (albums.every((a) => map.has(a.id))) return
   const next = new Map(map)
-  for (const a of albums) next.set(a.id, a)
+  for (const a of albums) next.set(a.id, { ...a, modifiedAt: a.modifiedAt ?? map.get(a.id)?.modifiedAt })
   store.set(albumsAtom, next)
 }
 

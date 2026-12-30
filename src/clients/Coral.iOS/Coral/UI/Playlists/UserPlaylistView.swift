@@ -88,8 +88,9 @@ struct UserPlaylistView: View {
     @ViewBuilder private func bar(_ p: Playlist?, overArt: Bool) -> some View {
         if editing {
             Button { finishEditing() } label: {
-                Text("Done").font(.headline).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
-                    .padding(.horizontal, 18).padding(.vertical, 4).frame(minHeight: 36).background(Capsule().fill(accent.coral))
+                Text("Done").font(.headline).foregroundStyle(overArt ? Theme.onArt : Theme.fg)
+                    .padding(.horizontal, overArt ? 16 : 8).frame(minHeight: 44).contentShape(Rectangle())
+                    .background { if overArt { Capsule().overArtFill() } }
             }
             .buttonStyle(PressStyle())
         } else {

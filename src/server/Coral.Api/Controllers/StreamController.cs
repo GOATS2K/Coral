@@ -1,5 +1,4 @@
 using Coral.Encoders;
-using Coral.Configuration;
 using Coral.Database.Models;
 using Coral.Dto;
 using Coral.Dto.Models;
@@ -20,9 +19,6 @@ public class StreamController : ControllerBase
     private readonly ITranscoderService _transcoderService;
     private readonly ISignedUrlService _signedUrlService;
     private readonly ILogger<StreamController> _logger;
-
-    private const int MaxRetries = 10;
-    private const int RetryDelayMs = 50;
 
     private string GetRequestScheme()
     {
@@ -212,71 +208,17 @@ public class StreamController : ControllerBase
         new($"{GetRequestScheme()}://{HttpContext.Request.Host}",
             (trackId, url) => _signedUrlService.GenerateSignedUrl(trackId, url));
 
-    private static readonly HashSet<string> AllowedHlsExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".m3u8",
-        ".m4s",
-        ".mp4",
-        ".ts"
-    };
-
     /// <summary>
     /// Serves HLS files (manifests and segments) with retry logic for files being written.
     /// </summary>
     [HttpGet]
     [Route("hls/{jobId}/{fileName}")]
     [AllowAnonymous]
-    public async Task<ActionResult> ServeHlsFile(Guid jobId, string fileName)
+    public Task<ActionResult> ServeHlsFile(Guid jobId, string fileName)
     {
-        var extension = Path.GetExtension(fileName);
-        if (!AllowedHlsExtensions.Contains(extension))
-        {
-            return BadRequest(new ApiError("Not an HLS file."));
-        }
-
-        var fullPath = Path.Combine(ApplicationConfiguration.HLSDirectory, jobId.ToString(), fileName);
         // keeps the encode alive: abandoned streams are stopped
         _transcoderService.MarkAccessed(jobId);
-
-        var contentType = extension.ToLowerInvariant() switch
-        {
-            ".m3u8" => "application/vnd.apple.mpegurl",
-            ".m4s" or ".mp4" => "audio/mp4",
-            ".ts" => "video/mp2t",
-            _ => "application/octet-stream"
-        };
-
-        var attempt = 0;
-        while (true)
-        {
-            try
-            {
-                var stream = new FileStream(
-                    fullPath,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.ReadWrite);
-
-                Response.Headers.Append("Cache-Control", "no-cache, no-store");
-                return File(stream, contentType, enableRangeProcessing: true);
-            }
-            catch (FileNotFoundException)
-            {
-                return NotFound(new ApiError("HLS file not found."));
-            }
-            catch (IOException ex) when (attempt < MaxRetries)
-            {
-                attempt++;
-                _logger.LogDebug(
-                    "IOException reading HLS file {FilePath}, attempt {Attempt}/{MaxRetries}: {Message}",
-                    fullPath,
-                    attempt,
-                    MaxRetries,
-                    ex.Message);
-
-                await Task.Delay(RetryDelayMs);
-            }
-        }
+        return HlsFiles.Open(jobId, fileName, Response, _logger);
     }
 
     /// <summary>HEAD for HLS files. Left out of the OpenAPI document so GET keeps the only operation id.</summary>

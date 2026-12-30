@@ -344,6 +344,14 @@ public sealed record ChangePasswordRequest
     public required string NewPassword { get; init; }
 }
 
+public sealed record ChangeSharedLinkRequest
+{
+    [JsonPropertyName("downloads")]
+    public required bool Downloads { get; init; }
+    [JsonPropertyName("days")]
+    public int? Days { get; init; }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ConvertFormat>))]
 public enum ConvertFormat
 {
@@ -397,6 +405,16 @@ public sealed record CreatePlaylistRequest
     public string? Description { get; init; }
     [JsonPropertyName("trackIds")]
     public IReadOnlyList<Guid>? TrackIds { get; init; }
+}
+
+public sealed record CreateSharedLinkRequest
+{
+    [JsonPropertyName("albumId")]
+    public required Guid AlbumId { get; init; }
+    [JsonPropertyName("downloads")]
+    public required bool Downloads { get; init; }
+    [JsonPropertyName("days")]
+    public int? Days { get; init; }
 }
 
 public sealed record CreateUserRequest
@@ -1516,6 +1534,70 @@ public sealed record SetUserRoleRequest
 {
     [JsonPropertyName("role")]
     public required UserRole Role { get; init; }
+}
+
+public sealed record SharedAlbumDto
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("artists")]
+    public required IReadOnlyList<string> Artists { get; init; }
+    [JsonPropertyName("type")]
+    public AlbumType? Type { get; init; }
+    [JsonPropertyName("releaseYear")]
+    public required int ReleaseYear { get; init; }
+    [JsonPropertyName("releaseDate")]
+    public string? ReleaseDate { get; init; }
+    [JsonPropertyName("artworks")]
+    public ArtworkDto? Artworks { get; init; }
+    [JsonPropertyName("downloads")]
+    public required bool Downloads { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SharedTrackDto> Tracks { get; init; }
+}
+
+public sealed record SharedArtistDto
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("role")]
+    public required ArtistRole Role { get; init; }
+}
+
+public sealed record SharedLinkDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("token")]
+    public required string Token { get; init; }
+    [JsonPropertyName("album")]
+    public required SimpleAlbumDto Album { get; init; }
+    [JsonPropertyName("downloads")]
+    public required bool Downloads { get; init; }
+    [JsonPropertyName("days")]
+    public int? Days { get; init; }
+    [JsonPropertyName("endsAt")]
+    public DateTimeOffset? EndsAt { get; init; }
+}
+
+public sealed record SharedTrackDto
+{
+    [JsonPropertyName("key")]
+    public required Guid Key { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("durationInSeconds")]
+    public required int DurationInSeconds { get; init; }
+    [JsonPropertyName("trackNumber")]
+    public required int TrackNumber { get; init; }
+    [JsonPropertyName("discNumber")]
+    public required int DiscNumber { get; init; }
+    [JsonPropertyName("artists")]
+    public required IReadOnlyList<SharedArtistDto> Artists { get; init; }
+    [JsonPropertyName("genre")]
+    public string? Genre { get; init; }
+    [JsonPropertyName("format")]
+    public required AudioFormatDto Format { get; init; }
 }
 
 public sealed record SimpleAlbumDto

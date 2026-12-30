@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Coral.BulkExtensions;
 using Coral.Database.Models;
 using Coral.Services.Helpers;
+using Coral.Services.Sharing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -383,6 +384,7 @@ public partial class IndexerService
             // the new one credits them, and would be made again with a new id, without its favourites
             await RefreshAlbums(changed, CancellationToken.None);
             await DeleteEmptyArtistsAndAlbums();
+            await SharedLinkAlbums.Follow(_context);
         }
         // With other artist name rules by now, these files are grouped again (ArtistNamesService)
         if (rules.SameAs(await ArtistNameRules.Load(_context)))

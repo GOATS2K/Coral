@@ -1,0 +1,107 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using Coral.Database;
+using Coral.Database.Models;
+using Coral.Dto.Mapping;
+using Coral.Dto.Models;
+using Coral.Services.Helpers;
+using Coral.Services.Indexer;
+using Microsoft.EntityFrameworkCore;
+
+namespace Coral.Services.Sharing;
+
+/// <summary>The links admins make to albums.</summary>
+public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper albumMapping, SharedLinkCutoff cutoff, TimeProvider time)
+{
+    private const int TokenBytes = 16;
+
+    private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>The links that work now.</summary>
+    private IQueryable<SharedLink> Working()
+    {
+        var now = Now;
+        return context.SharedLinks.Where(l => l.DisabledAt == null && (l.EndsAt == null || l.EndsAt > now));
+    }
+
+    /// <summary>For a visitor: the link with this token, when it works.</summary>
+    public Task<SharedLink?> Find(string token) => Working().AsNoTracking().SingleOrDefaultAsync(l => l.Token == token);
+
+    /// <summary>The links that work now and whose album is in the library, the newest first.</summary>
+    public async Task<List<SharedLinkDto>> List() =>
+        await ToDtos(await Working().AsNoTracking().OrderByDescending(l => l.CreatedAt).ToListAsync());
+
+    /// <summary>The album's link: the one it has with these settings, or a new one. Null: no such album.</summary>
+    public async Task<SharedLinkDto?> Create(CreateSharedLinkRequest request)
+    {
+        // A page opened before a scan can have the album's old id
+        if (await AlbumRedirects.Resolve(context, request.AlbumId) is not { } albumId)
+            return null;
+        if (await Working().Where(l => l.AlbumId == albumId).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync() is { } old)
+            return await Change(old.Id, new ChangeSharedLinkRequest(request.Downloads, request.Days));
+
+        // The ones that ended or were disabled: their Undo is over
+        await context.SharedLinks.Where(l => l.AlbumId == albumId).ExecuteDeleteAsync();
+        var link = new SharedLink
+        {
+            Id = Guid.NewGuid(),
+            Token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TokenBytes)),
+            AlbumId = albumId,
+            Downloads = request.Downloads,
+            Days = request.Days,
+            EndsAt = EndOf(request.Days),
+            CreatedAt = Now,
+            UpdatedAt = Now,
+            TrackIds = await context.Tracks.Where(t => t.AlbumId == albumId).Select(t => t.Id).ToListAsync(),
+        };
+        context.SharedLinks.Add(link);
+        await context.SaveChangesAsync();
+        return (await ToDtos([link])).SingleOrDefault();
+    }
+
+    /// <summary>Null: no such link works.</summary>
+    public async Task<SharedLinkDto?> Change(Guid id, ChangeSharedLinkRequest request)
+    {
+        if (await Working().SingleOrDefaultAsync(l => l.Id == id) is not { } link)
+            return null;
+        if (link.Days != request.Days)
+        {
+            link.Days = request.Days;
+            link.EndsAt = EndOf(request.Days);
+        }
+        link.Downloads = request.Downloads;
+        link.UpdatedAt = Now;
+        await context.SaveChangesAsync();
+        if (!link.Downloads)
+            cutoff.StopDownloads(link.Token);
+        return (await ToDtos([link])).SingleOrDefault();
+    }
+
+    /// <summary>The link stops at once, also requests that are running. False: no such link works.</summary>
+    public async Task<bool> Disable(Guid id)
+    {
+        if (await Working().SingleOrDefaultAsync(l => l.Id == id) is not { } link)
+            return false;
+        link.DisabledAt = Now;
+        await context.SaveChangesAsync();
+        cutoff.StopAll(link.Token);
+        return true;
+    }
+
+    /// <summary>Undo of <see cref="Disable"/>: the same link works again. False: a new link took its place.</summary>
+    public async Task<bool> Restore(Guid id) =>
+        await context.SharedLinks.Where(l => l.Id == id).ExecuteUpdateAsync(set => set.SetProperty(l => l.DisabledAt, (DateTime?)null)) > 0;
+
+    private DateTime? EndOf(int? days) => days is { } n ? Now.AddDays(n) : null;
+
+    private async Task<List<SharedLinkDto>> ToDtos(List<SharedLink> links)
+    {
+        var ids = links.Select(l => l.AlbumId).ToList();
+        var albums = await context.Albums.Where(a => ids.Contains(a.Id) && a.Tracks.Any()).ProjectToSimpleAlbumDto().ToDictionaryAsync(a => a.Id);
+        await albumMapping.MapAlbums(albums.Values);
+        return links.Where(l => albums.ContainsKey(l.AlbumId)).Select(l => new SharedLinkDto
+        {
+            Id = l.Id, Token = l.Token, Album = albums[l.AlbumId], Downloads = l.Downloads, Days = l.Days, EndsAt = l.EndsAt,
+        }).ToList();
+    }
+}

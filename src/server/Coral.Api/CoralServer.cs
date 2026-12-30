@@ -365,6 +365,15 @@ public static class CoralServer
             app.UseHttpsRedirection();
         }
 
+        // A shared album's page and API: no search engine lists them, and the address (its link) goes to no other site
+        app.UseWhen(http => http.Request.Path.StartsWithSegments("/share") || http.Request.Path.StartsWithSegments("/api/shared"),
+            branch => branch.Use((http, next) =>
+            {
+                http.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+                http.Response.Headers["Referrer-Policy"] = "no-referrer";
+                return next(http);
+            }));
+
         // serve SPA route
         app.UseStaticFiles();
 

@@ -453,9 +453,10 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 ### Sort menus
 
 The menu look, with a checkmark column. The check column is 18 wide and stays empty on unchecked rows. The menu's right edge lines up with the button's. No option without data behind it.
-- Albums: Recently added / Title / Artist / Year.
+- Albums: Recently added / Recently modified / Title / Artist / Year.
 - Artists: Name / Most releases (`releaseCount`, highest first, ties by name. The server sorts, so it holds across pages).
-- Tracks: Title / Artist / Album.
+- Tracks: Title / Artist / Album / Recently modified.
+- Recently modified goes by the music file's own date, newest first, ties by title. An album has the date of its most recently modified track.
 - Artist page discography: Newest / Oldest / Title.
 - Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 54 from the window top (4 under the button, as for every menu opened from a button).
 

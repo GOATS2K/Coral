@@ -180,7 +180,9 @@ public sealed unsafe class MpvEngine : IAudioEngine
                     EngineEvent? e = ev->ReplyUserdata switch
                     {
                         1 when has => new EngineEvent.Pause(*(int*)p->Data != 0),
-                        2 => new EngineEvent.TimePos(has ? *(double*)p->Data : 0),
+                        // At the end of a track mpv may have no position before it says that the track ended. As 0 it
+                        // looked like a track cut off at its start, and the player loaded it again.
+                        2 when has => new EngineEvent.TimePos(*(double*)p->Data),
                         3 => new EngineEvent.Duration(has ? *(double*)p->Data : 0),
                         4 => new EngineEvent.PlaylistPos(has ? (int)*(long*)p->Data : -1),
                         5 when has => new EngineEvent.Idle(*(int*)p->Data != 0),

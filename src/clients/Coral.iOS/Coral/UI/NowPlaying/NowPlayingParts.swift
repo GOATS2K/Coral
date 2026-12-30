@@ -9,7 +9,14 @@ struct OverArtIcon: View {
         Image(systemName: symbol).font(.system(size: 19, weight: .medium))
             .foregroundStyle(Theme.onArt)
             .frame(width: 44, height: 44)
-            .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55))))
+            .background { Circle().overArtFill() }
+    }
+}
+
+extension Shape {
+    /// The dark see-through backing of a control over cover art.
+    func overArtFill() -> some View {
+        fill(.ultraThinMaterial).overlay(fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55)))
             .environment(\.colorScheme, .dark)
     }
 }

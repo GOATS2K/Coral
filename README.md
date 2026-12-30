@@ -72,6 +72,16 @@ your phone as the remote.
 The desktop and iOS apps are native and powered by [mpv](https://mpv.io/). They support the vast majority of audio codecs
 and gapless playback of lossless albums.
 
+### Know what's in your mixes
+
+Got long DJ mixes in your library? Coral listens to them and finds the tunes you own. You get a tracklist with start
+times, so you can skip from tune to tune. If Coral gets one wrong or misses one, you can fix it yourself. If you don't
+have a tune, type in its name and it's still in the list.
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/30792f8c-a2b1-4a5e-b6c7-45dd256a03fd" alt="A DJ mix playing in Coral, with the start time, cover and artist of each tune in it" width="900">
+</p>
+
 ### Plan your next set
 
 Coral works out the key, BPM and mood of your music. Use them to plan a DJ set or to build a playlist that flows.
@@ -100,7 +110,7 @@ docker run -d --name coral \
   -v coral-data:/data \
   -v /path/to/your/music:/music:ro \
   --restart unless-stopped \
-  ghcr.io/goats2k/coral:latest
+  ghcr.io/goats2k/coral:release
 ```
 
 Open `http://localhost:5000`, create your account and add `/music` as your music folder. The

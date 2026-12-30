@@ -13,8 +13,10 @@ coral service. Streaming quality was 192 kbps and the track a 56 minute FLAC (li
 
 What I measured for the fix:
 
-- This server converts about 18 s of music per second, so the 56 minutes take 3 minutes. A copied track (a 7 minute MP3) was
-  complete at the first look.
+- This server converts about 18 s of music per second, so the 56 minutes take 3 minutes.
+- Lossy tracks (MP3, AAC) are copied, always from 0: `CreateStream` ignores `start` for them. The server answers as soon as the
+  playlist exists, so the copy can still be running. A 7 minute MP3 was complete at the first look. With the same ffmpeg
+  arguments in this box, a 2 hour MP3 had 9 minutes listed after 0.2 s and was not complete after 2.6 s.
 - With `start=3000` the answer said `start: 3000`. mpv opened it 10 ms after the link came, and its time starts at 0 there.
 - mpv's own repeat (`loop-file`) goes back to the start of the **stream**. For a stream from 3370 s that is 3370, so repeat one
   needs care.
@@ -32,7 +34,8 @@ What I measured for the fix:
 
 ## What changes
 
-**`Api/CoralApi.cs`**: `Stream` gets `int start = 0`. The address has `start` only when it is over 0.
+**`Api/CoralApi.cs`**: `Stream` gets `int start = 0`. The address has `start` only when it is over 0. A new `StreamPlaylist` reads a
+stream's playlist as text (`api/stream` answers are never cached).
 
 **`Playback/Player.cs`**
 
@@ -47,11 +50,22 @@ What I measured for the fix:
 - **Loading again** uses `Load` with a "same play" flag. It then skips the end and start of the play in `PlayReporter`. The old
   sound stops at once.
   - It asks with `start` in whole seconds. A stream that starts there needs no seek, so it plays up to 1 s before the chosen
-    time. If the server has the whole track, the answer's `start` is 0 and the player seeks, as it does for a takeover today.
+    time.
+  - An answer with `start` 0 means that the stream begins at 0. It may still be growing (a copied track). See the next point.
   - A further drag while the link is on its way moves the target. When the link comes for another second, it asks once more. So
     turning the wheel over the bar does not start one conversion per step.
   - Pause and Play during this load change what happens when it is ready. Today a pause there is lost, because the load
     unpauses mpv at the end. This applies only to loading the same play again.
+- **Waiting for a copied track.** With `Parts`, `Start` 0 and a chosen time over 0, the player reads the playlist before it gives
+  the link to mpv, as `untilMade` does in Coral.Web. It goes on when the listed parts reach past the chosen time, or when the
+  playlist has its end mark (`#EXT-X-ENDLIST`). Else it looks again after 0.5 s, on the player's clock. mpv then opens a playlist
+  that has the chosen time, and the seek at "file loaded" can't end the track early.
+  - The end mark also stops the wait for a time past the last part. The seek then ends the track, as today.
+  - Each look uses the newest target, so a further drag during the wait counts. Another track or load ends the wait.
+  - A playlist that can't be read goes the same way as a link that can't be had: the error shows, and it tries again when the
+    server is away.
+  - This covers a drag, a tune's start, a takeover and a resume, as all of them go through `Load`. The track stays silent and
+    the bar rests at the chosen time.
 - **Starting far in** (takeover, resume, a tune of a mix) already goes through `Load`. It now asks with that `start`.
 - **Repeat one.** While the stream has a `Start` over 0, mpv's own repeat is off. At the end the player loads the track from 0,
   which is a new play as today.
@@ -73,9 +87,11 @@ No new locks: all of this runs on the UI thread, as today. No new UI and no copy
 Two tests in `PlayerTests`, with the fake engine: no waits and no sound.
 
 1. **A converted track keeps its length, and a drag ahead plays there.** mpv reports 5 s and the length stays the library's. A
-   drag to 150 s asks with `start` 150, and mpv's 1 s shows as 151. The play is logged once. The next track starts at 0.
-2. **A pause during that load holds, and a drag back works.** Drag, pause, the file loads: still paused. Then a drag to before the
-   stream's start asks for a new link there.
+   drag to 150 s asks with `start` 150, and mpv's 1 s shows as 151. A drag back to 20 s asks with `start` 20. The play is logged
+   once. The next track starts at 0.
+2. **A drag ahead in a copied track waits for its part, and a pause holds.** The answer has `start` 0 and the playlist lists 10 s.
+   A drag to 150 s gives mpv nothing yet. Pause. The playlist grows past 150 s and the fake clock moves on: mpv gets the link,
+   seeks to 150 when the file has loaded, and stays paused.
 
 Then I run `PlayerTests`, `PlayReportTests`, `RemoteControlTests`, `MediaSessionTests`, `MixTests`, `SeekBarTimeTests` and
 `GuardSourceTests`. CI runs the whole suite.
@@ -84,6 +100,7 @@ By hand, with the released libmpv and no sound device, against the coral service
 
 - the table above again
 - a drag when the server has the whole track
+- a drag and a takeover far into a long MP3 while the server copies it (a scratch server with a 3 hour MP3 made by ffmpeg)
 - a drag back, repeat one after a drag, and the change to the next track
 - a takeover at 50 minutes
 - original quality before and after, with the calls to mpv compared
@@ -99,4 +116,4 @@ None that stop the work. Two things I assumed:
 
 ## Size
 
-About 90 lines of app code, nearly all in `Player.cs`.
+About 120 lines of app code, nearly all in `Player.cs`.

@@ -820,7 +820,7 @@ The Discography page is gone: its old address opens the artist page.
 ### Tracks
 
 - The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. There's no letter index.
-- **Filters:** 32px chips with ⌄ after Find, 8 apart, then the sort chip: "Start from a track", "Key", "BPM". A chip with a choice has the On fill and says it: "8A", "8A and keys that mix", "172 to 176 BPM". Each opens a panel 8 below (menu look, r12), at the row's left edge below 768. A click outside or Escape closes it. The count line counts the matches. Nothing left: "No tracks match."
+- **Filters:** 32px chips with ⌄ after Find (on their own line when Find, the chips, Play and Shuffle don’t fit on one), 8 apart, then the sort chip: "Start from a track", "Key", "BPM". A chip with a choice has the On fill and says it: "8A", "8A and keys that mix", "172 to 176 BPM". Each opens a panel 8 below (menu look, r12), at the row's left edge below 768. A click outside or Escape closes it. The count line counts the matches. Nothing left: "No tracks match."
   - **Key** (260 wide): the segmented Minor / Major, "Any key", the twelve keys with both names (the chosen notation first, the other secondary at the right), then the switch "Include keys that mix". Camelot goes from 1 to 12, Traditional by note from A. A choice closes it.
   - **BPM:** the fields From and To, and "Any BPM". Half and double the tempo count too: 87 is in 172 to 176.
 - **Start from a track** (440 wide): a "Find a track" field, below it "Playing now" with the playing track, or up to 30 matches: 52px rows with a 40px cover, title, artist, and key and BPM at the right.

@@ -372,17 +372,19 @@ export function Tracks() {
       <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>
       {(filtered ? pages.data : libraryTotal !== null) && <p className="count num">{plural(filtered ? total : libraryTotal!, 'track')}</p>}
       <MixSeed />
-      <div className="tab-row">
-        <label className="search-field find">
-          <I.Search />
-          <input type="search" placeholder="Find in tracks" aria-label="Find in tracks" value={find} onChange={(e) => setFind(e.target.value)} />
-        </label>
-        <div className="mix-tools">
-          <MixPills />
-          <SortMenu options={seed ? [{ value: 'alike', label: 'Most alike' }, ...trackSorts] : trackSorts} value={sort} onChange={setSort} named />
+      <div className="tracks-bar">
+        <div className="tab-row">
+          <label className="search-field find">
+            <I.Search />
+            <input type="search" placeholder="Find in tracks" aria-label="Find in tracks" value={find} onChange={(e) => setFind(e.target.value)} />
+          </label>
+          <div className="mix-tools">
+            <MixPills />
+            <SortMenu options={seed ? [{ value: 'alike', label: 'Most alike' }, ...trackSorts] : trackSorts} value={sort} onChange={setSort} named />
+          </div>
+          <PlayShuffle tracks={tracks} context={tracksContext} onPlay={() => play(0, false)}
+            onShuffle={shuffle} />
         </div>
-        <PlayShuffle tracks={tracks} context={tracksContext} onPlay={() => play(0, false)}
-          onShuffle={shuffle} />
       </div>
       {error && !pages.data && <LoadError message={error} retrying={pages.isFetching} onRetry={() => void pages.refetch()} />}
       <RowsSkeleton active={!pages.data && !error} label="Loading tracks" />

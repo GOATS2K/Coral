@@ -14,14 +14,14 @@ docker run -d --name coral \
   -v coral-data:/data \
   -v /path/to/your/music:/music:ro \
   --restart unless-stopped \
-  ghcr.io/goats2k/coral:latest
+  ghcr.io/goats2k/coral:release
 ```
 
 Open `http://localhost:5000` on the same machine, create the admin account and add `/music` as your music folder.
 
 Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history.
 
-The `latest` image is built from the newest code on the `main` branch.
+The `release` image is the newest release, betas included. `latest` has the newest code on `main`, tested or not.
 
 ## With the server download
 

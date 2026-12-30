@@ -576,9 +576,9 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 
 // MARK: Tracks
 
-/// <summary>Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
 /// <summary>
-/// Tracks: the server sorts and finds, 200 rows at a time. The list has a row for every track from the start (so the
+/// Tracks: Find, the filters (Start from a track, Key, BPM), the sort chip, Play and Shuffle over the list. The server
+/// sorts, finds and filters, 200 rows at a time. The list has a row for every track from the start (so the
 /// scroll bar is the whole library's); a page loads when one of its rows is shown. Offline: the downloaded tracks.
 /// </summary>
 public sealed partial class TracksPageViewModel : PageViewModel
@@ -624,7 +624,8 @@ public sealed partial class TracksPageViewModel : PageViewModel
         _seed = Filter.Mix.Seed?.Id;
         ToolsChanged();
         // A page left behind loads again when it shows (Stale). Offline with no downloads, the list stays as it is.
-        if (Shell.CurrentPage == this && (!Shell.Offline || Shell.HasDownloads)) RequeryIfChanged().Forget();
+        // Signing out clears the filter too, and then there is no server to ask.
+        if (Shell.Api is not null && Shell.CurrentPage == this && (!Shell.Offline || Shell.HasDownloads)) RequeryIfChanged().Forget();
     }
 
     /// <summary>The chips, the card and the rows' columns show the filter and the sort as they are now.</summary>
@@ -685,7 +686,10 @@ public sealed partial class TracksPageViewModel : PageViewModel
     private TrackSort _sortAsked;
     private TrackMix? _mixAsked;
     private int? _libraryCount;
+    /// <summary>The shown list's Find text.</summary>
     private string _query = "";
+    /// <summary>The Find text for the next load.</summary>
+    private string _typed = "";
     /// <summary>Counts the loads: a page that comes back for an older sort, Find or filter is dropped.</summary>
     private int _generation;
     private int _findVersion;
@@ -713,7 +717,7 @@ public sealed partial class TracksPageViewModel : PageViewModel
         var version = ++_findVersion;
         if (_offline is null) await Task.Delay(250);
         if (version != _findVersion) return;
-        _query = value.Trim();
+        _typed = value.Trim();
         await Requery();
     }
 
@@ -760,7 +764,7 @@ public sealed partial class TracksPageViewModel : PageViewModel
             ShowOffline();
             return;
         }
-        var query = _query;
+        var query = _typed;
         // Another sort, Find or filter puts other tracks at the picked rows
         Shell.ClearPick();
         TrackPageDto first;
@@ -785,6 +789,7 @@ public sealed partial class TracksPageViewModel : PageViewModel
         _offline = null;
         _sort = sort;
         _mix = mix;
+        _query = query;
         _rows = new SimpleTrackDto?[first.Total];
         _asked.Clear();
         _asked.Add(0);
@@ -880,15 +885,17 @@ public sealed partial class TracksPageViewModel : PageViewModel
     {
         if (_offline is not null || index < 0 || index >= _rows.Length || _rows[index] is not null) return;
         var page = index / PageSize;
-        if (_asked.Add(page)) LoadPage(page, _generation).Forget();
+        if (_asked.Add(page)) LoadPage(page).Forget();
     }
 
-    private async Task LoadPage(int page, int gen)
+    private async Task LoadPage(int page)
     {
+        // Another list can come while this page loads: its rows are other tracks.
+        var rows = _rows;
         try
         {
             var r = await Api.TrackPage(_sort, _query, page * PageSize, PageSize, mix: _mix);
-            if (gen != _generation) return;
+            if (rows != _rows) return;
             var current = Shell.Player.Current?.Track.Id;
             for (var j = 0; j < r.Tracks.Count; j++)
             {
@@ -902,7 +909,7 @@ public sealed partial class TracksPageViewModel : PageViewModel
         catch (Exception e)
         {
             // Shown again, it asks again.
-            if (gen == _generation) _asked.Remove(page);
+            if (rows == _rows) _asked.Remove(page);
             Guard.Log($"Tracks page {page}", e);
         }
     }
@@ -913,7 +920,7 @@ public sealed partial class TracksPageViewModel : PageViewModel
     /// <summary>Offline: the downloaded tracks, found and sorted here (they are few).</summary>
     private void ShowOffline()
     {
-        var q = _query;
+        var q = _query = _typed;
         IEnumerable<SimpleTrackDto> list = Shell.Downloads.LocalTracks();
         if (q.Length > 0)
             list = list.Where(t => t.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)

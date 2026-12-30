@@ -49,6 +49,12 @@ public class EmbeddingWorker : BackgroundService
     private readonly IHostApplicationLifetime _lifetime;
     private readonly LibraryLearning _learning;
     private readonly ConcurrentDictionary<Guid, byte> _activeTrackIds = new();
+
+    /// <summary>
+    /// Tracks in <see cref="_queue"/>. Each hourly scan queues every track without an embedding again, so without this
+    /// the queue of a big library would grow by all of them every hour.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, byte> _waiting = new();
     private SemaphoreSlim _semaphore;
 
     public EmbeddingWorker(
@@ -188,6 +194,11 @@ public class EmbeddingWorker : BackgroundService
             {
                 if (job.Reanalyse)
                     _reanalysing.AddOrUpdate(job.Track.Id, 1, (_, open) => open + 1);
+                else if (!_waiting.TryAdd(job.Track.Id, 0))
+                {
+                    await ReportCompletedAsync(job.RequestId);
+                    continue;
+                }
                 _queue.Writer.TryWrite(job);
             }
         }
@@ -228,6 +239,7 @@ public class EmbeddingWorker : BackgroundService
 
             await foreach (var job in _queue.Reader.ReadAllAsync(stoppingToken))
             {
+                if (!job.Reanalyse) _waiting.TryRemove(job.Track.Id, out _);
                 // Its result couldn't be stored, so the analysis would only be repeated after a fix.
                 if (AnalysisProblem != null)
                 {

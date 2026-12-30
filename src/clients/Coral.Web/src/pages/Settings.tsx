@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
 import { signOut } from '../lib/signOut'
@@ -10,7 +10,8 @@ import { devicesChanged, keys, loadExcluded, queryClient } from '../api/queries'
 import { plural, totalLength } from '../lib/format'
 import { folderStatus, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
-import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
+import { useServerAbout } from '../lib/serverVersion'
+import { versionText, type BuildInfo } from '../lib/version'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
@@ -31,9 +32,9 @@ function Card({ children, className }: { children: ReactNode; className?: string
   return <div className={`set-card${className ? ` ${className}` : ''}`}>{children}</div>
 }
 
-function Group({ title, children, footer }: { title: string; children: ReactNode; footer?: string }) {
+function Group({ title, children, footer, id }: { title: string; children: ReactNode; footer?: string; id?: string }) {
   return (
-    <section className="set-group">
+    <section className="set-group" id={id}>
       <h2>{title}</h2>
       {children}
       {footer && <p className="set-footer">{footer}</p>}
@@ -85,8 +86,7 @@ const qualities: { value: StreamQuality; label: string }[] = [
 ]
 
 /**
- * About: the app's build (in dev, the dev server's git on every open: a checkout while it runs shows the new commit),
- * and the server's GET /api/Version with the newest release. Never fails: an error reads Offline, Older version or Unknown.
+ * About: the app's build (in dev, the dev server's git on every open: a checkout while it runs shows the new commit).
  */
 async function appVersion() {
   if (import.meta.env.DEV) {
@@ -100,15 +100,10 @@ async function appVersion() {
   return versionText(__CORAL_BUILD__)
 }
 
-const serverVersion = (): Promise<ServerAbout> => get(api.GET('/api/Version')).then(
-  serverAbout,
-  (e: unknown) => ({ text: versionError(e instanceof APIError ? e.status : -1) }),
-)
-
 /** `update`: the newest release when it is newer than the server; a line under the About card then names it. */
 function AboutGroup({ app, server, update }: { app: string; server: string; update?: string }) {
   return (
-    <Group title="About">
+    <Group title="About" id="about">
       <Card className="about">
         <div className="set-row"><span className="title">App</span><span className="value num">{app}</span></div>
         <div className="set-row"><span className="title">Server</span><span className="value num">{server}</span></div>
@@ -132,11 +127,14 @@ export function Settings() {
   const devices = useServer(keys.devices, () => get(api.GET('/api/Devices')))
   const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { enabled: admin })
   const analysis = useServer(keys.soundAnalysis, () => get(api.GET('/api/sound-analysis')), { enabled: admin })
+  // The avatar's update bubble opens Settings at About. Here, since Page starts at the top before this runs.
+  const { hash, key } = useLocation()
+  useEffect(() => { if (hash === '#about') document.getElementById('about')?.scrollIntoView() }, [hash, key])
   const names = useArtistNames(admin)
   const hiddenCount = useServer(keys.excluded, loadExcluded).data?.length
-  // gcTime 0: both load again on every open of Settings, as before (a checkout in dev or a server update shows).
+  // Both load again on every open of Settings (a checkout in dev or a server update shows).
   const app = useServer(keys.appVersion, appVersion, { gcTime: 0 })
-  const server = useServer(keys.serverVersion, serverVersion, { gcTime: 0 })
+  const server = useServerAbout()
 
   const openQuality = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
     label: 'Streaming quality', width: 220,
@@ -223,7 +221,7 @@ export function Settings() {
           </Card>
         </Group>
         <LastFm />
-        <AboutGroup app={app.data ?? ''} server={server.data?.text ?? ''} update={server.data?.update} />
+        <AboutGroup app={app.data ?? ''} server={server?.text ?? ''} update={server?.update} />
         <button className="card-button" onClick={() => void signOut()}><span className="label">Sign out</span></button>
       </div>
     </Page>

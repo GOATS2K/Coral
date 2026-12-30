@@ -327,6 +327,12 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.True(ui.Shown("RailAccount"));
         ui.Find<Button>("RailAccount").Command!.Execute(null);
         Assert.Equal(NavSection.Settings, ui.Shell.Section);
+        Assert.Equal(0, ui.Find<ScrollViewer>("Scroller").Offset.Y);
+        // With an update it opens at About, also while Settings is open.
+        ui.Shell.Updates.State = ViewModels.UpdateState.Available;
+        ui.Find<Button>("RailAccount").Command!.Execute(null);
+        Pump();
+        Assert.True(ui.Find<ScrollViewer>("Scroller").Offset.Y > 0);
     }
 
     private static IReadOnlyList<SimpleAlbumDto> Albums(IReadOnlyList<SimpleAlbumDto> from, int count) =>

@@ -111,6 +111,25 @@ public class SettingsVersionTests
         Assert.False(page.HasServerUpdate);
     }
 
+    /// <summary>The bubble on the user's circle: for admins, who can update the server, and never for the built-in server.</summary>
+    [Fact]
+    public async Task ANewerServerReleaseShowsTheBubbleToAdmins()
+    {
+        _api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto { Version = "0.2.0", Latest = "0.2.1" });
+        await _shell.CheckServerUpdate();
+        Assert.False(_shell.Updates.HasNotice);
+        _shell.IsAdmin = true;
+        Assert.True(_shell.Updates.HasNotice);
+        _shell.OnThisComputer = true;
+        Assert.False(_shell.Updates.HasNotice);
+        _shell.OnThisComputer = false;
+
+        // The server has its update: Settings reads the new version, and the bubble goes.
+        _api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto { Version = "0.2.1", Latest = "0.2.1" });
+        await Loaded();
+        Assert.False(_shell.Updates.HasNotice);
+    }
+
     [Fact]
     public void WhileItLoadsThereIsNoUpdateLine() => Assert.False(new SettingsPageViewModel(_shell).HasServerUpdate);
 

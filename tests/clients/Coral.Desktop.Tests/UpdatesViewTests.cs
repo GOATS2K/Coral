@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
@@ -13,7 +12,7 @@ namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// Settings › Updates (task 438) drawn by the real view in each state, light and dark, and the quiet notice on the
-/// sidebar's Settings gear and the tablet rail. With CORAL_VIEW_OUT set, each is saved as updates-*.png.
+/// user's initial circle. With CORAL_VIEW_OUT set, each is saved as updates-*.png.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class UpdatesViewTests
@@ -92,7 +91,7 @@ public class UpdatesViewTests
                 }
             }
 
-            // The quiet notice: the dot on the sidebar's gear, then on the tablet rail's initial circle.
+            // The quiet notice: the bubble on the initial circle, in the sidebar, then in the rail.
             Show(updates, States.Single(s => s.Name == "available"));
             shell.GoHomeCommand.Execute(null);
             await Pump(() => false, TimeSpan.FromSeconds(3));
@@ -100,7 +99,7 @@ public class UpdatesViewTests
             {
                 app.RequestedThemeVariant = theme.Variant;
                 await Pump(() => false, TimeSpan.FromMilliseconds(300));
-                Assert.Contains(window.GetVisualDescendants().OfType<Ellipse>(), e => e.Classes.Contains("updateDot") && e.IsEffectivelyVisible);
+                Assert.Contains(window.GetVisualDescendants().OfType<Panel>(), e => e.Classes.Contains("updateBubble") && e.IsEffectivelyVisible);
                 await Save(window, $"updates-notice-sidebar-{theme.Name}.png");
             }
             window.Width = 900;

@@ -17,7 +17,7 @@ type Key = readonly unknown[]
  * Query clears it when a query with no data fetches again), so the page says "Trying…" under its message.
  * `lastError` is the last fetch's error even with data, for screens with no offline card (first run).
  */
-export function useServer<T>(key: Key, load: () => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number | false; gcTime?: number } = {}):
+export function useServer<T>(key: Key, load: () => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number | false; staleTime?: number; gcTime?: number } = {}):
   Loadable<T> & { reload: () => void; lastError?: string } {
   const q = useQuery({ queryKey: key, queryFn: async () => (await load()) ?? null, ...opts })
   const k = hashKey(key)

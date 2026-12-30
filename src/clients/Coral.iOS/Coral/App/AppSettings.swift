@@ -29,6 +29,10 @@ final class AppSettings {
     var nowPlayingTime = NowPlayingTime(rawValue: UserDefaults.standard.string(forKey: "nowPlayingTime") ?? "") ?? .remaining {
         didSet { UserDefaults.standard.set(nowPlayingTime.rawValue, forKey: "nowPlayingTime") }
     }
+    /// "8A" or "A minor": Settings › Appearance › Key notation.
+    var keyNotation = KeyNotation(rawValue: UserDefaults.standard.string(forKey: "keyNotation") ?? "") ?? .camelot {
+        didSet { UserDefaults.standard.set(keyNotation.rawValue, forKey: "keyNotation") }
+    }
     /// One quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
     var wifiQuality = StreamQuality.stored("quality", default: .original) {
         didSet { UserDefaults.standard.set(wifiQuality.rawValue, forKey: "quality") }

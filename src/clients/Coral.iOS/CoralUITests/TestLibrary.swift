@@ -110,6 +110,19 @@ enum TestLibrary {
         return albums.contains { ($0["artists"] as? [[String: Any]] ?? []).contains { $0["name"] as? String == artist } }
     }
 
+    /// A track to start Tracks from, and its Camelot key: another track in its key and at its BPM is in the library.
+    static func trackToMix(_ env: [String: String]) throws -> (title: String, key: String) {
+        let tracks = (try get("/api/tracks", env) as? [[String: Any]] ?? []).compactMap { t -> (title: String, key: String, bpm: Double)? in
+            guard let title = t["title"] as? String, let key = (t["key"] as? [String: Any])?["camelot"] as? String, let bpm = t["bpm"] as? Double,
+                  title.count > 5, title.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == " ") }) else { return nil }
+            return (title, key, bpm)
+        }
+        guard let t = tracks.first(where: { a in tracks.contains { $0.title != a.title && $0.key == a.key && abs($0.bpm - a.bpm) < 1 } }) else {
+            throw XCTSkip("No two tracks with the same key and BPM in this library.")
+        }
+        return (t.title, t.key)
+    }
+
     /// A session token for the app (CoralUITestCase starts it signed in with it) and for these API calls. With
     /// CORAL_TEST_PASSWORD it is the access token of passwordSession. Without one, CORAL_TEST_DEBUG_TOKEN or
     /// CORAL_TEST_TOKEN (the password-less test server, scripts/test-server.sh). Nil with neither, or when the server

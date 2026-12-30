@@ -304,17 +304,17 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/stream/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/stream/tracks/{trackId}/get(GetStream)`.
     func getStream(_ input: Operations.GetStream.Input) async throws -> Operations.GetStream.Output
-    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    /// One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter.
     ///
     /// - Remark: HTTP `GET /api/tracks/page`.
     /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
     func trackPage(_ input: Operations.TrackPage.Input) async throws -> Operations.TrackPage.Output
-    /// The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
+    /// The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
     ///
     /// - Remark: HTTP `GET /api/tracks/ids`.
     /// - Remark: Generated from `#/paths//api/tracks/ids/get(TrackIds)`.
     func trackIds(_ input: Operations.TrackIds.Input) async throws -> Operations.TrackIds.Output
-    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and the filter. With neither, tracks over 20 minutes and hidden tracks are left out.
     ///
     /// - Remark: HTTP `GET /api/tracks/shuffle`.
     /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
@@ -1073,7 +1073,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    /// One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter.
     ///
     /// - Remark: HTTP `GET /api/tracks/page`.
     /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
@@ -1086,7 +1086,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
+    /// The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
     ///
     /// - Remark: HTTP `GET /api/tracks/ids`.
     /// - Remark: Generated from `#/paths//api/tracks/ids/get(TrackIds)`.
@@ -1099,7 +1099,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and the filter. With neither, tracks over 20 minutes and hidden tracks are left out.
     ///
     /// - Remark: HTTP `GET /api/tracks/shuffle`.
     /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.

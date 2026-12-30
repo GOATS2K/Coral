@@ -19,6 +19,8 @@ enum Theme {
     static let edge = dyn(0xFFFFFF, 0xFFFFFF, 0.10, 0.75)
     static let sheen = dyn(0xFFFFFF, 0xFFFFFF, 0.14, 0.9)
     static let track = dyn(0xFFFFFF, 0x111821, 0.16, 0.14)
+    /// The loaded part of the seek bar, over the track.
+    static let loaded = dyn(0xFFFFFF, 0x111821, 0.24, 0.20)
     static let sticky = dyn(0x14191F, 0xECF1F6, 0.86, 0.86)
     static let press = dyn(0xFFFFFF, 0x111821, 0.08, 0.07)
     static let line = dyn(0xFFFFFF, 0x111821, 0.08, 0.08)

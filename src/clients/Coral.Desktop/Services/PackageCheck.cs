@@ -75,7 +75,7 @@ public static class PackageCheck
 
             step = "Read a track";
             var track = (await api.AllTracks(ct)).FirstOrDefault() ?? throw new CheckFailed("The library has no tracks.");
-            var original = await api.Stream(track.Id, "original", "original", ct);
+            var original = await api.Stream(track.Id, "original", "original", ct: ct);
             var bytes = await Read(http, api.Resolve(original.Link), ct);
             output.WriteLine($"Read {track.Title} ({bytes} bytes)");
 
@@ -96,7 +96,7 @@ public static class PackageCheck
             }
 
             step = "Transcode to AAC";
-            var hls = await api.Stream(track.Id, "hls:fmp4", "aac:256", ct);
+            var hls = await api.Stream(track.Id, "hls:fmp4", "aac:256", ct: ct);
             var playlistUri = api.Resolve(hls.Link)!;
             var playlist = await http.GetStringAsync(playlistUri, ct);
             var segment = playlist.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#'))

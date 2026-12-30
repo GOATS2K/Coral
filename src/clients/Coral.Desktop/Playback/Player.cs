@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
 using Coral.Desktop.Services;
@@ -74,6 +75,10 @@ public sealed partial class Player : ObservableObject
     /// old track's, arriving late, so it's ignored: Previous must not take it as 3 s played.
     /// </summary>
     private bool _awaitingFile;
+    /// <summary>What the engine plays now, and the entry after it.</summary>
+    private Source? _source, _nextSource;
+    /// <summary>With <see cref="Source.Parts"/>: how many seconds of the stream mpv has.</summary>
+    private double _listed;
     private List<Guid> _unshuffled = [];
     private string? _seed;
     private readonly HashSet<Guid> _played = [];
@@ -711,13 +716,7 @@ public sealed partial class Player : ObservableObject
         // Play on a computer that can't play says so, as playing anything else does.
         // A blocked resume remembers it: the device picked from the banner plays this queue.
         if (Paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
-        if (_idle && Index is { } i)
-        {
-            Load(i, Position);
-            return;
-        }
-        if (Paused) PlayingHere();
-        _engine.SetPause(!Paused);
+        PauseHere(!Paused);
     }
 
     public void SetPaused(bool paused)
@@ -725,9 +724,22 @@ public sealed partial class Player : ObservableObject
         if (Current is null) return;
         if (Send(Command(paused ? Coral.Desktop.Api.PlaybackCommandKind.Pause : Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
         if (!paused && Blocked(Command(Coral.Desktop.Api.PlaybackCommandKind.Play))) return;
+        PauseHere(paused);
+    }
+
+    private void PauseHere(bool paused)
+    {
+        // A load waits: the track starts, or stays paused, when it is ready (Handle, FileLoaded)
+        if (_awaitingFile && Error is null && (_pendingStart is not null || _loaded.Count == 0))
+        {
+            _pendingStart = (_pendingStart ?? new PendingStart(Position, Play: true)) with { Play = !paused };
+            Paused = paused;
+            if (paused) _engine.SetPause(true);
+            return;
+        }
         if (!paused && _idle && Index is { } i)
         {
-            Load(i, Position);
+            Load(i, Position, samePlay: FailedInSamePlay);
             return;
         }
         if (!paused) PlayingHere();
@@ -801,10 +813,17 @@ public sealed partial class Player : ObservableObject
     {
         Position = seconds;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(seconds * 1000)))) return;
+        if (Index is { } i && _loaded.Count > 0 && (_awaitingFile || !_idle) && OutsideTheStream(seconds))
+        {
+            _plays.Jumped();
+            Load(i, seconds, _pendingStart?.Play ?? !Paused, samePlay: true);
+            Seeked?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         // The file hasn't loaded yet (Play on sends PlayTracks and Seek at once): it starts there when it has
-        if (_awaitingFile) _pendingStart = new PendingStart(seconds, _pendingStart?.Play ?? true);
+        if (_awaitingFile) _pendingStart = (_pendingStart ?? new PendingStart(seconds, Play: true)) with { At = seconds };
         // Until the engine has the new file, a seek would move the one before
-        if (!_awaitingFile || _loaded.Count > 0) _engine.Seek(seconds);
+        if (!_awaitingFile || _loaded.Count > 0) _engine.Seek(seconds - StreamStart);
         _plays.Jumped();
         StartAudio(seconds);
         Seeked?.Invoke(this, EventArgs.Empty);
@@ -831,8 +850,10 @@ public sealed partial class Player : ObservableObject
     {
         if (Mirroring) return;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetRepeat, Repeat: Hub(value)))) return;
-        _engine.SetLoopFile(value == RepeatMode.One);
+        LoopFile();
         AutoChanged();
+        // The next track was kept out of the engine (AppendNext)
+        if (StreamStart > 0 && _loaded.Count == 1) RefreshNext();
     }
 
     partial void OnAutoplayChanged(bool value)
@@ -870,19 +891,22 @@ public sealed partial class Player : ObservableObject
 
     /// <param name="startAt">Seconds into the track (carrying on from another device); not logged as a new play.</param>
     /// <param name="play">False: load it paused at <paramref name="startAt"/>.</param>
-    private void Load(int i, double startAt = 0, bool play = true)
+    /// <param name="samePlay">The playing track goes on in another stream: its play neither ends nor starts.</param>
+    private void Load(int i, double startAt = 0, bool play = true, bool samePlay = false)
     {
         // Another track, or the same one again: the play before ends here. Part-way (carrying on from another
         // device) starts no new play: the device it came from logged and reported it.
-        _plays.End();
+        if (!samePlay) _plays.End();
         PlayingHere();
         var gen = ++_generation;
         Index = i;
         Position = startAt;
-        _pendingStart = startAt > 0 || !play ? new PendingStart(startAt, play) : null;
+        _pendingStart = startAt > 0 || !play || samePlay ? new PendingStart(startAt, play, samePlay) : null;
+        if (_pendingStart is not null) Paused = !play;
+        if (samePlay) _engine.SetPause(true); // the place left behind is silent at once
         _awaitingFile = true;
         _cutAt = null;
-        Duration = _queue[i].Track.DurationInSeconds;
+        if (!samePlay) Duration = _queue[i].Track.DurationInSeconds;
         Error = null;
         Buffering = true;
         StartAudio(startAt);
@@ -892,21 +916,40 @@ public sealed partial class Player : ObservableObject
         Start().Forget();
         _played.Add(item.Track.Id);
         LineUpAuto();
-        if (startAt <= 0) _plays.Start(item);
+        if (startAt <= 0 && !samePlay) _plays.Start(item);
         return;
 
         async Task Start()
         {
-            var url = await LinkToPlay(item.Track);
-            if (url is null || gen != _generation) return;
+            Source? source;
+            double at;
+            do
+            {
+                at = _pendingStart?.At ?? 0;
+                source = await LinkToPlay(item.Track, at, gen);
+                if (source is null || gen != _generation) return;
+            }
+            while (source.Parts && _pendingStart is { } moved && (int)moved.At != (int)at); // a seek meanwhile
+            if (source.Parts && _pendingStart is { } start)
+            {
+                // A converted stream begins at a whole second: it plays from there, with no seek
+                at = source.Start > 0 ? source.Start : Within(item.Track, start.At);
+                _pendingStart = start with { At = at };
+                Position = at;
+                StartAudio(at);
+            }
+            var before = StreamStart;
+            _source = source;
+            _listed = 0;
+            if (StreamStart != before) LoopFile();
             // Starting part-way or paused: hold it paused until the file has loaded, then seek (Handle, FileLoaded).
             var held = _pendingStart is not null;
             if (held) _engine.SetPause(true);
-            _engine.Replace(url);
+            _engine.Replace(source.Url);
             _ended = false;
             if (!held) _engine.SetPause(false);
             // The engine reports pause only when it changes; after a failed track it may already be unpaused.
-            Paused = held;
+            Paused = _pendingStart is { Play: false };
             _loaded = [Index ?? i]; // a queue edit may have moved the track while its link was on the way
             AppendNext(gen);
         }
@@ -916,16 +959,18 @@ public sealed partial class Player : ObservableObject
     private void AppendNext(int gen)
     {
         if (Index is not { } i || NextIndex(i) is not { } n) return;
+        // The player starts such a track again itself (EndFile): the engine must have nothing to go on to
+        if (Repeat == RepeatMode.One && StreamStart > 0) return;
         var track = _queue[n].Track;
         Append().Forget();
         return;
 
         async Task Append()
         {
-            Uri? url;
+            Source? source;
             try
             {
-                url = await Link(track);
+                source = await Link(track);
             }
             catch (CoralApiException e)
             {
@@ -933,8 +978,9 @@ public sealed partial class Player : ObservableObject
                 Console.Error.WriteLine($"[Coral] no link yet for the next track {track.Id}: {e.Message}");
                 return;
             }
-            if (url is null || gen != _generation || Index != i || _loaded is not [var only] || only != i) return;
-            _engine.Append(url);
+            if (source is null || gen != _generation || Index != i || _loaded is not [var only] || only != i) return;
+            _engine.Append(source.Url);
+            _nextSource = source;
             _loaded.Add(n);
         }
     }
@@ -1018,20 +1064,46 @@ public sealed partial class Player : ObservableObject
 
     private sealed record ItemRank(QueueItem Item, int Rank, int Offset);
 
+    /// <param name="Parts">An HLS stream, which can grow while it plays: mpv knows only the parts listed so far.</param>
+    /// <param name="Start">Where the stream begins, in seconds of the track.</param>
+    private sealed record Source(Uri Url, bool Parts = false, int Start = 0);
+
+    private int StreamStart => _source?.Start ?? 0;
+
+    /// <summary>mpv has no sound for this time: it is before the stream's start, or not listed yet. A seek there would end the track.</summary>
+    private bool OutsideTheStream(double seconds)
+    {
+        if (_source is not { Parts: true } source || Current is not { Track.DurationInSeconds: var length }) return false;
+        var end = source.Start + _listed;
+        var whole = length > 0 && end >= length - 1;
+        return seconds < source.Start || seconds >= end && !whole;
+    }
+
+    /// <summary>The time, or the track's last second when it is later: a stream can't begin at the end.</summary>
+    private static double Within(SimpleTrackDto track, double at) =>
+        track.DurationInSeconds > 0 ? Math.Min(at, Math.Max(0, track.DurationInSeconds - 1)) : at;
+
+    /// <summary>
+    /// Repeat one: mpv loops the file, gapless. A stream that begins part-way would loop to there, so the player loads
+    /// the track again at its end.
+    /// </summary>
+    private void LoopFile() => _engine.SetLoopFile(Repeat == RepeatMode.One && StreamStart == 0);
+
     /// <summary>Where the track plays from: a file on this computer, or a link the server gives.</summary>
-    private async Task<Uri?> Link(SimpleTrackDto track)
+    /// <param name="at">Where it will play, in seconds: a converted stream may begin there.</param>
+    private async Task<Source?> Link(SimpleTrackDto track, double at = 0)
     {
         _given.Remove(track.Id);
         if (LocalFile?.Invoke(track.Id) is { } file)
         {
             _given[track.Id] = file;
-            return new Uri(file);
+            return new Source(new Uri(file));
         }
         if (ThisComputer is { } onThisComputer)
         {
             try
             {
-                if (await onThisComputer.FileOf(track.Id) is { } path && File.Exists(path)) return new Uri(path);
+                if (await onThisComputer.FileOf(track.Id) is { } path && File.Exists(path)) return new Source(new Uri(path));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -1042,20 +1114,40 @@ public sealed partial class Player : ObservableObject
         // Original: the stored file, which mpv plays as is (any codec). A bitrate: AAC over HLS, encoded as it plays
         // (the server only converts lossless sources), like the iOS app.
         var stream = Bitrate is { } br
-            ? await api.Stream(track.Id, "hls:fmp4", $"aac:{br}")
+            ? await api.Stream(track.Id, "hls:fmp4", $"aac:{br}", (int)Within(track, at))
             : await api.Stream(track.Id, "original", "original");
-        return Rebase(ThisComputer?.RunningServer ?? api.Base, stream.Link);
+        return Rebase(ThisComputer?.RunningServer ?? api.Base, stream.Link) is { } url ? new Source(url, Bitrate is not null, stream.Start) : null;
+    }
+
+    /// <summary>
+    /// A stream from the track's start can still be growing (a copied track): waits until it has the time to start at, or
+    /// is complete. mpv reads the playlist when it opens, so it then has that time too.
+    /// </summary>
+    private async Task UntilListed(Source source, int gen)
+    {
+        while (gen == _generation && _pendingStart is { At: > 0 } start && _api() is { } api)
+        {
+            var playlist = await api.StreamPlaylist(source.Url);
+            if (playlist.Contains("#EXT-X-ENDLIST") || Seconds(playlist) > start.At) return;
+            await Task.Delay(TimeSpan.FromSeconds(0.5), _time);
+        }
+
+        static double Seconds(string playlist) => playlist.Split('\n').Where(l => l.StartsWith("#EXTINF:"))
+            .Sum(l => double.Parse(l["#EXTINF:".Length..].Split(',')[0], CultureInfo.InvariantCulture));
     }
 
     /// <summary>The link of the track to play now. Without one the player stops and says why, and asks again when the server is away.</summary>
-    private async Task<Uri?> LinkToPlay(SimpleTrackDto track)
+    private async Task<Source?> LinkToPlay(SimpleTrackDto track, double at, int gen)
     {
         try
         {
-            return await Link(track);
+            var source = await Link(track, at);
+            if (source is { Parts: true, Start: 0 }) await UntilListed(source, gen);
+            return source;
         }
         catch (CoralApiException e)
         {
+            if (gen != _generation) return null; // another track loads by now
             Error = e.Unreachable ? ServerAway : e.Message;
             Buffering = false;
             var play = _pendingStart?.Play ?? (_awaitingFile || !Paused);
@@ -1067,10 +1159,9 @@ public sealed partial class Player : ObservableObject
             Console.Error.WriteLine($"[Coral] no link for {track.Id} “{track.Title}”: {e.Message}");
             if (e.Unreachable && RetriesHere())
             {
-                var gen = _generation;
                 await Task.Delay(TimeSpan.FromSeconds(5));
                 // Where it was: music that came back paused at the start doesn't begin to play by itself.
-                if (gen == _generation && Error is not null && RetriesHere() && Index is { } i) Load(i, Position, play);
+                if (gen == _generation && Error is not null && RetriesHere() && Index is { } i) Load(i, Position, play, FailedInSamePlay);
             }
             return null;
         }
@@ -1096,6 +1187,9 @@ public sealed partial class Player : ObservableObject
         }
         switch (e)
         {
+            // The engine is held until the file has loaded: the player shows what the user picked.
+            case EngineEvent.Pause when _pendingStart is not null:
+                break;
             case EngineEvent.Pause p:
                 // Idle mpv starts with pause=no: with nothing loaded that isn't playing.
                 Paused = p.Paused || Current is null;
@@ -1103,22 +1197,25 @@ public sealed partial class Player : ObservableObject
                 break;
             case EngineEvent.TimePos t:
                 if (_awaitingFile) break;
+                var now = t.Seconds + StreamStart;
                 // Repeat one loops the file in mpv: each time round is a new play.
-                if (Repeat == RepeatMode.One && Current is { } looped && _plays.LoopedBack(t.Seconds, Duration))
+                if (Repeat == RepeatMode.One && Current is { } looped && _plays.LoopedBack(now, Duration))
                     _plays.Start(looped);
-                _plays.Heard(t.Seconds);
-                if (Starting && Math.Abs(t.Seconds - _startingFrom) > 0.05)
+                _plays.Heard(now);
+                if (Starting && Math.Abs(now - _startingFrom) > 0.05)
                 {
                     // Audio is flowing: the report that follows carries this exact position.
-                    Position = t.Seconds;
+                    Position = now;
                     Starting = false;
                     break;
                 }
                 // Plenty for the seek bar, and keeps bindings quiet.
-                if (Math.Abs(t.Seconds - Position) >= 0.25 || t.Seconds < Position) Position = t.Seconds;
+                if (Math.Abs(now - Position) >= 0.25 || now < Position) Position = now;
                 break;
             case EngineEvent.Duration d:
-                if (d.Seconds > 0) Duration = d.Seconds;
+                _listed = d.Seconds;
+                // mpv's length grows while the server converts the track: the library's counts, when it has one.
+                if (d.Seconds > 0 && !(_source is { Parts: true } && Current?.Track.DurationInSeconds > 0)) Duration = StreamStart + d.Seconds;
                 break;
             case EngineEvent.Buffering b:
                 Buffering = b.IsBuffering;
@@ -1132,7 +1229,7 @@ public sealed partial class Player : ObservableObject
                 if (_pendingStart is { } start)
                 {
                     _pendingStart = null;
-                    if (start.At > 0) _engine.Seek(start.At);
+                    if (start.At > StreamStart) _engine.Seek(start.At - StreamStart);
                     Position = start.At;
                     if (start.Play)
                     {
@@ -1164,6 +1261,7 @@ public sealed partial class Player : ObservableObject
                 break;
             case EngineEvent.EndFile { Error: null } end when !_engine.IsReplaced(end.Entry) && _loaded.Count > 0:
                 if (WasCutOff) LoadFromCut();
+                else if (Repeat == RepeatMode.One && StreamStart > 0 && Index is { } again) Load(again);
                 else _ended = true;
                 break;
             case EngineEvent.EndFile { Error: { } err }:
@@ -1180,6 +1278,8 @@ public sealed partial class Player : ObservableObject
                 for (var k = 0; k < pos.Index; k++) _engine.RemoveEntry(0);
                 _loaded = _loaded.Skip(pos.Index).ToList();
                 Index = n;
+                _source = _nextSource;
+                _listed = 0;
                 _ended = false;
                 Position = 0;
                 Duration = _queue[n].Track.DurationInSeconds;
@@ -1204,7 +1304,7 @@ public sealed partial class Player : ObservableObject
         if (gen != _generation || !Buffering || Current is not { } current) return;
         try
         {
-            await Link(current.Track);
+            await Link(current.Track, StreamStart);
         }
         catch (CoralApiException e)
         {
@@ -1237,13 +1337,13 @@ public sealed partial class Player : ObservableObject
     private async Task OpenAgain(QueueItem item, Func<Guid, Task<string?>> find, string given, string error)
     {
         var gen = ++_generation;
-        var start = _pendingStart ?? new PendingStart(Position, Play: true);
         // Nothing else plays meanwhile, and the empty engine isn't the end of the queue.
         _loaded = [];
         Buffering = true;
         _engine.Stop();
         var file = await find(item.Track.Id);
         if (gen != _generation || Index is not { } i) return;
+        var start = _pendingStart ?? new PendingStart(Position, Play: true);
         if (file is not null && file != given) Load(i, start.At, start.Play);
         else CantPlay(error);
     }
@@ -1252,6 +1352,7 @@ public sealed partial class Player : ObservableObject
     {
         // The music from last time, not played yet: it stays here, and nothing starts by itself.
         var skip = _pendingStart?.Play ?? true;
+        _pendingStart = null;
         Error = skip ? "Can’t play this track · skipping" : "Can’t play this track";
         Buffering = false;
         Console.Error.WriteLine($"[Coral] can't play {Current?.Track.Id}: {error}");
@@ -1273,8 +1374,12 @@ public sealed partial class Player : ObservableObject
 
     // MARK: Play on
 
-    private sealed record PendingStart(double At, bool Play);
+    /// <param name="SamePlay">See <see cref="Load"/>.</param>
+    private sealed record PendingStart(double At, bool Play, bool SamePlay = false);
     private PendingStart? _pendingStart;
+
+    /// <summary>The load that failed was for the play heard until then, so the next try is too.</summary>
+    private bool FailedInSamePlay => _pendingStart is { SamePlay: true };
 
     /// <summary>Shows another device's playback: queue, position and modes, without playing or sending anything.</summary>
     public void Mirror(PlayerState state)
@@ -1344,7 +1449,7 @@ public sealed partial class Player : ObservableObject
         {
             Mirroring = false;
         }
-        _engine.SetLoopFile(Repeat == RepeatMode.One);
+        LoopFile();
         PlayingHere(); // carrying on here: the other device's volume is this computer's now, saved
         Context = state.Context;
         if (state.Index is { } i && i >= 0 && i < _queue.Count) Load(i, state.Position, state.Playing);
@@ -1395,6 +1500,7 @@ public sealed partial class Player : ObservableObject
         _generation++;
         _loaded = [];
         _pendingStart = null;
+        _awaitingFile = false;
         _engine.Stop();
         Paused = true;
         Buffering = false;

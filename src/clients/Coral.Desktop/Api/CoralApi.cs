@@ -98,7 +98,10 @@ public interface ICoralApi
     Task OfferTracklist(Guid trackId, CancellationToken ct = default);
     /// <summary>"Recommend this track again" / "Recommend again".</summary>
     Task IncludeTrack(Guid trackId, CancellationToken ct = default);
-    Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
+    /// <param name="start">Where a converted stream may begin, in seconds of the track. The answer's start says where it does.</param>
+    Task<StreamDto> Stream(Guid trackId, string delivery, string quality, int start = 0, CancellationToken ct = default);
+    /// <summary>An HLS stream's playlist: the parts the server has so far.</summary>
+    Task<string> StreamPlaylist(Uri stream, CancellationToken ct = default);
     /// <summary>
     /// POST api/history/plays. Give the play a new <see cref="LogPlayRequest.Id"/>: <see cref="UpdatePlay"/> reports its
     /// listened time. A recommended play sends its seed (at most one of SeedTrackId and SeedPlaylistId).
@@ -597,8 +600,12 @@ public sealed class CoralApi : ICoralApi
     public Task IncludeTrack(Guid trackId, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/recommendations/excluded-tracks/{trackId}"), ct);
 
-    public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
-        Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);
+    public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, int start = 0, CancellationToken ct = default) =>
+        Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}" +
+            (start > 0 ? $"&start={start}" : ""), ct);
+
+    public Task<string> StreamPlaylist(Uri stream, CancellationToken ct = default) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Get, stream), r => r.Content.ReadAsStringAsync(ct), ct);
 
     public Task LogPlay(LogPlayRequest play, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/history/plays")

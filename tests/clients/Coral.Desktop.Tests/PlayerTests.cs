@@ -1,5 +1,6 @@
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Coral.Desktop.Tests;
@@ -8,12 +9,13 @@ public class PlayerTests
 {
     private readonly FakeEngine _engine = new();
     private readonly ICoralApi _api = Make.Api();
+    private readonly FakeTimeProvider _time = new();
     private readonly Player _player;
     private readonly List<SimpleTrackDto> _tracks = [Make.Track("One"), Make.Track("Two"), Make.Track("Three")];
 
     public PlayerTests()
     {
-        _player = new Player(_engine, () => _api) { Autoplay = false };
+        _player = new Player(_engine, () => _api, _time) { Autoplay = false };
     }
 
     private string Path(int i) => $"/stream/{_tracks[i].Id}";
@@ -33,7 +35,7 @@ public class PlayerTests
     {
         _player.Play(_tracks, _ => null);
         Assert.False(_player.Paused);
-        _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<StreamDto>(new CoralApiException(new ApiError { Error = "Transcoding failed" }, System.Net.HttpStatusCode.InternalServerError)));
         _engine.Calls.Clear();
 
@@ -127,7 +129,7 @@ public class PlayerTests
         // Play on: the app in control sends PlayTracks and Seek at once
         var link = new TaskCompletionSource<StreamDto>();
         var stream = _api.Stream(_tracks[0].Id, "", "").Result;
-        _api.Stream(_tracks[0].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(link.Task);
+        _api.Stream(_tracks[0].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(link.Task);
         _player.Play(_tracks, _ => null);
         _player.Seek(300);
         Assert.DoesNotContain("seek 300", _engine.Calls); // the engine may still have the track before
@@ -366,6 +368,85 @@ public class PlayerTests
         Assert.Equal(0, _player.Position);
     }
 
+    /// <summary>The server converts the track while it plays: mpv has only the first parts, and a stream can begin part-way.</summary>
+    [Fact]
+    public void AConvertedTrack_KeepsItsLengthAndPlaysWhereItIsDraggedTo()
+    {
+        Converts(copied: false);
+        _player.Play(_tracks, _ => null);
+        Loaded(has: 5);
+        Assert.Equal(200, _player.Duration);
+        Assert.Equal($"{Path(1)}/0", _engine.Playlist[1].AbsolutePath);
+
+        _player.Seek(150.4);
+        Loaded(has: 5);
+        _player.Handle(new EngineEvent.TimePos(1));
+        Assert.Equal($"{Path(0)}/150", _engine.Playlist[0].AbsolutePath);
+        Assert.Equal(151, _player.Position);
+        Assert.Equal(200, _player.Duration);
+
+        _player.Seek(20); // before the stream's start
+        Assert.Equal($"{Path(0)}/20", _engine.Playlist[0].AbsolutePath);
+        _player.Seek(200); // the end: the last second plays
+        Assert.Equal($"{Path(0)}/199", _engine.Playlist[0].AbsolutePath);
+        Loaded(has: 1);
+        Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("seek"));
+        _api.Received(1).LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>());
+
+        _player.Handle(new EngineEvent.PlaylistPos(1));
+        _player.Handle(new EngineEvent.TimePos(1));
+        Assert.Equal(1, _player.Index);
+        Assert.Equal(1, _player.Position);
+    }
+
+    /// <summary>A copied track always begins at 0, and the copy can still be running.</summary>
+    [Fact]
+    public void ADragAheadInACopiedTrack_WaitsForItsPartAndStaysPaused()
+    {
+        Converts(copied: true);
+        var playlist = "#EXTINF:5.0,\na.m4s\n#EXTINF:5.0,\nb.m4s\n";
+        _api.StreamPlaylist(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(playlist));
+        _player.Play(_tracks, _ => null);
+        Loaded(has: 10);
+        _engine.Calls.Clear();
+
+        _player.Seek(150);
+        _player.Toggle();
+        Assert.True(_player.Paused);
+        Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("replace") || c.StartsWith("seek"));
+
+        playlist += "#EXTINF:145.0,\nc.m4s\n";
+        _time.Advance(TimeSpan.FromSeconds(0.5));
+        Loaded(has: 155);
+        Assert.Contains($"replace {Path(0)}/0", _engine.Calls);
+        Assert.Contains("seek 150", _engine.Calls);
+        Assert.DoesNotContain("play", _engine.Calls);
+        Assert.True(_player.Paused);
+        Assert.Equal(150, _player.Position);
+    }
+
+    /// <summary>A bitrate is picked: each link ends with the second its stream begins at (0 for a copied track).</summary>
+    private void Converts(bool copied)
+    {
+        _player.Bitrate = 192;
+        _api.Stream(Arg.Any<Guid>(), "hls:fmp4", "aac:192", Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            var start = copied ? 0 : ci.ArgAt<int>(3);
+            return Task.FromResult(new StreamDto
+            {
+                Link = $"http://localhost:9999/stream/{ci.ArgAt<Guid>(0)}/{start}", Delivery = "hls:fmp4", Container = "fmp4",
+                Codec = "aac", SourceCodec = "flac", Transcoded = !copied, Start = start,
+            });
+        });
+    }
+
+    private void Loaded(double has)
+    {
+        _player.Handle(new EngineEvent.Idle(false));
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.Duration(has));
+    }
+
     /// <summary>mpv says that a track ended when its server goes away in the middle of it.</summary>
     [Fact]
     public void ATrackThatIsCutOff_CarriesOnWhereItWas()
@@ -393,7 +474,7 @@ public class PlayerTests
     public void NoLinkForTheNextTrack_LetsThisOnePlayToItsEnd()
     {
         var link = _api.Stream(_tracks[1].Id, "", "").Result;
-        _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _api.Stream(_tracks[1].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(_ => throw new CoralApiException(new ApiError { Error = "away" }), _ => link);
         _player.Play(_tracks, _ => null);
         _player.Handle(new EngineEvent.FileLoaded());

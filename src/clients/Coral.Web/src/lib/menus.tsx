@@ -273,13 +273,13 @@ export function playerMenu(t: Track): MenuSpec {
 }
 
 /** On a shared album: only what a visitor can do. The playing track has no Play next, as in playerMenu. */
-export function sharedTrackMenu(t: Track, opts: { downloads: boolean; playing?: boolean }): MenuSpec {
+export function sharedTrackMenu(t: Track, opts: { download?: () => void; playing?: boolean }): MenuSpec {
   return {
     label: `Options for ${t.title}`,
     groups: [compact([
       !opts.playing && { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue([t], true, artworkOf(t)) },
       { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue([t], false, artworkOf(t)) },
-      opts.downloads && { label: 'Download', icon: <I.ArrowDown />, onSelect: () => showToast({ text: 'The prototype has no downloads.' }) },
+      opts.download && { label: 'Download', icon: <I.ArrowDown />, onSelect: opts.download },
     ])],
   }
 }

@@ -15,6 +15,7 @@ import { Gapless } from './gapless'
 import { ListenedTime } from './listened'
 import { Plays } from './plays'
 import * as prefetch from './prefetch'
+import { sharedToken } from './shared'
 import { parsePlaylist, segmentAt } from './playlist'
 import { gaplessMime, mse, qualityFor, streamKey, streamLink, wantsGapless, type Stream } from './stream'
 import { arrange, matchEntries, movesBetween, type PlaylistEntry } from './playlistOrder'
@@ -50,11 +51,11 @@ let relinks = 0
  * plays audio when it is the player, so a mirror never reports.
  */
 const plays = new Plays({
-  log: (id, trackId, from) => api.POST('/api/history/plays', {
+  log: (id, trackId, from) => sharedToken ? Promise.resolve() : api.POST('/api/history/plays', {
     body: { id, trackId, playlistId: from?.playlistId ?? null, seedTrackId: from?.seedTrackId ?? null, seedPlaylistId: from?.seedPlaylistId ?? null },
   }).then(playLogged),
   // keepalive: the report at a track change or on close outlives the page.
-  report: (id, listenedSeconds) => api.PUT('/api/history/plays/{id}', { params: { path: { id } }, body: { listenedSeconds }, keepalive: true }),
+  report: (id, listenedSeconds) => sharedToken ? Promise.resolve() : api.PUT('/api/history/plays/{id}', { params: { path: { id } }, body: { listenedSeconds }, keepalive: true }),
 }, uuid)
 /** The entry whose start logs a new play when its audio plays (null: part-way in, or one is open). */
 let startsPlay: string | null = null
@@ -783,6 +784,7 @@ function onPlayError(e: unknown) {
 export async function loadMoreLikeThis(track: Track) {
   store.set(moreLikeThisAtom, [])
   store.set(moreLikeThisForAtom, null)
+  if (sharedToken) return
   try {
     const recs = await get(api.GET('/api/tracks/{trackId}/recommendations', { params: { path: { trackId: track.id } } }))
     if (store.get(currentAtom)?.track.id === track.id) store.set(moreLikeThisAtom, (recs ?? []).filter((t) => t.id !== track.id))

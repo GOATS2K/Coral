@@ -13,9 +13,9 @@ import { useServer } from '../lib/hooks'
 import { useServerAbout } from '../lib/serverVersion'
 import { versionText, type BuildInfo } from '../lib/version'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
-import { albumsAtom, keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
+import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
-import { copyShareLink, endOf, liveShares, sharesAtom, sharingAtom, turnOffShare } from '../state/share'
+import { copyLink, disableLink, sharingAtom, useSharedLinks } from '../state/share'
 import { AddFolder, FolderOptions, FolderPath, RemoveFolder } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
@@ -132,8 +132,7 @@ export function Settings() {
   const { hash, key } = useLocation()
   useEffect(() => { if (hash === '#about') document.getElementById('about')?.scrollIntoView() }, [hash, key])
   const names = useArtistNames(admin)
-  const shares = useAtomValue(sharesAtom)
-  const [now] = useState(Date.now)
+  const sharedLinks = useSharedLinks(admin)
   const hiddenCount = useServer(keys.excluded, loadExcluded).data?.length
   // Both load again on every open of Settings (a checkout in dev or a server update shows).
   const app = useServer(keys.appVersion, appVersion, { gcTime: 0 })
@@ -183,7 +182,7 @@ export function Settings() {
               <Row to="/settings/sound-analysis" icon={<I.Waveform size={22} />} title="Sound analysis"
                 value={analysis.data ? `${analysis.data.maxConcurrentInstances} at once` : undefined} />
               <Row to="/settings/artists" icon={<I.Person size={22} />} title="Manage artists" value={names.data?.suggestions.count || undefined} />
-              <Row to="/settings/shared-links" icon={<I.Link size={22} />} title="Shared links" value={liveShares(shares, now).length || undefined} />
+              <Row to="/settings/shared-links" icon={<I.Link size={22} />} title="Shared links" value={sharedLinks.data?.length || undefined} />
             </Card>
           </Group>
         )}
@@ -744,37 +743,35 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
   )
 }
 
-/** Settings › Hidden from recommendations, newest first, each with Recommend again. */
-const endDate = (at: number) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(at)
+const endDate = (at: string) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(Date.parse(at))
 
 /** Every link that works now. A row opens the album's Share dialog. */
 export function SharedLinks() {
-  const shares = useAtomValue(sharesAtom)
-  const albums = useAtomValue(albumsAtom)
+  const links = useSharedLinks()
   const open = useSetAtom(sharingAtom)
-  const [now] = useState(Date.now)
-  const rows = liveShares(shares, now).flatMap(([id, share]) => { const album = albums.get(id); return album ? [{ album, share }] : [] })
+  const rows = links.data ?? []
   return (
     <Page title="Shared links">
       <div className="set-col">
         <h1 className="page-title">Shared links</h1>
-        {!rows.length && <p className="set-lede">To share an album, open its menu and choose “Share album”.</p>}
+        {links.error && <p className="set-footer" role="alert">{links.error}</p>}
+        {links.data && !rows.length && <p className="set-lede">To share an album, open its menu and choose “Share album”.</p>}
         {rows.length > 0 && (
           <Card>
-            {rows.map(({ album, share }) => {
-              const end = endOf(share)
+            {rows.map((link) => {
+              const album = link.album
               return (
-                <div key={album.id} className="set-row session hidden-track shared-link">
+                <div key={link.id} className="set-row session hidden-track shared-link">
                   <button className="open" aria-haspopup="dialog" aria-label={`Link to ${album.name}`} onClick={() => open(album)}>
                     <Cover artwork={album.artworks} alt="" size="small" className="hidden-art" />
                     <span className="title">
                       <span className="ell">{album.name}</span>
                       <span className="ell">{isCompilation(album) ? 'Various Artists' : andList(album.artists.map((a) => a.name))}</span>
-                      <span className="ell">{end === null ? 'No expiry' : `Ends ${endDate(end)}`}{share.downloads && ' · Downloads'}</span>
+                      <span className="ell">{link.endsAt ? `Ends ${endDate(link.endsAt)}` : 'No expiry'}{link.downloads && ' · Downloads'}</span>
                     </span>
                   </button>
-                  <button className="ib sm glass" title="Copy link" aria-label={`Copy the link to ${album.name}`} onClick={() => void copyShareLink(album)}><I.Link size={18} /></button>
-                  <button className="pill text small" onClick={() => turnOffShare(album)} aria-label={`Disable the link to ${album.name}`}>Disable</button>
+                  <button className="ib sm glass" title="Copy link" aria-label={`Copy the link to ${album.name}`} onClick={() => void copyLink(link)}><I.Link size={18} /></button>
+                  <button className="pill text small" onClick={() => void disableLink(link)} aria-label={`Disable the link to ${album.name}`}>Disable</button>
                 </div>
               )
             })}
@@ -785,6 +782,7 @@ export function SharedLinks() {
   )
 }
 
+/** Settings › Hidden from recommendations, newest first, each with Recommend again. */
 export function HiddenTracks() {
   const list = useServer(keys.excluded, loadExcluded)
   const rows = list.data ?? []

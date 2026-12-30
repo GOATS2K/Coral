@@ -1,18 +1,17 @@
-import { useAtomValue } from 'jotai'
-import { Fragment, useEffect, useState } from 'react'
-import { useParams } from 'react-router'
-import { api, art, get, type Track } from '../api/client'
+import { useQuery } from '@tanstack/react-query'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { Fragment, useEffect } from 'react'
+import { api, APIError, art, get, type Album, type Track } from '../api/client'
 import { keys } from '../api/queries'
-import { rememberAlbums, trackArtists } from '../lib/albums'
+import { trackArtists } from '../lib/albums'
 import { andList, isCompilation } from '../lib/format'
-import { useCoverStyle, usePlayingStyle, useServer } from '../lib/hooks'
+import { useCoverStyle, usePlayingStyle } from '../lib/hooks'
 import { sharedTrackMenu } from '../lib/menus'
 import { albumOrder, byDisc } from '../lib/tracks'
 import * as engine from '../player/engine'
-import { currentAtom, pausedAtom } from '../state/atoms'
+import { albumOf } from '../player/shared'
+import { albumsAtom, cantPlayAtom, currentAtom, pausedAtom } from '../state/atoms'
 import type { MenuSpec } from '../state/menu'
-import { hasEnded, sharesAtom } from '../state/share'
-import { showToast } from '../state/toast'
 import { Cover } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
@@ -25,24 +24,55 @@ import { TrackRow } from '../ui/TrackRow'
 import { Details } from './Album'
 import { NowPlayingPage } from './NowPlaying'
 
+/** How often an open page asks for its album: it shows new tags and files, and stops when the link is disabled. */
+const checkEvery = 10_000
+
+/** Null: the link is wrong, disabled or over. */
+async function loadShared(token: string): Promise<{ album: Album; downloads: boolean } | null> {
+  try {
+    const a = await get(api.GET('/api/shared/{token}', { params: { path: { token } } }))
+    return { album: albumOf(token, a), downloads: a.downloads }
+  } catch (e) {
+    if (e instanceof APIError && e.status === 404) return null
+    throw e
+  }
+}
+
+function download(path: string) {
+  const a = document.createElement('a')
+  a.href = path
+  a.download = ''
+  a.click()
+}
+
 /** What someone with a link sees: the album page and the player, with no way to the rest of the library. */
-export function SharedAlbum({ nowPlaying }: { nowPlaying?: boolean }) {
-  const { id = '' } = useParams()
+export function SharedAlbum({ token, nowPlaying }: { token: string; nowPlaying?: boolean }) {
   const style = usePlayingStyle()
   const playing = useAtomValue(currentAtom) !== null
-  const share = useAtomValue(sharesAtom)[id]
-  const [now] = useState(Date.now)
-  const open = share && !hasEnded(share, now)
-  const menu = (t: Track, playing?: boolean) => sharedTrackMenu(t, { downloads: !!share?.downloads, playing })
-  // The album ends: no similar tracks from the library after it
-  useEffect(() => engine.setAutoplay(false), [])
+  const cantPlay = useAtomValue(cantPlayAtom)
+  const setAlbums = useSetAtom(albumsAtom)
+  // Also in the background: music plays on in a hidden tab
+  const load = useQuery({ queryKey: keys.sharedAlbum(token), queryFn: () => loadShared(token), refetchInterval: checkEvery, refetchIntervalInBackground: true })
+  const { data: shared, refetch } = load
+  const gone = shared === null
+  useEffect(() => { if (shared) setAlbums(new Map([[token, shared.album]])) }, [shared, token, setAlbums])
+  useEffect(() => { if (gone) engine.reset() }, [gone])
+  // A track that can't play may be the first sign of a disabled link
+  useEffect(() => { if (cantPlay) void refetch() }, [cantPlay, refetch])
+
+  const files = `/api/shared/${token}`
+  const menu = (t: Track, playing?: boolean) =>
+    sharedTrackMenu(t, { download: shared?.downloads ? () => download(`${files}/tracks/${t.id}/file`) : undefined, playing })
   return (
     <div id="shell" style={style} className={`shared${playing ? '' : ' no-player'}`}>
       <div className="app"><div className="content">
-        {!open ? <Ended /> : nowPlaying ? <NowPlayingPage shared={{ home: `/share/${id}`, menu }} /> : <Shared id={id} downloads={share.downloads} menu={menu} />}
+        {gone ? <Ended />
+          : !shared ? <Page title="Album" wash="plain" shared><PageState load={{ error: load.error?.message, loading: load.isFetching, reload: () => void refetch() }} title="Album" label="Loading album" /></Page>
+          : nowPlaying ? <NowPlayingPage shared={{ home: `/share/${token}`, menu }} />
+          : <Shared album={shared.album} onDownload={shared.downloads ? () => download(`${files}/file`) : undefined} menu={menu} />}
       </div></div>
       <PlayerBar shared={(t) => menu(t, true)} />
-      {!nowPlaying && <MiniPlayer to={`/share/${id}/now-playing`} />}
+      {!nowPlaying && <MiniPlayer to={`/share/${token}/now-playing`} />}
       <ToastHost />
       <MenuHost />
     </div>
@@ -59,18 +89,11 @@ function Ended() {
   )
 }
 
-function Shared({ id, downloads, menu }: { id: string; downloads: boolean; menu: (t: Track) => MenuSpec }) {
-  const album = useServer(keys.album(id), async () => {
-    const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: id } } }))
-    rememberAlbums([a])
-    return a
-  })
-  const a = album.data
-  const cover = art(a?.artworks, 'medium')
+function Shared({ album: a, onDownload, menu }: { album: Album; onDownload?: () => void; menu: (t: Track) => MenuSpec }) {
+  const cover = art(a.artworks, 'medium')
   const style = useCoverStyle(cover)
   const current = useAtomValue(currentAtom)
   const paused = useAtomValue(pausedAtom)
-  if (!a) return <Page title="Album" wash="plain" shared><PageState load={album} title="Album" label="Loading album" /></Page>
 
   const tracks = albumOrder(a.tracks)
   const discs = byDisc(tracks)
@@ -86,7 +109,7 @@ function Shared({ id, downloads, menu }: { id: string; downloads: boolean; menu:
           <span className="by">{compilation ? 'Various Artists' : andList(a.artists.map((x) => x.name))}</span>
           <Details album={a} />
           <HeroButtons playing={here && !paused} onPlay={() => here ? engine.toggle() : play(0, false)} onShuffle={() => play(0, true)}
-            extra={downloads && <button className="pill" onClick={() => showToast({ text: 'The prototype has no downloads.' })}><I.ArrowDown />Download</button>} />
+            extra={onDownload && <button className="pill" onClick={onDownload}><I.ArrowDown />Download</button>} />
         </div>
       </div>
       <div className="tracks">

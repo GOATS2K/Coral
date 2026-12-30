@@ -24,6 +24,7 @@ import { Search } from './pages/Search'
 import { SharedAlbum } from './pages/SharedAlbum'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SharedLinks, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { sharedToken } from './player/shared'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { Edge } from './ui/Edge'
@@ -179,8 +180,24 @@ function AdminOnly({ children }: { children: ReactNode }) {
 // A 401 anywhere signs the app out.
 setUnauthorizedHandler(() => getDefaultStore().set(userAtom, null))
 
+/** A shared album needs no session: it opens before the app asks for one, and never becomes one of the user's devices. */
 export default function App() {
   useTheme()
+  return sharedToken ? <SharedApp token={sharedToken} /> : <SignedInApp />
+}
+
+function SharedApp({ token }: { token: string }) {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/share/:token/now-playing" element={<SharedAlbum token={token} nowPlaying />} />
+        <Route path="*" element={<SharedAlbum token={token} />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function SignedInApp() {
   const [user, setUser] = useAtom(userAtom)
   const [setup, setSetup] = useState(false)
   const [local, setLocal] = useState<boolean>()
@@ -207,8 +224,7 @@ export default function App() {
 
   // Play on: connected while signed in.
   useEffect(() => {
-    // A visitor on a shared album is never one of the user's devices
-    if (!user || location.pathname.startsWith('/share/')) return
+    if (!user) return
     startHub()
     return stopHub
   }, [user])
@@ -219,11 +235,7 @@ export default function App() {
   if (!user) return <SignIn local={local} onSignedIn={recheck} />
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/share/:id" element={<SharedAlbum />} />
-        <Route path="/share/:id/now-playing" element={<SharedAlbum nowPlaying />} />
-        <Route path="*" element={<Shell />} />
-      </Routes>
+      <Shell />
     </BrowserRouter>
   )
 }

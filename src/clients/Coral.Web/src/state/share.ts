@@ -1,42 +1,86 @@
-import { atom, getDefaultStore } from 'jotai'
-import { atomWithStorage } from 'jotai/utils'
-import type { SimpleAlbum } from '../api/client'
+import { atom } from 'jotai'
+import { api, get, type Schemas, type SimpleAlbum } from '../api/client'
+import { keys, queryClient } from '../api/queries'
+import { copyText } from '../lib/copyText'
+import { useServer } from '../lib/hooks'
 import { showToast } from './toast'
 
-/** PROTOTYPE: links live in this browser. The real ones belong to the server, with a link that can't be guessed. */
-export interface Share { downloads: boolean; days: number | null; createdAt: number }
-
-export const sharesAtom = atomWithStorage<Record<string, Share>>('coral.prototype.shares', {}, undefined, { getOnInit: true })
+/** A link that works, for admins. */
+export type SharedLink = Schemas['SharedLinkDto']
+/** What someone with a link gets. */
+export type SharedAlbum = Schemas['SharedAlbumDto']
+export type ShareSettings = Pick<SharedLink, 'downloads' | 'days'>
 
 /** The album whose Share dialog is open. */
 export const sharingAtom = atom<SimpleAlbum | null>(null)
 
-/** When the link ends, or null when it never does. */
-export const endOf = (s: Share) => s.days === null ? null : s.createdAt + s.days * 86_400_000
+/** The links that work now, the newest first. Admins only. */
+export const useSharedLinks = (enabled = true) => useServer(keys.sharedLinks, () => get(api.GET('/api/shared-links')), { enabled })
 
-export const hasEnded = (s: Share, now: number) => (endOf(s) ?? Infinity) < now
+const linksChanged = () => queryClient.invalidateQueries({ queryKey: keys.sharedLinks })
 
-/** The links that work now, the newest first. */
-export const liveShares = (shares: Record<string, Share>, now: number) =>
-  Object.entries(shares).filter(([, s]) => !hasEnded(s, now)).sort(([, a], [, b]) => b.createdAt - a.createdAt)
+const urlOf = (link: SharedLink) => `${location.origin}/share/${link.token}`
 
-/** Copies the album's link and says so. False when the browser refused. */
-export async function copyShareLink(album: SimpleAlbum) {
+const copied = (album: SimpleAlbum) => showToast({ text: 'Link copied', artwork: album.artworks })
+
+/** Makes the album's link. Call it in the click: the copy starts before the server's answer (see copyText). */
+export async function createAndCopy(album: SimpleAlbum, settings: ShareSettings, failed: (message: string) => void) {
+  const made = get(api.POST('/api/shared-links', { body: { albumId: album.id, ...settings } }))
+  const copy = copyText(made.then(urlOf)).then(() => true, (e: unknown) => { console.warn('[share] copy', e); return false })
   try {
-    await navigator.clipboard.writeText(`${location.origin}/share/${album.id}`)
+    await made
   } catch (e) {
-    console.warn('[share] copy', e)
-    showToast({ text: 'Couldn’t copy the link.' })
+    console.warn('[share] create', e)
+    failed('Couldn’t save the link.')
     return false
   }
-  showToast({ text: 'Link copied', artwork: album.artworks })
+  void linksChanged()
+  if (!await copy) {
+    failed('Couldn’t copy the link.')
+    return false
+  }
+  copied(album)
   return true
 }
 
+/** False when the browser refused. `failed` shows why. */
+export async function copyLink(link: SharedLink, failed = (text: string) => showToast({ text })) {
+  try {
+    await copyText(urlOf(link))
+  } catch (e) {
+    console.warn('[share] copy', e)
+    failed('Couldn’t copy the link.')
+    return false
+  }
+  copied(link.album)
+  return true
+}
+
+/** A link that is out there follows each change at once. */
+export async function changeLink(link: SharedLink, settings: ShareSettings) {
+  await get(api.PUT('/api/shared-links/{id}', { params: { path: { id: link.id } }, body: settings }))
+  await linksChanged()
+}
+
 /** Undo brings the same link back. */
-export function turnOffShare(album: SimpleAlbum) {
-  const store = getDefaultStore()
-  const { [album.id]: share, ...rest } = store.get(sharesAtom)
-  store.set(sharesAtom, rest)
-  showToast({ text: 'Link disabled', artwork: album.artworks, undo: () => store.set(sharesAtom, { ...store.get(sharesAtom), [album.id]: share }) })
+export async function disableLink(link: SharedLink) {
+  const params = { path: { id: link.id } }
+  try {
+    await api.DELETE('/api/shared-links/{id}', { params })
+  } catch (e) {
+    console.warn('[share] disable', e)
+    showToast({ text: 'Couldn’t disable the link.' })
+    return
+  }
+  void linksChanged()
+  const undo = async () => {
+    try {
+      await api.POST('/api/shared-links/{id}/restore', { params })
+    } catch (e) {
+      console.warn('[share] restore', e)
+      showToast({ text: 'Couldn’t enable the link.' })
+    }
+    void linksChanged()
+  }
+  showToast({ text: 'Link disabled', artwork: link.album.artworks, undo: () => void undo() })
 }

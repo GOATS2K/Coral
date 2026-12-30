@@ -53,7 +53,7 @@ export function PlayerBar({ shared }: { shared?: (t: Track) => MenuSpec }) {
   const [lastVolume, setLastVolume] = useState(0.8)
   const playingOn = useAtomValue(playingOnAtom)
   const context = useAtomValue(contextAtom)
-  const playlists = usePlaylists()
+  const playlists = usePlaylists(!shared)
   const track = current?.track
   const tune = useAtomValue(tuneNowAtom)
   // Nothing queued yet: no bar at all (the shell drops its inset too).

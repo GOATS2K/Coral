@@ -1,7 +1,7 @@
 import { useAtom } from 'jotai'
 import { useState } from 'react'
 import type { SimpleAlbum } from '../api/client'
-import { copyShareLink, sharesAtom, sharingAtom, turnOffShare, type Share } from '../state/share'
+import { changeLink, copyLink, createAndCopy, disableLink, sharingAtom, useSharedLinks, type ShareSettings } from '../state/share'
 import { Dialog } from './Dialog'
 
 const ends: { label: string; days: number | null }[] = [{ label: 'Never', days: null }, { label: '7 days', days: 7 }, { label: '30 days', days: 30 }]
@@ -12,33 +12,48 @@ export function ShareAlbumDialog() {
 }
 
 function ShareAlbum({ album, onClose }: { album: SimpleAlbum; onClose: () => void }) {
-  const [shares, setShares] = useAtom(sharesAtom)
-  const shared = shares[album.id]
-  const [share, setShare] = useState<Share>(() => shared ?? { downloads: false, days: null, createdAt: Date.now() })
-  // A link that is out there follows each change at once
-  const change = (next: Share) => {
-    setShare(next)
-    if (shared) setShares({ ...shares, [album.id]: next })
+  const links = useSharedLinks()
+  const link = links.data?.find((l) => l.album.id === album.id)
+  // What was picked here, until the link has it
+  const [picked, setPicked] = useState<ShareSettings | null>(null)
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const settings: ShareSettings = picked ?? { downloads: link?.downloads ?? false, days: link?.days ?? null }
+  // Until the links are here, a new one could change the settings of one that is out there
+  const loading = !links.data
+
+  const change = async (next: ShareSettings) => {
+    setPicked(next)
+    setError(undefined)
+    if (!link) return
+    setBusy(true)
+    try {
+      await changeLink(link, next)
+    } catch (e) {
+      console.warn('[share] change', e)
+      setError('Couldn’t save the link.')
+    }
+    setPicked(null)
+    setBusy(false)
   }
   const copy = async () => {
-    if (!await copyShareLink(album)) return
-    setShares({ ...shares, [album.id]: share })
-    onClose()
-  }
-  const stop = () => {
-    turnOffShare(album)
-    onClose()
+    setBusy(true)
+    setError(undefined)
+    if (await (link ? copyLink(link, setError) : createAndCopy(album, settings, setError))) onClose()
+    else setBusy(false)
   }
   return (
-    <Dialog title="Share album" className="share" confirm="Copy link" onCancel={onClose} onConfirm={() => void copy()}
-      aside={shared && <button type="button" className="share-stop" onClick={stop}>Disable link</button>}>
+    <Dialog title="Share album" className="share" confirm="Copy link" confirmDisabled={loading} busy={busy} onCancel={onClose} onConfirm={() => void copy()}
+      aside={link && <button type="button" className="share-stop" onClick={() => { void disableLink(link); onClose() }}>Disable link</button>}>
       <p className="dlg-body">Anyone with the link can play {album.name}. The link always has the newest version.</p>
       <div className="share-row"><span>Allow downloads</span>
-        <button type="button" role="switch" className="switch" aria-checked={share.downloads} aria-label="Allow downloads" onClick={() => change({ ...share, downloads: !share.downloads })} /></div>
+        <button type="button" role="switch" className="switch" aria-checked={settings.downloads} aria-label="Allow downloads" disabled={loading || busy}
+          onClick={() => void change({ ...settings, downloads: !settings.downloads })} /></div>
       <div className="share-row"><span>Link ends</span>
         <div role="group" aria-label="Link ends" className="segmented">
-          {ends.map((e) => <button key={e.label} type="button" aria-pressed={share.days === e.days} onClick={() => change({ ...share, days: e.days, createdAt: Date.now() })}>{e.label}</button>)}
+          {ends.map((e) => <button key={e.label} type="button" aria-pressed={settings.days === e.days} disabled={loading || busy} onClick={() => void change({ ...settings, days: e.days })}>{e.label}</button>)}
         </div></div>
+      {(error ?? links.error) && <p className="dlg-note error" role="alert">{error ?? links.error}</p>}
     </Dialog>
   )
 }

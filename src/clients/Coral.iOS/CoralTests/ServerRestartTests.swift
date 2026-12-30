@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class ServerRestartTests: XCTestCase {
     /// A hub that records its calls and answers Register with `snapshot`.
-    private final class Hub: PlaybackHub {
+    private final class Hub: HubClient {
         var calls: [(target: String, args: [any Encodable])] = []
         var snapshot = Data()
         override var fresh: Bool { true }

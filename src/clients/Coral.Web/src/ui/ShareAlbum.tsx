@@ -1,7 +1,7 @@
 import { useAtom } from 'jotai'
 import { useState } from 'react'
 import type { SimpleAlbum } from '../api/client'
-import { sharesAtom, sharingAtom, type Share } from '../state/share'
+import { sharesAtom, sharingAtom, turnOffShare, type Share } from '../state/share'
 import { showToast } from '../state/toast'
 import { Dialog } from './Dialog'
 
@@ -35,10 +35,7 @@ function ShareAlbum({ album, onClose }: { album: SimpleAlbum; onClose: () => voi
     onClose()
   }
   const stop = () => {
-    const rest = { ...shares }
-    delete rest[album.id]
-    setShares(rest)
-    showToast({ text: 'Link turned off', artwork: album.artworks })
+    turnOffShare(album)
     onClose()
   }
   return (

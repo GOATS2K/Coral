@@ -22,7 +22,7 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { SharedAlbum } from './pages/SharedAlbum'
-import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SharedLinks, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
@@ -111,6 +111,7 @@ function Shell() {
             <Route path="/settings/hidden-tracks" element={<HiddenTracks />} />
             <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
             <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
+            <Route path="/settings/shared-links" element={<AdminOnly><SharedLinks /></AdminOnly>} />
             <Route path="/settings/artists" element={<AdminOnly><ManageArtists /></AdminOnly>} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />

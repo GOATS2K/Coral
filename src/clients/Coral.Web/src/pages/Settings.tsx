@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
@@ -7,14 +7,15 @@ import { signOut } from '../lib/signOut'
 import { trackArtists } from '../lib/albums'
 import { recommendAgain } from '../lib/recommendations'
 import { devicesChanged, keys, loadExcluded, queryClient } from '../api/queries'
-import { plural, totalLength } from '../lib/format'
+import { andList, isCompilation, plural, totalLength } from '../lib/format'
 import { folderStatus, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
 import { useServerAbout } from '../lib/serverVersion'
 import { versionText, type BuildInfo } from '../lib/version'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
-import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
+import { albumsAtom, keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
+import { endOf, liveShares, sharesAtom, sharingAtom, turnOffShare } from '../state/share'
 import { AddFolder, FolderOptions, FolderPath, RemoveFolder } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
@@ -131,6 +132,8 @@ export function Settings() {
   const { hash, key } = useLocation()
   useEffect(() => { if (hash === '#about') document.getElementById('about')?.scrollIntoView() }, [hash, key])
   const names = useArtistNames(admin)
+  const shares = useAtomValue(sharesAtom)
+  const [now] = useState(Date.now)
   const hiddenCount = useServer(keys.excluded, loadExcluded).data?.length
   // Both load again on every open of Settings (a checkout in dev or a server update shows).
   const app = useServer(keys.appVersion, appVersion, { gcTime: 0 })
@@ -180,6 +183,7 @@ export function Settings() {
               <Row to="/settings/sound-analysis" icon={<I.Waveform size={22} />} title="Sound analysis"
                 value={analysis.data ? `${analysis.data.maxConcurrentInstances} at once` : undefined} />
               <Row to="/settings/artists" icon={<I.Person size={22} />} title="Manage artists" value={names.data?.suggestions.count || undefined} />
+              <Row to="/settings/shared-links" icon={<I.Link size={22} />} title="Shared links" value={liveShares(shares, now).length || undefined} />
             </Card>
           </Group>
         )}
@@ -741,6 +745,48 @@ function RenameDevice({ device, onClose }: { device: Device; onClose: (renamed: 
 }
 
 /** Settings › Hidden from recommendations, newest first, each with Recommend again. */
+const endDate = (at: number) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(at)
+
+/** Every link that works now. A row opens the album's Share dialog. */
+export function SharedLinks() {
+  const shares = useAtomValue(sharesAtom)
+  const albums = useAtomValue(albumsAtom)
+  const open = useSetAtom(sharingAtom)
+  const [now] = useState(Date.now)
+  const rows = liveShares(shares, now).flatMap(([id, share]) => { const album = albums.get(id); return album ? [{ album, share }] : [] })
+  return (
+    <Page title="Shared links">
+      <div className="set-col">
+        <h1 className="page-title">Shared links</h1>
+        {!rows.length && <p className="set-lede">To share an album, open its menu and choose “Share album”.</p>}
+        {rows.length > 0 && (
+          <>
+            <p className="set-lede">Anyone with a link can play its album.</p>
+            <Card>
+              {rows.map(({ album, share }) => {
+                const end = endOf(share)
+                return (
+                  <div key={album.id} className="set-row session hidden-track shared-link">
+                    <button className="open" aria-haspopup="dialog" aria-label={`Link to ${album.name}`} onClick={() => open(album)}>
+                      <Cover artwork={album.artworks} alt="" size="small" className="hidden-art" />
+                      <span className="title">
+                        <span className="ell">{album.name}</span>
+                        <span className="ell">{isCompilation(album) ? 'Various Artists' : andList(album.artists.map((a) => a.name))}</span>
+                        <span className="ell">{end === null ? 'Never ends' : `Ends ${endDate(end)}`}{share.downloads && ' · Downloads'}</span>
+                      </span>
+                    </button>
+                    <button className="pill text small" onClick={() => turnOffShare(album)} aria-label={`Turn off the link to ${album.name}`}>Turn off</button>
+                  </div>
+                )
+              })}
+            </Card>
+          </>
+        )}
+      </div>
+    </Page>
+  )
+}
+
 export function HiddenTracks() {
   const list = useServer(keys.excluded, loadExcluded)
   const rows = list.data ?? []

@@ -240,7 +240,10 @@ type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body:
 const routes: Routes = [
   ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url) })],
   ['GET', /^\/api\/tracks\/page$/, (_, __, url) => {
+    // The key filter and the seed as the server does; it doesn't sort by sound here
+    const keys = url.searchParams.getAll('keys')
     const list = trackList(url.searchParams.get('find') ?? '')
+      .filter((t) => (!keys.length || keys.includes(t.key?.camelot ?? '')) && t.id !== url.searchParams.get('seed'))
     const offset = Number(url.searchParams.get('offset') ?? 0)
     return { json: { total: list.length, tracks: list.slice(offset, offset + Number(url.searchParams.get('limit') ?? 200)) } satisfies S['TrackPageDto'] }
   }],

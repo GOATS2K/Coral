@@ -14,6 +14,7 @@ import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, Handle, More, Play } from './icons'
 import { HoverTip } from './Tip'
+import { MixColumns } from '../state/mixFilter'
 
 export interface TrackRowProps {
   track: Track
@@ -46,8 +47,9 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   const notation = useAtomValue(keyNotationAtom)
-  const showKey = useAtomValue(showKeyAtom)
-  const showBpm = useAtomValue(showBpmAtom)
+  const mixColumns = useContext(MixColumns)
+  const showKey = useAtomValue(showKeyAtom) || mixColumns
+  const showBpm = useAtomValue(showBpmAtom) || mixColumns
   // Rows picked with Ctrl/⌘-click and Shift-click (lib/picking)
   const selected = useAtomValue(selectedTracksAtom).includes(track.id)
   const list = useContext(PickList)

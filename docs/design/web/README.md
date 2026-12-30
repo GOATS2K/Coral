@@ -355,7 +355,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Desktop: rows that change places (playlist rows, Up next and More like this in Now playing) do so in their list. The drag starts once the pointer is over the sidebar or the rail, or outside the window. Other rows start it after 8px. The Queue's handles only change places.
   - These never go to a playlist: a greyed row whose track is gone, a tune the library doesn't have, rows in dialogs.
   - **Into other apps** (desktop, where "Show in Explorer" is offered): the same drag gives the other app the music files, as a copy. The system shows its own drag pointer there. No file left: the toast "Can’t find this file." ("Can’t find these files.") once the pointer leaves the window. A playlist still takes the track.
-- **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
+- **Key and BPM columns** (Settings › Key and BPM; both off by default): at 768 and up, each only when its switch is on, and both on the Tracks page while it filters or sorts by them. They sit between the title and the duration, gap 16, 13/18 secondary, tabular (the wash secondary on a wash).
   - Key: left aligned, 48 wide for Camelot ("8A"), 80 for Traditional ("A minor"). An estimated key reads "≈ 8A". Hover 500 ms shows the title tooltip's look: "Key 8A" or "Estimated key 8A".
   - BPM: "174 BPM", rounded, right aligned, 80 wide. A BPM Coral estimated reads "≈ 174 BPM".
   - No key or no BPM: an empty cell, so the columns stay aligned. No column header.
@@ -455,7 +455,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
 The menu look, with a checkmark column. The check column is 18 wide and stays empty on unchecked rows. The menu's right edge lines up with the button's. No option without data behind it.
 - Albums: Recently added / Recently modified / Title / Artist / Year.
 - Artists: Name / Most releases (`releaseCount`, highest first, ties by name. The server sorts, so it holds across pages).
-- Tracks: Title / Artist / Album / Recently modified.
+- Tracks: Title / Artist / Album / Recently modified / BPM / Key, and Most alike first while the list starts from a track. BPM is slowest first. Key is 1A, 1B, 2A and so on, slowest first in each. The button is a chip with the sort's name, beside the filters: "Sort by: Artist".
 - Recently modified goes by the music file's own date, newest first, ties by title. An album has the date of its most recently modified track. Desktop's Tracks leaves it out offline: downloaded tracks have no file date.
 - Artist page discography: Newest / Oldest / Title.
 - Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 54 from the window top (4 under the button, as for every menu opened from a button).
@@ -819,7 +819,15 @@ The Discography page is gone: its old address opens the artist page.
 
 ### Tracks
 
-- The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
+- The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. There's no letter index.
+- **Filters:** 32px chips with ⌄ after Find, 8 apart, then the sort chip: "Start from a track", "Key", "BPM". A chip with a choice has the On fill and says it: "8A", "8A and keys that mix", "172 to 176 BPM". Each opens a panel 8 below (menu look, r12), at the row's left edge below 768. A click outside or Escape closes it. The count line counts the matches. Nothing left: "No tracks match."
+  - **Key** (260 wide): the segmented Minor / Major, "Any key", the twelve keys with both names (the chosen notation first, the other secondary at the right), then the switch "Include keys that mix". Camelot goes from 1 to 12, Traditional by note from A. A choice closes it.
+  - **BPM:** the fields From and To, and "Any BPM". Half and double the tempo count too: 87 is in 172 to 176.
+- **Start from a track** (440 wide): a "Find a track" field, below it "Playing now" with the playing track, or up to 30 matches: 52px rows with a 40px cover, title, artist, and key and BPM at the right.
+  - The tune gets a card above Find (padding 16, r12, the Pill fill): a 56px cover, "Mixes with", the title 17/600 and the artist, then "8A · 174 BPM" (not below 768) and ✕ ("Show all tracks"). The Start from a track, Key and BPM chips are gone while it shows.
+  - Under it chips that go on and off: the keys that mix, in the order of the wheel (one step down, its own, one and two steps up, the relative major or minor) and "Any"; then ±2%, ±4%, ±6% and "Any" for the BPM with its range ("167 to 181"). It starts with all five keys and ±4%. The keys follow the key notation.
+  - The list leaves out the tune, and has a song on several releases once. Most alike goes by how the tracks sound. Key starts at the tune's own key, then one and two steps up, one down, the relative, and the other keys, the most alike first in each.
+  - It is in no menu: the chip is the only way in.
 - The field is 36 tall, padding 0 12, r8, the Field fill, an 18px glyph and a 15px placeholder.
 - Reached from the sidebar's Tracks row (Playlists' Tracks tile at narrow widths).
 - **Shuffle** with an empty field plays up to 500 random tracks from the library, in another order each time. Tracks over 20 minutes and hidden tracks are left out. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays exactly the tracks shown (up to 500), long and hidden ones included.

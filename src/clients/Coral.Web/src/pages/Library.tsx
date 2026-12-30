@@ -24,6 +24,8 @@ import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
+import { MixPills, MixSeed } from '../ui/MixFilter'
+import { isFiltered, MixColumns, mixFilterAtom } from '../state/mixFilter'
 import { clearPick, PickList } from '../lib/picking'
 import { entriesOf, rowsOf } from '../lib/playlistOrder'
 import { movingEntryAtom } from '../state/trackDrag'
@@ -308,13 +310,21 @@ export function Recent() {
 
 // MARK: Tracks
 
-const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }, { value: 'modified', label: 'Recently modified' }]
+const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }, { value: 'modified', label: 'Recently modified' }, { value: 'bpm', label: 'BPM' }, { value: 'key', label: 'Key' }]
 
-const serverSort = { title: 'Title', artist: 'Artist', album: 'Album', modified: 'Modified' } as const satisfies Record<string, Schemas['TrackSort']>
+const serverSort = { title: 'Title', artist: 'Artist', album: 'Album', modified: 'Modified', bpm: 'Bpm', key: 'Key', alike: 'Alike' } as const satisfies Record<string, Schemas['TrackSort']>
 const tracksContext = { kind: 'tracks', id: 'tracks' } as const
 /** The server sorts and finds, 200 rows at a time: a big library opens as fast as a small one. */
 export function Tracks() {
-  const [sort, setSort] = useAtom(tracksSortAtom)
+  const [ownSort, setOwnSort] = useAtom(tracksSortAtom)
+  const filter = useAtomValue(mixFilterAtom)
+  const filtered = isFiltered(filter)
+  // With a tune the ones that sound most like it come first, until another sort is picked. It goes back with the next tune.
+  const [picked, setPicked] = useState<{ seed: string; sort: string } | null>(null)
+  const seed = filter.seed
+  const sort = seed ? (picked?.seed === seed.id ? picked.sort : 'alike') : ownSort
+  const setSort = (v: string) => seed ? setPicked({ seed: seed.id, sort: v }) : setOwnSort(v)
+  const mix = { keys: filter.keys, bpmFrom: filter.from ?? undefined, bpmTo: filter.to ?? undefined, seed: seed?.id }
   const [find, setFind] = useState('')
   const [query, setQuery] = useState('')
   useEffect(() => {
@@ -322,11 +332,12 @@ export function Tracks() {
     return () => clearTimeout(t)
   }, [find])
   const by = serverSort[sort as keyof typeof serverSort] ?? 'Title'
-  // Another sort or Find puts other tracks at the picked rows
-  useEffect(() => clearPick(), [by, query])
+  const mixKey = JSON.stringify(mix)
+  // Another sort, Find or filter puts other tracks at the picked rows
+  useEffect(() => clearPick(), [by, query, mixKey])
   const pages = useInfiniteQuery({
-    queryKey: [...keys.tracks, by, query],
-    queryFn: ({ pageParam }) => get(api.GET('/api/tracks/page', { params: { query: { sort: by, find: query || undefined, offset: pageParam, limit: 200 } } })),
+    queryKey: [...keys.tracks, by, query, mixKey],
+    queryFn: ({ pageParam }) => get(api.GET('/api/tracks/page', { params: { query: { ...mix, sort: by, find: query || undefined, offset: pageParam, limit: 200 } } })),
     initialPageParam: 0,
     getNextPageParam: (last, all) => {
       const loaded = all.reduce((n, p) => n + p.tracks.length, 0)
@@ -336,12 +347,12 @@ export function Tracks() {
   })
   const tracks = useMemo(() => pages.data?.pages.flatMap((p) => p.tracks) ?? [], [pages.data])
   const total = pages.data?.pages[0]?.total ?? 0
-  // The count line is the library's, as before: kept from the last load with no Find text.
+  // The count line is the library's, as before: kept from the last load with no Find text or filter. With a filter it counts the matches.
   const [libraryTotal, setLibraryTotal] = useState<number | null>(null)
-  if (pages.data && !query && !pages.isPlaceholderData && libraryTotal !== total) setLibraryTotal(total)
+  if (pages.data && !query && !filtered && !pages.isPlaceholderData && libraryTotal !== total) setLibraryTotal(total)
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = pages
   const more = useCallback(() => void fetchNextPage(), [fetchNextPage])
-  const sentinel = useMore(hasNextPage && !isFetchingNextPage, more, `${by}|${query}|${tracks.length}`)
+  const sentinel = useMore(hasNextPage && !isFetchingNextPage, more, `${by}|${query}|${mixKey}|${tracks.length}`)
   const error = pages.error ? (pages.error instanceof Error ? pages.error.message : 'Something went wrong.') : undefined
   // The clicked row and the next 500 of the list in its sort and Find, and up to 100 rows before it for Previous.
   // While a new sort or Find loads, the rows shown are the old list's, so a click waits for the new one.
@@ -349,28 +360,36 @@ export function Tracks() {
     if (pages.isPlaceholderData) return
     const from = Math.max(0, i - queueBefore)
     void playFromServer(async () => (await get(api.GET('/api/tracks/page', {
-      params: { query: { sort: by, find: query || undefined, offset: from, limit: i - from + queueMax } },
+      params: { query: { ...mix, sort: by, find: query || undefined, offset: from, limit: i - from + queueMax } },
     }))).tracks, i - from, tracksContext, shuffle, 'Can’t play. Try again.')
   }
-  // Random tracks: the library without long and hidden tracks, or exactly what Find shows.
+  // Random tracks: the library without long and hidden tracks, or exactly what Find and the filter show.
   const shuffle = () => void playFromServer(
-    () => get(api.GET('/api/tracks/shuffle', { params: { query: { find: query || undefined, limit: queueMax } } })), 0, tracksContext, false,
+    () => get(api.GET('/api/tracks/shuffle', { params: { query: { ...mix, find: query || undefined, limit: queueMax } } })), 0, tracksContext, false,
     'Can’t shuffle. Try again.')
   return (
-    <Page title="Tracks" actions={<SortMenu options={trackSorts} value={sort} onChange={setSort} />}>
+    <Page title="Tracks">
       <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>
-      {libraryTotal !== null && <p className="count num">{plural(libraryTotal, 'track')}</p>}
+      {(filtered ? pages.data : libraryTotal !== null) && <p className="count num">{plural(filtered ? total : libraryTotal!, 'track')}</p>}
+      <MixSeed />
       <div className="tab-row">
         <label className="search-field find">
           <I.Search />
           <input type="search" placeholder="Find in tracks" aria-label="Find in tracks" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
+        <div className="mix-tools">
+          <MixPills />
+          <SortMenu options={seed ? [{ value: 'alike', label: 'Most alike' }, ...trackSorts] : trackSorts} value={sort} onChange={setSort} named />
+        </div>
         <PlayShuffle tracks={tracks} context={tracksContext} onPlay={() => play(0, false)}
           onShuffle={shuffle} />
       </div>
       {error && !pages.data && <LoadError message={error} retrying={pages.isFetching} onRetry={() => void pages.refetch()} />}
       <RowsSkeleton active={!pages.data && !error} label="Loading tracks" />
-      <TrackList tracks={tracks} context={tracksContext} onPlay={(i) => play(i)} />
+      <MixColumns.Provider value={filtered || sort === 'bpm' || sort === 'key'}>
+        <TrackList tracks={tracks} context={tracksContext} onPlay={(i) => play(i)} />
+      </MixColumns.Provider>
+      {filtered && pages.data && !tracks.length && <EmptyLine>No tracks match.</EmptyLine>}
       {sentinel}
     </Page>
   )

@@ -11,7 +11,6 @@ struct SettingsSheet: View {
     @State private var atOnce: Int32?
     /// About's Server value; nil while it loads.
     @State private var serverVersion: String?
-    @Environment(\.colorScheme) private var scheme
     @State private var showDownloads = false
     @State private var showFolders = false
 
@@ -82,19 +81,7 @@ struct SettingsSheet: View {
             .onAppear { if app.nav.settingsOpensDownloads { app.nav.settingsOpensDownloads = false; showDownloads = true } }
             .onAppear { if app.nav.settingsOpensFolders { app.nav.settingsOpensFolders = false; showFolders = true } }
             .navigationTitle("Settings")
-            .toolbar {
-                // Done is a glass pill, 44pt high.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: {
-                        Text("Done").font(.headline).foregroundStyle(Theme.fg)
-                            .padding(.horizontal, 18).frame(height: 44)
-                            .background(Capsule().fill(PagePill.glass(scheme == .light)))
-                            .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
-                    }
-                    .buttonStyle(PressStyle())
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
+            .toolbar { PlainToolbarButton(title: "Done", weight: .semibold) { dismiss() } }
             .task {
                 guard let api = app.api else { return }
                 sessions = try? await api.run { try await $0.getDevices().ok.body.json }.filter { $0.hasActiveSession || $0.isCurrent }.count

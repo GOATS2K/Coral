@@ -7,10 +7,10 @@
         x:Class="Coral.Desktop.Views.MiniPlayerWindow"
         x:DataType="vm:NowPlayingViewModel"
         Title="Coral"
-        Width="320" Height="456" CanResize="False" Topmost="True"
+        Width="320" Height="460" CanResize="False" Topmost="True"
         Background="{DynamicResource Ground}"
         Icon="avares://Coral.Desktop/Assets/logo.png">
-  <!-- 320×456: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
+  <!-- 320×460: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
   <!-- Zoom: the app's, or less when this window's screen can't hold it (MiniPlayerWindow.ApplyZoom). -->
   <LayoutTransformControl Name="ZoomHost">
   <Panel>
@@ -49,7 +49,7 @@
       </DockPanel>
       <c:Bar Height="12" Margin="0,8,0,0" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
       <!-- Previous, play and next are centred in the window, between shuffle and repeat at the edges. -->
-      <Panel Margin="0,4,0,0">
+      <Panel Margin="0,8,0,0">
         <Panel.Styles>
           <Style Selector="Button.ib.dim">
             <Setter Property="Foreground" Value="{DynamicResource Now.Secondary}" />

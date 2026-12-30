@@ -44,7 +44,7 @@ public sealed partial class ShellViewModel
     /// </summary>
     public static double LargestZoom(Size room) => LargestZoom(room, SmallestLayout);
 
-    /// <summary>The same for a window whose layout is <paramref name="layout"/> at 100 % (the mini player's 320×456).</summary>
+    /// <summary>The same for a window whose layout is <paramref name="layout"/> at 100 % (the mini player's 320×460).</summary>
     public static double LargestZoom(Size room, Size layout) =>
         ZoomSteps.Where(z => z >= 1 && layout.Width * z <= room.Width && layout.Height * z <= room.Height).DefaultIfEmpty(1).Max();
 

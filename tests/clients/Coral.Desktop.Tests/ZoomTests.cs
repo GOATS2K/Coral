@@ -114,7 +114,7 @@ public class ZoomTests
         Assert.Equal(zoom, ShellViewModel.LargestZoom(new Size(width, height)));
 
     [Theory]
-    [InlineData(1366, 728, 1.5)]  // 456 × 1.75 is too tall
+    [InlineData(1366, 728, 1.5)]  // 460 × 1.75 is too tall
     [InlineData(1920, 1040, 2)]
     [InlineData(300, 400, 1)]
     public void LargestZoomForTheMiniPlayer(double width, double height, double zoom) =>

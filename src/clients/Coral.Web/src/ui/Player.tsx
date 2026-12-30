@@ -70,7 +70,7 @@ export function PlayerBar() {
           {tune ? <Link to={`/mixes/${track.id}`} className="tl-now ell" onDragStart={onDragStart}>{tuneTitle(tune)}</Link>
             : <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} onDragStart={onDragStart} />}
           <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-            : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</> : <TrackSubtitle track={track} />}</div>
+            : tune ? <Link to={`/mixes/${track.id}`}>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</Link> : <TrackSubtitle track={track} />}</div>
         </div>
         <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
           onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>

@@ -35,7 +35,7 @@ final class PauseWhileLoadingTests: XCTestCase {
         try Self.silence(seconds: 60).write(to: file)
         links = Links()
         player = Player(silentOutput: FakeSilentOutput())
-        player.fetchLink = { [links] _ in try await links!.link() }
+        player.fetchLink = { [links] _, _ in try await links!.link().map { TrackStream(url: $0) } }
         player.retryDelay = .milliseconds(50)
         player.autoplay = false
         try await Task.sleep(for: .milliseconds(200))  // mpv's first events

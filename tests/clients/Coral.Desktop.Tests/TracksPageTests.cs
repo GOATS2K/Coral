@@ -1,4 +1,10 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -340,5 +346,68 @@ public class TracksPageTests : IDisposable
         var updated = await Open();
         await Until(() => updated.Tracks[0].Track.Id == byDate[0].Id);
         Assert.Equal("Recently modified", updated.CurrentSort);
+    }
+
+    /// <summary>The DJ's way: one tune, what mixes with it, one key less, and all tracks again, with real clicks.</summary>
+    [AvaloniaFact]
+    public async Task StartFromATrackShowsPlaysAndShufflesWhatMixesWithIt()
+    {
+        static SimpleTrackDto InKey(string title, string key) => Make.Track(title) with
+        {
+            Key = new TrackKeyDto { Camelot = key, Name = MusicalKey.Traditional(key), Source = MusicalKeySource.Tag }, Bpm = 172,
+        };
+        List<SimpleTrackDto> library = [InKey("Blue Shadow", "5A"), InKey("Bottles", "5A"), InKey("Foundations", "4A"), InKey("Relapse", "5B"), InKey("Far Away", "9A")];
+        var api = Make.Api();
+        Make.ServeTracks(api, library);
+        var ui = await ViewShell.Create(api, name: "tracks-mix");
+        var window = ui.Window();
+        async Task Click(Func<Button, bool> which)
+        {
+            Button? button = null;
+            await Until(() =>
+            {
+                window.CaptureRenderedFrame();
+                button = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && which(b));
+                return button is not null;
+            });
+            var at = button!.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+        }
+        Task ClickNamed(string name) => Click(b => b.Content as string == name || AutomationProperties.GetName(b) == name);
+        string[] Queue() => ui.Player.Queue.Select(q => q.Track.Title).Order().ToArray();
+        try
+        {
+            ui.Shell.GoTracksCommand.Execute(null);
+            var page = Assert.IsType<TracksPageViewModel>(ui.Shell.CurrentPage);
+
+            await ClickNamed("Start from a track");
+            window.CaptureRenderedFrame();
+            window.KeyTextInput("blue");
+            await Until(() => page.Filter.Starts.Count == 1);
+            await Click(b => b.DataContext is MixStart);
+
+            await Until(() => page.CountLine == "3 tracks");
+            Assert.Equal("Sort by: Most alike", page.SortChip);
+            Assert.True(ui.Shell.TrackInfo.KeyShown);
+            _ = api.Received().TrackPage(TrackSort.Alike, "", 0, 200, Arg.Any<CancellationToken>(),
+                Arg.Is<TrackMix?>(m => m!.Seed!.Title == "Blue Shadow" && m.Keys.Order().SequenceEqual(new[] { "4A", "5A", "5B", "6A", "7A" }) && m.From == 165.1 && m.To == 178.9));
+
+            await ClickNamed("5A");
+            await Until(() => page.CountLine == "2 tracks");
+            page.Tracks[0].PlayCommand.Execute(null);
+            await Until(() => Queue().SequenceEqual(["Foundations", "Relapse"]));
+            await ClickNamed("Shuffle");
+            _ = api.Received().Shuffle("", 500, Arg.Any<CancellationToken>(), Arg.Is<TrackMix?>(m => m!.Keys.Count == 4));
+
+            await ClickNamed("Show all tracks");
+            await Until(() => page.CountLine == "5 tracks");
+            Assert.Equal("Sort by: Title", page.SortChip);
+            Assert.False(ui.Shell.TrackInfo.KeyShown);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }

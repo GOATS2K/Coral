@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.ViewModels;
 using NSubstitute;
 
 namespace Coral.Desktop.Tests;
@@ -89,24 +90,25 @@ internal static class Make
     /// </summary>
     public static void ServeTracks(ICoralApi api, IReadOnlyList<SimpleTrackDto> tracks)
     {
-        IReadOnlyList<SimpleTrackDto> Found(string find) => tracks
+        IReadOnlyList<SimpleTrackDto> Found(string find, TrackMix? mix) => tracks
             .Where(t => find.Length == 0 || t.Title.Contains(find, StringComparison.OrdinalIgnoreCase)
                         || t.Album.Name.Contains(find, StringComparison.OrdinalIgnoreCase)
                         || t.Artists.Any(a => a.Name.Contains(find, StringComparison.OrdinalIgnoreCase)))
+            .Where(t => mix is null || t.Id != mix.Seed?.Id && (mix.Keys.Count == 0 || mix.Keys.Contains(t.Key?.Camelot)))
             .OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
-        api.TrackPage(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        api.TrackPage(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>(), Arg.Any<TrackMix?>())
             .Returns(ci =>
             {
-                var list = Found(ci.ArgAt<string>(1));
+                var list = Found(ci.ArgAt<string>(1), ci.ArgAt<TrackMix?>(5));
                 return Task.FromResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
             });
-        api.TrackIds(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(ci => Task.FromResult<IReadOnlyList<Guid>>(Found(ci.ArgAt<string>(1)).Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).Select(t => t.Id).ToList()));
-        api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        api.TrackIds(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>(), Arg.Any<TrackMix?>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<Guid>>(Found(ci.ArgAt<string>(1), ci.ArgAt<TrackMix?>(5)).Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).Select(t => t.Id).ToList()));
+        api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>(), Arg.Any<TrackMix?>())
             .Returns(ci =>
             {
-                var find = ci.ArgAt<string>(0);
-                IReadOnlyList<SimpleTrackDto> picked = Found(find).Where(t => find.Length > 0 || t.DurationInSeconds <= 1200)
+                var (find, mix) = (ci.ArgAt<string>(0), ci.ArgAt<TrackMix?>(3));
+                IReadOnlyList<SimpleTrackDto> picked = Found(find, mix).Where(t => find.Length > 0 || mix is not null || t.DurationInSeconds <= 1200)
                     .OrderBy(_ => Random.Shared.Next()).Take(ci.ArgAt<int>(1)).ToList();
                 return Task.FromResult(picked);
             });

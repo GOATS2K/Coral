@@ -19,6 +19,8 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
     public string Title { get; } = title;
     /// <summary>Recommendations hide offline (Sonically similar, More like this).</summary>
     public bool ServerOnly { get; init; }
+    /// <summary>When true, left/right arrows page through cards that don't fit in one row.</summary>
+    public bool Scrollable { get; init; }
     /// <summary>A section waiting on plays keeps its header and says so in one line.</summary>
     public string? EmptyLine { get; } = cards.Count == 0 ? emptyLine : null;
     public IReadOnlyList<CardViewModel> Cards { get; } = cards;
@@ -31,7 +33,7 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
 
     public bool Become(CardSection next)
     {
-        if (Title != next.Title || SeeAll != next.SeeAll || EmptyLine != next.EmptyLine || ServerOnly != next.ServerOnly) return false;
+        if (Title != next.Title || SeeAll != next.SeeAll || EmptyLine != next.EmptyLine || ServerOnly != next.ServerOnly || Scrollable != next.Scrollable) return false;
         if (!InPlace.Become(Cards, next.Cards)) return false;
         _openAll = next._openAll;
         RuleAbove = next.RuleAbove;
@@ -510,7 +512,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         {
             var similar = await Api.RecommendationsForAlbum(Id);
             var cards = similar.Where(r => r.Album.Id != Id).Select(r => Shell.AlbumCard(r.Album)).ToList();
-            _similar = cards.Count > 0 ? new CardSection("Sonically similar", cards) { ServerOnly = true } : null;
+            _similar = cards.Count > 0 ? new CardSection("Sonically similar", cards) { ServerOnly = true, Scrollable = true } : null;
             ShowSections();
         }
         catch (CoralApiException e)

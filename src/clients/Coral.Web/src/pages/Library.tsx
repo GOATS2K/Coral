@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { api, art, get, type Playlist, type Schemas, type SimpleAlbum, type Track } from '../api/client'
 import { remember } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
@@ -18,6 +18,7 @@ import {
 import { addTracksToPlaylist, goneMenu, playlistMenu, trackMenu } from '../lib/menus'
 import { openMenuAt, type MenuSpec } from '../state/menu'
 import { go } from '../lib/nav'
+import { placeOf, useKeepPlace } from '../lib/keepPlace'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
 import { HeroButtons } from '../ui/Hero'
@@ -435,14 +436,21 @@ function sortAlbums(list: SimpleAlbum[], sort: string) {
             : b.createdAt.localeCompare(a.createdAt))
 }
 
+type AlbumsPlace = { key: string; n: number }
+
 export function Albums() {
+  // Its own name: two pages can share a history key, and the artist page would read this page's place as its own.
+  const entry = `albums ${useLocation().key}`
   const all = useAtomValue(albumsAtom)
   const [sort, setSort] = useAtom(albumsSortAtom)
   const [view, setView] = useAtom(albumsViewAtom)
+  const listKey = `${sort}|${view}`
+  const [back] = useState(() => { const p = placeOf<AlbumsPlace>(entry); return p?.state.key === listKey ? p : undefined })
   const albums = useMemo(() => sortAlbums([...all.values()], sort), [all, sort])
-  const { shown, sentinel } = useWindowed(albums, `${sort}|${view}`)
+  const { shown, n, sentinel } = useWindowed(albums, listKey, back?.state.n)
+  useKeepPlace<AlbumsPlace>(entry, { key: listKey, n })
   return (
-    <Page title="Albums" actions={<><SortMenu options={albumSorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
+    <Page title="Albums" restoreScroll={back?.scroll} actions={<><SortMenu options={albumSorts} value={sort} onChange={setSort} /><ViewSwitch value={view} onChange={setView} /></>}>
       <h1 className="page-title">Albums</h1>
       {view === 'grid'
         ? <div className="cards wrap tall">{shown.map((a) => <AlbumCard key={a.id} album={a} />)}</div>

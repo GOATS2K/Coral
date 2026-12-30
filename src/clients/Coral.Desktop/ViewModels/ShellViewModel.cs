@@ -101,6 +101,7 @@ public sealed partial class ShellViewModel : ObservableObject
             if (Prefs.ShowKey != TrackInfo.ShowKey || Prefs.ShowBpm != TrackInfo.ShowBpm || Prefs.KeyNotation != TrackInfo.Notation)
                 SavePrefs(Prefs with { ShowKey = TrackInfo.ShowKey, ShowBpm = TrackInfo.ShowBpm, KeyNotation = TrackInfo.Notation });
         };
+        TracksFilter = new MixFilter(this);
         // The saved volume, else full; a change here is saved once the slider rests.
         Player.Volume = Prefs.Volume ?? 100;
         Player.VolumeSet = SaveVolume;
@@ -151,10 +152,16 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Whether the server sorts tracks by Recently modified; null until the Tracks page knows. Its version doesn't tell.</summary>
     internal bool? SortsByModified { get; set; }
+    /// <summary>Whether the server filters and sorts tracks by key and BPM (2.1); null until the Tracks page knows.</summary>
+    internal bool? FiltersTracks { get; set; }
+    /// <summary>The Tracks page's filter. It stays until Coral closes or another server opens.</summary>
+    internal MixFilter TracksFilter { get; }
 
     partial void OnApiChanged(ICoralApi? value)
     {
         SortsByModified = null;
+        FiltersTracks = null;
+        TracksFilter.Show(TrackMix.None);
         _serverIsLocal = value is not null && Services.LocalServer.IsLocal(value.Base);
         OnPropertyChanged(nameof(HasDownloads));
         if (value is null || _serverIsLocal) return;
@@ -574,6 +581,8 @@ public sealed partial class ShellViewModel : ObservableObject
         LightPlaylistRow();
         // A pick belongs to the page it was made on.
         ClearPick();
+        if (value is TracksPageViewModel tracks) tracks.Opened();
+        else TrackInfo.Mixing = false;
     }
 
     private void LightPlaylistRow()

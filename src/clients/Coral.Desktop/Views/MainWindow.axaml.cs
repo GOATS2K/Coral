@@ -429,9 +429,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The top bar's sort menu: the app menu at 220px with a checkmark column, right edges aligned.</summary>
-    public void ShowSortMenu()
+    /// <param name="chip">The page's own sort chip (Tracks), else the top bar's button.</param>
+    public void ShowSortMenu(Control? chip = null)
     {
-        if (Shell?.CurrentPage is not { HasSort: true } page) return;
+        if (Shell?.CurrentPage is not { } page || (chip is null && !page.HasSort)) return;
         var entries = page.SortChoices.Select(c => new MenuEntry(c.Label, null, () => c.PickCommand.Execute(null)) { Checked = c.IsSelected }).ToList();
         // A separator, then the Downloaded only checkbox row.
         if (page.HasDownloadedOnly)
@@ -439,7 +440,7 @@ public partial class MainWindow : Window
             entries.Add(MenuEntry.Separator);
             entries.Add(new MenuEntry("Downloaded only", null, () => page.DownloadedOnly = !page.DownloadedOnly) { Checked = page.DownloadedOnly });
         }
-        MenuHost.Show(SortButton, entries, atPointer: false, width: 220);
+        MenuHost.Show(chip ?? SortButton, entries, atPointer: false, width: 220);
     }
 
     /// <summary>Right-click (or Shift+F10 / the Menu key): the nearest row, card, cell or menu source decides the menu.</summary>
@@ -600,20 +601,32 @@ public partial class MainWindow : Window
     }
 
     private bool _placing;
+    private int _placeGen;
 
-    /// <summary>A new page starts at the top. A page that keeps its place (back to Search or the artist page) goes back
-    /// to where it was, once its view is laid out.</summary>
+    /// <summary>A new page starts at the top. A page that keeps its place (Albums, Search, the artist page) goes back
+    /// to where it was before the first frame paints.</summary>
     private void ShowPlace(PageViewModel? page)
     {
         var y = page is { KeepsPlace: true } ? page.ScrollY : 0;
+        var gen = ++_placeGen;
         _placing = true;
-        Scroller.Offset = default;
-        if (y <= 0) { _placing = false; return; }
+        if (y <= 0) { Scroller.Offset = default; _placing = false; return; }
         Dispatcher.UIThread.Post(() =>
         {
-            if (Shell?.CurrentPage == page) Scroller.Offset = new Vector(0, y);
-            _placing = false;
-        }, DispatcherPriority.Loaded);
+            if (gen != _placeGen) return;
+            try
+            {
+                if (Shell?.CurrentPage == page)
+                {
+                    Scroller.UpdateLayout();
+                    Scroller.Offset = new Vector(0, y);
+                }
+            }
+            finally
+            {
+                if (gen == _placeGen) _placing = false;
+            }
+        }, DispatcherPriority.BeforeRender);
     }
 
     /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>

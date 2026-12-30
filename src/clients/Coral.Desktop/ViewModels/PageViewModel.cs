@@ -68,11 +68,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     [ObservableProperty] private string? _sort;
     [ObservableProperty] private bool _listView;
 
-    public IReadOnlyList<SortChoice> SortChoices =>
+    public virtual IReadOnlyList<SortChoice> SortChoices =>
         SortOrders.Select(o => new SortChoice(o, o == CurrentSort, () => Sort = o)).ToList();
 
     /// <summary>A picked order the page no longer offers (the server went away) doesn't count.</summary>
-    public string CurrentSort => (Sort is { } s && SortOrders.Contains(s) ? s : RememberedSort) ?? SortOrders.FirstOrDefault() ?? "";
+    public virtual string CurrentSort => (Sort is { } s && SortOrders.Contains(s) ? s : RememberedSort) ?? SortOrders.FirstOrDefault() ?? "";
 
     /// <summary>By the music files' own dates, newest first (Albums and Tracks).</summary>
     protected const string RecentlyModified = "Recently modified";
@@ -312,7 +312,8 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     private DateTime _loadedAt;
     private bool _refreshing;
 
-    private bool Stale => ShowsLibrary && _libraryVersion != Shell.LibraryVersion;
+    /// <summary>What the page shows changed since its last load started: it loads again when it shows.</summary>
+    protected virtual bool Stale => ShowsLibrary && _libraryVersion != Shell.LibraryVersion;
     internal bool IsFresh => !Stale && Age < FreshFor;
     /// <summary>The time since the last load started.</summary>
     internal TimeSpan Age => Shell.Now() - _loadedAt;

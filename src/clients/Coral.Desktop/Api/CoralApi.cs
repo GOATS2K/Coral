@@ -54,15 +54,15 @@ public interface ICoralApi
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
     /// <summary>These tracks as they are now, in no order; one the library doesn't have is left out.</summary>
     Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
-    /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
-    Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
-    /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
-    Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default);
+    /// <summary>One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter.</summary>
+    Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default, ViewModels.TrackMix? mix = null);
+    /// <summary>The ids of a range of the Tracks list, in its sort, Find and filter: a pick over rows not loaded.</summary>
+    Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default, ViewModels.TrackMix? mix = null);
     /// <summary>
-    /// Up to <paramref name="limit"/> tracks in random order. Empty Find: the library without tracks over 20 minutes
+    /// Up to <paramref name="limit"/> tracks in random order. Empty Find and no filter: the library without tracks over 20 minutes
     /// and hidden tracks; else exactly the Tracks list's matches.
     /// </summary>
-    Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default, ViewModels.TrackMix? mix = null);
     Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default);
     /// <summary>A later page of one type's matches. Unlike the first (<see cref="Search"/>), it isn't saved for offline.</summary>
     Task<SearchResult> SearchPage(string query, SearchType type, int offset, int limit, CancellationToken ct = default);
@@ -505,14 +505,21 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<SimpleTrackDto>> ReadTracks(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
         Call<IReadOnlyList<SimpleTrackDto>>(HttpMethod.Post, "api/tracks/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
 
-    public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
-        Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
+    public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default, ViewModels.TrackMix? mix = null) =>
+        Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}{Filter(mix)}", ct);
 
-    public Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default) =>
-        Get<IReadOnlyList<Guid>>($"api/tracks/ids?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&count={count}", ct);
+    public Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default, ViewModels.TrackMix? mix = null) =>
+        Get<IReadOnlyList<Guid>>($"api/tracks/ids?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&count={count}{Filter(mix)}", ct);
 
-    public Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default) =>
-        Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}", ct);
+    public Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default, ViewModels.TrackMix? mix = null) =>
+        Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}{Filter(mix)}", ct);
+
+    /// <summary>The Tracks list's filter as query parameters, the numbers with a point in every language.</summary>
+    private static string Filter(ViewModels.TrackMix? mix) => mix is null ? "" :
+        string.Concat(mix.Keys.Select(k => $"&keys={k}"))
+        + (mix.From is { } from ? FormattableString.Invariant($"&bpmFrom={from}") : "")
+        + (mix.To is { } to ? FormattableString.Invariant($"&bpmTo={to}") : "")
+        + (mix.Seed is { } seed ? $"&seed={seed.Id}" : "");
 
     public async Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default) =>
         (await Get<SearchResultPaginatedCustomData>($"api/search?query={Uri.EscapeDataString(query)}&type={type}&limit={limit}", ct)).Data;

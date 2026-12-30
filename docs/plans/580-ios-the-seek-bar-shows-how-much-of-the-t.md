@@ -40,6 +40,11 @@ Built after the pull request of task 578 is merged.
 2. **Throttle**: mpv sends this property about 4 times a second while it loads. A small `LoadedThrottle` on the event
    thread, beside `PositionThrottle`, sends a new end at most once in 0.5 s, a new start or a full load at once, and
    nothing when the range is the same. Only `LoadedFill` reads the value, so the rest of the seek bar does not redraw.
+   **Off screen** (the phone is locked, or Coral is in the background): nothing is sent. `Player` calls
+   `mpv_unobserve_property` on `didEnterBackground` and observes again on `willEnterForeground`, beside its other
+   observers. mpv sends the current value once when a property is observed (`client.h`), so the fill is right when the
+   app comes back, also after a track change in the background. The throttle starts afresh then, and that first value
+   goes out at once. When iOS starts Coral in the background, observing waits for the first `willEnterForeground`.
 3. **Player**: `loadedPart` (in this commit, not set yet) is set from the event. It never gets shorter while its start
    stays the same or the ranges join. It is cleared on a new track, on the end of a track, on `halt`, on sign-out and
    when another device plays (`mirror`).
@@ -72,6 +77,8 @@ and moves on with the music.
 - By hand, with no sound (`MPV_AO=null`): a FLAC and a converted track through the slow proxy, with a drag ahead and
   back, a downloaded mix over 64 MiB (full from the start), a track loaded ahead, the next track without a gap, and a mix
   that streams. Compare the fill with mpv's own values.
+- With the app in the background while a track loads: a debug log shows no loaded-part events, then one at once when
+  the app comes back, with mpv's current range. The same after the next track started in the background.
 - Main-thread samples before and after, while a track loads.
 
 ## Open questions
@@ -80,7 +87,7 @@ None.
 
 ## Size
 
-About 105 lines of app code, 40 of them in this commit (without previews).
+About 120 lines of app code, 40 of them in this commit (without previews).
 
 ## Next tasks
 

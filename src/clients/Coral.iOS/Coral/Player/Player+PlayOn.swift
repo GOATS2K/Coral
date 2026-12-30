@@ -77,9 +77,9 @@ extension Player {
         context = s.context
         source = s.source
         mirroring = false
-        mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
+        endPlay()
         if let i = s.index, queue.indices.contains(i) {
-            load(i, at: s.position, play: s.playing, takenOver: true)
+            load(i, at: s.position, play: s.playing, samePlay: true)
         } else {
             index = nil
             paused = true

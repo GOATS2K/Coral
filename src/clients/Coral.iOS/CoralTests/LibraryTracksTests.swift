@@ -55,6 +55,21 @@ final class LibraryTracksTests: TracksTestCase {
         XCTAssertFalse(library.loadingMore)
     }
 
+    /// The old rows stay on screen while a new list loads. Scrolled to their end, they add nothing to the new list.
+    func testOldRowsAddNothingToANewList() async {
+        await library.show(.init())
+        server.hold("TrackPage")
+        let new = Task { await library.show(.init(find: "Track 000")) }
+        await eventually("the text was not asked") { [self] in server.tracksCalls.last?.find == "Track 000" }
+        library.more()
+        try? await Task.sleep(for: .milliseconds(50))
+        server.release("TrackPage")
+        await new.value
+        await eventually("still loading") { [self] in !library.loadingMore }
+        XCTAssertEqual(library.list?.tracks.count, 10)
+        XCTAssertEqual(library.list?.total, 10)
+    }
+
     func testDownloadedTracksShowUntilTheServerAnswers() async {
         download([TracksServer.track(7), TracksServer.track(3)])
         server.hold("TrackPage")

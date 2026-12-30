@@ -20,7 +20,7 @@ enum ShotCases {
     @MainActor static let all: [Case] = {
         let boards = LargeTextDesign.Board.Screen.allCases.map { s in Case(s.rawValue) { LargeTextDesign.Board(screen: s) } }
         let others: Set = ["track-details", "track-details-estimated", "mini-player-playing", "up-next-after", "artists-a-z", "tracks-title", "playlist-page",
-                           "downloads-page"]
+                           "downloads-page", "tracks-filters", "tracks-from-track", "mix-choices", "mix-key", "mix-bpm", "mix-start-found"]
         return cases + boards + (boards + cases.filter { others.contains($0.name) }).map(\.atLargest)
     }()
 
@@ -82,6 +82,22 @@ enum ShotCases {
         Case("tracks-modified") { LibraryListsDesign.Board(c: .tracksModified) },
         Case("tracks-find") { LibraryListsDesign.Board(c: .tracksFind) },
         Case("tracks-find-none") { LibraryListsDesign.Board(c: .tracksNone) },
+        Case("tracks-filters") { MixFilterDesign.Board(c: .chips) },
+        Case("tracks-key-chosen") { MixFilterDesign.Board(c: .keyChosen) },
+        Case("tracks-key-chosen-traditional") { MixFilterDesign.Board(c: .keyChosen, notation: .traditional) },
+        Case("tracks-from-track") { MixFilterDesign.Board(c: .seed) },
+        Case("tracks-from-track-traditional") { MixFilterDesign.Board(c: .seed, notation: .traditional) },
+        Case("tracks-from-track-no-key") { MixFilterDesign.Board(c: .seedNoKey) },
+        Case("tracks-no-match") { MixFilterDesign.Board(c: .none) },
+        Case("mix-choices") { MixFilterDesign.Board(c: .choices) },
+        Case("mix-choices-traditional") { MixFilterDesign.Board(c: .choices, notation: .traditional) },
+        Case("mix-key") { MixFilterDesign.Board(c: .key) },
+        Case("mix-key-traditional") { MixFilterDesign.Board(c: .key, notation: .traditional) },
+        Case("mix-bpm") { MixFilterDesign.Board(c: .bpm) },
+        Case("mix-start") { MixFilterDesign.Board(c: .start) },
+        Case("mix-start-found") { MixFilterDesign.Board(c: .startFound) },
+        Case("mix-start-none") { MixFilterDesign.Board(c: .startNone) },
+        Case("appearance-keys") { NavigationStack { AppearancePage() }.defaultScrollAnchor(.bottom) },
         Case("albums-title") { LibraryListsDesign.Board(c: .albumsTitle) },
         Case("albums-played") { LibraryListsDesign.Board(c: .albumsPlayed) },
         Case("library") { LibraryDesign.Board() },

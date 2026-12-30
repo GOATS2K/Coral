@@ -56,6 +56,36 @@ final class TracksUITests: CoralUITestCase {
         XCTAssertTrue(played.allSatisfy { row in matches.contains { row == $0 || row.hasPrefix($0 + ", ") } }, "\(played) has a track that doesn't match \(album)")
     }
 
+    /// Start from a track, turn its own key off, and back to all tracks.
+    func testStartFromATrack() throws {
+        signIn()
+        let track = try TestLibrary.trackToMix(env)
+        openTracks()
+        XCTAssertTrue(count.appears(within: 20), "no track count")
+        let start = app.buttons["Start from a track"].firstMatch
+        guard start.appears(within: 10) else { throw XCTSkip("This server can't filter tracks.") }
+        let all = count.label
+        tapWhenReady(start, "Start from a track")
+        app.textFields["Find a track"].firstMatch.enter(track.title, in: app)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS 'BPM'", track.title)).firstMatch
+        tapWhenReady(row, "\(track.title) in the matches")
+
+        let close = app.buttons["Show all tracks"].firstMatch
+        XCTAssertTrue(close.appears(within: 10), "no card for \(track.title)")
+        XCTAssertTrue(waitForLabel(of: count, toLeave: all), "the list has every track")
+        let mixing = count.label
+        XCTAssertNotEqual(mixing, "0 tracks")
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS '5 keys'")).firstMatch, "The card's keys and BPM")
+        settle()
+        tapWhenReady(app.buttons["\(track.key), Same key"].firstMatch, "The track's own key")
+        tapWhenReady(app.buttons["Done"].firstMatch, "Done")
+        XCTAssertTrue(waitForLabel(of: count, toLeave: mixing), "the list still has the tracks in \(track.key)")
+
+        tapWhenReady(close, "Show all tracks")
+        XCTAssertTrue(waitUntil { self.count.label == all }, "not every track is back")
+        XCTAssertTrue(start.exists, "the filters didn't come back")
+    }
+
     /// Offline the page lists the downloaded tracks, and Shuffle plays them.
     func testOfflineShufflePlaysTheDownloadedTracks() throws {
         signIn()

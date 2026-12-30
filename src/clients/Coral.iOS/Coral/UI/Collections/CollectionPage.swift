@@ -52,9 +52,12 @@ struct LibraryTrackRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
+    @Environment(\.dynamicTypeSize) private var size
     let track: Track
     /// When the load failed, the downloaded tracks shown in place of the library carry the ↓ mark.
     var marked = false
+    /// Set while the Tracks page filters or sorts by key or BPM: the row shows both, in this notation.
+    var facts: KeyNotation?
     let action: () -> Void
 
     var body: some View {
@@ -68,8 +71,10 @@ struct LibraryTrackRow: View {
                         Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? accent.playingText : Theme.fg)
                         Text(track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
+                        if let facts, size.isAccessibilitySize { TrackFacts(track: track, notation: facts, dim: accent.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if let facts, !size.isAccessibilitySize { TrackFacts(track: track, notation: facts, dim: accent.secondary) }
                     if marked { TrackDownloadMark(trackId: track.id, item: nil, always: true) }
                 }
                 .contentShape(Rectangle())
@@ -86,6 +91,32 @@ struct LibraryTrackRow: View {
         }
         .padding(.vertical, 6).frame(minHeight: 60)
         .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
+/// A track's key over its BPM at the end of a row, lined up with the title and the artist. At the accessibility sizes one
+/// line under the artist.
+struct TrackFacts: View {
+    @Environment(\.dynamicTypeSize) private var size
+    let track: Track
+    let notation: KeyNotation
+    let dim: Color
+
+    var body: some View {
+        Group {
+            if size.isAccessibilitySize {
+                Text(track.keyAndBpm(notation))
+            } else {
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(track.keyText(notation) ?? " ").foregroundStyle(Theme.fg)
+                    Text(track.bpmText ?? " ")
+                }
+                .lineLimit(1).fixedSize()
+            }
+        }
+        .font(.footnote).monospacedDigit().foregroundStyle(dim)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(track.keyAndBpmSpoken(notation))
     }
 }
 

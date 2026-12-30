@@ -59,8 +59,10 @@ final class Player {
         didSet {
             guard !mirroring else { return }
             if send(HubCommand(kind: .SetRepeat, repeat: repeatMode.hub)) { return }
-            mpv.command(["set", "loop-file", repeatMode == .one ? "inf" : "no"])
+            setLoop()
             autoChanged()
+            // What follows the track in mpv depends on repeat one there.
+            if startsInside { refreshNext() }
             changed?(false)
         }
     }
@@ -116,9 +118,11 @@ final class Player {
     @ObservationIgnored var loaded: [Int] = []
     @ObservationIgnored let prefetch = Prefetch()
     @ObservationIgnored var generation = 0
-    /// The URL mpv was given for the current track (for PlayLog).
-    @ObservationIgnored var playing: URL?
-    @ObservationIgnored var appended: URL?
+    /// What mpv was given for the current track, and for the one after it.
+    @ObservationIgnored var playing: TrackStream?
+    @ObservationIgnored var appended: TrackStream?
+    /// How much of the current stream mpv has: its length so far, in seconds.
+    @ObservationIgnored var made = 0.0
     @ObservationIgnored var idle = true
     /// What was last asked for: play (a track tap, Play) or pause. A load, its retry and the skip after a track that
     /// can't play follow it, so Pause holds while a track loads.
@@ -127,10 +131,11 @@ final class Player {
     @ObservationIgnored var startsAt: Double?
     /// The start mpv was given with the link.
     @ObservationIgnored var givenStart = 0.0
-    /// The track being loaded was taken over from another device, which logged its play.
-    @ObservationIgnored var takenOver = false
-    /// The server's link for a track. Tests set a fake.
-    @ObservationIgnored var fetchLink: (Track) async throws -> URL? = { _ in nil }
+    /// The track being loaded goes on with its play: a seek loaded it again, or another device, which logged the play,
+    /// played it before.
+    @ObservationIgnored var samePlay = false
+    /// The server's stream for a track that will play from this position. Tests set a fake.
+    @ObservationIgnored var fetchLink: (Track, _ position: Double) async throws -> TrackStream? = { _, _ in nil }
     /// The wait before a track is tried again when the server can't be reached. Tests make it short.
     @ObservationIgnored var retryDelay = Duration.seconds(5)
     @ObservationIgnored var artworkImage: UIImage?
@@ -194,7 +199,7 @@ final class Player {
         silence = SilentSession(output: silentOutput ?? AudioEngineSilence())
         mpv.onEvent = { [weak self] in self?.handle($0) }
         playSink = { [weak self] in self?.app.flatMap { app in app.api.map { APIPlaySink(api: $0, unsent: app.unsent) } } }
-        fetchLink = { [weak self] in try await self?.serverLink($0) }
+        fetchLink = { [weak self] in try await self?.serverLink($0, from: $1) }
         mix.find = { [weak self] in self?.app?.tracklists.playing($0) }
         let mpv = mpv
         equalizer.apply = { mpv.setAudioFilter($0) }
@@ -490,7 +495,7 @@ final class Player {
         if !p {
             playedAt = Date()
             let loading = buffering && error == nil
-            if !loading, idle || linking { return load(i, at: startsAt ?? 0, takenOver: takenOver) }
+            if !loading, idle || linking { return load(i, at: startsAt ?? 0, samePlay: samePlay) }
         }
         // No sound yet: mpv may have no change to report.
         if linking || waiting { paused = p }
@@ -526,13 +531,8 @@ final class Player {
         play?.jumped()
         wait(from: seconds)
         // mpv has no file yet (or none any more): the load starts there.
-        if startsAt != nil || idle { startsAt = seconds } else { seekMPV(to: seconds) }
+        if startsAt != nil || idle { startsAt = seconds } else { seekLoaded(to: seconds) }
         updateNowPlaying()
-    }
-
-    func seekMPV(to seconds: Double) {
-        mpv.expect(from: seconds)
-        mpv.command(["seek", String(seconds), "absolute"])
     }
 
     /// When the playing track last changed.

@@ -16,6 +16,11 @@ final class LibraryTracks {
     /// The server didn't answer the last query.
     private(set) var tracksError: String?
     private(set) var loadingMore = false
+    /// The keys, the tempo and the track the list starts from. It stays while the user goes to other pages.
+    var filter = MixFilter()
+    /// The server can filter by key and BPM and start from a track. Older ones can't: the page shows none of it.
+    /// Nil until the server has said it.
+    private(set) var canFilter: Bool?
     @ObservationIgnored weak var app: AppModel?
     /// The query asked for last.
     @ObservationIgnored private var asked: TrackQuery?
@@ -29,6 +34,7 @@ final class LibraryTracks {
     @ObservationIgnored private var wantsMore = false
     #if DEBUG
     @ObservationIgnored private var designed: [Track]?
+    @ObservationIgnored private var designedTotal: Int?
     #endif
 
     /// Changes when a download lands or goes. Reading it in `body` follows the downloads.
@@ -41,6 +47,7 @@ final class LibraryTracks {
     /// Shows the list for `query`. The page's task calls it, so new text cancels the wait for the old.
     func show(_ query: TrackQuery) async {
         #if DEBUG
+        if let designed, canFilter == true { list = TrackList(query: query, page: designed, total: designedTotal ?? designed.count); return }
         if let designed { list = TrackList(downloaded: designed, query: query, places: app?.modifiedOrder.places ?? [:]); return }
         #endif
         guard let app else { return }
@@ -50,6 +57,8 @@ final class LibraryTracks {
             // Back to the list on screen: whatever was asked in between is dropped.
             if before != query { number += 1; loadingMore = false }
             tracksError = nil
+            // Its last rows showed in between.
+            if wantsMore { more() }
             return
         }
         number += 1
@@ -61,22 +70,26 @@ final class LibraryTracks {
             guard !Task.isCancelled, n == number else { return }
         }
         let onPhone = !app.downloads.localTracks.isEmpty
-        if app.reachability.offline, onPhone { return await showDownloaded(query, n) }
-        if stale { whole = [:] } else if query.find.isEmpty, let kept = whole[query.sort], !outdated(kept) { return set(kept) }
-        if list?.source != .server, onPhone { await showDownloaded(query, n) }
+        if app.reachability.offline, onPhone, !query.needsServer { return await showDownloaded(query, n) }
+        if stale { whole = [:] } else if query.find.isEmpty, !query.filtered, let kept = whole[query.sort], !outdated(kept) { return set(kept) }
+        if list?.source != .server {
+            if query.needsServer { list = nil; tracksError = nil } else if onPhone { await showDownloaded(query, n) }
+        }
         guard n == number, let api = app.api else { return }
         let mark = app.catalog.albumOrder.datesMark
         do {
             let page = try await api.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.page(query, offset: 0, limit: Self.pageSize) }
             guard n == number else { return }
             stale = false
-            if query.find.isEmpty { total = Int(page.total) }
+            if query.find.isEmpty, !query.filtered { total = Int(page.total) }
             set(TrackList(query: query, page: page.tracks, total: Int(page.total), datesMark: mark))
         } catch {
             // Cancelled: the page went away or asks for something else.
             guard !Task.isCancelled, n == number else { return }
+            // A saved sort by BPM or key and an older server: the page asks again, by title.
+            if case APIError.refused = error, query.needsServer, canFilter == nil { canFilter = false; return }
             Log.library.error("tracks failed: \(error.localizedDescription, privacy: .public)")
-            if app.downloads.localTracks.isEmpty { keep(); list = nil } else { await showDownloaded(query, n) }
+            if app.downloads.localTracks.isEmpty || query.needsServer { keep(); list = nil } else { await showDownloaded(query, n) }
             guard n == number else { return }
             tracksError = error.localizedDescription
         }
@@ -95,13 +108,15 @@ final class LibraryTracks {
 
     /// A download landed or went while the downloaded tracks are on screen (or nothing is).
     func downloadsChanged() async {
-        guard let asked, list?.source != .server, list != nil || app?.downloads.localTracks.isEmpty == false else { return }
+        guard let asked, !asked.needsServer, list?.source != .server, list != nil || app?.downloads.localTracks.isEmpty == false else { return }
         await showDownloaded(asked, number)
     }
 
     /// The next rows of the server's list.
     func more() {
         guard let list, list.hasMore, !loadingMore, let app, let api = app.api else { return }
+        // The old rows are on screen while another list loads: they ask for nothing.
+        guard list.query == asked else { wantsMore = true; return }
         guard !app.reachability.offline else { wantsMore = true; return }
         loadingMore = true
         wantsMore = false
@@ -114,7 +129,23 @@ final class LibraryTracks {
             }
             guard n == number else { return }
             loadingMore = false
+            guard self.list?.query == query else { return }
             if let page { self.list?.append(page.tracks, total: Int(page.total)) } else { wantsMore = true }
+        }
+    }
+
+    /// Asks whether the server can filter: an older one refuses the sort by BPM. Each visit to Tracks asks until it can, so an
+    /// updated server is noticed.
+    func checkFilters() async {
+        guard canFilter != true, let app, let api = app.api, !app.reachability.offline else { return }
+        do {
+            _ = try await api.run { try await $0.page(.init(sort: TrackQuery.bpm), offset: 0, limit: 1) }
+            if app.api === api { canFilter = true }
+        } catch APIError.refused {
+            if app.api === api { canFilter = false }
+        } catch {
+            // The next visit asks again.
+            Log.library.error("track filters unknown: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -156,18 +187,27 @@ final class LibraryTracks {
 
     /// Keeps the list on screen for later, when it is the server's with no Find text.
     private func keep() {
-        if let list, list.source == .server, list.query.find.isEmpty { whole[list.query.sort] = list }
+        if let list, list.source == .server, list.query.find.isEmpty, !list.query.filtered { whole[list.query.sort] = list }
     }
 
     func reset() {
         number += 1
         list = nil; total = nil; tracksError = nil; loadingMore = false
+        filter = MixFilter(); canFilter = nil
         asked = nil; whole = [:]; stale = false; wantsMore = false
     }
 
     #if DEBUG
     /// Previews and shot cases: a fixed track list, no server.
     func design(tracks: [Track]) { designed = tracks; total = tracks.count }
+
+    /// The same for the filters: the first of `total` matches, in the order they show in.
+    func design(tracks: [Track], total: Int, filter: MixFilter) {
+        design(tracks: tracks)
+        designedTotal = total
+        self.filter = filter
+        canFilter = true
+    }
     #endif
 }
 
@@ -175,6 +215,7 @@ extension Client {
     /// Rows `offset` and on of the Tracks list for `query`, with its total.
     func page(_ query: TrackQuery, offset: Int, limit: Int) async throws -> Components.Schemas.TrackPageDto {
         try await trackPage(query: .init(sort: query.serverSort, find: query.find.isEmpty ? nil : query.find,
-                                         offset: Int32(offset), limit: Int32(limit))).ok.body.json
+                                         offset: Int32(offset), limit: Int32(limit), keys: query.keys,
+                                         bpmFrom: query.from, bpmTo: query.to, seed: query.seed)).ok.body.json
     }
 }

@@ -6044,7 +6044,7 @@ internal struct Client: APIProtocol {
             }
         )
     }
-    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    /// One page of the Tracks list, sorted, found and filtered on the server, with the total for this Find and filter.
     ///
     /// - Remark: HTTP `GET /api/tracks/page`.
     /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
@@ -6090,6 +6090,34 @@ internal struct Client: APIProtocol {
                     name: "limit",
                     value: input.query.limit
                 )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "keys",
+                    value: input.query.keys
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "bpmFrom",
+                    value: input.query.bpmFrom
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "bpmTo",
+                    value: input.query.bpmTo
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "seed",
+                    value: input.query.seed
+                )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
                     contentTypes: input.headers.accept
@@ -6132,7 +6160,7 @@ internal struct Client: APIProtocol {
             }
         )
     }
-    /// The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
+    /// The ids of a range of the Tracks list, in the same sort, Find and filter as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user.
     ///
     /// - Remark: HTTP `GET /api/tracks/ids`.
     /// - Remark: Generated from `#/paths//api/tracks/ids/get(TrackIds)`.
@@ -6178,6 +6206,34 @@ internal struct Client: APIProtocol {
                     name: "count",
                     value: input.query.count
                 )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "keys",
+                    value: input.query.keys
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "bpmFrom",
+                    value: input.query.bpmFrom
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "bpmTo",
+                    value: input.query.bpmTo
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "seed",
+                    value: input.query.seed
+                )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
                     contentTypes: input.headers.accept
@@ -6220,7 +6276,7 @@ internal struct Client: APIProtocol {
             }
         )
     }
-    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find and the filter. With neither, tracks over 20 minutes and hidden tracks are left out.
     ///
     /// - Remark: HTTP `GET /api/tracks/shuffle`.
     /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
@@ -6251,6 +6307,34 @@ internal struct Client: APIProtocol {
                     explode: true,
                     name: "limit",
                     value: input.query.limit
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "keys",
+                    value: input.query.keys
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "bpmFrom",
+                    value: input.query.bpmFrom
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "bpmTo",
+                    value: input.query.bpmTo
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "seed",
+                    value: input.query.seed
                 )
                 converter.setAcceptHeader(
                     in: &request.headerFields,

@@ -3009,6 +3009,9 @@ extension Components {
             case artist = "Artist"
             case album = "Album"
             case modified = "Modified"
+            case bpm = "Bpm"
+            case key = "Key"
+            case alike = "Alike"
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
         internal struct UpdatePlayRequest: Codable, Hashable, Sendable {

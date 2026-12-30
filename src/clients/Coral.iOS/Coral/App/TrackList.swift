@@ -1,30 +1,55 @@
 import Foundation
 
-/// What the Tracks page asks for: its sort ("title", "artist" or `modified`) and the trimmed text in Find in tracks.
+/// What the Tracks page asks for: its sort ("title", "artist", `modified`, `bpm`, `key` or `alike`) and the trimmed text in Find in tracks.
 struct TrackQuery: Hashable, Sendable {
     /// Recently modified, as the Tracks page saves it.
     static let modified = "modified"
+    static let bpm = "bpm"
+    static let key = "key"
+    /// Most alike: only while the list starts from a track.
+    static let alike = "alike"
 
     let sort: String
     let find: String
+    /// The filter, as the server takes it: Camelot keys (none: any key), the BPM, and the id of the track to start from.
+    let keys: [String]
+    let from: Double?
+    let to: Double?
+    let seed: String?
 
-    init(sort: String = "title", find: String = "") {
+    init(sort: String = "title", find: String = "", filter: MixFilter = MixFilter()) {
         self.sort = sort
         self.find = find.trimmingCharacters(in: .whitespacesAndNewlines)
+        keys = filter.keys.map(\.camelot)
+        from = filter.from
+        to = filter.to
+        seed = filter.seed?.id
     }
+
+    var filtered: Bool { !keys.isEmpty || from != nil || to != nil || seed != nil }
+
+    /// Only the server can answer it: the phone doesn't filter, or sort by BPM, key or sound. The downloaded tracks never
+    /// stand in for its list.
+    var needsServer: Bool { filtered || [Self.bpm, Self.key, Self.alike].contains(sort) }
+
+    /// Title and Artist have letter headers.
+    var hasLetters: Bool { ![Self.modified, Self.bpm, Self.key, Self.alike].contains(sort) }
 
     /// The server's name for the sort.
     var serverSort: Components.Schemas.TrackSort {
         switch sort {
         case "artist": .artist
         case Self.modified: .modified
+        case Self.bpm: .bpm
+        case Self.key: .key
+        case Self.alike: .alike
         default: .title
         }
     }
 }
 
 /// A run of tracks under one letter on the Tracks page: `range` indexes `TrackList.tracks`. "#" can come twice:
-/// numbers and symbols first, names in other scripts last. No letter: Recently modified, one run with no heading.
+/// numbers and symbols first, names in other scripts last. No letter: a sort that isn’t by name, one run with no heading.
 struct TrackGroup: Equatable, Sendable, Identifiable {
     let letter: String?
     let range: Range<Int>
@@ -83,7 +108,7 @@ struct TrackList: Sendable {
         // An empty page ends the list, whatever the total says.
         self.total = page.isEmpty ? min(total, fetched) : total
         for t in page where ids.insert(t.id).inserted {
-            let letter = query.sort == TrackQuery.modified ? nil : Self.letter(query.sort == "artist" ? t.artistLine : t.title)
+            let letter = !query.hasLetters ? nil : Self.letter(query.sort == "artist" ? t.artistLine : t.title)
             if let last = groups.last, last.letter == letter {
                 groups[groups.count - 1] = TrackGroup(letter: letter, range: last.range.lowerBound..<(tracks.count + 1))
             } else {

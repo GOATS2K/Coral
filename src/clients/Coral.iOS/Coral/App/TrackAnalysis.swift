@@ -7,11 +7,31 @@ extension Track {
     /// The BPM, rounded. Nil when unknown.
     var roundedBpm: Int? { bpm.flatMap { $0 > 0 ? Int($0.rounded()) : nil } }
 
-    /// Track details' Key value: both notations, Camelot first ("≈ 8A · A minor"), or "Unknown".
-    var keyDetail: String {
+    var musicalKey: MusicalKey? { key.flatMap { MusicalKey($0.camelot) } }
+
+    /// The key on a row: "8A", "≈ A minor". Nil when unknown.
+    func keyText(_ notation: KeyNotation) -> String? {
+        key.map { (keyEstimated ? "≈ " : "") + (notation == .camelot ? $0.camelot : $0.name) }
+    }
+
+    /// The BPM on a row: "174 BPM", "≈ 174 BPM". Nil when unknown.
+    var bpmText: String? { roundedBpm.map { "\(bpmEstimated ? "≈ " : "")\($0) BPM" } }
+
+    /// "8A · 174 BPM". Empty when both are unknown.
+    func keyAndBpm(_ notation: KeyNotation) -> String { [keyText(notation), bpmText].compactMap { $0 }.joined(separator: " · ") }
+
+    /// What VoiceOver says for them: "Estimated key 8A, 174 BPM".
+    func keyAndBpmSpoken(_ notation: KeyNotation) -> String {
+        let key = key.map { "\(keyEstimated ? "Estimated key" : "Key") \(notation == .camelot ? $0.camelot : $0.name)" }
+        let bpm = roundedBpm.map { "\(bpmEstimated ? "Estimated " : "")\($0) BPM" }
+        return [key, bpm].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Track details' Key value: both notations, the chosen one first ("≈ 8A · A minor"), or "Unknown".
+    func keyDetail(_ notation: KeyNotation) -> String {
         guard let key else { return "Unknown" }
-        let text = "\(key.camelot) · \(key.name)"
-        return keyEstimated ? "≈ \(text)" : text
+        let names = notation == .camelot ? [key.camelot, key.name] : [key.name, key.camelot]
+        return (keyEstimated ? "≈ " : "") + names.joined(separator: " · ")
     }
 
     /// Track details' BPM value: "174", "≈ 174" or "Unknown".

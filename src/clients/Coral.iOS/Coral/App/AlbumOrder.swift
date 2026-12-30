@@ -2,10 +2,11 @@ import Foundation
 import Observation
 
 enum AlbumSort: String, CaseIterable {
-    case added, title, artist, year, played
+    case added, modified, title, artist, year, played
     var label: String {
         switch self {
         case .added: "Recently added"
+        case .modified: "Recently modified"
         case .title: "Title"
         case .artist: "Artist"
         case .year: "Year"
@@ -22,6 +23,16 @@ enum AlbumSort: String, CaseIterable {
 final class AlbumOrder {
     /// Every album, newest added first (`AppModel.albums`).
     private(set) var all: [Album] = []
+    /// Changes when an album's modified date does. Nil when no album has one: a server without Recently modified.
+    private(set) var datesMark: String?
+    /// The server doesn't have Recently modified. False until there are albums.
+    var noDates: Bool { !all.isEmpty && datesMark == nil }
+    /// The sorts the menu offers.
+    var sorts: [AlbumSort] { AlbumSort.allCases.filter { $0 != .modified || datesMark != nil } }
+    /// What a saved choice shows: the default when the server doesn't have it.
+    func usable(_ sort: AlbumSort) -> AlbumSort { sort == .modified && noDates ? .added : sort }
+    /// The same for the Tracks page's sort.
+    func usable(tracks sort: String) -> String { sort == TrackQuery.modified && noDates ? "title" : sort }
     /// Bumped when the Recently played order changes, so views showing it redraw.
     private(set) var playedChanges = 0
     /// When each album was last played on this phone (seconds since 1970), from the listening history.
@@ -40,6 +51,13 @@ final class AlbumOrder {
         sorted = [:]
         downloaded = [:]
         all = albums
+        let mark = Self.mark(albums)
+        if datesMark != mark { datesMark = mark }
+    }
+
+    private static func mark(_ albums: [Album]) -> String? {
+        let dates = albums.compactMap { $0.modifiedAt.map { Int($0.timeIntervalSince1970) } }
+        return dates.isEmpty ? nil : "\(albums.count) \(dates.reduce(0, +))"
     }
 
     /// The albums in `sort`; with `downloaded`, only the albums in it. A read with the same inputs is a lookup and
@@ -84,6 +102,12 @@ final class AlbumOrder {
         let byName = { (a: Album, b: Album) in a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
         switch sort {
         case .added: return all
+        case .modified:
+            // As the web app: to the second, and the added date for an album without one.
+            let at = all.map { ($0.modifiedAt ?? $0.createdAt).timeIntervalSince1970.rounded(.down) }
+            return all.indices.sorted { a, b in
+                at[a] == at[b] ? all[a].name.localizedStandardCompare(all[b].name) == .orderedAscending : at[a] > at[b]
+            }.map { all[$0] }
         case .title: return all.sorted(by: byName)
         case .artist:
             let lines = all.map(\.artistLine), release = ReleaseOrder(all)

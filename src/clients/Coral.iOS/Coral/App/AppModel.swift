@@ -75,6 +75,8 @@ final class AppModel {
     /// The Library tab's Mixes.
     let mixes: Mixes
     let tracklists: Tracklists
+    /// Recently modified for the downloaded tracks, offline.
+    let modifiedOrder: ModifiedOrder
     /// The server's scans, for a library that is empty or fills up.
     @ObservationIgnored private(set) lazy var firstScan = FirstScan(
         isEmpty: { [weak self] in self?.catalog.albums.isEmpty ?? true },
@@ -152,6 +154,7 @@ final class AppModel {
         offlineLibrary = OfflineLibrary(store: store)
         mixes = Mixes(store: store)
         tracklists = Tracklists(store: store)
+        modifiedOrder = ModifiedOrder(store: store)
         // After the -uitest-reset clear below is sent, and on every way out of init.
         defer { restore() }
         self.downloads.app = self
@@ -173,6 +176,7 @@ final class AppModel {
         library.app = self
         mixes.app = self
         tracklists.app = self
+        modifiedOrder.app = self
         trackShuffle.app = self
         groupPlay.app = self
         offlineLibrary.app = self
@@ -260,6 +264,7 @@ final class AppModel {
                 recommendations.apply(saved: l.hidden)
                 mixes.apply(saved: l.mixes)
                 tracklists.apply(saved: l.tracklists)
+                modifiedOrder.apply(saved: l.modifiedPlaces, mark: l.modifiedMark)
             } else {
                 // The covers stay on the phone after a sign-out, and so does their list.
                 offlineLibrary.apply(details: [:], pinned: l.pinned)
@@ -404,6 +409,7 @@ final class AppModel {
         offlineLibrary.reset()
         mixes.reset()
         tracklists.reset()
+        modifiedOrder.reset()
         catalog.forget()
     }
 
@@ -456,6 +462,7 @@ final class AppModel {
         Task { await recommendations.load() }
         Task { await mixes.load() }
         Task { await tracklists.loadList() }
+        Task { await modifiedOrder.refresh() }
         listeningRestore.run()
         return true
     }

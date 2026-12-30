@@ -147,7 +147,8 @@ struct AlbumsPage: View {
 
     var body: some View {
         // Downloaded only: only albums with something on the phone. Sorted and filtered once per change (AlbumOrder).
-        let albums = app.catalog.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloads.localAlbums : nil)
+        let order = app.catalog.albumOrder
+        let albums = order.albums(order.usable(sort), downloaded: downloadedOnly ? app.downloads.localAlbums : nil)
         VStack(spacing: 0) {
             if app.catalog.albums.isEmpty { LibraryStatus(route: .albums) } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
@@ -191,15 +192,17 @@ struct AlbumListRow: View {
 
 /// Sort menu, then the grid/list switch in a glass capsule.
 struct AlbumsControls: View {
+    @Environment(AppModel.self) private var app
     @State private var sortOpen = false
     @AppStorage("albumsSort") private var sort = AlbumSort.added
     @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
+        let order = app.catalog.albumOrder, shown = order.usable(sort)
         HStack(spacing: 8) {
-            SortButton(label: "Sort: \(sort.label.lowercased())", filtered: downloadedOnly) { sortOpen = true }
+            SortButton(label: "Sort: \(shown.label.lowercased())", filtered: downloadedOnly) { sortOpen = true }
                 .accessibilityIdentifier("sort-albums")
-                .sortMenu("Sort and filter albums", isPresented: $sortOpen, selection: $sort, options: AlbumSort.allCases.map { ($0, $0.label) },
+                .sortMenu("Sort and filter albums", isPresented: $sortOpen, selection: Binding { shown } set: { sort = $0 }, options: order.sorts.map { ($0, $0.label) },
                           downloadedOnly: $downloadedOnly)
             LayoutSwitch()
         }

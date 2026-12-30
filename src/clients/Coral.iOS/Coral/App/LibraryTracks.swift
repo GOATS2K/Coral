@@ -41,12 +41,12 @@ final class LibraryTracks {
     /// Shows the list for `query`. The page's task calls it, so new text cancels the wait for the old.
     func show(_ query: TrackQuery) async {
         #if DEBUG
-        if let designed { list = TrackList(downloaded: designed, query: query); return }
+        if let designed { list = TrackList(downloaded: designed, query: query, places: app?.modifiedOrder.places ?? [:]); return }
         #endif
         guard let app else { return }
         let before = asked
         asked = query
-        if let list, list.query == query, list.source == .server, !stale {
+        if let list, list.query == query, list.source == .server, !stale, !outdated(list) {
             // Back to the list on screen: whatever was asked in between is dropped.
             if before != query { number += 1; loadingMore = false }
             tracksError = nil
@@ -62,15 +62,16 @@ final class LibraryTracks {
         }
         let onPhone = !app.downloads.localTracks.isEmpty
         if app.reachability.offline, onPhone { return await showDownloaded(query, n) }
-        if stale { whole = [:] } else if query.find.isEmpty, let kept = whole[query.sort] { return set(kept) }
+        if stale { whole = [:] } else if query.find.isEmpty, let kept = whole[query.sort], !outdated(kept) { return set(kept) }
         if list?.source != .server, onPhone { await showDownloaded(query, n) }
         guard n == number, let api = app.api else { return }
+        let mark = app.catalog.albumOrder.datesMark
         do {
             let page = try await api.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.page(query, offset: 0, limit: Self.pageSize) }
             guard n == number else { return }
             stale = false
             if query.find.isEmpty { total = Int(page.total) }
-            set(TrackList(query: query, page: page.tracks, total: Int(page.total)))
+            set(TrackList(query: query, page: page.tracks, total: Int(page.total), datesMark: mark))
         } catch {
             // Cancelled: the page went away or asks for something else.
             guard !Task.isCancelled, n == number else { return }
@@ -79,6 +80,11 @@ final class LibraryTracks {
             guard n == number else { return }
             tracksError = error.localizedDescription
         }
+    }
+
+    /// Recently modified from before a file changed: it loads again when the page asks for it.
+    private func outdated(_ list: TrackList) -> Bool {
+        list.query.sort == TrackQuery.modified && list.datesMark != app?.catalog.albumOrder.datesMark
     }
 
     /// Try again, and the network or the server came back: the list again if the server's isn't on screen, else the rows that didn't come.
@@ -130,8 +136,8 @@ final class LibraryTracks {
 
     /// The downloaded tracks for `query`, sorted off the main thread.
     func downloaded(_ query: TrackQuery) async -> TrackList {
-        let all = app?.downloads.localTracks ?? []
-        return await Task.detached(priority: .userInitiated) { TrackList(downloaded: all, query: query) }.value
+        let all = app?.downloads.localTracks ?? [], places = app?.modifiedOrder.places ?? [:]
+        return await Task.detached(priority: .userInitiated) { TrackList(downloaded: all, query: query, places: places) }.value
     }
 
     private func showDownloaded(_ query: TrackQuery, _ n: Int) async {

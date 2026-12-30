@@ -11,7 +11,7 @@ final class TrackListTests: XCTestCase {
               format: .init(sampleRate: 44100, bitrate: 1000))
     }
 
-    private func letters(_ list: TrackList) -> [String] { list.groups.map { "\($0.letter)\($0.range.count)" } }
+    private func letters(_ list: TrackList) -> [String] { list.groups.map { "\($0.letter ?? "none")\($0.range.count)" } }
 
     func testPagesJoinInOrderAndGroupsGoOnAcrossThem() {
         var list = TrackList(query: .init(), page: [Self.track("1", "!!!"), Self.track("2", "Archangel")], total: 5)
@@ -63,6 +63,12 @@ final class TrackListTests: XCTestCase {
         XCTAssertFalse(title.hasMore)
         let artist = TrackList(downloaded: Self.downloads, query: .init(sort: "artist"))
         XCTAssertEqual(artist.tracks.map(\.id), ["4", "3", "2", "6", "1", "5", "7"])
+    }
+
+    func testRecentlyModifiedHasTheServersPlacesAndNoLetters() {
+        let list = TrackList(downloaded: Self.downloads, query: .init(sort: TrackQuery.modified), places: ["7": 0, "1": 3, "6": 40, "2": 9, "5": 1])
+        XCTAssertEqual(list.tracks.map(\.id), ["7", "5", "1", "2", "6", "4", "3"], "no place: last, by title")
+        XCTAssertEqual(letters(list), ["none7"])
     }
 
     func testFindInDownloadedTracks() {

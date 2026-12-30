@@ -107,6 +107,41 @@ final class LibraryTracksTests: TracksTestCase {
         XCTAssertEqual(library.list?.total, 1)
     }
 
+    /// Recently modified offline: the server's order of the downloaded tracks, also after a new start. The list loads
+    /// again when a file changed, with the same number of tracks.
+    func testRecentlyModified() async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LibraryStore(database: folder.appending(path: "Coral.sqlite"), offline: folder, defaults: folder.lastPathComponent)
+        func load(modified at: Double) async {
+            var album = AlbumOrderTests.album("al", "Album", "Burial", year: 2007)
+            album.modifiedAt = Date(timeIntervalSince1970: at)
+            await app.loadLibrary { [album] in .init(albums: [album], artists: []) }
+        }
+        let query = TrackQuery(sort: TrackQuery.modified)
+        await load(modified: 100)
+        await library.show(query)
+        await library.show(query)
+        XCTAssertEqual(server.tracksCalls.map(\.sort), ["Modified"])
+        await load(modified: 200)
+        await library.show(query)
+        XCTAssertEqual(server.tracksCalls.count, 2, "the old order stayed")
+
+        download([TracksServer.track(3), TracksServer.track(7), TracksServer.track(5)])
+        let order = ModifiedOrder(store: store)
+        order.app = app
+        await order.refresh()
+        await order.refresh()
+        XCTAssertEqual(server.calls.filter { $0.operation == "TrackIds" }.count, 1, "asked again with nothing new")
+        let saved = await store.load()
+        app.modifiedOrder.apply(saved: saved.modifiedPlaces, mark: saved.modifiedMark)
+        await goOffline()
+        await library.show(.init(sort: TrackQuery.modified, find: "Track"))
+        XCTAssertEqual(library.list?.tracks.map(\.id), ["t7", "t5", "t3"])
+        await store.close()
+    }
+
     func testMoreRowsComeWhenBackOnline() async {
         await library.show(.init())
         await goOffline()

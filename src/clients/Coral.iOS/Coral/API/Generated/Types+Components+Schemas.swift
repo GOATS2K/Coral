@@ -74,6 +74,10 @@ extension Components {
             internal var artworks: Components.Schemas.ArtworkDto?
             /// - Remark: Generated from `#/components/schemas/AlbumDto/createdAt`.
             internal var createdAt: Foundation.Date
+            /// The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/modifiedAt`.
+            internal var modifiedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/AlbumDto/favorited`.
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AlbumDto/trackCount`.
@@ -103,6 +107,7 @@ extension Components {
             ///   - releaseDate:
             ///   - artworks:
             ///   - createdAt:
+            ///   - modifiedAt: The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
             ///   - favorited:
             ///   - trackCount:
             ///   - discCount:
@@ -119,6 +124,7 @@ extension Components {
                 releaseDate: Swift.String? = nil,
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
+                modifiedAt: Foundation.Date? = nil,
                 favorited: Swift.Bool,
                 trackCount: Swift.Int32? = nil,
                 discCount: Swift.Int32? = nil,
@@ -135,6 +141,7 @@ extension Components {
                 self.releaseDate = releaseDate
                 self.artworks = artworks
                 self.createdAt = createdAt
+                self.modifiedAt = modifiedAt
                 self.favorited = favorited
                 self.trackCount = trackCount
                 self.discCount = discCount
@@ -152,6 +159,7 @@ extension Components {
                 case releaseDate
                 case artworks
                 case createdAt
+                case modifiedAt
                 case favorited
                 case trackCount
                 case discCount
@@ -2263,6 +2271,10 @@ extension Components {
             internal var artworks: Components.Schemas.ArtworkDto?
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/createdAt`.
             internal var createdAt: Foundation.Date
+            /// The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/modifiedAt`.
+            internal var modifiedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/favorited`.
             internal var favorited: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/trackCount`.
@@ -2290,6 +2302,7 @@ extension Components {
             ///   - releaseDate:
             ///   - artworks:
             ///   - createdAt:
+            ///   - modifiedAt: The modified date of the album's most recently modified music file. Only in GET /api/albums/all and /api/albums/recently-added, else null.
             ///   - favorited:
             ///   - trackCount:
             ///   - discCount:
@@ -2305,6 +2318,7 @@ extension Components {
                 releaseDate: Swift.String? = nil,
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
+                modifiedAt: Foundation.Date? = nil,
                 favorited: Swift.Bool,
                 trackCount: Swift.Int32? = nil,
                 discCount: Swift.Int32? = nil,
@@ -2320,6 +2334,7 @@ extension Components {
                 self.releaseDate = releaseDate
                 self.artworks = artworks
                 self.createdAt = createdAt
+                self.modifiedAt = modifiedAt
                 self.favorited = favorited
                 self.trackCount = trackCount
                 self.discCount = discCount
@@ -2336,6 +2351,7 @@ extension Components {
                 case releaseDate
                 case artworks
                 case createdAt
+                case modifiedAt
                 case favorited
                 case trackCount
                 case discCount
@@ -2992,6 +3008,7 @@ extension Components {
             case title = "Title"
             case artist = "Artist"
             case album = "Album"
+            case modified = "Modified"
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
         internal struct UpdatePlayRequest: Codable, Hashable, Sendable {

@@ -1,7 +1,10 @@
 import Foundation
 
-/// What the Tracks page asks for: its sort ("title" or "artist") and the trimmed text in Find in tracks.
+/// What the Tracks page asks for: its sort ("title", "artist" or `modified`) and the trimmed text in Find in tracks.
 struct TrackQuery: Hashable, Sendable {
+    /// Recently modified, as the Tracks page saves it.
+    static let modified = "modified"
+
     let sort: String
     let find: String
 
@@ -11,13 +14,19 @@ struct TrackQuery: Hashable, Sendable {
     }
 
     /// The server's name for the sort.
-    var serverSort: Components.Schemas.TrackSort { sort == "artist" ? .artist : .title }
+    var serverSort: Components.Schemas.TrackSort {
+        switch sort {
+        case "artist": .artist
+        case Self.modified: .modified
+        default: .title
+        }
+    }
 }
 
 /// A run of tracks under one letter on the Tracks page: `range` indexes `TrackList.tracks`. "#" can come twice:
-/// numbers and symbols first, names in other scripts last.
+/// numbers and symbols first, names in other scripts last. No letter: Recently modified, one run with no heading.
 struct TrackGroup: Equatable, Sendable, Identifiable {
-    let letter: String
+    let letter: String?
     let range: Range<Int>
     var id: Int { range.lowerBound }
 }
@@ -29,6 +38,8 @@ struct TrackList: Sendable {
 
     let query: TrackQuery
     let source: Source
+    /// The server's Recently modified: the album dates it was asked with (`AlbumOrder.datesMark`).
+    let datesMark: String?
     /// Every track the query has, loaded or not.
     private(set) var total: Int
     private(set) var tracks: [Track] = []
@@ -38,20 +49,25 @@ struct TrackList: Sendable {
     private var ids: Set<String> = []
 
     /// The server's first page.
-    init(query: TrackQuery, page: [Track], total: Int) {
+    init(query: TrackQuery, page: [Track], total: Int, datesMark: String? = nil) {
+        self.datesMark = datesMark
         self.query = query
         source = .server
         self.total = total
         append(page, total: total)
     }
 
-    /// The downloaded tracks for `query`, sorted and searched on the phone in the server's order.
-    init(downloaded all: [Track], query: TrackQuery) {
+    /// The downloaded tracks for `query`, sorted and searched on the phone in the server's order. `places` is that order
+    /// for Recently modified (`ModifiedOrder`): a track without a place comes last.
+    init(downloaded all: [Track], query: TrackQuery, places: [String: Int] = [:]) {
+        datesMark = nil
         self.query = query
         source = .downloaded
         let found = all.filter { Self.matches($0, query.find) }
         let byArtist = query.sort == "artist"
-        let sorted = found.map { (name: byArtist ? $0.artistLine : $0.title, track: $0) }.sorted { a, b in
+        let modified = query.sort == TrackQuery.modified
+        let sorted = found.map { (name: byArtist ? $0.artistLine : $0.title, place: modified ? places[$0.id] ?? .max : 0, track: $0) }.sorted { a, b in
+            if a.place != b.place { return a.place < b.place }
             let c = a.name.localizedStandardCompare(b.name)
             return c == .orderedSame ? a.track.title.localizedStandardCompare(b.track.title) == .orderedAscending : c == .orderedAscending
         }
@@ -67,7 +83,7 @@ struct TrackList: Sendable {
         // An empty page ends the list, whatever the total says.
         self.total = page.isEmpty ? min(total, fetched) : total
         for t in page where ids.insert(t.id).inserted {
-            let letter = Self.letter(query.sort == "artist" ? t.artistLine : t.title)
+            let letter = query.sort == TrackQuery.modified ? nil : Self.letter(query.sort == "artist" ? t.artistLine : t.title)
             if let last = groups.last, last.letter == letter {
                 groups[groups.count - 1] = TrackGroup(letter: letter, range: last.range.lowerBound..<(tracks.count + 1))
             } else {

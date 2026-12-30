@@ -43,6 +43,7 @@ extension Downloads {
             }
             let old = items.first { $0.id == i.id }?.jobId
             apply(job, to: i.id, retry: retry)
+            Task { await app?.modifiedOrder.refresh() }
             // After the new job: transcodes both need go on.
             if let old, old != job.id { cancelJob(old) }
             failed.remove(i.id)

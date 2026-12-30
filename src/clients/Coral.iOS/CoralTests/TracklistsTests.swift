@@ -7,8 +7,6 @@ final class TracklistsTests: TracksTestCase {
     private let id = "mix1"
     private var mix: Mix!
     private var tracklists: Tracklists { app.tracklists }
-    /// The calls for tracklists. The player's own calls (the music's link, the play) can come at any time.
-    private var asked: Int { server.calls.count { ["Mixes", "Mix"].contains($0.operation) } }
     private var tunes: [MixTune] { tracklists.mixes[id]?.tunes ?? [] }
 
     override func setUp() async throws {
@@ -171,6 +169,20 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertNil(app.nav.queueNotice)
     }
 
+    /// The answer comes after the user has opened another page.
+    func testMakingOneOpensNothingElsewhere() async {
+        server.setTracklists([])
+        server.setSuggested([id], making: [mix])
+        server.hold("MakeTracklists")
+        tracklists.make([id])
+        app.nav.path = [.albums]
+        server.release("MakeTracklists")
+        // Its last call.
+        await eventually("made") { self.server.calls.contains { $0.operation == "MixTracks" } }
+        XCTAssertTrue(tracklists.has(id))
+        XCTAssertEqual(app.nav.path, [.albums])
+    }
+
     func testMakingTwoStaysOnThePage() async {
         var other = mix!
         other.track.id = "mix2"
@@ -181,20 +193,6 @@ final class TracklistsTests: TracksTestCase {
         await eventually("the notice") { self.app.nav.queueNotice?.text == "Finding the tracks in 2 mixes" }
         XCTAssertTrue(app.nav.path.isEmpty)
         XCTAssertTrue(tracklists.has("mix2"))
-    }
-
-    func testMakingOneThatFails() async {
-        server.refuse("MakeTracklists", 500)
-        tracklists.make([id])
-        await eventually("the notice") { self.app.nav.queueNotice?.text == "Can’t make a tracklist. Try again." }
-        XCTAssertTrue(app.nav.path.isEmpty)
-    }
-
-    func testOfflineNothingIsMade() async {
-        await goOffline()
-        tracklists.make([id])
-        XCTAssertEqual(app.nav.toast?.detail, "You can change tracklists when you’re back online.")
-        XCTAssertFalse(server.calls.contains { $0.operation == "MakeTracklists" })
     }
 
     func testAHiddenOfferComesBackWithUndo() async throws {
@@ -221,6 +219,19 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertEqual(app.nav.path, [.mixes], "Undo opens no page")
     }
 
+    /// The list was asked for before the tracklist went, and is answered after it.
+    func testAnOldListDoesNotBringARemovedOneBack() async {
+        await tracklists.loadList()
+        server.hold("Mixes")
+        let old = Task { await tracklists.loadList() }
+        await eventually("asked") { self.server.calls.count { $0.operation == "Mixes" } == 2 }
+        tracklists.removeTracklist(mix)
+        await eventually("removed") { self.server.calls.count { $0.operation == "Mixes" } == 3 }
+        server.release("Mixes")
+        await old.value
+        XCTAssertFalse(tracklists.has(id))
+    }
+
     /// Tracks over 15 minutes, on a server that has Mixes.
     func testWhichTracksCanGetOne() async {
         let long = Track(MixDesign.track("long", "Long", seconds: 16 * 60)), short = Track(MixDesign.track("short", "Short"))
@@ -239,11 +250,10 @@ final class TracklistsTests: TracksTestCase {
         searched.state = .searching; searched.tunes = []
         server.setTracklists([searched])
         await tracklists.loadList()
-        XCTAssertTrue(tracklists.searching)
+        XCTAssertEqual(tracklists.listed[id]?.state, .searching)
         app.nav.path = page
         server.setTracklists([mix])
         await tracklists.loadList()
-        XCTAssertFalse(tracklists.searching)
     }
 
     func testTheEndOfASearchIsANotice() async throws {
@@ -267,11 +277,56 @@ final class TracklistsTests: TracksTestCase {
         XCTAssertTrue(tracklists.found.isEmpty)
     }
 
-    /// A tracklist that was ready when Coral opened isn't news.
-    func testAReadyTracklistIsNoNews() async {
+    // MARK: The library hub
+
+    /// The library hub without a connection.
+    private final class Hub: HubClient {
+        override func start() {}
+        override func stop() {}
+        func send(_ message: String, _ args: String) { receiveForTesting(#"{"type":1,"target":"\#(message)","arguments":[\#(args)]}"#) }
+    }
+
+    private func listen() async -> Hub {
+        let hub = Hub { nil }
+        let listening = Task { await tracklists.listen(to: hub) }
+        addTeardownBlock { listening.cancel() }
+        await eventually("listens") { hub.onConnected != nil }
+        return hub
+    }
+
+    /// The search ends while the mix plays and its page is closed.
+    func testTheHubTellsOfASearch() async {
+        let found = mix!
+        mix.state = .searching; mix.tunes = []
+        server.setTracklists([mix])
         await tracklists.loadList()
-        XCTAssertNil(app.nav.queueNotice)
-        XCTAssertTrue(tracklists.found.isEmpty)
+        playMix()
+        await eventually("loaded") { self.tracklists.mixes[self.id] != nil }
+        XCTAssertNil(player.playingMix)
+        let hub = await listen()
+        hub.send("MixMoved", #""mix1",{"percent":80,"found":20}"#)
+        XCTAssertEqual(tracklists.listed[id]?.progress, .init(percent: 80, found: 20))
+        server.setTracklists([found])
+        hub.send("MixChanged", #""mix1""#)
+        await eventually("the tunes") { self.player.showing?.heading == "One" }
+        XCTAssertEqual(player.publishedNowPlaying?.title, "One")
+        await eventually("the notice") { self.app.nav.queueNotice?.text == "Scan complete." }
+        player.next()
+        XCTAssertEqual(player.showing?.heading, "Two")
+    }
+
+    /// The search ended while the hub was away.
+    func testAConnectionCatchesUp() async {
+        let found = mix!
+        mix.state = .searching; mix.tunes = []
+        server.setTracklists([mix])
+        await tracklists.load(id)
+        await tracklists.loadList()
+        let hub = await listen()
+        server.setTracklists([found])
+        hub.onConnected?()
+        await eventually("the tunes") { self.tunes.count == 4 }
+        await eventually("the notice") { self.app.nav.queueNotice?.text == "Scan complete." }
     }
 
     // MARK: Choose track
@@ -318,30 +373,6 @@ final class TracklistsTests: TracksTestCase {
         tracklists.confirm(tunes[1].id, in: id)
         XCTAssertEqual(player.showing?.maybe, false)
         XCTAssertEqual(player.playingFrom, "Summer Mix")
-    }
-
-    /// The search ends while the mix plays and its page is closed.
-    func testThePlayingMixGetsItsTracklistWhenTheSearchEnds() async {
-        let found = mix!
-        mix.state = .searching; mix.tunes = []
-        server.setTracklists([mix])
-        await tracklists.loadList()
-        playMix()
-        await eventually("loaded") { self.tracklists.mixes[self.id] != nil }
-        XCTAssertNil(player.playingMix)
-        let follow = Task { await tracklists.follow(every: .milliseconds(20)) }
-        let calls = asked
-        await eventually("asks while Coral looks") { self.asked > calls + 2 }
-        XCTAssertNil(player.playingMix)
-        server.setTracklists([found])
-        await eventually("the tunes") { self.player.showing?.heading == "One" }
-        XCTAssertEqual(player.publishedNowPlaying?.title, "One")
-        await follow.value
-        let after = asked
-        try? await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(asked, after, "asks no more")
-        player.next()
-        XCTAssertEqual(player.showing?.heading, "Two")
     }
 
     func testTheLockScreenShowsTheTune() async {

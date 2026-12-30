@@ -4,10 +4,10 @@ import { flushSync } from 'react-dom'
 import type { Track } from '../api/client'
 
 /**
- * Tracks dragged to a playlist: what is in the hand, the sidebar row (its link) under it, whether the rail's list is
- * open, the playlist whose rows they are with the pressed row's entry there, and the place in the open playlist's list.
+ * Tracks dragged to a playlist: what is in the hand, the sidebar row (its link) under it,
+ * the playlist whose rows they are with the pressed row's entry there, and the place in the open playlist's list.
  */
-export interface TrackDrag { tracks: Track[]; over?: string; list?: boolean; from?: string; entry?: string; place?: number }
+export interface TrackDrag { tracks: Track[]; over?: string; from?: string; entry?: string; place?: number }
 export const trackDragAtom = atom<TrackDrag | null>(null)
 /** The entry of the open playlist that is dragged. */
 export const movingEntryAtom = atom((get) => get(trackDragAtom)?.entry)

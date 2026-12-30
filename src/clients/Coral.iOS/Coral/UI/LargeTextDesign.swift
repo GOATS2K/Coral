@@ -19,7 +19,7 @@ enum LargeTextDesign {
             case playOn = "play-on", playOnDevices = "play-on-devices", moreOptions = "more-options", sortMenu = "sort-menu", queue = "queue"
             case header = "account-circle", settings = "settings", hidden = "hidden-tracks", playback = "playback"
             case offline = "offline-card", search = "search-scopes", newPlaylist = "new-playlist", addToPlaylist = "add-to-playlist", addFolder = "add-folder"
-            case addMusic = "add-music", pageBar = "page-bar", wentOffline = "went-offline", newPlaylistTrack = "new-playlist-track"
+            case addMusic = "add-music", pageBar = "page-bar", wentOffline = "went-offline", stoppedPlaying = "stopped-playing", serverGone = "server-gone", newPlaylistTrack = "new-playlist-track"
             case notDownloaded = "not-downloaded"
         }
         let screen: Screen
@@ -46,8 +46,12 @@ enum LargeTextDesign {
                     player.remote = { _ in }
                     if screen == .wentOffline {
                         remote.banner = RemoteBanner(kind: .Desktop, title: "Living room computer went offline", detail: "Continue here from where it stopped.",
-                                                     action: "Play here", sticky: true)
+                                                     action: .playHere, sticky: true)
                     }
+                    if screen == .stoppedPlaying {
+                        remote.banner = RemoteBanner(kind: .Desktop, title: "Living room computer stopped playing", action: .resume, sticky: true)
+                    }
+                    if screen == .serverGone { remote.banner = RemoteBanner(kind: .Desktop, title: "Can’t reach your Coral server", sticky: true, serverGone: true) }
                     if screen == .playOnDevices {
                         remote.devices = ["Studio Mac", "Living room computer", "Firefox on Linux", "Kitchen iPad", "Office"].map {
                             PlaybackDevice(id: $0, name: $0, kind: .Desktop, isOnline: true, isActive: false, canPlay: true, supportsVolume: false, lastActiveAt: nil)
@@ -64,7 +68,7 @@ enum LargeTextDesign {
             case .playOn, .playOnDevices: sheet { PlayOnSheet() }
             case .newPlaylistTrack: sheet { NewPlaylistSheet(seed: track(codec: "flac")) }
             case .notDownloaded: NotDownloaded(noun: "album") {}.padding(16)
-            case .wentOffline: RemoteBannerView()
+            case .wentOffline, .stoppedPlaying, .serverGone: RemoteBannerView()
             case .newPlaylist: sheet { NewPlaylistSheet(seed: nil) }
             case .addToPlaylist: sheet { AddToPlaylistSheet(track: track(codec: "flac")) }
             case .addFolder: sheet { AddFolderSheet(path: .constant(""), error: nil) { _ in true } }

@@ -319,6 +319,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Problem card**: an opaque card 180pt up, the device glyph, a title, a line, and an optional accent pill on
   the right. "saturn went offline" / "Continue here from where it stopped." with Play here stays until Play here, a swipe or the
   device coming back. A tap on the card does not close it.
+  - The server is gone for more than 2 seconds while another device plays: `icloud.slash` and "Can’t reach your Coral
+    server", gone after 4 seconds. When the server is back, the music goes on where it played, with no card.
+  - It could not go on, or the server was away for more than 10 minutes: "saturn stopped playing" with Resume playback.
+    It stays like "went offline".
 - **Page error**: the message in 15pt subheadline, cover-tinted secondary, then Try again 14pt under
   it and 16pt over the rows. No spinner.
 - **Load failed with saved content**: the page shows what is on the phone and one notice above the tracks:

@@ -14,6 +14,7 @@ struct MixPage: View {
     @State private var choosing: MixTune?
 
     private var mix: Mix? { app.tracklists.mixes[id] }
+    private var learning: Bool { mix?.working == true && mix?.state == .learning }
     /// The mix itself is a track like any other: it shows and plays also without its tracklist.
     private var track: Track? { app.tracklists.track(id) }
     private var artwork: Artwork? { track.flatMap { app.catalog.artwork($0.album.id) } }
@@ -40,19 +41,16 @@ struct MixPage: View {
         .sheet(item: $choosing) { tune in ChooseTrackSheet(tune: tune) { app.tracklists.choose($0, for: tune.id, in: id) } }
         // Removed from Mixes: the page goes too. Its notice, with Undo, stays.
         .onChange(of: track == nil) { _, gone in if gone { app.nav.stacks[section]!.routes.removeAll { $0 == .mix(id) } } }
-        // Also when its tracklist went or came back on the server.
-        .task(id: "\(reload) \(onScreen) \(app.tracklists.has(id))") {
+        // Also when its tracklist went or came back on the server. The hub tells of the rest, but not how much of the
+        // library Coral has learned.
+        .task(id: "\(reload) \(onScreen) \(app.tracklists.has(id)) \(learning)") {
             guard onScreen else { return }
             app.tracklists.seen([id])
             await app.tracklists.load(id)
-            // While Coral looks, the page follows it. The list has the count and the percent.
-            while !Task.isCancelled, mix?.working == true {
-                await app.tracklists.loadList()
-                try? await Task.sleep(for: Poll.busyEvery)
+            while learning {
+                do { try await Task.sleep(for: Poll.busyEvery) } catch { return }
                 await app.tracklists.load(id)
             }
-            // The list still has the search that just ended here.
-            if !Task.isCancelled, app.tracklists.listed[id]?.state.working == true { await app.tracklists.loadList() }
         }
         .onAppear { lighting?.lightPage(app.api?.url(artwork?.medium), in: section) }
     }

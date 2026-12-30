@@ -64,9 +64,11 @@ extension RemoteControl {
     /// Went offline's Play here: carry on here from where the other device stopped.
     func playHere() {
         banner = nil
-        guard var m = mirrored() else { return player.setPaused(false) }
+        let kept = lost?.music
+        forgetPlayback()
+        guard var m = kept ?? mirrored() else { return player.setPaused(false) }
         m.playing = true
-        m.position = anchor
+        if kept == nil { m.position = anchor }
         player.resume(m)
     }
 
@@ -90,6 +92,7 @@ extension RemoteControl {
     func endVolumeHold(_ generation: Int) { volumeHold.end(generation) }
 
     func failed(_ deviceId: String, _ reason: HubTransferFailure) {
+        if resuming, lost?.device.id == deviceId { return offerResume() }
         // Only the device that asked hears about it.
         guard asked == deviceId else { return }
         asked = nil

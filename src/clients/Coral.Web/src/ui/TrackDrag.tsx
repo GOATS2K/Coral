@@ -2,7 +2,6 @@ import { useAtom, useAtomValue } from 'jotai'
 import type { DragEvent, HTMLAttributes, ReactNode, SyntheticEvent } from 'react'
 import { NavLink } from 'react-router'
 import type { PlaylistSummary } from '../api/client'
-import { usePlaylists } from '../api/queries'
 import { trackArtwork } from '../lib/albums'
 import { plural } from '../lib/format'
 import { addTracksToPlaylist } from '../lib/menus'
@@ -29,7 +28,7 @@ export function DragChip() {
 }
 
 /**
- * A pinned row in the sidebar or the rail's list. A playlist takes the dragged tracks. Favourites and Recently played
+ * A pinned row in the sidebar or the rail. A playlist takes the dragged tracks. Favourites and Recently played
  * don't, and say so when the tracks are let go there. Offline none does, which shows as soon as the tracks are over one.
  */
 export function PinnedRow({ to, playlist, children }: { to: string; playlist?: PlaylistSummary; children: ReactNode }) {
@@ -128,12 +127,4 @@ function placeIn(e: DragEvent, own: boolean) {
   if (!rows.length || e.clientY < rows[0].top - 26) return rows.length
   const at = rows.findIndex((r) => e.clientY < r.top + r.height / 2)
   return at < 0 ? rows.length : at
-}
-
-/** The rail has no playlists: they open beside it when tracks are dragged over its Playlists item. */
-export function RailPlaylists() {
-  const drag = useAtomValue(trackDragAtom)
-  const playlists = usePlaylists()
-  if (!drag?.list || !playlists.length) return null
-  return <div className="rail-list" onDragOver={(e) => scrollNearEdge(e)}>{playlists.map((p) => <PlaylistRow key={p.id} p={p} />)}</div>
 }

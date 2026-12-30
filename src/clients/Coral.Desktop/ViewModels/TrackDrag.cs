@@ -21,9 +21,6 @@ public sealed partial class ShellViewModel
     /// <summary>Offline no playlist takes the dragged tracks.</summary>
     public bool DropBlocked => Dragged is not null && Offline;
 
-    /// <summary>The rail's list of playlists: open once tracks are dragged over its Playlists item.</summary>
-    [ObservableProperty] private bool _railPlaylistsOpen;
-
     /// <summary>A row in the hand, with the whole pick when it is one of the picked rows.</summary>
     public DraggedTracks DragOf(TrackRowViewModel row) =>
         new(row.Picked && PickedRows.Count is > 1 and var count ? ModelExtensions.Count(count, "track") : row.Track.Title,

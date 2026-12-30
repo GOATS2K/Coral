@@ -30,7 +30,6 @@ public static class Problems
         Detail = detail,
         Pill = "Show log",
         PillAction = showLog,
-        QuietPill = true,
         Sticky = sticky,
         UntilMusicPlays = sticky,
     };

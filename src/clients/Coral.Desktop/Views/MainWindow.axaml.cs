@@ -178,6 +178,13 @@ public partial class MainWindow : Window
         _placeSettled.Tick += (_, _) => NotePlace();
         Activated += (_, _) => Services.MacApp.RememberMenuBar();
         Deactivated += (_, _) => KeepMenuBar();
+        // A low rail drops its names, and a lower one scrolls as one (web: @container rail).
+        Rail.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != BoundsProperty) return;
+            Rail.Classes.Set("low", Rail.Bounds.Height < 660);
+            Rail.Classes.Set("lowest", Rail.Bounds.Height < 560);
+        };
         // The rail's Search item: the Search page with its own field focused.
         RailSearch.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(), Avalonia.Threading.DispatcherPriority.Loaded);
         WindowDrag.Attach(RailLogo);
@@ -485,9 +492,6 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>The rail's list: its first row is level with the Playlists item, under the logo (56) and three items (64 each).</summary>
-    private void PlaceRailPlaylists() => RailPlaylists.Margin = new Thickness(8, RailPanel.Margin.Top + 56 + 3 * 64 - 8, 0, 8);
-
     private static bool IsMenuSource(Control c) =>
         c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
 
@@ -562,8 +566,6 @@ public partial class MainWindow : Window
             SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
             RailPanel.Margin = new Thickness(8, 24, 8, 16);
         }
-        RailPanel.PropertyChanged += (_, e) => { if (e.Property == MarginProperty) PlaceRailPlaylists(); };
-        PlaceRailPlaylists();
         Background = Avalonia.Media.Brushes.Transparent;
         ActualThemeVariantChanged += (_, _) => UpdateSidebar();
         PropertyChanged += (_, e) =>

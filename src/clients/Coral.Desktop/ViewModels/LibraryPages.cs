@@ -594,7 +594,6 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     };
 
     public override string Heading => "Tracks";
-    // The sidebar's Tracks row. The tablet rail has no Tracks item, so there nothing is lit.
     public override NavSection Section => NavSection.Tracks;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];

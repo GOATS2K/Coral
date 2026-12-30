@@ -482,10 +482,11 @@ public class ScanWorker : BackgroundService
         if (missingEmbeddingIds.Count == 0)
             return 0;
 
-        // Load the full track entities for the missing ones
+        // EF.Parameter sends the list as one parameter: SQLite takes 32,766, and a big library has more tracks waiting
         var tracksToQueue = await context.Tracks
+            .AsNoTracking()
             .Include(t => t.AudioFile)
-            .Where(t => missingEmbeddingIds.Contains(t.Id))
+            .Where(t => EF.Parameter(missingEmbeddingIds).Contains(t.Id))
             .ToListAsync(cancellationToken);
 
         // Queue them for embedding generation

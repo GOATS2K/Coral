@@ -17,10 +17,6 @@ public static class AtlFile
         (typeof(Track).GetProperty(nameof(Track.Path))!.GetSetMethod(nonPublic: true)
          ?? throw new MissingMethodException("ATL's Track.Path has no setter")).CreateDelegate<Action<Track, string>>();
 
-    // The stream a track reads, for Release after ATL's lazy picture read (ATL keeps it in a private field)
-    private static readonly FieldInfo StreamField = typeof(Track).GetField("stream", BindingFlags.NonPublic | BindingFlags.Instance)
-                                                    ?? throw new MissingFieldException("ATL's Track has no stream field");
-
     /// <summary>The file read as <c>new ATL.Track(path)</c> would read it, with whole reads; no file stays open.</summary>
     public static Track Read(string path) => Read(path, new WholeReadFile(path));
 
@@ -142,13 +138,6 @@ public static class AtlFile
 
     /// <summary>The first of the values ATL joined into one text (a tag written twice).</summary>
     private static string? FirstValue(string? value) => value?.Split('\u02f5')[0];
-
-    /// <summary>Closes the file ATL opened again to read the track's pictures. It opens again when ATL reads more.</summary>
-    public static void Release(Track track)
-    {
-        if (StreamField.GetValue(track) is WholeReadFile file)
-            file.Release();
-    }
 }
 
 /// <summary>

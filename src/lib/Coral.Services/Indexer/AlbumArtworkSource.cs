@@ -14,16 +14,13 @@ public static class AlbumArtworkSource
     // Tried in this order, then any other image by name, so the choice doesn't depend on directory listing order
     private static readonly string[] PreferredNames = ["cover", "folder", "front", "album"];
 
-    /// <summary>The track's front cover if it has one, else its first picture; null when it has none.</summary>
-    public static PictureInfo? Picture(Track track)
-    {
-        // ATL reads the pictures when they are first asked for, and opens the file again to do so
-        var pictures = track.EmbeddedPictures;
-        AtlFile.Release(track);
-        return pictures
-            .OrderBy(p => p.PicType == PictureInfo.PIC_TYPE.Front ? 0 : 1)
-            .FirstOrDefault(p => p.PictureData is { Length: > 0 });
-    }
+    /// <summary>
+    /// The track's front cover if it has one, else its first picture; null when it has none. Read from the file each
+    /// time: ATL keeps the pictures in the track they were asked from, and a scan holds a whole folder of tracks.
+    /// </summary>
+    public static PictureInfo? Picture(Track track) => AtlFile.Read(track.Path, read => read.EmbeddedPictures
+        .OrderBy(p => p.PicType == PictureInfo.PIC_TYPE.Front ? 0 : 1)
+        .FirstOrDefault(p => p.PictureData is { Length: > 0 }));
 
     /// <summary>The tracks, in the order given, with a picture of their own.</summary>
     public static IEnumerable<Track> WithPicture(IEnumerable<Track> tracksInAlbumOrder) =>

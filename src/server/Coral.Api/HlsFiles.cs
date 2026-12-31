@@ -20,7 +20,8 @@ public static class HlsFiles
             ".ts" => "video/mp2t",
             _ => null,
         };
-        if (contentType == null)
+        // A name alone, never a path: on Windows a backslash or a drive in it leads out of the job's folder
+        if (contentType == null || Path.GetFileName(fileName) != fileName)
         {
             return new BadRequestObjectResult(new ApiError("Not an HLS file."));
         }

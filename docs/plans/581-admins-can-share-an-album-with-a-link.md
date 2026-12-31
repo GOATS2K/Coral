@@ -92,6 +92,8 @@ A link whose album is not in the library right now is not in the list and answer
   server finds a track by making the keys of this album's tracks, so no other track can be asked for.
 - A visitor never gets a track id, a cover id or a job id. This matters because the old cover and HLS addresses answer
   without sign-in: with a job id, a visitor could go on after the link is off.
+- A stream's address takes a file name alone, never a path (`HlsFiles`). On Windows a backslash or a drive in it led to
+  other files. The apps' address (`/api/stream/hls`) has the same check.
 - `stream` leads to the job through a map in memory. After a restart it answers 404, and the player asks for a new
   stream, as it does today.
 - A start time is rounded down to a whole minute. So a visitor can't start endless conversions.

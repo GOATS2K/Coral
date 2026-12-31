@@ -2,13 +2,17 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Coral.Configuration;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Auth;
 using Coral.Dto.Models;
 using Coral.Services.Sharing;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Coral.Api.EmbeddedTests;
@@ -318,6 +322,34 @@ public class SharedLinkTests
                 .ExecuteUpdateAsync(set => set.SetProperty(l => l.EndsAt, DateTime.UtcNow.AddSeconds(-1)));
         foreach (var path in all)
             Assert.Equal(HttpStatusCode.NotFound, await shared.Status(path));
+    }
+
+    /// <summary>
+    /// A stream's address gives only its own files. On Windows a backslash or a drive in the name once led out of its folder.
+    /// </summary>
+    [Fact]
+    public async Task AStreamsAddress_GivesOnlyItsOwnFiles()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var shared = await Share(coral);
+        var key = (await Get<SharedAlbumDto>(shared.Visitor, shared.Path)).Tracks[0].Key;
+        var stream = (await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{key}/stream")).Link;
+        var outside = Path.Combine(ApplicationConfiguration.HLSDirectory, "outside.mp4");
+        await File.WriteAllTextAsync(outside, "not a stream");
+        try
+        {
+            foreach (var name in new[] { @"..\outside.mp4", "../outside.mp4", outside })
+            {
+                Assert.NotEqual(HttpStatusCode.OK, await shared.Status(stream.Replace("playlist.m3u8", Uri.EscapeDataString(name))));
+                // Both addresses read their files here. A server decodes a backslash, and never a slash
+                var answer = await HlsFiles.Open(Guid.NewGuid(), name, new DefaultHttpContext().Response, NullLogger.Instance);
+                Assert.IsNotType<FileStreamResult>(answer);
+            }
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
     }
 
     /// <summary>Also by the old id of an album whose files went there: a page opened before the scan still has it.</summary>

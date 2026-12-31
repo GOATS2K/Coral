@@ -758,6 +758,12 @@ public partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        // A CD that stops halfway is lost
+        if (DataContext is ShellViewModel { Modal: BurnCd { Stays: true } } && e.CloseReason != WindowCloseReason.OSShutdown)
+        {
+            e.Cancel = true;
+            return;
+        }
         if (e.Cancel) return;
         if (Chrome.Mac && e is { IsProgrammatic: false, CloseReason: WindowCloseReason.WindowClosing })
         {

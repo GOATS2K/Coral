@@ -93,7 +93,7 @@ public class MenuTests
     [Fact]
     public void ACompilationsAlbumMenuHasNoGoToArtist()
     {
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Convert", "Add to favourites"],
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Download", "Convert", .. OperatingSystem.IsWindows() ? ["Burn to CD…"] : Array.Empty<string>(), "Add to favourites"],
             Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Comp", [Plain("Zero T"), Plain("Whiney")], null, Type: AlbumType.Compilation))));
         // More than 3 album artists counts as a compilation too.
         Assert.DoesNotContain("Go to artist", Labels(_shell.AlbumMenu(new AlbumTarget(Guid.NewGuid(), "Four", [Plain("A"), Plain("B"), Plain("C"), Plain("D")], null, Type: AlbumType.Album))));
@@ -157,7 +157,7 @@ public class MenuTests
     {
         Assert.Equal(["Play next", "Add to queue", "Download", "Add to favourites"], Labels(_shell.ArtistMenu(new ArtistTarget(Guid.NewGuid(), "X"))));
         var playlist = _shell.PlaylistMenu(new PlaylistTarget(Guid.NewGuid(), "P"));
-        Assert.Equal(["Rename", "Add to queue", "Download", "Convert", "—", "Delete playlist"], Labels(playlist));
+        Assert.Equal(["Rename", "Add to queue", "Download", "Convert", .. OperatingSystem.IsWindows() ? ["Burn to CD…"] : Array.Empty<string>(), "—", "Delete playlist"], Labels(playlist));
         Assert.True(playlist[^1].Destructive);
     }
 

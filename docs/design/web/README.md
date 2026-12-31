@@ -445,12 +445,12 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
 - **Add to playlist ›:** New playlist, a separator, then the playlists with 24px mosaics, most recently changed first. Mosaics have r4 and 12px quarters.
 - **Queue row:** Play next, Add to playlist ›, Add to favourites, a separator, Go to album, Go to artist, a separator, then Remove from queue (destructive, no confirmation). Play next moves the item. On desktop the recommend group sits before Remove from queue.
-- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Convert › (desktop), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
+- **Album (card or page ···):** Play next, Add to queue, Add to playlist ›, Download (desktop), Convert › (desktop), Burn to CD… (desktop, Windows), Add to favourites, a separator, then Go to artist (a submenu with 2+ artists).
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
   - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
 - **Artist:** Play next, Add to queue, Download (desktop), Add to favourites. For admins, a separator and "Merge with…" (merge glyph) come last.
-- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), Convert › (desktop), a separator, then Delete playlist (destructive).
+- **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), Convert › (desktop), Burn to CD… (desktop, Windows), a separator, then Delete playlist (destructive).
 - **Convert ›** (desktop, two arrows): the presets, last used first, a separator, then "More…". Also in the menu of several picked tracks. See "Convert".
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
 
@@ -1218,6 +1218,19 @@ Convert › in a menu starts with a preset at once. "More…" opens the window. 
 - **Files that exist** (If a file exists: Ask): "10 files exist already", with Cancel, Replace and Skip (the primary).
 - **Progress:** a toast that stays, "Converting · 5 of 13" with a bar and Cancel. Another toast takes its place for a moment.
 - **End:** "13 files converted." with Open folder. With failed files the dialog "2 files not converted" lists each with its reason.
+
+### Burn to CD
+
+"Burn to CD…" in an album's and a playlist's menu opens a page (Windows so far). The CD gets no gaps between its tracks.
+
+- **Page:** the h1 "Burn to CD". At the left the search and the tracks, at the right a 336px column, 48 between them. The column stays in view while the tracks scroll. With less than 760 for both, it is below the tracks.
+- **Add tracks:** the text field. Up to 8 results under it, each with a 32px + that puts the track on the CD (✓ once added, the Accent fill). The playlist doesn't change.
+- **Tracks:** "16 of 17 tracks", and the link "Untick all" / "Tick what fits". Rows of 52: a tick box, the number on the CD, the 40px cover, title and artist, the duration. The whole row ticks. At first, what fits is ticked, from the top. A track that can't go on a CD is dimmed and says why in place of its artist.
+- **Right column:** Album and Artist (fields). An 8px bar of how full the CD is, "78:55 of 79:57" and "1:02 free", or "3:20 too long" with the bar in the error colour; Burn is then off. A card with Burner, Disc and Speed, a card with the switches, and Burn as an accent pill over the whole width.
+- **Switches** take the Accent fill on this page, not the brand coral: they sit beside the ticks and Burn.
+- **While it burns:** a 440px dialog over the page. The disc is 76px, as tall as the three lines beside it: "Burning…" (22/700), "About 7 minutes left", "4 of 16 · Headspace" (15/20 secondary). Under them the bar, then "Don’t open the drive." and the percentage. Before that "Getting the music…" with Cancel, after it "Checking the CD…". The dialog can't be closed while the CD burns or is checked, and neither can Coral's window.
+- **The disc** is lavender and white, melting into each other, with a clear hub. It rests while Coral gets the music and turns once a second while the drive works. While the CD is written, it also glows in blue, lilac and mint, stronger and closer in light mode. With reduced motion it stands still.
+- **End:** "Your CD is ready" with Done, "CD check failed" when only the check failed, or "The CD didn’t work out", both with the reason and Back.
 
 ### Offline on desktop
 

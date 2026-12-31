@@ -35,6 +35,7 @@
     <DataTemplate DataType="vm:MusicFoldersPageViewModel"><v:MusicFoldersView /></DataTemplate>
     <DataTemplate DataType="vm:SoundAnalysisPageViewModel"><v:SoundAnalysisView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistNamesPageViewModel"><v:ArtistNamesView /></DataTemplate>
+    <DataTemplate DataType="vm:BurnCdPageViewModel"><v:BurnCdPageView /></DataTemplate>
     <!-- A playlist in the sidebar: dragged tracks are dropped on it. -->
     <DataTemplate DataType="vm:SidebarPlaylist">
       <Button AutomationProperties.Name="{Binding Name}" Classes="plain pl" Classes.active="{Binding IsActive}" Classes.drop="{Binding IsDropTarget}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenSidebarPlaylistCommand}" CommandParameter="{Binding}"

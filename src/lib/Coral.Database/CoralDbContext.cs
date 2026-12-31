@@ -59,6 +59,9 @@ public class CoralDbContext : DbContext
     public DbSet<MixTracklist> MixTracklists { get; set; } = null!;
     public DbSet<MixTune> MixTunes { get; set; } = null!;
 
+    // Albums shared with a link
+    public DbSet<SharedLink> SharedLinks { get; set; } = null!;
+
     private readonly ICurrentUser? _currentUser;
     private Guid? _userId;
 
@@ -109,6 +112,7 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<TagEditorSetting>().HasIndex(s => s.UserId).IsUnique();
         modelBuilder.Entity<TagEditorSetting>()
             .HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<SharedLink>().HasIndex(l => l.Token).IsUnique();
         // A scan and a regroup look for the album of a key once per new album
         modelBuilder.Entity<Album>().HasIndex(a => a.GroupKey);
 

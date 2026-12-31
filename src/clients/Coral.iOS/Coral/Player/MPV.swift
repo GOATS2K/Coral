@@ -18,6 +18,7 @@ final class MPV: Sendable {
         case buffering(Bool)
         case endFile(error: String?)
         case fileLoaded
+        case loaded(LoadedRanges)
     }
 
     private let core: Core
@@ -68,6 +69,12 @@ final class MPV: Sendable {
         core.expected.store(start.bitPattern, ordering: .releasing)
     }
 
+    /// Whether to send `.loaded`: only the screen needs it. Turned on, the current ranges come at once.
+    @MainActor func watchLoaded(_ on: Bool) {
+        guard core.watching.exchange(on, ordering: .acquiringAndReleasing) != on else { return }
+        if on { core.observe("demuxer-cache-state", MPV_FORMAT_NONE, Core.loadedId) } else { mpv_unobserve_property(core.handle, Core.loadedId) }
+    }
+
     func setPause(_ paused: Bool) {
         var flag: Int32 = paused ? 1 : 0
         core.check(mpv_set_property(core.handle, "pause", MPV_FORMAT_FLAG, &flag), "set pause")
@@ -76,13 +83,16 @@ final class MPV: Sendable {
 
 /// The mpv handle and what the event thread needs. The thread owns it; `MPV` only sends commands through it.
 // @unchecked Sendable: `handle` is only passed to libmpv, which is thread-safe, and only the event thread destroys it,
-// after its loop has ended (libmpv forbids destroying a handle while a thread waits on it). `expected` and
-// `stopping` are atomic, and `released` is a semaphore. The throttle lives in `run`, on the event thread alone.
+// after its loop has ended (libmpv forbids destroying a handle while a thread waits on it). `expected`,
+// `watching` and `stopping` are atomic, and `released` is a semaphore. The throttles live in `run`, on the event thread alone.
 private final class Core: @unchecked Sendable {
     let handle: OpaquePointer
     /// Where the next load or seek starts (a Double's bits), for the throttle. `none`: not given.
     let expected = Atomic<UInt64>(Core.none)
     static let none = UInt64.max
+    /// `MPV.watchLoaded`.
+    let watching = Atomic<Bool>(false)
+    static let loadedId: UInt64 = 7
     private let stopping = Atomic<Bool>(false)
     /// Signalled by `stop()` after its last call on the handle; the event thread waits for it before destroying.
     private let released = DispatchSemaphore(value: 0)
@@ -137,7 +147,7 @@ private final class Core: @unchecked Sendable {
         check(mpv_set_option_string(handle, name, value), "option \(name)")
     }
 
-    private func observe(_ name: String, _ format: mpv_format, _ id: UInt64) {
+    func observe(_ name: String, _ format: mpv_format, _ id: UInt64) {
         mpv_observe_property(handle, id, name, format)
     }
 
@@ -160,9 +170,30 @@ private final class Core: @unchecked Sendable {
         return bits == Self.none ? nil : Double(bitPattern: bits)
     }
 
+    /// What mpv has loaded now. `cache-end` in the same map is a guess; `seekable-ranges` is what is there.
+    private func loadedRanges() -> LoadedRanges {
+        var root = mpv_node()
+        guard mpv_get_property(handle, "demuxer-cache-state", MPV_FORMAT_NODE, &root) >= 0 else { return LoadedRanges() }
+        defer { mpv_free_node_contents(&root) }
+        let state = root.fields
+        guard let list = state["seekable-ranges"], list.format == MPV_FORMAT_NODE_ARRAY, let ranges = list.u.list?.pointee else { return LoadedRanges() }
+        let found = (0..<Int(ranges.num)).compactMap { i -> ClosedRange<Double>? in
+            let range = ranges.values[i].fields
+            guard let start = range["start"]?.u.double_, let end = range["end"]?.u.double_, start <= end else { return nil }
+            return start...end
+        }
+        return LoadedRanges(ranges: found.sorted { $0.lowerBound < $1.lowerBound }, toEnd: state["eof-cached"]?.u.flag == 1)
+    }
+
     /// The event loop, on the event thread. Returns when `stop()` was called or mpv shut down.
     func run(emit: (MPV.Event) -> Void) {
         var throttle = PositionThrottle()
+        var loadedThrottle = LoadedThrottle()
+        func sendLoaded() {
+            guard watching.load(ordering: .acquiring) else { return }
+            let now = loadedRanges()
+            if loadedThrottle.sends(now, at: ProcessInfo.processInfo.systemUptime) { emit(.loaded(now)) }
+        }
         while !stopping.load(ordering: .acquiring) {
             guard let ev = mpv_wait_event(handle, -1)?.pointee else { continue }
             switch ev.event_id {
@@ -180,6 +211,9 @@ private final class Core: @unchecked Sendable {
             case MPV_EVENT_FILE_LOADED:
                 throttle.reset(from: takeExpected())
                 emit(.fileLoaded)
+                // Player leaves out ranges from before this: they can be the last file's.
+                loadedThrottle = LoadedThrottle()
+                sendLoaded()
             case MPV_EVENT_END_FILE:
                 if let end = ev.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee, end.reason == MPV_END_FILE_REASON_ERROR {
                     emit(.endFile(error: String(cString: mpv_error_string(end.error))))
@@ -208,11 +242,20 @@ private final class Core: @unchecked Sendable {
                     let stalled = p.data.load(as: Int32.self) != 0
                     if stalled, let t = throttle.flush() { emit(.timePos(t)) }
                     emit(.buffering(stalled))
+                case Self.loadedId: sendLoaded()
                 default: break
                 }
             default:
                 break
             }
         }
+    }
+}
+
+private extension mpv_node {
+    /// A map's values by key.
+    var fields: [String: mpv_node] {
+        guard format == MPV_FORMAT_NODE_MAP, let map = u.list?.pointee else { return [:] }
+        return Dictionary((0..<Int(map.num)).compactMap { i in map.keys[i].map { (String(cString: $0), map.values[i]) } }, uniquingKeysWith: { first, _ in first })
     }
 }

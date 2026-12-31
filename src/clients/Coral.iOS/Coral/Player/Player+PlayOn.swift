@@ -39,6 +39,7 @@ extension Player {
         let artworkChanged = current?.artwork != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].artwork : nil }
         generation += 1
         loaded = []
+        clearLoaded()
         startsAt = nil
         let tunes = mix.tunes
         queue = s.items
@@ -100,6 +101,7 @@ extension Player {
         endPlay()
         generation += 1
         loaded = []
+        clearLoaded()
         mpv.command(["stop"])
         mpv.setPause(true)
         mirroring = true

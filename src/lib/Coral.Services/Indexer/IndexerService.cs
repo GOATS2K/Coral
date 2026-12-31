@@ -6,6 +6,7 @@ using Coral.BulkExtensions;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Services.Helpers;
+using Coral.Services.Sharing;
 using Diacritics.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -1690,6 +1691,7 @@ public partial class IndexerService : IIndexerService
         if (await RefreshAlbums(null, CancellationToken.None))
             await DeleteEmptyArtistsAndAlbums();
         await _memory.RecallAlbumsAndArtists();
+        await SharedLinkAlbums.Follow(_context);
         _logger.LogInformation("Removed the music folder {Directory} with {Tracks} tracks. Its files stay.", library.LibraryPath, trackIds.Count);
     }
 
@@ -2325,6 +2327,7 @@ public partial class IndexerService : IIndexerService
         }
 
         await _memory.RecallAlbumsAndArtists();
+        await SharedLinkAlbums.Follow(_context);
         if (ended)
             await AlbumRedirects.DeleteGivenBack(_context);
         _oldAlbums = null;

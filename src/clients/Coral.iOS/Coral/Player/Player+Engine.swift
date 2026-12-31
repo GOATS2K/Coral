@@ -38,6 +38,10 @@ extension Player {
         wait(from: start)
         loaded = []
         let item = queue[i]
+        // A track on the phone is all there: its fill stays while mpv opens it.
+        clearLoaded()
+        if file(for: item.track) != nil { loadedPart = 0...duration }
+        mpv.watchLoaded(UIApplication.shared.applicationState != .background)
         holdNowPlaying = false
         updateNowPlaying()
         loadArtwork(item)
@@ -66,6 +70,7 @@ extension Player {
                 wait(from: start)
             }
             playing = stream
+            updateLoaded()
             TrackTiming.mark("mpv loadfile")
             givenStart = start
             setLoop()
@@ -111,6 +116,28 @@ extension Player {
         }
         mpv.expect(from: seconds - start)
         mpv.command(["seek", String(seconds - start), "absolute"])
+        updateLoaded()
+    }
+
+    func clearLoaded() {
+        loadedRanges = LoadedRanges()
+        loadedPart = nil
+    }
+
+    /// The seek bar's fill: the loaded range that holds the position. A file on the phone is all there, though mpv reads
+    /// it bit by bit too. After a seek the last fill stays until mpv has loaded something there.
+    func updateLoaded() {
+        guard let playing else { return }
+        var part = 0...max(0, duration)
+        if !playing.url.isFileURL {
+            // The position can be a little outside: a seek lands on the frame before or after it.
+            let at = position - playing.start
+            guard let i = loadedRanges.ranges.lastIndex(where: { $0.lowerBound - 1 <= at && at <= $0.upperBound + 1 }) else { return }
+            let range = loadedRanges.ranges[i], start = playing.start + range.lowerBound
+            let toEnd = loadedRanges.toEnd && i == loadedRanges.ranges.count - 1
+            part = start...max(start, toEnd ? duration : playing.start + range.upperBound)
+        }
+        if part != loadedPart { loadedPart = part }
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
@@ -201,9 +228,13 @@ extension Player {
         prefetch.keep(wanted, playing: current?.track.id)
     }
 
+    /// The track's file on the phone: a download, or loaded ahead.
+    private func file(for track: Track) -> URL? {
+        app?.downloads.local(track.id) ?? (app?.quality.bitrate == nil ? prefetch.local(track.id) : nil)
+    }
+
     private func stream(_ track: Track, from position: Double) async -> TrackStream? {
-        if let f = app?.downloads.local(track.id) { return TrackStream(url: f) }
-        if app?.quality.bitrate == nil, let f = prefetch.local(track.id) { return TrackStream(url: f) }
+        if let f = file(for: track) { return TrackStream(url: f) }
         do {
             return try await fetchLink(track, position)
         } catch APIError.unreachable {
@@ -258,9 +289,14 @@ extension Player {
         case .duration(let d):
             // The length of a stream that grows is only what is made so far: the library's stays.
             let grows = playing?.grows == true
-            if d > 0, !grows || current?.track.durationInSeconds ?? 0 <= 0 { duration = (playing?.start ?? 0) + d; updateNowPlaying() }
+            if d > 0, !grows || current?.track.durationInSeconds ?? 0 <= 0 { duration = (playing?.start ?? 0) + d; updateNowPlaying(); updateLoaded() }
         case .buffering(let b):
             buffering = b
+        case .loaded(let ranges):
+            // Until mpv has the file, these are the last file's.
+            guard startsAt == nil else { return }
+            loadedRanges = ranges
+            updateLoaded()
         case .idle(let i):
             idle = i
             // A seek to the end of a stream that grows: it can end before mpv has the next track, or just before it came.
@@ -273,6 +309,7 @@ extension Player {
                 // Played past the end of the queue. Pause mpv too, so its pause state matches ours.
                 endPlay()
                 playing = nil
+                clearLoaded()
                 mpv.setPause(true)
                 paused = true
                 position = 0
@@ -286,6 +323,8 @@ extension Player {
                 if to != givenStart { seekLoaded(to: to) }
             }
         case .endFile(let err):
+            // Ranges after this are the next file's, also when they come before its `playlistPos`.
+            loadedRanges = LoadedRanges()
             if let err {
                 // Can't play: plain copy; the raw mpv error goes to the log only.
                 error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
@@ -309,6 +348,7 @@ extension Player {
                     load(n, play: wantsPlay)
                 }
                 loaded = []
+                clearLoaded()
                 mpv.command(["stop"])
                 mpv.setPause(true)
                 paused = true
@@ -331,6 +371,8 @@ extension Player {
             loadedAt = Date()
             position = 0
             duration = Double(queue[n].track.durationInSeconds)
+            loadedPart = nil
+            updateLoaded()
             holdNowPlaying = false
             loadArtwork(queue[n])
             updateNowPlaying()

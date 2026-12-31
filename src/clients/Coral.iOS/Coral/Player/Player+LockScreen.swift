@@ -121,6 +121,13 @@ extension Player {
             // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { if self?.isRemote == false { self?.setPaused(true) } }
         })
+        // The loaded part serves only the screen. `load` turns it on when Coral is on screen.
+        for (name, on) in [(UIApplication.didEnterBackgroundNotification, false), (UIApplication.willEnterForegroundNotification, true)] {
+            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // queue: .main, so this runs on the main thread.
+                MainActor.assumeIsolated { self?.mpv.watchLoaded(on) }
+            })
+        }
     }
 
     /// A lock screen command's target, to remove when this player goes.

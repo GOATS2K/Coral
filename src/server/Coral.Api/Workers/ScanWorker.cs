@@ -17,6 +17,7 @@ public class ScanWorker : BackgroundService
     private readonly ILogger<ScanWorker> _logger;
     private readonly Coral.Services.Tagging.TagStartup? _tagStartup;
     private readonly RunningScan _running;
+    private readonly Coral.Services.Sharing.SharedAudioSignal? _sharedAudio;
 
     public ScanWorker(
         IScanChannel scanChannel,
@@ -24,8 +25,10 @@ public class ScanWorker : BackgroundService
         IServiceScopeFactory scopeFactory,
         ILogger<ScanWorker> logger,
         Coral.Services.Tagging.TagStartup? tagStartup = null,
-        RunningScan? running = null)
+        RunningScan? running = null,
+        Coral.Services.Sharing.SharedAudioSignal? sharedAudio = null)
     {
+        _sharedAudio = sharedAudio;
         _running = running ?? new RunningScan();
         _scanChannel = scanChannel;
         _migrations = migrations;
@@ -67,6 +70,8 @@ public class ScanWorker : BackgroundService
                 var removed = _running.Start(job.Type is ScanType.Remove or ScanType.Tagging ? Guid.Empty : job.Library.Id);
                 using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, removed);
                 await ProcessScan(job, stop.Token);
+                // New and replaced files of shared albums
+                _sharedAudio?.Changed();
                 job.Done?.TrySetResult();
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

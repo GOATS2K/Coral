@@ -4,6 +4,7 @@ import { api, get, type Track } from '../api/client'
 import { uuid } from '../lib/uuid'
 import * as engine from '../player/engine'
 import { remoteClock } from '../player/mediaSessionMapping'
+import { sharedToken } from '../player/shared'
 import {
   autoplayAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, pausedAtom, positionAtom, queueAtom,
   repeatAtom, savedVolumeAtom, shuffleAtom, volumeAtom, type QueueItem,
@@ -35,7 +36,7 @@ import type {
 const store = getDefaultStore()
 const tabId = uuid()
 const focusKey = 'coral.playOnTab'
-const channel = 'BroadcastChannel' in window ? new BroadcastChannel('coral.playback') : null
+const channel = !sharedToken && 'BroadcastChannel' in window ? new BroadcastChannel('coral.playback') : null
 
 let conn: HubConnection | null = null
 let state: PlaybackState | null = null
@@ -63,8 +64,12 @@ if (import.meta.hot) import.meta.hot.accept(() => location.reload())
 
 const markFocus = () => localStorage.setItem(focusKey, tabId)
 const answersTakeOver = () => localStorage.getItem(focusKey) === tabId
-window.addEventListener('focus', markFocus)
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.hasFocus()) markFocus() })
+// A shared album's page loads this module too, and is none of the user's tabs: it takes no part in Play on.
+if (!sharedToken) {
+  window.addEventListener('focus', markFocus)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.hasFocus()) markFocus() })
+  if (document.hasFocus() || !localStorage.getItem(focusKey)) markFocus()
+}
 window.addEventListener('pagehide', () => {
   if (answersTakeOver()) localStorage.removeItem(focusKey)
   onPageHide({
@@ -74,7 +79,6 @@ window.addEventListener('pagehide', () => {
   })
 })
 window.addEventListener('pageshow', (e) => onPageShow({ persisted: e.persisted, register: () => void register() }))
-if (document.hasFocus() || !localStorage.getItem(focusKey)) markFocus()
 
 type TabMessage = { type: 'claim' | 'who' | 'here'; tab: string }
 let playerTabSeen = false
@@ -88,7 +92,7 @@ channel?.addEventListener('message', (e: MessageEvent<TabMessage>) => {
   mirror()
 })
 
-engine.setClaimListener(() => {
+if (!sharedToken) engine.setClaimListener(() => {
   // Playing started here (a TakeOver sets its id after the engine claims).
   transferId = null
   stopTicker()

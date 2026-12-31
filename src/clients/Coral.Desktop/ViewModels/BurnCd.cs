@@ -50,7 +50,7 @@ public sealed partial class BurnCd : ObservableObject
     private bool _arranging;
     private string? _driveId;
     private int? _speed;
-    /// <summary>When the burn was a little under way. Before that the drive warms up, and its speed says nothing.</summary>
+    /// <summary>When the burn, or the check, was a little under way. Before that the drive warms up, and its speed says nothing.</summary>
     private UnderWay? _underWay;
     /// <summary>The burn itself went through: only the check can have failed.</summary>
     private bool _isBurned;
@@ -252,12 +252,12 @@ public sealed partial class BurnCd : ObservableObject
 
     public string Detail => Step switch
     {
-        BurnStep.Burning when Left() is { } minutes => minutes <= 1 ? "About a minute left" : $"About {minutes} minutes left",
+        BurnStep.Burning or BurnStep.Checking when Left() is { } minutes => minutes <= 1 ? "About a minute left" : $"About {minutes} minutes left",
         BurnStep.Failed => Error ?? "",
         _ => Album,
     };
 
-    /// <summary>From the speed since the burn got under way. Null in the first moments: it would be a guess.</summary>
+    /// <summary>From the speed since it got under way. Null in the first moments: it would be a guess.</summary>
     private int? Left() => _underWay is { } from && Progress - from.Done >= 0.02 ? (int)Math.Ceiling(_time.GetElapsedTime(from.At).TotalMinutes * (1 - Progress) / (Progress - from.Done)) : null;
 
     private bool CanBurn => InSettings && IsReady && HasTicks && !IsTooLong;
@@ -282,9 +282,11 @@ public sealed partial class BurnCd : ObservableObject
     {
         // The last ones can come after the end
         if (!ShowsBar) return;
-        if (p is { Step: CdStep.Burning, Done: >= 0.02 }) _underWay ??= new UnderWay(_time.GetTimestamp(), p.Done);
+        var step = p.Step switch { CdStep.Preparing => BurnStep.Preparing, CdStep.Burning => BurnStep.Burning, _ => BurnStep.Checking };
+        if (step != Step) _underWay = null;
+        if (p.Done >= 0.02) _underWay ??= new UnderWay(_time.GetTimestamp(), p.Done);
         Progress = p.Done;
-        Step = p.Step switch { CdStep.Preparing => BurnStep.Preparing, CdStep.Burning => BurnStep.Burning, _ => BurnStep.Checking };
+        Step = step;
         if (p.Step == CdStep.Preparing) return;
         NowBurning = p.Step == CdStep.Burning ? TrackAt(p.Done, going) : "";
     }

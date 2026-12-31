@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Coral.Desktop.Api;
 
 namespace Coral.Desktop.Services.Cd;
@@ -46,12 +47,17 @@ internal static class CdBurn
             await Task.Run(() => CdImage.Write(tracks, job.Titles ? [job.Name, .. job.Tracks.Select(t => t.Name)] : [], image, stop), stop);
             stop.ThrowIfCancellationRequested();
 
+            Log($"{job.Drive.Name}, {(double)job.Speed / CdAudio.SectorsPerSecond:0}x, {tracks.Count} tracks, {TimeSpan.FromSeconds(sectors / CdAudio.SectorsPerSecond):h\\:mm\\:ss}, titles {job.Titles}, pause {job.Pause} s. The burn begins");
             progress(new CdProgress(CdStep.Burning, 0));
+            var began = Stopwatch.GetTimestamp();
             await Task.Run(() => burner.Burn(job.Drive, image, sectors, job.Speed, done => progress(new CdProgress(CdStep.Burning, done))), CancellationToken.None);
+            Log($"burned in {Stopwatch.GetElapsedTime(began):m\\:ss}");
             if (job.Check)
             {
                 progress(new CdProgress(CdStep.Checking, 0));
+                began = Stopwatch.GetTimestamp();
                 await Task.Run(() => burner.Check(job.Drive, tracks, done => progress(new CdProgress(CdStep.Checking, done))), CancellationToken.None);
+                Log($"checked in {Stopwatch.GetElapsedTime(began):m\\:ss}, all the same");
             }
             // A drive that can't open its tray still burned a good CD
             if (job.Eject) await Task.Run(() => Guard.Attempt(() => burner.Eject(job.Drive), "eject the CD"), CancellationToken.None);
@@ -61,4 +67,6 @@ internal static class CdBurn
             Guard.Attempt(() => Directory.Delete(folder, recursive: true), $"delete {folder}");
         }
     }
+
+    private static void Log(string line) => Console.Error.WriteLine($"[Coral] burn a CD: {line}");
 }

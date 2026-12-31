@@ -6,13 +6,13 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// A flat silver CD with its rainbow. It turns as the drive turns it: faster at a higher speed,
-/// slower towards the edge. While it is written a glow pulses under it, and what is written is darker, as on a real CD-R.
+/// The CD from Coral's logo, colours and all. It turns as the drive turns it: faster at a higher speed, slower towards the
+/// edge. While it is written a glow pulses under it. At the end it comes to rest as it lies in the logo.
 /// </summary>
 public sealed class SpinningDisc : Control
 {
-    // A CD in millimetres: the hole, the clear ring, where the music begins and ends, the edge
-    private const double Hole = 7.5, Clear = 17, Inner = 23, Outer = 58, Edge = 60;
+    // A CD in millimetres: the hole, the hub, the white ring, where the music begins and ends, the edge
+    private const double Hole = 7.2, Hub = 18, White = 22, Inner = 23, Outer = 58, Edge = 60;
     /// <summary>How far the glow reaches.</summary>
     private const double Halo = 84;
     /// <summary>A CD at 1x where the music begins: 500 turns a minute, shown 60 times slower. The real speed would only flicker.</summary>
@@ -38,14 +38,24 @@ public sealed class SpinningDisc : Control
     /// <summary>It is written now: it glows.</summary>
     public bool Writes { get => GetValue(WritesProperty); set => SetValue(WritesProperty, value); }
 
-    private double _angle = 20;
+    private double _angle;
     private double _pulse;
     private TimeSpan? _last;
     private bool _asked;
 
-    private static readonly IBrush Silver = new SolidColorBrush(Color.Parse("#D5DBE2"));
-    private static readonly IBrush Plastic = new SolidColorBrush(Color.Parse("#66AEB8C4"));
-    private static readonly IBrush Dye = new SolidColorBrush(Color.Parse("#381E3A4C"));
+    // Measured in the app icon; the squares hide the first and the last colour there
+    private static readonly IBrush Colours = new LinearGradientBrush
+    {
+        StartPoint = RelativePoint.TopLeft, EndPoint = RelativePoint.BottomRight,
+        GradientStops =
+        [
+            new(Color.Parse("#E6EEF7"), 0), new(Color.Parse("#B5D8F0"), 0.30), new(Color.Parse("#EBC9F2"), 0.48),
+            new(Color.Parse("#FFE4B9"), 0.62), new(Color.Parse("#B9E7D8"), 0.80), new(Color.Parse("#CFE0F2"), 1),
+        ],
+    }.ToImmutable();
+    private static readonly IBrush Frosted = new SolidColorBrush(Color.Parse("#CAD2DA")).ToImmutable();
+    private static readonly IBrush Dark = new SolidColorBrush(Color.Parse("#0C0C14")).ToImmutable();
+    private static readonly IPen WhiteLine = new Pen(new SolidColorBrush(Color.Parse("#99FFFFFF")), 1.2).ToImmutable();
 
     public override void Render(DrawingContext context)
     {
@@ -57,12 +67,12 @@ public sealed class SpinningDisc : Control
             if (Writes && Accent is ISolidColorBrush { Color: var colour })
                 using (context.PushOpacity(Motion.Reduced ? 0.7 : 0.6 - 0.4 * Math.Cos(_pulse * 2 * Math.PI)))
                     context.DrawGeometry(Glow(colour), null, Ring(Edge - 1, Halo));
-            context.DrawGeometry(Plastic, null, Ring(Hole, Clear));
-            context.DrawGeometry(Silver, null, Ring(Clear, Edge));
-            if (Written > 0) context.DrawGeometry(Dye, null, Ring(Inner, At));
-            context.DrawGeometry(Rainbow(_angle), null, Ring(Inner, Outer));
+            using (context.PushTransform(Matrix.CreateRotation(Matrix.ToRadians(_angle)))) context.DrawEllipse(Colours, null, default, Edge, Edge);
+            context.DrawEllipse(null, WhiteLine, default, White, White);
+            context.DrawEllipse(Frosted, null, default, Hub, Hub);
+            context.DrawEllipse(Dark, null, default, Hole, Hole);
         }
-        if (Turns) Ask();
+        if (Turns || _angle > 0) Ask();
     }
 
     /// <summary>Where it is written now. The spiral takes the same length for each second, so the area grows evenly.</summary>
@@ -80,16 +90,6 @@ public sealed class SpinningDisc : Control
     private static Geometry Ring(double inner, double outer) =>
         new CombinedGeometry(GeometryCombineMode.Exclude, new EllipseGeometry { RadiusX = outer, RadiusY = outer }, new EllipseGeometry { RadiusX = inner, RadiusY = inner });
 
-    /// <summary>Two fans of colour across from each other: they turn with the disc.</summary>
-    private static ConicGradientBrush Rainbow(double angle)
-    {
-        string[] colours = ["#00FF5A7A", "#A6FF7A8A", "#B3FFC46B", "#B3F6F58A", "#A67BE8A8", "#A66FC8FF", "#A6A98BFF", "#00D08BFF"];
-        var stops = new GradientStops();
-        foreach (var from in new[] { 0.0, 0.5 })
-            for (var i = 0; i < colours.Length; i++) stops.Add(new GradientStop(Color.Parse(colours[i]), from + i * 0.045));
-        return new ConicGradientBrush { Angle = angle, GradientStops = stops };
-    }
-
     private void Ask()
     {
         if (_asked || TopLevel.GetTopLevel(this) is not { } top) return;
@@ -100,10 +100,12 @@ public sealed class SpinningDisc : Control
             if (_last is { } last)
             {
                 var seconds = (now - last).TotalSeconds;
-                _angle = (_angle + seconds * 360 * TurnsPerSecond * Speed * Inner / At) % 360;
+                if (Turns) _angle = (_angle + seconds * 360 * TurnsPerSecond * Speed * Inner / At) % 360;
+                // The rest of the last turn, slower and slower
+                else _angle = _angle + seconds * Math.Max(30, 2 * (360 - _angle)) is var next and < 360 ? next : 0;
                 _pulse = (_pulse + seconds / PulseSeconds) % 1;
             }
-            _last = Turns ? now : null;
+            _last = Turns || _angle > 0 ? now : null;
             InvalidateVisual();
         });
     }

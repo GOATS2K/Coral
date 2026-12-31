@@ -469,6 +469,29 @@ public class PlayerTests
         Assert.Equal(1, _player.Index);
     }
 
+    /// <summary>A PC that wakes up can have no sound device for a moment: mpv then ends the track, also a paused one.</summary>
+    [Theory]
+    [InlineData("audio output initialization failed")]
+    [InlineData(null)]
+    public void PausedMusic_StaysPausedWhenTheEngineLosesTheTrack(string? error)
+    {
+        _player.Play(_tracks, _ => null);
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.TimePos(50));
+        _player.Handle(new EngineEvent.Pause(true));
+        _engine.Calls.Clear();
+
+        _player.Handle(new EngineEvent.EndFile(error));
+        _player.Handle(new EngineEvent.Idle(true));
+        _time.Advance(TimeSpan.FromSeconds(10));
+        _player.Handle(new EngineEvent.FileLoaded());
+
+        Assert.True(_player.Paused);
+        Assert.DoesNotContain("play", _engine.Calls);
+        Assert.Equal(0, _player.Index);
+        Assert.Equal(50, _player.Position);
+    }
+
     /// <summary>The server is away when the next track's link is asked for, and back when its turn comes.</summary>
     [Fact]
     public void NoLinkForTheNextTrack_LetsThisOnePlayToItsEnd()

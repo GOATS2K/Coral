@@ -724,7 +724,7 @@ public sealed partial class ShellViewModel
     private void CloseModal()
     {
         if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true } or RemoveFolderDialog { Busy: true }
-            or CoverDialog { Busy: true } or BurnCdDialog { Stays: true }) return;
+            or CoverDialog { Busy: true } or BurnCd { Stays: true }) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // or a rename that runs goes on, and its progress moves to a toast
         if (Modal is TagEditorDialog { HasChanges: true } editor)
@@ -740,7 +740,7 @@ public sealed partial class ShellViewModel
         }
         // Quick search also drops its search in flight and a waiting Enter.
         if (Modal is QuickSearchViewModel quick) quick.Close();
-        if (Modal is BurnCdDialog burn) burn.Close();
+        if (Modal is BurnCd burn) burn.Close();
         Modal = null;
     }
 

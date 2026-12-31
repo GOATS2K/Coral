@@ -1,0 +1,160 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.BurnCdPageView"
+             x:DataType="vm:BurnCdPageViewModel">
+  <!-- Burn to CD: the tracks and a search to add more at the left; the names, how full the CD is, the burner and Burn 336
+       wide at the right, where they stay in view (code). Under 760 they are below the tracks. -->
+  <UserControl.Resources>
+    <DataTemplate x:Key="Row" DataType="vm:BurnRow">
+      <ToggleButton Classes="burnRow" IsChecked="{Binding Goes}" IsEnabled="{Binding CanGo}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Artist}">
+        <DockPanel Opacity="{Binding CanGo, Converter={x:Static c:Converters.DimUnless}}">
+          <c:Check DockPanel.Dock="Left" On="{Binding Goes}" Margin="0,0,12,0" VerticalAlignment="Center" />
+          <TextBlock DockPanel.Dock="Left" Classes="quiet num" Width="32" Text="{Binding Number}" VerticalAlignment="Center" />
+          <c:Cover DockPanel.Dock="Left" Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,16,0" />
+          <TextBlock DockPanel.Dock="Right" Classes="quiet num" Text="{Binding Duration}" VerticalAlignment="Center" Margin="16,0,0,0" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Artist}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+      </ToggleButton>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.burnRow">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="PART_Row" Height="52" CornerRadius="8" Padding="6,0" Background="Transparent" BorderThickness="2" BorderBrush="Transparent">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.burnRow:pointerover /template/ Border#PART_Row">
+      <Setter Property="Background" Value="{DynamicResource RowHover}" />
+    </Style>
+    <Style Selector="ToggleButton.burnRow:focus-visible /template/ Border#PART_Row">
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Border.setRow, Button.setRow">
+      <Setter Property="Height" Value="44" />
+    </Style>
+    <Style Selector="ToggleButton.set">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ToggleButton.set /template/ Border#PART_Row">
+      <Setter Property="Height" Value="44" />
+    </Style>
+    <Style Selector="ProgressBar.burn">
+      <Setter Property="Height" Value="8" />
+      <Setter Property="MinHeight" Value="8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource SliderTrack}" />
+      <Setter Property="Foreground" Value="{DynamicResource Now.AccentFill}" />
+    </Style>
+    <Style Selector="ProgressBar.burn.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="TextBlock.quiet">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.quiet.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="TextBlock.setValue.ready">
+      <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="StackPanel#Side">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Width" Value="336" />
+      <Setter Property="Margin" Value="48,0,0,0" />
+    </Style>
+    <Style Selector="Grid.narrow StackPanel#Side">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Margin" Value="0,32,0,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Margin="32,0,32,32">
+    <TextBlock Classes="h1" Text="Burn to CD" Margin="0,0,0,24" />
+    <Grid Name="Body" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+      <StackPanel>
+        <Panel Margin="0,0,0,8">
+          <TextBlock Classes="quiet num" Text="{Binding Cd.Chosen}" />
+          <Button Classes="plain textLink" HorizontalAlignment="Right" Command="{Binding Cd.ToggleTicksCommand}" AutomationProperties.Name="{Binding Cd.TickLabel}">
+            <TextBlock Classes="link" Text="{Binding Cd.TickLabel}" FontSize="15" LineHeight="20" />
+          </Button>
+        </Panel>
+        <ItemsControl ItemsSource="{Binding Cd.Rows}" ItemTemplate="{StaticResource Row}" Margin="-8,0" AutomationProperties.Name="Tracks">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <TextBox Name="AddField" Classes="field" Text="{Binding Query}" Watermark="Add tracks" Margin="0,16,0,8" AutomationProperties.Name="Add tracks" />
+        <ItemsControl ItemsSource="{Binding Matches}" ItemTemplate="{StaticResource Row}" Margin="-8,0" AutomationProperties.Name="Results" />
+        <TextBlock Classes="quiet" Text="{Binding SearchNote}" IsVisible="{Binding SearchNote, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <StackPanel Name="Side" VerticalAlignment="Top">
+        <TextBlock Classes="teName" Text="Album" Margin="0,0,0,4" />
+        <TextBox Classes="te" Text="{Binding Cd.Album}" Margin="0,0,0,8" AutomationProperties.Name="Album" />
+        <TextBlock Classes="teName" Text="Artist" Margin="0,0,0,4" />
+        <TextBox Classes="te" Text="{Binding Cd.Artist}" Margin="0,0,0,16" AutomationProperties.Name="Artist" />
+
+        <ProgressBar Classes="burn" Classes.error="{Binding Cd.IsTooLong}" Minimum="0" Maximum="1" Value="{Binding Cd.Filled}" AutomationProperties.Name="{Binding Cd.Length}" />
+        <Panel Margin="0,8,0,16">
+          <TextBlock Classes="quiet num" Text="{Binding Cd.Length}" />
+          <TextBlock Classes="quiet num" Classes.error="{Binding Cd.IsTooLong}" Text="{Binding Cd.Room}" HorizontalAlignment="Right" />
+        </Panel>
+
+        <Border Classes="setCard" Margin="0,0,0,16">
+          <StackPanel>
+            <Button Classes="plain setRow" Click="OnDrive" IsHitTestVisible="{Binding Cd.HasChoice}" Focusable="{Binding Cd.HasChoice}" AutomationProperties.Name="Burner" AutomationProperties.HelpText="{Binding Cd.DriveName}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="Burner" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Margin="8,0,0,0" Foreground="{DynamicResource Secondary}" IsVisible="{Binding Cd.HasChoice}" />
+                <TextBlock Classes="setValue" Text="{Binding Cd.DriveName}" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Cd.DriveName}" />
+              </DockPanel>
+            </Button>
+            <Border Classes="setRule" />
+            <Border Classes="setRow">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="Disc" VerticalAlignment="Center" />
+                <TextBlock Classes="setValue" Classes.ready="{Binding Cd.IsReady}" Text="{Binding Cd.DiscText}" TextAlignment="Right" AutomationProperties.LiveSetting="Polite" />
+              </DockPanel>
+            </Border>
+            <Border Classes="setRule" />
+            <Button Classes="plain setRow" Click="OnSpeed" IsHitTestVisible="{Binding Cd.HasSpeeds}" Focusable="{Binding Cd.HasSpeeds}" AutomationProperties.Name="Speed" AutomationProperties.HelpText="{Binding Cd.SpeedText}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="Speed" VerticalAlignment="Center" />
+                <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Margin="8,0,0,0" Foreground="{DynamicResource Secondary}" IsVisible="{Binding Cd.HasSpeeds}" />
+                <TextBlock Classes="setValue num" Text="{Binding Cd.SpeedText}" TextAlignment="Right" />
+              </DockPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="setCard" Margin="0">
+          <StackPanel>
+            <ToggleButton Classes="set" IsChecked="{Binding Cd.HasTitles}" Content="Titles on the CD (CD-Text)" />
+            <Border Classes="setRule" />
+            <ToggleButton Classes="set" IsChecked="{Binding Cd.HasPauses}" Content="2 seconds between tracks" />
+            <Border Classes="setRule" />
+            <ToggleButton Classes="set" IsChecked="{Binding Cd.Checks}" Content="Check the CD afterwards" />
+            <Border Classes="setRule" />
+            <ToggleButton Classes="set" IsChecked="{Binding Cd.Ejects}" Content="Eject when done" />
+          </StackPanel>
+        </Border>
+        <Button Classes="plain pill accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,16,0,0" Content="Burn" Command="{Binding Cd.BurnCommand}" />
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

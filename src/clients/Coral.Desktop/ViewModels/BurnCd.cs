@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
@@ -7,41 +9,42 @@ using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
 
-/// <summary>A track in the Burn to CD window. Ticked, it goes on the CD.</summary>
-/// <param name="problem">Why it can't go on a CD.</param>
-public sealed partial class BurnRow(SimpleTrackDto track, string? problem, Action changed) : ObservableObject
+/// <summary>A track on the Burn to CD page, in the list or found by the search. Ticked, it goes on the CD.</summary>
+public sealed partial class BurnRow(SimpleTrackDto track, Uri? cover, Action<BurnRow> changed) : ObservableObject
 {
     public SimpleTrackDto Track { get; } = track;
-    public bool CanGo { get; } = problem is null;
+    public Uri? Cover { get; } = cover;
+    public bool CanGo => Track.Format.SampleRate == 44100;
     public string Title => Track.Title;
-    public string Artist { get; } = problem ?? track.ArtistLine();
+    public string Artist => CanGo ? Track.ArtistLine() : $"{Track.Format.SampleRate / 1000.0:0.#} kHz can’t go on a CD yet";
     public string Duration { get; } = ModelExtensions.Time(track.DurationInSeconds);
     [ObservableProperty] private bool _goes;
     /// <summary>Its number on the CD.</summary>
     [ObservableProperty] private string _number = "";
 
-    partial void OnGoesChanged(bool value) => changed();
+    partial void OnGoesChanged(bool value) => changed(this);
 }
 
 public enum BurnStep { Settings, Preparing, Burning, Checking, Done, Failed }
 
 /// <summary>
-/// Burn to CD: the tracks and how full the CD gets, its names, the burner and its settings. Burn shows the same window
-/// smaller, with the disc turning until the CD is done.
+/// A CD to burn: its tracks and how full it gets, its names, the burner and its settings (<see cref="BurnCdPageViewModel"/>
+/// shows them), then the burn, in a window over the page with the disc turning until the CD is done.
 /// </summary>
-public sealed partial class BurnCdDialog : ObservableObject
+public sealed partial class BurnCd : ObservableObject
 {
     private const int MaxTracks = 99;
     private const int PauseSeconds = 2;
-    /// <summary>Seconds on an 80 minute CD-R.</summary>
-    private const int Capacity = CdAudio.Capacity / CdAudio.SectorsPerSecond;
+    /// <summary>Seconds on the disc in the burner; without a blank one, on an 80 minute CD-R.</summary>
+    private int Capacity => (Drive?.Sectors ?? CdAudio.Capacity) / CdAudio.SectorsPerSecond;
     private const string VariousArtists = "Various Artists";
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
 
     private readonly ICoralApi _api;
     private readonly ICdBurner _burner;
     private readonly TimeProvider _time;
-    private readonly CancellationTokenSource _closed = new();
+    private readonly Func<SimpleTrackDto, Uri?> _cover;
+    private CancellationTokenSource _burning = new();
     /// <summary>The artist follows the tracks until the user types one, or when the album has its own.</summary>
     private bool _artistIsSet;
     private bool _arranging;
@@ -50,20 +53,19 @@ public sealed partial class BurnCdDialog : ObservableObject
     private long _began;
 
     /// <param name="artist">The album's. Null for a playlist: from its tracks.</param>
-    internal BurnCdDialog(ICoralApi api, ICdBurner burner, string album, string? artist, IReadOnlyList<SimpleTrackDto> tracks, TimeProvider? time = null)
+    internal BurnCd(ICoralApi api, ICdBurner burner, string album, string? artist, IReadOnlyList<SimpleTrackDto> tracks, Func<SimpleTrackDto, Uri?> cover, TimeProvider? time = null)
     {
-        (_api, _burner, _album, _artist, _time) = (api, burner, album, artist ?? "", time ?? TimeProvider.System);
+        (_api, _burner, _album, _artist, _cover, _time) = (api, burner, album, artist ?? "", cover, time ?? TimeProvider.System);
         _artistIsSet = artist is not null;
-        Rows = tracks.Select(t => new BurnRow(t, t.Format.SampleRate is { } rate and not 44100 ? $"{rate / 1000.0:0.#} kHz can’t go on a CD yet" : null, Count)).ToList();
+        Rows = new(tracks.Select(Row));
         TickWhatFits();
-        Watch().Forget();
     }
 
     // MARK: What goes on the CD
 
     [ObservableProperty] private string _album;
     [ObservableProperty] private string _artist;
-    public IReadOnlyList<BurnRow> Rows { get; }
+    public ObservableCollection<BurnRow> Rows { get; }
     /// <summary>How full the CD is, 0...1.</summary>
     [ObservableProperty] private double _filled;
     [ObservableProperty] private string _length = "";
@@ -76,6 +78,18 @@ public sealed partial class BurnCdDialog : ObservableObject
     private bool _ticking;
 
     partial void OnArtistChanged(string value) => _artistIsSet |= !_arranging;
+
+    private BurnRow Row(SimpleTrackDto track) => new(track, _cover(track), Changed);
+
+    /// <summary>The track's row in the list. One that isn't there gets a new row, which joins the end of the list once it is ticked.</summary>
+    internal BurnRow RowOf(SimpleTrackDto track) => Rows.FirstOrDefault(r => r.Track.Id == track.Id) ?? Row(track);
+
+    private void Changed(BurnRow row)
+    {
+        if (_ticking) return;
+        if (!Rows.Contains(row)) Rows.Add(row);
+        Count();
+    }
 
     /// <summary>From the top, as long as there is room.</summary>
     private void TickWhatFits()
@@ -112,7 +126,6 @@ public sealed partial class BurnCdDialog : ObservableObject
     /// <summary>What the ticked tracks come to.</summary>
     private void Count()
     {
-        if (_ticking) return;
         var (seconds, count) = (0, 0);
         foreach (var row in Rows)
         {
@@ -176,11 +189,14 @@ public sealed partial class BurnCdDialog : ObservableObject
         OnPropertyChanged(nameof(SpeedText));
     }) { Checked = s == Speed }).ToList();
 
+    /// <summary>Another disc can be shorter. The ticks stay: the page says what is too long.</summary>
+    partial void OnDrivesChanged(IReadOnlyList<CdDrive>? value) => Count();
+
     public IReadOnlyList<MenuEntry> DriveMenu() => (Drives ?? []).Select(d => new MenuEntry(d.Name, null, () =>
     {
         _driveId = d.Id;
         OnPropertyChanged(string.Empty);
-        BurnCommand.NotifyCanExecuteChanged();
+        Count();
     }) { Checked = d == Drive }).ToList();
 
     [ObservableProperty] private bool _hasTitles = true;
@@ -190,13 +206,13 @@ public sealed partial class BurnCdDialog : ObservableObject
 
     partial void OnHasPausesChanged(bool value) => Count();
 
-    /// <summary>Looks at the burners until the window closes, so a new disc shows by itself.</summary>
-    private async Task Watch()
+    /// <summary>Looks at the burners while the page shows, so a new disc shows by itself.</summary>
+    internal async Task Watch(CancellationToken left)
     {
-        while (!_closed.IsCancellationRequested)
+        while (!left.IsCancellationRequested)
         {
-            if (InSettings && await Task.Run(_burner.Look) is var now && (Drives is null || !Same(now, Drives))) Drives = now;
-            await Task.Delay(LookEvery, _time, _closed.Token);
+            if (InSettings && await Task.Run(_burner.Look, left) is var now && (Drives is null || !Same(now, Drives))) Drives = now;
+            await Task.Delay(LookEvery, _time, left);
         }
 
         static bool Same(IReadOnlyList<CdDrive> a, IReadOnlyList<CdDrive> b) =>
@@ -255,9 +271,10 @@ public sealed partial class BurnCdDialog : ObservableObject
             HasTitles, HasPauses ? PauseSeconds : 0, Checks, Ejects);
         (Error, Progress, Written, NowBurning) = (null, 0, 0, "");
         Step = BurnStep.Preparing;
-        var worked = await Guard.Run(() => CdBurn.Run(job, _burner, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => Show(p, going)), _closed.Token), "burn a CD",
+        var stop = (_burning = new CancellationTokenSource()).Token;
+        var worked = await Guard.Run(() => CdBurn.Run(job, _burner, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => Show(p, going)), stop), "burn a CD",
             e => Error = e is CoralApiException ? Guard.DialogText(e) : e is IOException ? e.Message : Guard.Unexpected);
-        if (!_closed.IsCancellationRequested) Step = worked ? BurnStep.Done : BurnStep.Failed;
+        if (!stop.IsCancellationRequested) Step = worked ? BurnStep.Done : BurnStep.Failed;
     }
 
     private void Show(CdProgress p, IReadOnlyList<BurnRow> going)
@@ -280,10 +297,77 @@ public sealed partial class BurnCdDialog : ObservableObject
         return $"{index + 1} of {going.Count} · {going[index].Title}";
     }
 
-    /// <summary>After a failure: the settings are as they were.</summary>
-    [RelayCommand] private void Back() => Step = BurnStep.Settings;
+    /// <summary>Cancel, Done, or Back after a failure: the page is as it was.</summary>
+    public void Close()
+    {
+        _burning.Cancel();
+        Step = BurnStep.Settings;
+    }
+}
 
-    public void Close() => _closed.Cancel();
+/// <summary>Burn to CD: the CD's tracks with a search to add more, and at the right its names, how full it is, and the burner.</summary>
+public sealed partial class BurnCdPageViewModel : PageViewModel
+{
+    private const int MaxMatches = 8;
+    private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(250);
+    private CancellationTokenSource _search = new();
+
+    internal BurnCdPageViewModel(ShellViewModel shell, BurnCd cd) : base(shell)
+    {
+        Cd = cd;
+        cd.PropertyChanged += OnCdChanged;
+    }
+
+    public BurnCd Cd { get; }
+    public override string Heading => "Burn to CD";
+    public override bool HasWash => false;
+
+    protected override Task Load() => Task.CompletedTask;
+
+    /// <summary>The burn has its own window over the page.</summary>
+    private void OnCdChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(BurnCd.Step)) return;
+        if (!Cd.InSettings) Shell.Modal = Cd;
+        else if (Shell.Modal == Cd) Shell.Modal = null;
+    }
+
+    // MARK: Adding tracks
+
+    [ObservableProperty] private string _query = "";
+    [ObservableProperty] private IReadOnlyList<BurnRow> _matches = [];
+    /// <summary>Nothing found, or why the search failed.</summary>
+    [ObservableProperty] private string? _searchNote;
+
+    partial void OnQueryChanged(string value) => Search(value.Trim()).Forget();
+
+    private async Task Search(string query)
+    {
+        _search.Cancel();
+        var newer = (_search = new CancellationTokenSource()).Token;
+        if (query.Length == 0)
+        {
+            (Matches, SearchNote) = ([], null);
+            return;
+        }
+        try
+        {
+            await Task.Delay(Debounce, newer);
+            var found = await Api.Search(query, SearchType.Tracks, MaxMatches, newer);
+            if (newer.IsCancellationRequested) return;
+            Matches = found.Tracks.Select(t => Cd.RowOf(t.Simple())).ToList();
+            SearchNote = Matches.Count == 0 ? $"No results for “{query}”" : null;
+        }
+        catch (OperationCanceledException) when (newer.IsCancellationRequested)
+        {
+            // A newer search took its place
+        }
+        catch (CoralApiException e)
+        {
+            Guard.Log("search for tracks to burn", e);
+            if (!newer.IsCancellationRequested) (Matches, SearchNote) = ([], e.Message);
+        }
+    }
 }
 
 public sealed partial class ShellViewModel
@@ -302,6 +386,6 @@ public sealed partial class ShellViewModel
     {
         if (Offline || Api is not { } api || !OperatingSystem.IsWindows()) return;
         var tracks = await load();
-        if (Api == api && tracks.Count > 0) Modal = new BurnCdDialog(api, burner, name, artist, tracks);
+        if (Api == api && tracks.Count > 0) Navigate(new BurnCdPageViewModel(this, new BurnCd(api, burner, name, artist, tracks, t => AlbumArt(t.Album.Id))));
     });
 }

@@ -92,7 +92,7 @@ public partial class ModalLayer : UserControl
     private void FocusFirst()
     {
         var controls = Dialog.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToList();
-        if (Shell?.Modal is not (ConvertDialog or BurnCdDialog) && controls.OfType<TextBox>().FirstOrDefault() is { } field)
+        if (Shell?.Modal is not ConvertDialog && controls.OfType<TextBox>().FirstOrDefault() is { } field)
         {
             field.Focus();
             // Rename: the caret after the name; elsewhere the name is selected to type over.

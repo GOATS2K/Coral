@@ -647,7 +647,7 @@
         <DataTemplate DataType="vm:ConvertDialog">
           <v:ConvertView />
         </DataTemplate>
-        <DataTemplate DataType="vm:BurnCdDialog">
+        <DataTemplate DataType="vm:BurnCd">
           <v:BurnCdView />
         </DataTemplate>
         <!-- Convert, When a file exists: Ask. Skip is the primary button. -->

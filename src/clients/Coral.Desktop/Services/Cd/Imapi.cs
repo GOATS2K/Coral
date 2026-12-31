@@ -53,6 +53,14 @@ internal static class Imapi
         [DispId(0x205)] void SetWriteSpeed(int requestedSectorsPerSecond, bool rotationTypeIsPureCav);
     }
 
+    /// <summary>For the length of a blank disc: IDiscFormat2RawCD tells it only while it holds the drive for a burn.</summary>
+    [ComImport, Guid("27354153-9F64-5B0F-8F00-5D77AFBE261E"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+    public interface IDiscFormat2Data
+    {
+        [DispId(0x100)] IDiscRecorder2 Recorder { set; }
+        [DispId(0x108)] int TotalSectorsOnMedia { get; }
+    }
+
     [ComImport, Guid("25983550-9D65-49CE-B335-40630D901227"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
     public interface IRawCDImageCreator
     {

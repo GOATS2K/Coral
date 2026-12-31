@@ -8,7 +8,8 @@ public enum CdDisc { None, NotBlank, Blank }
 
 /// <param name="Id">Windows' own name for it.</param>
 /// <param name="Speeds">What it can do with the disc that is in it, slowest first, in sectors a second. Empty without a blank one.</param>
-public sealed record CdDrive(string Id, string Name, CdDisc Disc, IReadOnlyList<int> Speeds);
+/// <param name="Sectors">How long the blank disc in it is: 74 minutes, 80, or what it says. Null without one.</param>
+public sealed record CdDrive(string Id, string Name, CdDisc Disc, IReadOnlyList<int> Speeds, int? Sectors = null);
 
 /// <summary>The CD burners. Everything here takes its time: call it away from the window's thread.</summary>
 internal interface ICdBurner
@@ -47,7 +48,7 @@ internal sealed class WindowsCdBurner : ICdBurner
         var name = $"{recorder.VendorId.Trim()} {recorder.ProductId.Trim()} ({Letter(recorder)})";
         try
         {
-            if (Blank(recorder)) return new CdDrive(id, name, CdDisc.Blank, Speeds(Format(recorder)));
+            if (Blank(recorder)) return new CdDrive(id, name, CdDisc.Blank, Speeds(Format(recorder)), Sectors(recorder));
         }
         catch (COMException)
         {
@@ -64,6 +65,13 @@ internal sealed class WindowsCdBurner : ICdBurner
     }
 
     private static IReadOnlyList<int> Speeds(Imapi.IDiscFormat2RawCD disc) => disc.SupportedWriteSpeeds.Select(Convert.ToInt32).Distinct().Order().ToList();
+
+    private static int Sectors(Imapi.IDiscRecorder2 recorder)
+    {
+        var disc = Imapi.Create<Imapi.IDiscFormat2Data>("IMAPI2.MsftDiscFormat2Data");
+        disc.Recorder = recorder;
+        return disc.TotalSectorsOnMedia;
+    }
 
     private static bool Blank(Imapi.IDiscRecorder2 recorder)
     {

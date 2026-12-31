@@ -36,9 +36,11 @@ gets none. The loaded part is 4 tall, r2, the accent (`Now.AccentFill`) at .50, 
    it once more when a file has loaded. That takes two named imports, `mpv_get_property_string` and `mpv_free`.
 2. **`CachedRanges` (new file)**: reads the JSON (`seekable-ranges`, `eof-cached`) and holds updates to one in 0.5 s. A new
    or moved start, the track's end and a new file go at once. It runs on mpv's event thread only, so it needs no lock.
+   The ranges are sorted by start (mpv puts the one it reads now first), so the last one is the one `eof-cached` is about.
 3. **Player**: `Loaded`, the part to show in seconds, or null.
    - The range that holds the position, with 1 second of room: a seek lands a little beside it. After a seek the old part
-     stays until a range holds the new position. With `eof-cached` the last range ends at the track's length.
+     stays until a range holds the new position. `Player.Seek` works the part out again from the ranges it has, so a
+     jump back while paused or fully loaded shows at once. With `eof-cached` the last range ends at the track's length.
    - A converted stream that begins in the middle: moved by `StreamStart`, as the position is.
    - `_source.Url.IsFile`: 0 to the length, and mpv's ranges are not used. mpv reads at most 64 MiB ahead in files too.
    - **The last file's ranges after a new load**: left out while the player waits for the new file (`_awaitingFile`).
@@ -93,8 +95,7 @@ Check it again before the code starts. If it has merged, merge main first and bu
 
 ## Open questions
 
-None that block. Assumed: the mini player's bar stays as it is, because the approved iOS rule leaves its mini player out.
-Showing it there later is one line.
+None. The user confirmed: the mini player's bar stays as it is, without the fill.
 
 ## Size
 

@@ -13,6 +13,8 @@ public abstract record EngineEvent
     public sealed record Idle(bool IsIdle) : EngineEvent;
     public sealed record Buffering(bool IsBuffering) : EngineEvent;
     public sealed record FileLoaded : EngineEvent;
+    /// <summary>The parts of the file that are loaded, by start. <see cref="ToEnd"/>: the last one reaches the file's end.</summary>
+    public sealed record Cached(IReadOnlyList<LoadedRange> Ranges, bool ToEnd) : EngineEvent;
     /// <summary>A file ended; <see cref="Error"/> is set when it couldn't be played. <see cref="Entry"/>: the engine's id for it.</summary>
     public sealed record EndFile(string? Error, long Entry = 0) : EngineEvent;
 }

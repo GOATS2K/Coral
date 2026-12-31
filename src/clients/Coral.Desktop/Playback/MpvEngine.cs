@@ -81,6 +81,8 @@ public sealed unsafe class MpvEngine : IAudioEngine
         LibMpv.ObserveProperty(_ctx, 4, "playlist-pos", LibMpv.FormatInt64);
         LibMpv.ObserveProperty(_ctx, 5, "idle-active", LibMpv.FormatFlag);
         LibMpv.ObserveProperty(_ctx, 6, "paused-for-cache", LibMpv.FormatFlag);
+        // Only says that it changed. The loop reads it then, so a value from the last file can't wait in mpv's queue.
+        LibMpv.ObserveProperty(_ctx, 7, CacheState, LibMpv.FormatNone);
 
         _thread = new Thread(Loop) { Name = "mpv-events", IsBackground = true };
         _thread.Start();
@@ -150,10 +152,13 @@ public sealed unsafe class MpvEngine : IAudioEngine
         Check(LibMpv.SetPropertyString(_ctx, name, value), $"set {name}");
     }
 
+    private const string CacheState = "demuxer-cache-state";
+
     /// <summary>Never waits for the UI thread, which waits for it in <see cref="Dispose"/>.</summary>
     private void Loop()
     {
         var w = _events.Writer;
+        var cached = new CachedRanges();
         while (!_disposed)
         {
             var ev = LibMpv.WaitEvent(_ctx, -1);
@@ -169,6 +174,7 @@ public sealed unsafe class MpvEngine : IAudioEngine
                     break;
                 case LibMpv.EventFileLoaded:
                     w.TryWrite(new EngineEvent.FileLoaded());
+                    if (cached.Next(LibMpv.GetString(_ctx, CacheState), newFile: true) is { } first) w.TryWrite(first);
                     break;
                 case LibMpv.IdEndFile:
                     var end = (LibMpv.EventEndFile*)ev->Data;
@@ -187,6 +193,7 @@ public sealed unsafe class MpvEngine : IAudioEngine
                         4 => new EngineEvent.PlaylistPos(has ? (int)*(long*)p->Data : -1),
                         5 when has => new EngineEvent.Idle(*(int*)p->Data != 0),
                         6 when has => new EngineEvent.Buffering(*(int*)p->Data != 0),
+                        7 => cached.Next(LibMpv.GetString(_ctx, CacheState)),
                         _ => null,
                     };
                     if (e is not null) w.TryWrite(e);

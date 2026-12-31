@@ -1,8 +1,11 @@
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using Coral.Desktop.Playback;
+using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Views.Controls;
 
@@ -25,6 +28,14 @@ public sealed class Bar : Control
 
     public static readonly StyledProperty<IReadOnlyList<double>?> MarksProperty = AvaloniaProperty.Register<Bar, IReadOnlyList<double>?>(nameof(Marks));
 
+    public static readonly StyledProperty<LoadedRange?> LoadedProperty = AvaloniaProperty.Register<Bar, LoadedRange?>(nameof(Loaded));
+    /// <summary>Where the loaded part is drawn to: it moves to the end of <see cref="Loaded"/>.</summary>
+    private static readonly StyledProperty<double> LoadedEndProperty = AvaloniaProperty.Register<Bar, double>("LoadedEnd");
+    private readonly Transitions _growth = [new DoubleTransition { Property = LoadedEndProperty, Duration = TimeSpan.FromMilliseconds(500) }];
+
+    /// <summary>The part that is loaded (0...1), under the filled part; null draws none.</summary>
+    public LoadedRange? Loaded { get => GetValue(LoadedProperty); set => SetValue(LoadedProperty, value); }
+
     /// <summary>Small gaps in the bar (0...1): where a mix's tunes begin.</summary>
     public IReadOnlyList<double>? Marks { get => GetValue(MarksProperty); set => SetValue(MarksProperty, value); }
 
@@ -36,7 +47,7 @@ public sealed class Bar : Control
 
     static Bar()
     {
-        AffectsRender<Bar>(ValueProperty, MarksProperty, TrackProperty, FillProperty, ThicknessProperty);
+        AffectsRender<Bar>(ValueProperty, LoadedProperty, LoadedEndProperty, MarksProperty, TrackProperty, FillProperty, ThicknessProperty);
         FocusableProperty.OverrideDefaultValue<Bar>(true);
     }
 
@@ -64,8 +75,25 @@ public sealed class Bar : Control
         var y = (h - t) / 2;
         using var gaps = Marks is { Count: > 0 } marks ? context.PushGeometryClip(Between(marks, w, h)) : default(DrawingContext.PushedState?);
         if (Track is { } track) context.DrawRectangle(track, null, new RoundedRect(new Rect(0, y, w, t), t / 2));
+        if (Loaded is { } loaded && Fill is { } quiet)
+        {
+            var x = Math.Min(w * loaded.Start, Math.Max(0, w - t));
+            using var half = context.PushOpacity(0.5);
+            context.DrawRectangle(quiet, null, new RoundedRect(new Rect(x, y, Math.Max(t, w * GetValue(LoadedEndProperty) - x), t), t / 2));
+        }
         var v = Math.Clamp(IsDragging ? _dragValue : Value, 0, 1);
         if (Fill is { } fill && v > 0) context.DrawRectangle(fill, null, new RoundedRect(new Rect(0, y, Math.Max(t, w * v), t), t / 2));
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != LoadedProperty) return;
+        var (before, now) = change.GetOldAndNewValue<LoadedRange?>();
+        // Only growth moves. Another track, or a part that begins elsewhere, shows at once.
+        var grows = before is { } b && now is { } n && n.End > b.End && Math.Abs(n.Start - b.Start) < 0.01;
+        Transitions = grows && !Motion.Reduced ? _growth : null;
+        SetValue(LoadedEndProperty, now?.End ?? 0);
     }
 
     /// <summary>The bar without its gaps: 2px each.</summary>

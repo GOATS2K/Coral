@@ -76,6 +76,13 @@ internal static unsafe partial class LibMpv
     [LibraryImport(Lib, EntryPoint = "mpv_get_property", StringMarshalling = StringMarshalling.Utf8)]
     public static partial int GetProperty(IntPtr ctx, string name, int format, void* data);
 
+    /// <summary>The text is mpv's: <see cref="GetString"/> frees it.</summary>
+    [LibraryImport(Lib, EntryPoint = "mpv_get_property_string", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial IntPtr GetPropertyString(IntPtr ctx, string name);
+
+    [LibraryImport(Lib, EntryPoint = "mpv_free")]
+    private static partial void Free(IntPtr data);
+
     [LibraryImport(Lib, EntryPoint = "mpv_observe_property", StringMarshalling = StringMarshalling.Utf8)]
     public static partial int ObserveProperty(IntPtr ctx, ulong replyUserdata, string name, int format);
 
@@ -95,6 +102,14 @@ internal static unsafe partial class LibMpv
     public static partial IntPtr ErrorString(int error);
 
     public static string Error(int code) => Marshal.PtrToStringUTF8(ErrorString(code)) ?? code.ToString();
+
+    /// <summary>A property as text, a map or list as JSON; null when mpv has none now.</summary>
+    public static string? GetString(IntPtr ctx, string name)
+    {
+        var text = GetPropertyString(ctx, name);
+        try { return Marshal.PtrToStringUTF8(text); }
+        finally { Free(text); }
+    }
 
     /// <summary>Runs a command such as ["loadfile", url, "append"].</summary>
     public static int Command(IntPtr ctx, params string[] args)

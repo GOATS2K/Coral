@@ -39,6 +39,10 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 OnPropertyChanged(nameof(EndTime));
                 OnPropertyChanged(nameof(TimeWidth));
                 RefreshTune();
+                if (e.PropertyName == nameof(Player.Duration)) OnPropertyChanged(nameof(Loaded));
+                break;
+            case nameof(Player.LoadedPart):
+                OnPropertyChanged(nameof(Loaded));
                 break;
             case nameof(Player.Mix):
                 RefreshTune();
@@ -202,6 +206,10 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             if (Player.Duration > 0) Player.Seek(value * Player.Duration);
         }
     }
+
+    /// <summary>The loaded part of the track, 0...1; null shows none.</summary>
+    public LoadedRange? Loaded => Player is { LoadedPart: { } part, Duration: > 0 and var length }
+        ? new LoadedRange(Math.Clamp(part.Start / length, 0, 1), Math.Clamp(part.End / length, 0, 1)) : null;
 
     /// <summary>Both read h:mm:ss for a track an hour or longer ("0:05:12" then), so the bar stays still.</summary>
     public string Elapsed => ModelExtensions.Time(Player.Position, Long);

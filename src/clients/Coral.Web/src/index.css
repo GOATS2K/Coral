@@ -355,6 +355,9 @@ i.split .yr { flex: none; white-space: pre; }
 
 .slider { position: relative; height: 16px; display: flex; align-items: center; cursor: pointer; flex: 1; touch-action: none; }
 .slider .rail-bg { position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--track); }
+/* The loaded part: only its right end moves smoothly. The left end lies under the played part. */
+.slider .loaded { position: absolute; height: 4px; border-radius: 2px; background: var(--accent); opacity: .5; transition: right .5s linear; }
+@media (prefers-reduced-motion: reduce) { .slider .loaded { transition: none; } }
 .slider .fill { position: absolute; left: 0; height: 4px; border-radius: 2px; background: var(--accent); }
 .slider .knob { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--text); margin-left: -8px; opacity: 0; box-shadow: var(--shadow-1); }
 .slider:hover .knob, .slider.active .knob { opacity: 1; }

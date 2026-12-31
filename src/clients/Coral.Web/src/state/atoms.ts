@@ -58,6 +58,11 @@ export const pausedAtom = atom(true)
 export const bufferingAtom = atom(false)
 export const positionAtom = atom(0)
 export const durationAtom = atom(0)
+/**
+ * The loaded part of the track around the position, in seconds. `id` stays while the same part grows. Null: nothing is
+ * loaded, or another device plays.
+ */
+export const loadedAtom = atom<{ id: number; start: number; end: number } | null>(null)
 export const playerErrorAtom = atom<string | null>(null)
 /** The playing track can't be played: its artist line says so, and the player skips it after 2 seconds. */
 export const cantPlayAtom = atom(false)

@@ -374,6 +374,10 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Shuffle and repeat: 36px buttons with 18px glyphs, secondary. Previous and next: 36px with 20px filled glyphs in the text colour.
   - Play/pause: a 40px circle in the Accent fill with an 18px on-accent glyph.
   - Seek row, gap 12: elapsed time right-aligned, the bar, then the remaining time ("-3:03") or the total time (Settings › Now playing). Both times are 36px wide, 44 from ten minutes, 52 from an hour and 60 from ten hours. The bar is 4 tall, r2, the Slider track, with the elapsed part in the Accent fill.
+  - Web: the loaded part of the track is a quieter fill on the seek bar (the accent at .50, 4 tall, r2), over the track and under the played part, a mix's gaps and the knob. The player bar and the full player on phones show it. The mini player, the scrolled header on phones and the volume slider do not.
+    - It covers the loaded part that holds the position, on the track's length, so it can begin in the middle after a drag ahead. A track loaded whole has a full fill.
+    - Its end grows over 500 ms (linear; reduced motion: no animation). Another track, or a part that begins somewhere else, shows at once.
+    - While another device plays there is none. Screen readers do not read it.
 - **Right group** 300 wide, gap 4: Play on, Up next (20px glyph), volume (20px glyph), the 96px volume slider (4 tall, fill in the text colour, 8 to its right), then the expand button (18px glyph). All glyphs secondary. Expand is hidden on web.
 - **Up next toggle** when on: the Pill fill with the glyph in the accent text colour (light `hsl(h 35% L)`).
 - **Previous:** restarts the track only after it has played 3 s since the change. Ignore a late position report from the track before, so Previous goes back.

@@ -1,11 +1,15 @@
+import { useAtomValue } from 'jotai'
 import { useRef, useState } from 'react'
+import { loadedAtom } from '../state/atoms'
 
 /**
  * A 4px bar with a knob on hover. Drag or click to set; arrow keys step. A seek slider sets the value once, when the
  * drag ends. A `live` one (volume) sets it at every move.
  */
-export function Slider({ value, max, onChange, label, valueText, className = '', step, live = false, marks, nameAt }: {
+export function Slider({ value, max, onChange, label, valueText, className = '', step, live = false, loaded = false, marks, nameAt }: {
   value: number; max: number; onChange: (v: number) => void; label: string; valueText?: string; className?: string; step?: number; live?: boolean
+  /** The seek bar: shows the loaded part of the playing track. */
+  loaded?: boolean
   /** Small gaps in the bar, where a mix's tunes begin. */
   marks?: number[]
   /** What is there: shown above the bar under the mouse. */
@@ -43,10 +47,18 @@ export function Slider({ value, max, onChange, label, valueText, className = '',
       }}
     >
       <div className="rail-bg" />
+      {loaded && <LoadedPart length={max} />}
       <div className="fill" style={{ width: `${pct}%` }} />
       {marks?.map((m) => m > 0 && <span key={m} className="mark" style={{ left: `${(100 * m) / max}%` }} />)}
       {nameAt && hover !== null && <span className="slider-tip num" style={{ left: `${(100 * hover) / max}%` }}>{nameAt(hover)}</span>}
       <div className="knob" style={{ left: `${pct}%` }} />
     </div>
   )
+}
+
+/** Only this redraws while a track loads. A new `id` is a new element, so only growth is animated. */
+function LoadedPart({ length }: { length: number }) {
+  const part = useAtomValue(loadedAtom)
+  if (!part || length <= 0) return null
+  return <div key={part.id} className="loaded" aria-hidden="true" style={{ left: `${(100 * part.start) / length}%`, right: `${100 - (100 * part.end) / length}%` }} />
 }

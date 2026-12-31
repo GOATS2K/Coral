@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Coral.Database;
+using Coral.Dto.Auth;
 using Coral.Dto.Models;
 using Coral.Services.Sharing;
 using Microsoft.EntityFrameworkCore;
@@ -259,6 +260,14 @@ public class SharedLinkTests
             var cover = WebUtility.HtmlDecode(html.Split("og:image\" content=\"")[1].Split('"')[0]);
             Assert.StartsWith($"{coral.BaseAddress}{shared.Path}/cover", cover);
             Assert.Equal(HttpStatusCode.OK, await shared.Status(cover));
+
+            // A browser that still has the cookie of a session that ended
+            using var login = await shared.Visitor.PostAsJsonAsync("api/auth/local",
+                new LocalLoginRequest(CoralApi.Desktop with { Type = Coral.Database.Models.DeviceType.Web }), CoralApi.Json);
+            shared.Visitor.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+            (await shared.Visitor.PostAsync("api/auth/logout", null)).EnsureSuccessStatusCode();
+            Assert.Equal(HttpStatusCode.Unauthorized, await shared.Status("api/auth/me"));
+            Assert.Equal(html, await shared.Visitor.GetStringAsync(page));
 
             (await shared.Admin.Http.DeleteAsync($"api/shared-links/{shared.Link.Id}")).EnsureSuccessStatusCode();
             using var disabled = await shared.Visitor.GetAsync(page);

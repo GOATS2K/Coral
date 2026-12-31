@@ -96,6 +96,12 @@ test('a visitor plays the album with calls to its link only, until it is disable
   share(server)
   const calls: string[] = []
   page.on('request', (r) => { const { pathname } = new URL(r.url()); if (/^\/(api|hubs)\//.test(pathname)) calls.push(pathname) })
+  // Stands for a library tab that plays music: this page must leave it alone
+  await page.addInitScript(() => {
+    const heard: unknown[] = []
+    Object.assign(window, { heard })
+    new BroadcastChannel('coral.playback').onmessage = (e) => heard.push(e.data)
+  })
   await page.goto('/share/token-1')
   await expect(page.getByRole('heading', { name: album.name, level: 1 })).toBeVisible()
   await expect(page).toHaveTitle(`${album.name} by ${album.artists[0].name} · Coral`)
@@ -105,6 +111,9 @@ test('a visitor plays the album with calls to its link only, until it is disable
   await page.locator('.tracks').getByText(`${album.name} 1`).click()
   const player = page.getByRole('region', { name: 'Player' }).filter({ visible: true })
   await expect(player).toContainText(`${album.name} 2`, { timeout: 15_000 })
+
+  expect(await page.evaluate(() => (window as unknown as { heard: unknown[] }).heard)).toEqual([])
+  expect(await page.evaluate(() => localStorage.getItem('coral.playOnTab'))).toBeNull()
 
   server.disabled.add(server.links[0].id)
   await expect(page.getByText('This shared album is no longer available.')).toBeVisible({ timeout: 15_000 })

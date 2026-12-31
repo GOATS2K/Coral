@@ -405,8 +405,9 @@ public static class CoralServer
         app.MapFallback("/api/{**path}", (HttpContext http) =>
             Results.Json(new Coral.Dto.ApiError($"No API route {http.Request.Method} {http.Request.Path}."),
                 statusCode: StatusCodes.Status404NotFound));
-        // A shared album's page has its preview card in the HTML
-        app.MapMethods("/share/{token}/{page?}", ["GET", "HEAD"], SharePage.Get).AllowAnonymous().ExcludeFromDescription();
+        // A shared album's page has its preview card in the HTML. It opens also in a browser whose session has ended
+        app.MapMethods("/share/{token}/{page?}", ["GET", "HEAD"], SharePage.Get).AllowAnonymous()
+            .WithMetadata(new Attributes.SkipSessionValidationAttribute()).ExcludeFromDescription();
         // The web client (coral-web) routes on the client: every other path gets its index.html
         app.MapFallbackToFile("index.html");
 

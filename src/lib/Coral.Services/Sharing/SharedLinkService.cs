@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Coral.Services.Sharing;
 
 /// <summary>The links admins make to albums.</summary>
-public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper albumMapping, SharedLinkCutoff cutoff, TimeProvider time)
+public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper albumMapping, SharedLinkCutoff cutoff, SharedAudioSignal audio, TimeProvider time)
 {
     private const int TokenBytes = 16;
 
@@ -30,6 +30,13 @@ public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper album
     /// <summary>The links that work now and whose album is in the library, the newest first.</summary>
     public async Task<List<SharedLinkDto>> List() =>
         await ToDtos(await Working().AsNoTracking().OrderByDescending(l => l.CreatedAt).ToListAsync());
+
+    /// <summary>
+    /// An Unknown Album is one artist's files without an album name, also those that are added later: a link to it would
+    /// share them all.
+    /// </summary>
+    public async Task<bool> IsUnknownAlbum(Guid albumId) =>
+        UnknownAlbum.Is(await context.Albums.Where(a => a.Id == albumId).Select(a => a.GroupKey).SingleOrDefaultAsync());
 
     /// <summary>The album's link: the one it has with these settings, or a new one. Null: no such album.</summary>
     public async Task<SharedLinkDto?> Create(CreateSharedLinkRequest request)
@@ -56,6 +63,7 @@ public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper album
         };
         context.SharedLinks.Add(link);
         await context.SaveChangesAsync();
+        audio.Changed();
         return (await ToDtos([link])).SingleOrDefault();
     }
 
@@ -74,6 +82,7 @@ public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper album
         await context.SaveChangesAsync();
         if (!link.Downloads)
             cutoff.StopDownloads(link.Token);
+        audio.Changed();
         return (await ToDtos([link])).SingleOrDefault();
     }
 
@@ -89,8 +98,13 @@ public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper album
     }
 
     /// <summary>Undo of <see cref="Disable"/>: the same link works again. False: a new link took its place.</summary>
-    public async Task<bool> Restore(Guid id) =>
-        await context.SharedLinks.Where(l => l.Id == id).ExecuteUpdateAsync(set => set.SetProperty(l => l.DisabledAt, (DateTime?)null)) > 0;
+    public async Task<bool> Restore(Guid id)
+    {
+        var restored = await context.SharedLinks.Where(l => l.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.DisabledAt, (DateTime?)null)) > 0;
+        audio.Changed();
+        return restored;
+    }
 
     private DateTime? EndOf(int? days) => days is { } n ? Now.AddDays(n) : null;
 

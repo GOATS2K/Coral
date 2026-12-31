@@ -49,7 +49,8 @@ const startsThereFrom = 60
 
 /** `at`: where it will play, in seconds. A converted stream may begin there: converting an hour takes minutes. */
 export async function streamLink(track: Track, at = 0): Promise<Stream> {
-  const start = qualityFor(track) && at >= startsThereFrom ? Math.floor(at) : undefined
+  // A link without downloads converts lossless tracks whatever is asked for. A stream that isn't converted ignores `start`.
+  const start = (qualityFor(track) || sharedToken) && at >= startsThereFrom ? Math.floor(at) : undefined
   const mp3 = track.format.codec?.toLowerCase() === 'mp3'
   const query = { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track), start }
   const res = await get(sharedToken

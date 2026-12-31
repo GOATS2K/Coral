@@ -98,6 +98,7 @@ test('a visitor plays the album with calls to its link only, until it is disable
   page.on('request', (r) => { const { pathname } = new URL(r.url()); if (/^\/(api|hubs)\//.test(pathname)) calls.push(pathname) })
   await page.goto('/share/token-1')
   await expect(page.getByRole('heading', { name: album.name, level: 1 })).toBeVisible()
+  await expect(page).toHaveTitle(`${album.name} by ${album.artists[0].name} · Coral`)
   await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0)
 
   // One click plays, and the queue goes on to the next track

@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Mapping;
@@ -7,13 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services.Sharing;
 
-/// <param name="Path">The stored file.</param>
-/// <param name="Name">Its name in a download. In the zip of an album with discs, with the disc's folder.</param>
-public record SharedFile(string Path, string Name);
-
 /// <summary>
-/// What a link gives a visitor. Everything is looked up in the link's album, so nothing else can be asked for, and no
-/// query depends on who is signed in.
+/// The shared album and its cover, as a visitor sees them. The audio: <see cref="SharedAudio"/>. No query depends on who
+/// is signed in.
 /// </summary>
 public class SharedAlbumService(CoralDbContext context, ILibraryService library)
 {
@@ -41,7 +36,7 @@ public class SharedAlbumService(CoralDbContext context, ILibraryService library)
                 DiscNumber = t.DiscNumber,
                 Artists = t.Artists.Select(a => new SharedArtistDto(a.Name, a.Role)).ToList(),
                 Genre = t.Genre?.Name,
-                Format = t.Format,
+                Format = SharedAudio.FormatFor(link, t.Format),
             }).ToList(),
         };
     }
@@ -64,43 +59,4 @@ public class SharedAlbumService(CoralDbContext context, ILibraryService library)
     }
 
     public async Task<string?> CoverPath(SharedLink link, ArtworkSize size) => (await ArtworkOf(link))?.GetPath(size);
-
-    /// <summary>The track with this key, with its file. Null: this link has no such track.</summary>
-    public async Task<Track?> Track(SharedLink link, Guid key)
-    {
-        var ids = await context.Tracks.Where(t => t.AlbumId == link.AlbumId).Select(t => t.Id).ToListAsync();
-        var id = ids.FirstOrDefault(id => SharedKeys.Of(link.Token, id) == key);
-        return id == Guid.Empty ? null : await library.GetTrack(id);
-    }
-
-    /// <summary>The album's stored files for its zip, in album order. No two have the same name.</summary>
-    public async Task<List<SharedFile>> Files(SharedLink link)
-    {
-        var tracks = await context.Tracks.Where(t => t.AlbumId == link.AlbumId).OrderBy(t => t.SortIndex)
-            .Select(t => new { t.DiscNumber, t.AudioFile.FilePath }).ToListAsync();
-        var discs = tracks.Select(t => Math.Max(t.DiscNumber ?? 1, 1)).Distinct().Count() > 1;
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return tracks.Select(t =>
-        {
-            var folder = discs ? $"Disc {Math.Max(t.DiscNumber ?? 1, 1)}/" : "";
-            var name = folder + Path.GetFileName(t.FilePath);
-            for (var n = 2; !names.Add(name); n++)
-                name = $"{folder}{Path.GetFileNameWithoutExtension(t.FilePath)} ({n}){Path.GetExtension(t.FilePath)}";
-            return new SharedFile(t.FilePath, name);
-        }).ToList();
-    }
-
-    public Task<string> AlbumName(SharedLink link) => context.Albums.Where(a => a.Id == link.AlbumId).Select(a => a.Name).SingleAsync();
-
-    /// <summary>Writes the zip as it is sent. Audio doesn't get smaller, so it isn't compressed.</summary>
-    public static async Task WriteZip(IReadOnlyList<SharedFile> files, Stream output, CancellationToken cancellationToken)
-    {
-        await using var zip = await ZipArchive.CreateAsync(output, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken);
-        foreach (var file in files)
-        {
-            await using var source = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
-            await using var entry = await zip.CreateEntry(file.Name, CompressionLevel.NoCompression).OpenAsync(cancellationToken);
-            await source.CopyToAsync(entry, cancellationToken);
-        }
-    }
 }

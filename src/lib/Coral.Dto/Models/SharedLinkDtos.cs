@@ -43,7 +43,20 @@ public record SharedTrackDto
     public required int DiscNumber { get; init; }
     public required List<SharedArtistDto> Artists { get; init; }
     public string? Genre { get; init; }
+    /// <summary>What a visitor hears: AAC for a lossless file when the link has no downloads.</summary>
     public required AudioFormatDto Format { get; init; }
+}
+
+/// <summary>Where a visitor plays a track.</summary>
+public record SharedStreamDto
+{
+    /// <summary>The HLS playlist, an address of this link.</summary>
+    public required string Link { get; init; }
+    /// <summary>fmp4 or mpegts.</summary>
+    public required string Container { get; init; }
+    public required string Codec { get; init; }
+    /// <summary>Where the stream begins, in seconds of the track.</summary>
+    public required int Start { get; init; }
 }
 
 public record SharedArtistDto(string Name, ArtistRole Role);

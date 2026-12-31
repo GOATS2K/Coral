@@ -272,6 +272,9 @@ export function playerMenu(t: Track): MenuSpec {
   }
 }
 
+/** One artist's files without an album name, also those added later. The server doesn't share it either. */
+const unknownAlbum = 'Unknown Album'
+
 /** On a shared album: only what a visitor can do. The playing track has no Play next, as in playerMenu. */
 export function sharedTrackMenu(t: Track, opts: { download?: () => void; playing?: boolean }): MenuSpec {
   return {
@@ -336,7 +339,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         favouriteItem('album', a.id, a.favorited),
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
-      compact([store.get(userAtom)?.role === 'Admin' && { label: 'Share album', icon: <I.Link />, onSelect: () => store.set(sharingAtom, a) }, editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
+      compact([store.get(userAtom)?.role === 'Admin' && a.name !== unknownAlbum && { label: 'Share album', icon: <I.Link />, onSelect: () => store.set(sharingAtom, a) }, editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }

@@ -5406,7 +5406,7 @@
         "tags": [
           "SharedAlbum"
         ],
-        "summary": "Where to play a track of the album, as GET /api/stream/tracks/{trackId}. HLS only.",
+        "summary": "Where to play a track of the album. HLS only. Delivery, codecs and quality (as in GET /api/stream/tracks/{trackId}) count only when the link has downloads.",
         "operationId": "SharedStream",
         "parameters": [
           {
@@ -5463,17 +5463,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StreamDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/SharedStreamDto"
                 }
               }
             }
@@ -11454,6 +11444,30 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          }
+        }
+      },
+      "SharedStreamDto": {
+        "required": [
+          "codec",
+          "container",
+          "link",
+          "start"
+        ],
+        "type": "object",
+        "properties": {
+          "link": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -1580,6 +1580,18 @@ public sealed record SharedLinkDto
     public DateTimeOffset? EndsAt { get; init; }
 }
 
+public sealed record SharedStreamDto
+{
+    [JsonPropertyName("link")]
+    public required string Link { get; init; }
+    [JsonPropertyName("container")]
+    public required string Container { get; init; }
+    [JsonPropertyName("codec")]
+    public required string Codec { get; init; }
+    [JsonPropertyName("start")]
+    public required int Start { get; init; }
+}
+
 public sealed record SharedTrackDto
 {
     [JsonPropertyName("key")]

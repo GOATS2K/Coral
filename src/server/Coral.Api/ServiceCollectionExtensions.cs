@@ -124,6 +124,9 @@ namespace Coral.Api
             services.AddScoped<Coral.Services.Sharing.SharedLinkService>();
             services.AddScoped<SharedLinkFilter>();
             services.AddScoped<Coral.Services.Sharing.SharedAlbumService>();
+            services.AddScoped<Coral.Services.Sharing.SharedAudio>();
+            services.AddSingleton<Coral.Services.Sharing.SharedAudioSignal>();
+            services.AddHostedService<Coral.Api.Workers.SharedAudioWorker>();
 
             // Last.fm
             services.AddSingleton<ScrobbleQueue>();

@@ -27,6 +27,9 @@ public interface ITranscoderService
 
     TranscodingJob? GetJob(Guid id);
 
+    /// <summary>Where the file of this request is, or will be. Null: no encoder makes it.</summary>
+    string? FilePathOf(TranscodingJobRequest request);
+
     /// <summary>The job's place in the queue (1 = next), or null when it isn't waiting.</summary>
     int? QueuePosition(Guid id);
 
@@ -54,7 +57,7 @@ public class TranscoderService : ITranscoderService, IDisposable
 {
     /// <summary>Two requests with the same key produce the same output.</summary>
     /// <param name="SourceWrittenAt">The source file's modified time: a replaced file keeps its track, and is made again.</param>
-    private record JobKey(Guid TrackId, long SourceWrittenAt, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start, Guid? Conversion);
+    private record JobKey(Guid TrackId, long SourceWrittenAt, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start, Guid? Conversion, bool ForSharedAlbum);
 
     // Messages to the state loop. Answers complete asynchronously, so a caller's code never runs on the loop.
     private abstract record Message;
@@ -151,6 +154,9 @@ public class TranscoderService : ITranscoderService, IDisposable
     /// <summary>Convert's files in the transcode directory: deleted once they are sent.</summary>
     public const string ConversionPrefix = "convert-";
 
+    /// <summary>The files made in advance for shared albums.</summary>
+    public const string SharedPrefix = "shared-";
+
     /// <summary>What a crash left of them.</summary>
     private void DeleteConversions()
     {
@@ -173,6 +179,9 @@ public class TranscoderService : ITranscoderService, IDisposable
 
     public TranscodingJob? GetJob(Guid id) => _jobs.GetValueOrDefault(id);
 
+    public string? FilePathOf(TranscodingJobRequest request) =>
+        _encoderFactory.GetEncoder(request.Format) is { } encoder ? FilePathOf(encoder, request) : null;
+
     public async Task<TranscodingJob> StartJob(TranscodingJobRequest request, TranscodePriority priority, Guid? owner = null)
     {
         var encoder = _encoderFactory.GetEncoder(request.Format);
@@ -189,7 +198,8 @@ public class TranscoderService : ITranscoderService, IDisposable
             request.Output == TranscodeOutput.Hls ? request.SegmentType : HlsSegmentType.Fmp4,
             request.Bitrate,
             request.Start,
-            request.Conversion?.Id);
+            request.Conversion?.Id,
+            request.ForSharedAlbum);
 
         var message = new StartMessage(key, encoder, request, priority, owner);
         Send(message);
@@ -440,25 +450,29 @@ public class TranscoderService : ITranscoderService, IDisposable
         return job;
     }
 
-    private TranscodingJob CreateFileJob(IEncoder encoder, TranscodingJobRequest request)
+    private string FilePathOf(IEncoder encoder, TranscodingJobRequest request)
     {
         var source = new FileInfo(request.SourceTrack.AudioFile.FilePath);
         var bitrate = request.Bitrate != null ? $"-{request.Bitrate}" : "";
         var extension = encoder.FileExtension(request);
         // Named after what it holds, so a file made before a restart is found again;
         // the source's modification time makes an edited source transcode again.
-        var resultPath = Path.Combine(
+        return Path.Combine(
             _transcodeDirectory, request.Conversion is { } conversion
             ? $"{ConversionPrefix}{conversion.Id:N}.{extension}"
-            : $"{request.SourceTrack.Id}-{request.Format.ToString().ToLowerInvariant()}{bitrate}-{source.LastWriteTimeUtc.Ticks}.{extension}");
+            : $"{(request.ForSharedAlbum ? SharedPrefix : "")}{request.SourceTrack.Id}-{request.Format.ToString().ToLowerInvariant()}{bitrate}-{source.LastWriteTimeUtc.Ticks}.{extension}");
+    }
 
+    private TranscodingJob CreateFileJob(IEncoder encoder, TranscodingJobRequest request)
+    {
+        var resultPath = FilePathOf(encoder, request);
         // The encoder writes a partial file that's moved into place when complete,
         // so a half-written file is never served. Keep the extension: FFmpeg picks the muxer from it.
         var job = new TranscodingJob
         {
             Request = request,
             OutputDirectory = _transcodeDirectory,
-            OutputFile = $"{Guid.NewGuid()}.partial.{extension}",
+            OutputFile = $"{Guid.NewGuid()}.partial.{encoder.FileExtension(request)}",
             ResultPath = resultPath,
         };
 

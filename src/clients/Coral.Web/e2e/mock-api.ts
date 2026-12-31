@@ -355,7 +355,7 @@ function sharedRoutes(server: MockServer): Routes {
         })),
       } satisfies S['SharedAlbumDto'] }
     }],
-    ['GET', /^\/api\/shared\/([^/]+)\/tracks\/[^/]+\/stream$/, (m) => linkOf(m[1]) ? { json: stream } : gone],
+    ['GET', /^\/api\/shared\/([^/]+)\/tracks\/[^/]+\/stream$/, (m) => linkOf(m[1]) ? { json: { link: stream.link, container: stream.container, codec: stream.codec, start: 0 } satisfies S['SharedStreamDto'] } : gone],
   ]
 }
 const linkSettings = ({ downloads, days }: S['ChangeSharedLinkRequest']) =>

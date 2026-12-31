@@ -56,7 +56,11 @@ export function SharedAlbum({ token, nowPlaying }: { token: string; nowPlaying?:
   const { data: shared, refetch } = load
   const gone = shared === null
   useEffect(() => { if (shared) setAlbums(new Map([[token, shared.album]])) }, [shared, token, setAlbums])
-  useEffect(() => { if (gone) engine.reset() }, [gone])
+  useEffect(() => {
+    if (!gone) return
+    engine.reset()
+    document.title = 'Coral'
+  }, [gone])
   // A track that can't play may be the first sign of a disabled link
   useEffect(() => { if (cantPlay) void refetch() }, [cantPlay, refetch])
 
@@ -81,7 +85,7 @@ export function SharedAlbum({ token, nowPlaying }: { token: string; nowPlaying?:
 
 function Ended() {
   return (
-    <Page title="Shared album" narrowTitle="" shared>
+    <Page narrowTitle="" shared>
       <div className="share-ended">
         <h1>This shared album is no longer available.</h1>
       </div>
@@ -98,15 +102,16 @@ function Shared({ album: a, onDownload, menu }: { album: Album; onDownload?: () 
   const tracks = albumOrder(a.tracks)
   const discs = byDisc(tracks)
   const compilation = isCompilation(a)
+  const artists = compilation ? 'Various Artists' : andList(a.artists.map((x) => x.name))
   const here = current?.track.album.id === a.id
   const play = (i: number, shuffle?: boolean) => engine.playTracks(tracks, i, { kind: 'album', id: a.id }, shuffle)
   return (
-    <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={cover} style={style} shared>
+    <Page title={`${a.name} by ${artists}`} narrowTitle="" wash="cover" washHeight={640} coverUrl={cover} style={style} shared>
       <div className="hero top">
         <Cover artwork={a.artworks} alt={`Cover of ${a.name}`} className="art" />
         <div className="meta">
           <h1>{a.name}</h1>
-          <span className="by">{compilation ? 'Various Artists' : andList(a.artists.map((x) => x.name))}</span>
+          <span className="by">{artists}</span>
           <Details album={a} />
           <HeroButtons playing={here && !paused} onPlay={() => here ? engine.toggle() : play(0, false)} onShuffle={() => play(0, true)}
             extra={onDownload && <button className="pill" onClick={onDownload}><I.ArrowDown />Download</button>} />

@@ -4,7 +4,6 @@ using Coral.Dto;
 using Coral.Dto.Models;
 using Coral.Encoders;
 using Coral.Services;
-using Coral.Services.Delivery;
 using Coral.Services.Helpers;
 using Coral.Services.Sharing;
 using Microsoft.AspNetCore.Authorization;
@@ -25,16 +24,10 @@ namespace Coral.Api.Controllers;
 [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
 public class SharedAlbumController(
     SharedAlbumService albums,
-    ITrackDeliveryService deliveries,
+    SharedAudio audio,
     ITranscoderService transcoder,
-    SharedStreams streams,
     ILogger<SharedAlbumController> logger) : ControllerBase
 {
-    /// <summary>The web app's streaming qualities.</summary>
-    private static readonly int?[] Bitrates = [null, 128, 192, 256, 320];
-
-    private const int StartStep = 60;
-
     private SharedLink Link => HttpContext.Features.Get<SharedLink>()!;
 
     [HttpGet]
@@ -55,34 +48,22 @@ public class SharedAlbumController(
     }
 
     [HttpGet("tracks/{key:guid}/stream")]
-    [EndpointSummary("Where to play a track of the album, as GET /api/stream/tracks/{trackId}. HLS only.")]
-    [ProducesResponseType<StreamDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [EndpointSummary("Where to play a track of the album. HLS only. Delivery, codecs and quality (as in GET /api/stream/tracks/{trackId}) count only when the link has downloads.")]
+    [ProducesResponseType<SharedStreamDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType<ApiError>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<ActionResult<StreamDto>> SharedStream(string token, Guid key, [FromQuery] string? delivery,
+    public async Task<ActionResult<SharedStreamDto>> SharedStream(string token, Guid key, [FromQuery] string? delivery,
         [FromQuery] string? codecs, [FromQuery] string? quality, [FromQuery] int start = 0)
     {
-        var parsed = DeliveryResolver.Parse(delivery, codecs, quality, isDownload: false);
-        if (parsed.Options is not { } options)
-            return BadRequest(new ApiError(parsed.Error!));
-        // A file's link is signed and lives on after the link is disabled
-        if (options.Delivery == DeliveryMode.Original || !Bitrates.Contains(options.AacBitrate))
-            return BadRequest(new ApiError("Use HLS, and AAC at 128, 192, 256 or 320 kbps."));
-        if (await albums.Track(Link, key) is not { } track)
-            return Gone();
-        if (await deliveries.GetSourceCodec(track) is not { } codec)
-            return StatusCode(StatusCodes.Status500InternalServerError, new ApiError("The server can't read this track's audio."));
-        var resolution = DeliveryResolver.Resolve(codec, options);
-        if (resolution.Plan == null)
-            return UnprocessableEntity(new ApiError(resolution.Error!));
-
         try
         {
-            // Whole minutes: each start is a transcode of its own
-            var stream = await deliveries.CreateStream(track, resolution.Plan, options, NoSignedLinks, start / StartStep * StartStep);
-            var streamKey = streams.Add(token, stream.TranscodeId!.Value);
-            return stream with { Link = $"/api/shared/{token}/hls/{streamKey}/{stream.Link.Split('/')[^1]}", TranscodeId = null };
+            var result = await audio.Stream(Link, key, new SharedStreamWish(delivery, codecs, quality), start);
+            return result switch
+            {
+                { Stream: { } stream } => stream,
+                { Error: { } error } => UnprocessableEntity(new ApiError(error)),
+                _ => Gone(),
+            };
         }
         catch (EncoderUnavailableException e)
         {
@@ -90,7 +71,7 @@ public class SharedAlbumController(
         }
         catch (Exception e) when (e is ApplicationException or ArgumentException)
         {
-            logger.LogError(e, "Couldn't start the stream for shared track {TrackId}", track.Id);
+            logger.LogError(e, "Couldn't start the stream of a shared track");
             return StatusCode(StatusCodes.Status500InternalServerError, new ApiError("Couldn’t start this track. Check the server log."));
         }
     }
@@ -100,7 +81,7 @@ public class SharedAlbumController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult> SharedHlsFile(string token, Guid stream, string fileName)
     {
-        if (streams.JobOf(token, stream) is not { } jobId)
+        if (audio.JobOf(Link, stream) is not { } jobId)
             return NotFound(new ApiError("HLS file not found."));
         transcoder.MarkAccessed(jobId);
         return await HlsFiles.Open(jobId, fileName, Response, logger);
@@ -110,42 +91,35 @@ public class SharedAlbumController(
     [SharedDownload]
     [EndpointSummary("Downloads a track's stored file, when the link has downloads.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<ActionResult> DownloadSharedTrack(string token, Guid key)
-    {
-        if (await albums.Track(Link, key) is not { } track || !System.IO.File.Exists(track.AudioFile.FilePath))
-            return Gone();
-        var path = track.AudioFile.FilePath;
-        return PhysicalFile(path, MimeTypeHelper.GetMimeTypeForExtension(Path.GetExtension(path).ToLowerInvariant()), Path.GetFileName(path), enableRangeProcessing: true);
-    }
+    public async Task<ActionResult> DownloadSharedTrack(string token, Guid key) =>
+        await audio.File(Link, key) is { } file
+            ? PhysicalFile(file.Path, MimeTypeHelper.GetMimeTypeForExtension(Path.GetExtension(file.Name)), file.Name, enableRangeProcessing: true)
+            : NoDownload();
 
     [HttpGet("file")]
     [SharedDownload]
     [EndpointSummary("Downloads the album as a zip of its stored files, when the link has downloads.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<ActionResult> DownloadSharedAlbum(string token)
-    {
-        var files = (await albums.Files(Link)).Where(f => System.IO.File.Exists(f.Path)).ToList();
-        if (files.Count == 0)
-            return Gone();
-        return new ZipResult(files, await albums.AlbumName(Link));
-    }
-
-    private static readonly DeliveryLinkContext NoSignedLinks =
-        new("", (_, _) => throw new InvalidOperationException("A shared album has no signed links."));
+    public async Task<ActionResult> DownloadSharedAlbum(string token) =>
+        await audio.Files(Link) is { Count: > 0 } files && await albums.Album(Link) is { } album
+            ? new ZipResult(files, SharedAudio.SafeName(album.Name))
+            : NoDownload();
 
     private NotFoundObjectResult Gone() => NotFound(new ApiError(SharedLinkFilter.Gone));
 
+    private NotFoundObjectResult NoDownload() => Link.Downloads ? Gone() : NotFound(new ApiError("This link has no downloads."));
+
     /// <summary>Writes the zip while it is sent. An error halfway ends the connection, so the browser says that it failed.</summary>
-    private sealed class ZipResult(IReadOnlyList<SharedFile> files, string album) : ActionResult
+    private sealed class ZipResult(IReadOnlyList<SharedFile> files, string name) : ActionResult
     {
         public override async Task ExecuteResultAsync(ActionContext context)
         {
             var http = context.HttpContext;
             http.Response.ContentType = "application/zip";
             var header = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment");
-            header.SetHttpFileName($"{string.Join("_", album.Split(['/', '\\', ':', '*', '?', '"', '<', '>', '|']))}.zip");
+            header.SetHttpFileName($"{name}.zip");
             http.Response.Headers.ContentDisposition = header.ToString();
-            await SharedAlbumService.WriteZip(files, http.Response.Body, http.RequestAborted);
+            await SharedAudio.WriteZip(files, http.Response.Body, http.RequestAborted);
         }
     }
 }

@@ -63,4 +63,28 @@ public partial class IndexerServiceTests
         Assert.NotNull(after.EndsAt);
         Assert.NotEqual(bigger, after.AlbumId);
     }
+
+    [Fact]
+    public async Task ASharedAlbumsLink_Waits_WhenOnlyABonusTrackIsLeft()
+    {
+        var folder = NewFolder();
+        var album = Path.Combine(folder, "Album");
+        await Song(album, "Low Tide", "Neptune", "One");
+        await Song(album, "Low Tide", "Neptune", "Two", 1);
+        var bonus = await Song(Path.Combine(folder, "Bonus"), "Low Tide", "Neptune", "Three", 2);
+        var library = await Added(folder);
+        var link = await Shared(bonus);
+        var shared = (await LinkOf(link)).AlbumId;
+        Assert.Equal(3, (await LinkOf(link)).TrackIds.Count);
+
+        await Tag(bonus, "Bonus", "Neptune", "Neptune", "Three");
+        await Rescan(library);
+        Directory.Delete(album, recursive: true);
+        await Rescan(library);
+
+        var after = await LinkOf(link);
+        Assert.Equal(shared, after.AlbumId);
+        Assert.NotEqual(shared, (await TrackAt(bonus)).AlbumId);
+        Assert.Null(after.EndsAt);
+    }
 }

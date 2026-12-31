@@ -59,29 +59,162 @@ public class SharedLinkTests
         var album = await Get<SharedAlbumDto>(shared.Visitor, shared.Path);
         Assert.Equal("Moons", album.Name);
         Assert.Equal(HttpStatusCode.OK, await shared.Status(album.Artworks!.Medium));
-        var stream = await Get<StreamDto>(shared.Visitor, $"{shared.Path}/tracks/{album.Tracks[0].Key}/stream?codecs=flac");
+        var stream = await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{album.Tracks[0].Key}/stream");
         var playlist = await shared.Visitor.GetStringAsync(stream.Link);
         Assert.Contains("#EXTINF", playlist);
 
         // No id of Coral's: with a cover's or a stream's own id, the addresses the apps use would go on after Disable
         var ids = await Ids(coral);
         foreach (var answer in new[] { text, JsonSerializer.Serialize(stream), playlist })
+        {
             Assert.DoesNotContain(ids, id => answer.Contains(id.ToString(), StringComparison.OrdinalIgnoreCase));
-        Assert.Null(stream.TranscodeId);
-        Assert.Equal(HttpStatusCode.NotFound, await shared.Status($"api/stream/hls/{stream.Link.Split('/')[^2]}/playlist.m3u8"));
+            Assert.DoesNotContain(".flac", answer);
+            Assert.DoesNotContain("signature=", answer);
+        }
 
         // A key or a stream of one link is of no use in another
         Assert.Equal(HttpStatusCode.NotFound, await other.Status($"{other.Path}/tracks/{album.Tracks[0].Key}/stream"));
         Assert.Equal(HttpStatusCode.NotFound, await other.Status(stream.Link.Replace(shared.Link.Token, other.Link.Token)));
         Assert.Equal(HttpStatusCode.NotFound, await shared.Status($"{shared.Path}/tracks/{shared.Link.Album.Id}/stream"));
-        // A signed file link would live for a day
-        Assert.Equal(HttpStatusCode.BadRequest, await shared.Status($"{shared.Path}/tracks/{album.Tracks[0].Key}/stream?delivery=original"));
-        Assert.Equal(HttpStatusCode.NotFound, await shared.Status($"{shared.Path}/file"));
-        Assert.Equal(HttpStatusCode.NotFound, await shared.Status($"{shared.Path}/tracks/{album.Tracks[0].Key}/file"));
 
         using var page = await shared.Visitor.GetAsync(shared.Path);
         Assert.Equal("noindex, nofollow", Assert.Single(page.Headers.GetValues("X-Robots-Tag")));
         Assert.Equal(plays, await Plays(coral));
+    }
+
+    /// <summary>
+    /// The files are FLAC. A link without downloads gives them as AAC, whatever a request asks for, also with what the
+    /// visitor kept from when the link had downloads.
+    /// </summary>
+    [Fact]
+    public async Task ALinkWithoutDownloads_NeverGivesLosslessAudio()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var shared = await Share(coral, downloads: true);
+        var key = (await Get<SharedAlbumDto>(shared.Visitor, shared.Path)).Tracks[0].Key;
+        var lossless = await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{key}/stream");
+        Assert.Equal("flac", lossless.Codec);
+        var before = await Audio(shared.Visitor, lossless.Link);
+        Assert.True(IsFlac(before.Bytes));
+
+        await shared.Change(downloads: false, days: null);
+
+        var seen = new List<string>
+        {
+            $"{shared.Path}/tracks/{key}/file", $"{shared.Path}/tracks/{key}/file?quality=original", $"{shared.Path}/file",
+            $"{shared.Path}/tracks/{key}/file?expires=99999999999&signature=x",
+        };
+        seen.AddRange(before.Links);
+        // The API of the apps, with each id the visitor has seen
+        foreach (var id in new[] { key.ToString(), shared.Link.Token, lossless.Link.Split('/')[^2] })
+            seen.AddRange([$"api/stream/tracks/{id}", $"api/stream/tracks/{id}/file", $"api/stream/tracks/{id}/file?delivery=original&expires=99999999999&signature=x",
+                $"api/stream/hls/{id}/playlist.m3u8", $"api/stream/hls/{id}/init.mp4", $"api/transcodes/{id}", $"api/convert/{id}/file?format=flac", $"api/artwork/{id}"]);
+        foreach (var path in seen)
+        {
+            using var answer = await shared.Visitor.GetAsync(path);
+            Assert.False(answer.IsSuccessStatusCode, $"{path} answered {(int)answer.StatusCode}");
+            Assert.False(IsFlac(await answer.Content.ReadAsByteArrayAsync()), path);
+        }
+
+        foreach (var query in new[] { "", "?codecs=flac", "?quality=original", "?quality=lossless&codecs=flac,alac,pcm", "?delivery=original",
+                     "?delivery=original&quality=original&codecs=flac", "?delivery=hls:fmp4&quality=original&codecs=flac", "?quality=aac:32", "?quality=nonsense" })
+        {
+            var stream = await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{key}/stream{query}");
+            Assert.Equal("aac", stream.Codec);
+            var audio = await Audio(shared.Visitor, stream.Link);
+            Assert.False(IsFlac(audio.Bytes), query);
+            Assert.True(audio.Bytes.AsSpan().IndexOf("mp4a"u8) >= 0, query);
+        }
+    }
+
+    private static bool IsFlac(byte[] bytes) => bytes.AsSpan().IndexOf("fLaC"u8) >= 0 || bytes.AsSpan().IndexOf("dfLa"u8) >= 0;
+
+    private sealed record StreamFiles(List<string> Links, byte[] Bytes);
+
+    /// <summary>All of a stream: its playlist, the start of its file and its segments.</summary>
+    private static async Task<StreamFiles> Audio(HttpClient http, string link)
+    {
+        var folder = link[..(link.LastIndexOf('/') + 1)];
+        string playlist;
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!(playlist = await http.GetStringAsync(link)).Contains("#EXT-X-ENDLIST"))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The stream has no end after 20 s");
+            await Task.Delay(50);
+        }
+        var links = playlist.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').Append("init.mp4").Select(l => folder + l).ToList();
+        var bytes = new List<byte>();
+        foreach (var file in links)
+            bytes.AddRange(await http.GetByteArrayAsync(file));
+        return new StreamFiles([link, .. links], [.. bytes]);
+    }
+
+    /// <summary>A lossless album's AAC is made in advance for its link, and goes when no link needs it.</summary>
+    [Fact]
+    public async Task ALinksAudio_IsMadeInAdvance_AndDeletedAfterwards()
+    {
+        await using var coral = await LibraryFixture.Start();
+        // The other tests' links
+        await using (var scope = coral.App.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<CoralDbContext>().SharedLinks.ExecuteDeleteAsync();
+        using var shared = await Share(coral);
+        var tracks = (await Get<SharedAlbumDto>(shared.Visitor, shared.Path)).Tracks.Count;
+        await Until(() => Prepared() == tracks);
+
+        await using (var scope = coral.App.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<CoralDbContext>().SharedLinks
+                .ExecuteUpdateAsync(set => set.SetProperty(l => l.DisabledAt, DateTime.UtcNow - SharedAudio.UndoTime));
+        coral.App.Services.GetRequiredService<SharedAudioSignal>().Changed();
+        await Until(() => Prepared() == 0);
+
+        static int Prepared() => Directory.GetFiles(Coral.Configuration.ApplicationConfiguration.TranscodeDirectory, "shared-*").Length;
+        static async Task Until(Func<bool> done)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!done())
+            {
+                Assert.True(DateTime.UtcNow < deadline, $"{Prepared()} files after 30 s");
+                await Task.Delay(50);
+            }
+        }
+    }
+
+    /// <summary>What a chat app reads, which runs no JavaScript.</summary>
+    [Fact]
+    public async Task ThePage_HasAPreviewCard_OnlyWhileTheLinkWorks()
+    {
+        var web = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        Directory.CreateDirectory(web);
+        await File.WriteAllTextAsync(Path.Combine(web, "index.html"), "<html><head><title>Coral</title></head></html>");
+        try
+        {
+            await using var coral = await LibraryFixture.Start();
+            using var shared = await Share(coral, album: "Rings");
+            var page = $"share/{shared.Link.Token}";
+            var artists = shared.Link.Album.Artists.Select(a => a.Name).ToList();
+
+            var html = await shared.Visitor.GetStringAsync(page);
+            var title = $"Rings by {string.Join(" &amp; ", artists)} &#xB7; Coral";
+            Assert.Contains($"<title>{title}</title>", html);
+            Assert.Contains($"<meta property=\"og:title\" content=\"{title}\" />", html);
+            Assert.Contains("<meta property=\"og:site_name\" content=\"Coral\" />", html);
+            var cover = WebUtility.HtmlDecode(html.Split("og:image\" content=\"")[1].Split('"')[0]);
+            Assert.StartsWith($"{coral.BaseAddress}{shared.Path}/cover", cover);
+            Assert.Equal(HttpStatusCode.OK, await shared.Status(cover));
+
+            (await shared.Admin.Http.DeleteAsync($"api/shared-links/{shared.Link.Id}")).EnsureSuccessStatusCode();
+            using var disabled = await shared.Visitor.GetAsync(page);
+            var gone = await disabled.Content.ReadAsStringAsync();
+            Assert.Contains("<meta property=\"og:title\" content=\"Coral\" />", gone);
+            Assert.DoesNotContain("Rings", gone);
+            Assert.DoesNotContain(artists[0], gone);
+            Assert.DoesNotContain("image", gone);
+            Assert.Equal("noindex, nofollow", Assert.Single(disabled.Headers.GetValues("X-Robots-Tag")));
+        }
+        finally
+        {
+            Directory.Delete(web, recursive: true);
+        }
     }
 
     [Fact]
@@ -91,7 +224,7 @@ public class SharedLinkTests
         using var shared = await Share(coral, downloads: true);
         var album = await Get<SharedAlbumDto>(shared.Visitor, shared.Path);
         var key = album.Tracks[0].Key;
-        var stream = await Get<StreamDto>(shared.Visitor, $"{shared.Path}/tracks/{key}/stream?codecs=flac");
+        var stream = await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{key}/stream");
         string[] all = [shared.Path, album.Artworks!.Medium, $"{shared.Path}/tracks/{key}/stream", stream.Link,
             $"{shared.Path}/tracks/{key}/file", $"{shared.Path}/file"];
         foreach (var path in all)
@@ -129,7 +262,8 @@ public class SharedLinkTests
 
         using var file = await shared.Visitor.GetAsync($"{shared.Path}/tracks/{album.Tracks[0].Key}/file");
         var name = file.Content.Headers.ContentDisposition!.FileNameStar!;
-        var stored = Directory.EnumerateFiles(TestFolders.Music, name, SearchOption.AllDirectories).Select(File.ReadAllBytes).ToList();
+        Assert.Equal($"01 {album.Tracks[0].Title}.flac", name);
+        var stored = Directory.EnumerateFiles(TestFolders.Music, "*.flac", SearchOption.AllDirectories).Select(File.ReadAllBytes).ToList();
         Assert.Contains(await file.Content.ReadAsByteArrayAsync(), stored);
 
         using var zip = new ZipArchive(new MemoryStream(await shared.Visitor.GetByteArrayAsync($"{shared.Path}/file")));

@@ -1843,7 +1843,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Where to play a track of the album, as GET /api/stream/tracks/{trackId}. HLS only. */
+        /** Where to play a track of the album. HLS only. Delivery, codecs and quality (as in GET /api/stream/tracks/{trackId}) count only when the link has downloads. */
         get: operations["SharedStream"];
         put?: never;
         post?: never;
@@ -3554,6 +3554,13 @@ export interface components {
             days?: number | null;
             /** Format: date-time */
             endsAt?: string | null;
+        };
+        SharedStreamDto: {
+            link: string;
+            container: string;
+            codec: string;
+            /** Format: int32 */
+            start: number;
         };
         SharedTrackDto: {
             /** Format: uuid */
@@ -8192,16 +8199,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StreamDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["SharedStreamDto"];
                 };
             };
             /** @description Not Found */

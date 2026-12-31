@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Coral.Api;
 
-/// <summary>An action that sends a stored file: only when the link has downloads.</summary>
+/// <summary>An action that sends stored files: turning downloads off stops it while it runs.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 public class SharedDownloadAttribute : Attribute;
 
@@ -29,11 +29,6 @@ public class SharedLinkFilter(SharedLinkService links, SharedLinkCutoff cutoff) 
         {
             cutoff.Forget(token);
             context.Result = new NotFoundObjectResult(new ApiError(Gone));
-            return;
-        }
-        if (download && !link.Downloads)
-        {
-            context.Result = new NotFoundObjectResult(new ApiError("This link has no downloads."));
             return;
         }
         http.Features.Set(link);

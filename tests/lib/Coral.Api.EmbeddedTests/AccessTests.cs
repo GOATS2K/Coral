@@ -38,6 +38,8 @@ public class AccessTests
         new("GET", "api/shared/{token}/hls/{stream:guid}/{fileName}", "A shared album: its link is checked on every request (SharedLinkFilter)."),
         new("GET", "api/shared/{token}/tracks/{key:guid}/file", "A shared album: its link is checked on every request (SharedLinkFilter)."),
         new("GET", "api/shared/{token}/file", "A shared album: its link is checked on every request (SharedLinkFilter)."),
+        new("GET", "/share/{token}/{page?}", "A shared album's page: the web client's index.html with a preview card."),
+        new("HEAD", "/share/{token}/{page?}", "A shared album's page: the web client's index.html with a preview card."),
         new("*", "/hubs/library", "Scan progress. It has no [Authorize] yet (a follow-up)."),
         new("*", "/hubs/library/negotiate", "Scan progress. It has no [Authorize] yet (a follow-up)."),
         new("*", "/api/{**path}", "Unknown API routes: an ApiError 404."),

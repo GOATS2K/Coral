@@ -9,9 +9,9 @@ namespace Coral.Services.Sharing;
 public static class SharedLinkAlbums
 {
     /// <summary>
-    /// After albums changed. A link whose album is empty moves to the album most of its tracks are on now, only when
-    /// that album has no other tracks. Else it ends: the admin never shared the rest. With none of its tracks in the
-    /// library it stays as it is, for when they are back.
+    /// After albums changed. A link whose album is empty moves to the album that has more than half of its tracks now,
+    /// only when that album has no other tracks. Else it ends: the admin never shared the rest. With fewer of its tracks
+    /// in one place the album's files are gone, and the link waits for them.
     /// </summary>
     public static async Task Follow(CoralDbContext context)
     {
@@ -29,6 +29,8 @@ public static class SharedLinkAlbums
                 if (target is not { } albumId)
                     continue;
                 now = await context.Tracks.Where(t => t.AlbumId == albumId).Select(t => t.Id).ToListAsync();
+                if (now.Intersect(link.TrackIds).Count() * 2 <= link.TrackIds.Count)
+                    continue;
                 // An Unknown Album gets other loose files later
                 if (now.Except(link.TrackIds).Any()
                     || UnknownAlbum.Is(await context.Albums.Where(a => a.Id == albumId).Select(a => a.GroupKey).SingleAsync()))

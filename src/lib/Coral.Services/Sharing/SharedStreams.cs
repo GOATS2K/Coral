@@ -18,18 +18,19 @@ public static class SharedKeys
 /// <summary>The transcode behind each stream a link gave out. In memory, as the transcodes are.</summary>
 public class SharedStreams
 {
-    private record Stream(string LinkToken, Guid JobId);
+    private record Stream(string LinkToken, Guid JobId, bool Lossless);
 
     private readonly ConcurrentDictionary<Guid, Stream> _streams = new();
 
-    public Guid Add(string linkToken, Guid jobId)
+    /// <param name="lossless">Its audio is lossless: it stops when the link's downloads are turned off.</param>
+    public Guid Add(string linkToken, Guid jobId, bool lossless)
     {
         var key = SharedKeys.Of(linkToken, jobId);
-        _streams[key] = new Stream(linkToken, jobId);
+        _streams[key] = new Stream(linkToken, jobId, lossless);
         return key;
     }
 
     /// <summary>Null when this link has no such stream, or Coral started again since.</summary>
-    public Guid? JobOf(string linkToken, Guid key) =>
-        _streams.TryGetValue(key, out var stream) && stream.LinkToken == linkToken ? stream.JobId : null;
+    public Guid? JobOf(string linkToken, Guid key, bool lossless) =>
+        _streams.TryGetValue(key, out var stream) && stream.LinkToken == linkToken && (lossless || !stream.Lossless) ? stream.JobId : null;
 }

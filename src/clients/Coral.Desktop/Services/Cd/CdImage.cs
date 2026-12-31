@@ -15,6 +15,8 @@ internal static class CdImage
     private const int RawSector = CdAudio.Sector + 96;
     /// <summary>The lead-in is before the music, 5 minutes long.</summary>
     private const int LeadIn = 22_500;
+    /// <summary>What the image has before the music (the lead-in and two seconds of silence), and after it (the lead-out).</summary>
+    public const int SecondsBefore = LeadIn / CdAudio.SectorsPerSecond + 2, SecondsAfter = 90;
 
     /// <param name="tracks">The files with each track's sectors.</param>
     /// <param name="names">The disc, then each track. None: a CD without titles.</param>

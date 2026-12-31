@@ -16,6 +16,8 @@ internal sealed partial class CdReader : IDisposable
     private const uint IOCTL_CDROM_RAW_READ = 0x0002403E;
     /// <summary>TRACK_MODE_TYPE's CDDA.</summary>
     private const int CDDA = 2;
+    /// <summary>Windows found another disc in the drive, also a CD it has just burned. HRESULT_FROM_WIN32(ERROR_MEDIA_CHANGED), winerror.h.</summary>
+    public const int MediaChanged = unchecked((int)0x80070456);
     /// <summary>One call reads at most this much.</summary>
     private const int AtOnce = 25;
 
@@ -61,7 +63,7 @@ internal sealed partial class CdReader : IDisposable
         return answer;
     }
 
-    private static IOException Failed(string what) => new($"Couldn't {what}: {Marshal.GetLastPInvokeErrorMessage()}");
+    private static IOException Failed(string what) => new($"Couldn’t {what}: {Marshal.GetLastPInvokeErrorMessage()}", unchecked((int)0x80070000) | Marshal.GetLastPInvokeError());
 
     public void Dispose() => _drive.Dispose();
 

@@ -50,7 +50,11 @@ public sealed partial class BurnCd : ObservableObject
     private bool _arranging;
     private string? _driveId;
     private int? _speed;
-    private long _began;
+    /// <summary>When the burn was a little under way. Before that the drive warms up, and its speed says nothing.</summary>
+    private UnderWay? _underWay;
+    /// <summary>The burn itself went through: only the check can have failed.</summary>
+    private bool _isBurned;
+    private sealed record UnderWay(long At, double Done);
 
     /// <param name="artist">The album's. Null for a playlist: from its tracks.</param>
     internal BurnCd(ICoralApi api, ICdBurner burner, string album, string? artist, IReadOnlyList<SimpleTrackDto> tracks, Func<SimpleTrackDto, Uri?> cover, TimeProvider? time = null)
@@ -243,7 +247,7 @@ public sealed partial class BurnCd : ObservableObject
         BurnStep.Burning => "Burning…",
         BurnStep.Checking => "Checking the CD…",
         BurnStep.Done => "Your CD is ready",
-        _ => "The CD didn’t work out",
+        _ => _isBurned ? "CD check failed" : "The CD didn’t work out",
     };
 
     public string Detail => Step switch
@@ -253,8 +257,8 @@ public sealed partial class BurnCd : ObservableObject
         _ => Album,
     };
 
-    /// <summary>Null in the first moments, while the burner fills its own memory: it would be a guess.</summary>
-    private int? Left() => Progress < 0.02 ? null : (int)Math.Ceiling(_time.GetElapsedTime(_began).TotalMinutes * (1 - Progress) / Progress);
+    /// <summary>From the speed since the burn got under way. Null in the first moments: it would be a guess.</summary>
+    private int? Left() => _underWay is { } from && Progress - from.Done >= 0.02 ? (int)Math.Ceiling(_time.GetElapsedTime(from.At).TotalMinutes * (1 - Progress) / (Progress - from.Done)) : null;
 
     private bool CanBurn => InSettings && IsReady && HasTicks && !IsTooLong;
 
@@ -265,11 +269,12 @@ public sealed partial class BurnCd : ObservableObject
         var going = Rows.Where(r => r.Goes).ToList();
         var job = new CdJob(_api, drive, speed, new CdName(Album.Trim(), Artist.Trim()), going.Select(r => new CdTrack(r.Track.Id, new CdName(r.Track.Title, r.Track.ArtistLine()))).ToList(),
             HasTitles, HasPauses ? PauseSeconds : 0, Checks, Ejects);
-        (Error, Progress, NowBurning) = (null, 0, "");
+        (Error, Progress, NowBurning, _underWay) = (null, 0, "", null);
         Step = BurnStep.Preparing;
         var stop = (_burning = new CancellationTokenSource()).Token;
         var worked = await Guard.Run(() => CdBurn.Run(job, _burner, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => Show(p, going)), stop), "burn a CD",
             e => Error = e is CoralApiException ? Guard.DialogText(e) : e is IOException ? e.Message : Guard.Unexpected);
+        _isBurned = Step == BurnStep.Checking;
         if (!stop.IsCancellationRequested) Step = worked ? BurnStep.Done : BurnStep.Failed;
     }
 
@@ -277,7 +282,7 @@ public sealed partial class BurnCd : ObservableObject
     {
         // The last ones can come after the end
         if (!ShowsBar) return;
-        if (p.Step == CdStep.Burning && Step != BurnStep.Burning) _began = _time.GetTimestamp();
+        if (p is { Step: CdStep.Burning, Done: >= 0.02 }) _underWay ??= new UnderWay(_time.GetTimestamp(), p.Done);
         Progress = p.Done;
         Step = p.Step switch { CdStep.Preparing => BurnStep.Preparing, CdStep.Burning => BurnStep.Burning, _ => BurnStep.Checking };
         if (p.Step == CdStep.Preparing) return;
@@ -286,7 +291,8 @@ public sealed partial class BurnCd : ObservableObject
 
     private static string TrackAt(double done, IReadOnlyList<BurnRow> going)
     {
-        var at = done * going.Sum(r => r.Track.DurationInSeconds);
+        // The burn begins with the table of contents and the titles, and ends with silence
+        var at = done * (CdImage.SecondsBefore + going.Sum(r => r.Track.DurationInSeconds) + CdImage.SecondsAfter) - CdImage.SecondsBefore;
         var index = 0;
         while (index < going.Count - 1 && at >= going[index].Track.DurationInSeconds) at -= going[index++].Track.DurationInSeconds;
         return $"{index + 1} of {going.Count} · {going[index].Title}";

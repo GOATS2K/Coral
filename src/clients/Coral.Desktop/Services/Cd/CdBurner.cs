@@ -102,8 +102,25 @@ internal sealed class WindowsCdBurner : ICdBurner
         }
     }
 
-    /// <summary>Compares a second of sound at the start, in the middle and at the end of every track.</summary>
     public void Check(CdDrive drive, IReadOnlyList<string> tracks, Action<double> progress)
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                Compare(drive, tracks, progress);
+                return;
+            }
+            catch (IOException e) when (e.HResult == CdReader.MediaChanged && tries < 30)
+            {
+                // Windows mounts the new CD some seconds after the burn, and then wants the drive opened again
+                Thread.Sleep(1000);
+            }
+        }
+    }
+
+    /// <summary>Compares a second of sound at the start, in the middle and at the end of every track.</summary>
+    private static void Compare(CdDrive drive, IReadOnlyList<string> tracks, Action<double> progress)
     {
         using var cd = Open(Letter(Recorder(drive.Id)));
         var starts = cd.Starts();

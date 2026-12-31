@@ -7,18 +7,20 @@ using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
 
-/// <summary>A track in the Burn to CD window.</summary>
-/// <param name="goes">It will be on the CD.</param>
+/// <summary>A track in the Burn to CD window. Ticked, it goes on the CD.</summary>
 /// <param name="problem">Why it can't go on a CD.</param>
-public sealed partial class BurnRow(SimpleTrackDto track, int number, bool goes, string? problem, Action remove)
+public sealed partial class BurnRow(SimpleTrackDto track, string? problem, Action changed) : ObservableObject
 {
     public SimpleTrackDto Track { get; } = track;
-    public bool Goes { get; } = goes;
-    public string Number { get; } = goes ? $"{number}" : "–";
+    public bool CanGo { get; } = problem is null;
     public string Title => Track.Title;
     public string Artist { get; } = problem ?? track.ArtistLine();
     public string Duration { get; } = ModelExtensions.Time(track.DurationInSeconds);
-    [RelayCommand] private void Remove() => remove();
+    [ObservableProperty] private bool _goes;
+    /// <summary>Its number on the CD.</summary>
+    [ObservableProperty] private string _number = "";
+
+    partial void OnGoesChanged(bool value) => changed();
 }
 
 public enum BurnStep { Settings, Preparing, Burning, Checking, Done, Failed }
@@ -40,7 +42,6 @@ public sealed partial class BurnCdDialog : ObservableObject
     private readonly ICdBurner _burner;
     private readonly TimeProvider _time;
     private readonly CancellationTokenSource _closed = new();
-    private readonly List<SimpleTrackDto> _tracks;
     /// <summary>The artist follows the tracks until the user types one, or when the album has its own.</summary>
     private bool _artistIsSet;
     private bool _arranging;
@@ -51,9 +52,10 @@ public sealed partial class BurnCdDialog : ObservableObject
     /// <param name="artist">The album's. Null for a playlist: from its tracks.</param>
     internal BurnCdDialog(ICoralApi api, ICdBurner burner, string album, string? artist, IReadOnlyList<SimpleTrackDto> tracks, TimeProvider? time = null)
     {
-        (_api, _burner, _album, _artist, _tracks, _time) = (api, burner, album, artist ?? "", [.. tracks], time ?? TimeProvider.System);
+        (_api, _burner, _album, _artist, _time) = (api, burner, album, artist ?? "", time ?? TimeProvider.System);
         _artistIsSet = artist is not null;
-        Arrange();
+        Rows = tracks.Select(t => new BurnRow(t, t.Format.SampleRate is { } rate and not 44100 ? $"{rate / 1000.0:0.#} kHz can’t go on a CD yet" : null, Count)).ToList();
+        TickWhatFits();
         Watch().Forget();
     }
 
@@ -61,38 +63,72 @@ public sealed partial class BurnCdDialog : ObservableObject
 
     [ObservableProperty] private string _album;
     [ObservableProperty] private string _artist;
-    [ObservableProperty] private IReadOnlyList<BurnRow> _rows = [];
+    public IReadOnlyList<BurnRow> Rows { get; }
     /// <summary>How full the CD is, 0...1.</summary>
     [ObservableProperty] private double _filled;
     [ObservableProperty] private string _length = "";
     [ObservableProperty] private string _room = "";
     [ObservableProperty] private bool _isTooLong;
+    /// <summary>Whether something is ticked: the link above the list unticks all, or ticks what fits.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(TickLabel))] private bool _hasTicks;
+    public string TickLabel => HasTicks ? "Untick all" : "Tick what fits";
+    [ObservableProperty] private string _chosen = "";
+    private bool _ticking;
 
     partial void OnArtistChanged(string value) => _artistIsSet |= !_arranging;
 
-    /// <summary>In order, as long as there is room. What doesn't fit stays in the list, greyed.</summary>
-    private void Arrange()
+    /// <summary>From the top, as long as there is room.</summary>
+    private void TickWhatFits()
     {
-        var rows = new List<BurnRow>();
-        var (seconds, count, left) = (0, 0, 0);
-        foreach (var track in _tracks)
+        var fits = new HashSet<BurnRow>();
+        var seconds = 0;
+        foreach (var row in Rows.Where(r => r.CanGo).Take(MaxTracks))
         {
-            var problem = track.Format.SampleRate is { } rate and not 44100 ? $"{rate / 1000.0:0.#} kHz can’t go on a CD yet" : null;
-            var end = seconds + track.DurationInSeconds + (HasPauses && count > 0 ? PauseSeconds : 0);
-            var goes = problem is null && left == 0 && end <= Capacity && count < MaxTracks;
-            if (goes) (seconds, count) = (end, count + 1);
-            else if (problem is null) left++;
-            rows.Add(new BurnRow(track, count, goes, problem, () => { _tracks.Remove(track); Arrange(); }));
+            seconds = End(seconds, fits.Count, row);
+            // No later, shorter one takes its place: the playlist's order stays whole
+            if (seconds > Capacity) break;
+            fits.Add(row);
         }
-        Rows = rows;
-        Filled = (double)seconds / Capacity;
-        Length = $"{ModelExtensions.Count(count, "track")} · {Minutes(seconds)}";
-        IsTooLong = left > 0;
-        Room = IsTooLong ? $"{ModelExtensions.Count(left, "track")} {(left == 1 ? "doesn’t" : "don’t")} fit" : $"{Minutes(Capacity - seconds)} free";
+        Tick(fits.Contains);
+    }
+
+    private void Tick(Func<BurnRow, bool> goes)
+    {
+        _ticking = true;
+        foreach (var row in Rows) row.Goes = goes(row);
+        _ticking = false;
+        Count();
+    }
+
+    [RelayCommand]
+    private void ToggleTicks()
+    {
+        if (HasTicks) Tick(_ => false);
+        else TickWhatFits();
+    }
+
+    private int End(int seconds, int count, BurnRow row) => seconds + row.Track.DurationInSeconds + (HasPauses && count > 0 ? PauseSeconds : 0);
+
+    /// <summary>What the ticked tracks come to.</summary>
+    private void Count()
+    {
+        if (_ticking) return;
+        var (seconds, count) = (0, 0);
+        foreach (var row in Rows)
+        {
+            if (row.Goes) (seconds, count) = (End(seconds, count, row), count + 1);
+            row.Number = row.Goes ? $"{count}" : "";
+        }
+        HasTicks = count > 0;
+        Chosen = $"{count} of {ModelExtensions.Count(Rows.Count, "track")}";
+        Filled = Math.Min(1, (double)seconds / Capacity);
+        Length = $"{Minutes(seconds)} of {Minutes(Capacity)}";
+        IsTooLong = seconds > Capacity || count > MaxTracks;
+        Room = seconds > Capacity ? $"{Minutes(seconds - Capacity)} too long" : count > MaxTracks ? $"A CD holds {MaxTracks} tracks" : $"{Minutes(Capacity - seconds)} free";
         if (!_artistIsSet)
         {
             _arranging = true;
-            Artist = ArtistOf(rows.Where(r => r.Goes).Select(r => r.Track));
+            Artist = ArtistOf(Rows.Where(r => r.Goes).Select(r => r.Track));
             _arranging = false;
         }
         BurnCommand.NotifyCanExecuteChanged();
@@ -152,7 +188,7 @@ public sealed partial class BurnCdDialog : ObservableObject
     [ObservableProperty] private bool _checks = true;
     [ObservableProperty] private bool _ejects = true;
 
-    partial void OnHasPausesChanged(bool value) => Arrange();
+    partial void OnHasPausesChanged(bool value) => Count();
 
     /// <summary>Looks at the burners until the window closes, so a new disc shows by itself.</summary>
     private async Task Watch()
@@ -208,7 +244,7 @@ public sealed partial class BurnCdDialog : ObservableObject
     /// <summary>Null in the first moments, while the burner fills its own memory: it would be a guess.</summary>
     private int? Left() => Progress < 0.02 ? null : (int)Math.Ceiling(_time.GetElapsedTime(_began).TotalMinutes * (1 - Progress) / Progress);
 
-    private bool CanBurn => InSettings && IsReady && Rows.Any(r => r.Goes);
+    private bool CanBurn => InSettings && IsReady && HasTicks && !IsTooLong;
 
     [RelayCommand(CanExecute = nameof(CanBurn))]
     private async Task Burn()

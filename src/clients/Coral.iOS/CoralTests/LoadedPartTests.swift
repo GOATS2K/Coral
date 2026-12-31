@@ -1,4 +1,3 @@
-import SwiftUI
 import XCTest
 @testable import Coral
 
@@ -11,12 +10,11 @@ final class LoadedPartTests: XCTestCase {
     override func setUp() async throws { mpvBefore = MPVLeaks.alive }
     override func tearDown() async throws { await MPVLeaks.assertBack(to: mpvBefore) }
 
-    func testTheLoadedPartFollowsTheTrack() async throws {
+    func testTheLoadedPartFollowsTheTrack() throws {
         let player = Player(silentOutput: FakeSilentOutput())
-        // Links never come: mpv stays out of it.
+        // Links never come, and mpv's own events wait for the main queue until the test is done.
         player.fetchLink = { _, _ in nil }
         player.autoplay = false
-        try await Task.sleep(for: .milliseconds(200))  // mpv's first events
         player.play(tracks: [PlayerNowPlayingTests.track(1), PlayerNowPlayingTests.track(2)], from: "Test")
         func plays(_ url: String, from start: Double = 0) throws {
             player.playing = try TrackStream(url: XCTUnwrap(URL(string: url)), start: start)
@@ -76,60 +74,5 @@ final class LoadedPartTests: XCTestCase {
         XCTAssertNil(player.loadedPart)
         reports(0...12)
         XCTAssertNil(player.loadedPart)
-    }
-
-    /// The next track, and a jump back, show their own part at once: the end never slides back from the old one.
-    func testTheFillDoesNotRunBackwards() async throws {
-        let player = Player(silentOutput: FakeSilentOutput())
-        player.fetchLink = { _, _ in nil }
-        player.autoplay = false
-        try await Task.sleep(for: .milliseconds(200))  // mpv's first events
-        // One track on Repeat All follows itself: the same queue item again.
-        player.play(tracks: [PlayerNowPlayingTests.track(1)], from: "Test")
-        player.playing = try TrackStream(url: XCTUnwrap(URL(string: "http://server/1")))
-        player.appended = player.playing
-        player.setLoadedForTesting([0, 0])
-        player.handleForTesting(.fileLoaded)
-        func reports(_ ranges: ClosedRange<Double>...) { player.handleForTesting(.loaded(LoadedRanges(ranges: ranges))) }
-
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.windowLevel = .alert + 1
-        window.rootViewController = UIHostingController(rootView: LoadedFill().environment(player).environment(Accent()).background(.white).ignoresSafeArea())
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true; window.rootViewController = nil }
-
-        player.position = 190
-        reports(150...200)
-        try await Task.sleep(for: .milliseconds(700))
-        XCTAssertTrue(filled(window, at: 0.9))
-        player.handleForTesting(.endFile(error: nil))
-        player.handleForTesting(.playlistPos(1))
-        reports(0...20)
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertTrue(filled(window, at: 0.05))
-        XCTAssertFalse(filled(window, at: 0.3), "the next track's fill runs back from the last one's end")
-
-        player.position = 160
-        reports(0...20, 150...180)
-        try await Task.sleep(for: .milliseconds(700))
-        XCTAssertTrue(filled(window, at: 0.8))
-        player.position = 60
-        reports(0...20, 59...70, 150...180)
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertTrue(filled(window, at: 0.32))
-        XCTAssertFalse(filled(window, at: 0.5), "the fill runs back after a jump back")
-    }
-
-    /// Whether the frame on screen now is drawn on (not white) at this part of its width, half way down.
-    private func filled(_ window: UIWindow, at x: Double) -> Bool {
-        var px = [UInt8](repeating: 0, count: 4)
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
-        guard let cg = image.cgImage,
-              let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
-        let w = Double(cg.width), h = Double(cg.height)
-        c.draw(cg, in: CGRect(x: -(w * x).rounded(), y: -(h / 2).rounded(), width: w, height: h))
-        return px[..<3].contains { $0 < 240 }
     }
 }

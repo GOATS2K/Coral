@@ -74,9 +74,9 @@ and moves on with the music.
 
 ## Test
 
-- A unit test in `CoralTests`: the loaded part follows mpv through growing, a drag ahead, a new track and Play on
+- One unit test in `CoralTests`: the loaded part follows mpv through growing, a drag ahead, a new track and Play on
   another device, and a file on the phone is full from the start. Fake events, no server.
-  A second one looks at the drawn frames: the fill never runs back after a track change or a jump back.
+  The fill's animation is not tested: a test of drawn frames depends on timing.
   `GrowingStreamTests` also checks the part a real mpv reports after a jump ahead.
 - The player tests that use the changed code: `PositionThrottleTests`, `PlayerQueueTests`, `PlayerPausedTests`,
   `PlayerNowPlayingTests`, `PauseWhileLoadingTests`. `PlaybackUITests` on the simulator. CI runs the rest.

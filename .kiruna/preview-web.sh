@@ -4,7 +4,7 @@
 #
 #   PORT=5180 .kiruna/preview-web.sh   # Ctrl-C or SIGTERM stops it, and the API with it
 #
-# The API is .kiruna/scratch-api.sh (its own free port, a /tmp copy of coral-lib). Coral.Web is a production build
+# The API is .kiruna/scratch-api.sh (its own free port and copy of coral-lib). Coral.Web is a production build
 # served by `vite preview`, whose proxy sends /api and /hubs to that API. With KIRUNA=1 the proxy sends the API's own
 # origin, so the page signs in without a password whatever host name the browser uses. CORAL_PREVIEW=1 lets Vite
 # answer any host name (vite.config.ts).
@@ -19,19 +19,18 @@ fi
 export KIRUNA=1 CORAL_PREVIEW=1
 
 # Everything this preview starts lives under its own TMPDIR: scratch-api.sh makes its data copy there, so stop() finds
-# the API by that folder (scratch-api.sh's /tmp/coral-scratch-<pid>.dir), also when the preview is stopped while
-# the API is still building or starting.
+# the API by its coral-scratch-<pid>.dir there, also when the preview is stopped while the API is
+# still building or starting.
 tmp=$(cd "$(mktemp -d /tmp/coral-preview.XXXXXX)" && pwd -P) # pwd -P: /tmp is /private/tmp on a Mac
 starter="" web=""
 stop() {
   trap - EXIT INT TERM
   echo "Stopping the preview."
   for child in $starter $web; do kill "$child" 2>/dev/null || true; done
-  for dir in /tmp/coral-scratch-*.dir; do
+  for dir in "$tmp"/coral-scratch-*.dir; do
     [ -f "$dir" ] || continue
-    case "$(cat "$dir" 2>/dev/null)" in
-      "$tmp"/*) pid=${dir#/tmp/coral-scratch-}; "$root/.kiruna/scratch-api.sh" stop "${pid%.dir}" > /dev/null ;;
-    esac
+    pid=${dir##*/coral-scratch-}
+    TMPDIR="$tmp" "$root/.kiruna/scratch-api.sh" stop "${pid%.dir}" > /dev/null
   done
   rm -rf "$tmp"
 }

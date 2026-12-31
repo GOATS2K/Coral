@@ -116,12 +116,15 @@ src/clients/Coral.iOS/scripts/test-server.sh <url>   # iOS: the app and UI tests
 .kiruna/scratch-api.sh stop <pid>        # stops the server and removes its folder
 ```
 
-Each start copies `config.json` and `data/` into a new folder under `/tmp`, so a run may change them. The copy gets a
-new JWT secret and no `DataProtection-Keys`, so sign-ins and kiruna-render cookies from an earlier start are not
-valid. coral.db keeps full paths (music files, artwork), and Coral scans on start, so the script rewrites them for the
-copy. It runs `dotnet run --no-launch-profile -p:SkipFrontendBuild=true` in Development on
-a free port (never 5031), waits on `/api/health` and signs in with `POST /api/auth/local`. The first start builds, so
-it takes a few minutes. Without the test data it stops with "No test library" and exit 2.
+Each start copies `config.json` and `data/` into a new folder under `$TMPDIR` (else `/tmp`), so a run may change them.
+The copy gets a new JWT secret and no `DataProtection-Keys`, so sign-ins and kiruna-render cookies from an earlier start
+are not valid. coral.db keeps full paths (music files, artwork), and Coral scans on start, so the script rewrites them
+for the copy. It runs `dotnet run --no-launch-profile -p:SkipFrontendBuild=true` in Development on a free port (from
+`KIRUNA_PORTS` when set, never 5031), waits on `/api/health` and signs in with `POST /api/auth/local`. The first start
+builds, so it takes a few minutes. Without the test data it stops with "No test library" and exit 2.
+
+In a host run on the Mac, a command may not stop a server that an earlier command started. Run `kiruna-stop <pid>` alone,
+then `.kiruna/scratch-api.sh stop <pid>` to remove the folder. The script prints both on its `Stop:` line.
 
 The library already has key, BPM, mood and embeddings. For a fresh analysis run, `POST /api/albums/{id}/analyse` on
 the copy and wait until `GET /api/sound-analysis` says `analysing: false`. Analysis runs in the server, so the skipped

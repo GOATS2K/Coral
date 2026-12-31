@@ -34,13 +34,17 @@ What the browser had buffered (`audio.buffered`):
      end of the bar.
    - After a drag to a place with nothing loaded, the last fill stays until audio is there (as on iOS).
    - A new load, stop, sign-out, or another device taking over clears it. So there is no fill with Play on.
-   - The atom changes only when the part changes. It has a number that goes up for another track and for a part that
-     begins elsewhere or gets shorter.
+   - The atom changes only when the part changes. It has a number that says which fill it is. The number stays while the
+     part is the same one: the new start lies inside the old part, and the end is the same or later. So it stays when
+     gapless playback removes played audio and the start moves forward, about every 5 s.
+   - The number goes up for another track, a part that doesn't join the old one, a start that moves back (a drag back
+     that joins two parts), and an end that moves back.
 2. **The fill** (new `LoadedPart` in `ui/Slider.tsx`): a component of its own, and the only one that reads the atom. It
    lies over the track and under the played part, the gaps and the knob. `aria-hidden`; the slider's values stay.
    - 4px high, r2, the accent at .50.
-   - Growth: the right end moves over 500 ms, linear. The number is its React key, so another part shows at once.
-     Reduced motion: no animation.
+   - Growth: the right end moves over 500 ms, linear. Only `right` has a transition. `left` is set at once, under the
+     played part, so a start that moves forward never stops or restarts the growth.
+   - The number is its React key, so another part shows at once. Reduced motion: no animation.
 3. **Where**: the player bar and the phone's full player. The mini player, the phone's scrolled header and the volume
    sliders stay as they are.
 4. **Docs**: the rule in the player bar section of `docs/design/web/README.md`.
@@ -61,7 +65,8 @@ There is no new copy.
   with no fixed waits.
 - The specs of the code around it: `gapless`, `mixes`, `playOn`, `seek-bar-time`. Then `bunx eslint .` and `bun run test`.
   CI runs the whole browser suite.
-- By hand on the coral service, in Chromium and Firefox: a drag ahead and back, a converted stream that starts at 2:00,
+- By hand on the coral service, in Chromium and Firefox: a FLAC that plays past 0:30 while it loads (the start moves
+  forward, the fill stays the same element and its end goes on growing), a drag ahead and back, a converted stream that starts at 2:00,
   the next gapless track, Play on, reduced motion. React's profiler shows that only the fill redraws while a paused track
   loads.
 - Pictures before and after: dark and light, half loaded, full, and a mix, in the player bar and on the phone.

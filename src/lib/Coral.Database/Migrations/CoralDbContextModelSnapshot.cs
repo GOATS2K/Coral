@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226034725_Scrobbles";
+    public override string LastMigrationId => "20261230233543_SharedLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1073,6 +1073,53 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("FilePath");
 
                 b.ToTable("RememberedTracks");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.SharedLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("AlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<int?>("Days")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("DisabledAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Downloads")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("EndsAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Token")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.PrimitiveCollection<string>("TrackIds")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Token")
+                    .IsUnique();
+
+                b.ToTable("SharedLinks");
             });
 
         modelBuilder.Entity("Coral.Database.Models.SkippedFile", b =>

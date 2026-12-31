@@ -114,6 +114,19 @@ when you first start the server.
 Every account can play all the music on the server. Only admins can see the server's folders, add music folders and change
 the server's settings.
 
+## Share an album
+
+An admin can share one album with a link: "Share album" in the album's menu. Anyone with the link can play that album
+without an account. Settings › Shared links lists the links and disables them.
+
+Without "Allow downloads", visitors hear lossless music as AAC at 320 kbps. Coral makes these files in advance in its
+`Transcodes` folder and deletes them when no link needs them.
+
+The link starts with the address you have open. A link you copy at `http://192.168.1.20:5000` works only on your
+network. To share with people outside it, open Coral at its HTTPS address (see "Connect from other devices") and copy
+the link there. A reverse proxy that asks for its own password must let `/share`, `/api/shared` and the web app's own
+files (`/assets`, `/logo.png`) through.
+
 ## Last.fm
 
 Each user connects their own Last.fm account in Settings. A server built from source, and the Docker image `:latest`,

@@ -35,7 +35,7 @@ function mainGenre(a: AlbumDto) {
 }
 
 /** "Rap · 14 May 2021 · 19 tracks · 1 h 13 min". A line that doesn't fit wraps after a dot; only the genre can break. */
-function Details({ album: a }: { album: AlbumDto }) {
+export function Details({ album: a }: { album: AlbumDto }) {
   const genre = mainGenre(a)
   const date = releaseDate(a)
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)

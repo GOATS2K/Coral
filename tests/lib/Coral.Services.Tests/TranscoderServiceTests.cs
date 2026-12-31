@@ -300,6 +300,28 @@ public class TranscoderServiceTests : IDisposable
     }
 
     [SkippableFact]
+    public async Task StartJob_AReplacedFile_GetsANewStream()
+    {
+        SkipUnlessScratchData();
+        var service = CreateService();
+        var source = await MakeSource("song.flac");
+        var request = new TranscodingJobRequest(TrackFor(source), "flac", OutputFormat.Remux, TranscodeOutput.Hls);
+        var before = await service.StartJob(request, TranscodePriority.Playback);
+        await before.Completion;
+
+        await MakeSource("song.flac", "-t", "0.5");
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(1));
+        var after = await service.StartJob(request, TranscodePriority.Playback);
+        await after.Completion;
+
+        Assert.NotEqual(before.Id, after.Id);
+        Assert.True(Seconds(after) < Seconds(before));
+
+        static double Seconds(TranscodingJob job) => File.ReadAllLines(job.ResultPath).Where(l => l.StartsWith("#EXTINF:"))
+            .Sum(l => double.Parse(l["#EXTINF:".Length..].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [SkippableFact]
     public async Task StartJob_FinishedFileFromAnEarlierRun_IsReusedWithoutTranscoding()
     {
         SkipUnlessScratchData();

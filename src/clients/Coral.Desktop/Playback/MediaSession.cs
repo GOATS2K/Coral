@@ -85,6 +85,7 @@ public sealed class MediaSessionBridge : IDisposable
 
     private void OnCommand(MediaCommand c)
     {
+        Console.Error.WriteLine($"[Coral] system media controls: {c.Kind}");
         switch (c.Kind)
         {
             case MediaCommandKind.Play: _player.SetPaused(false); break;

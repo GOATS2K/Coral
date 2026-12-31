@@ -1378,7 +1378,7 @@ public sealed partial class Player : ObservableObject
         Console.Error.WriteLine($"[Coral] {Current?.Track.Id} was cut off at {at:0} of {Duration:0} s");
         // The next track, which mpv goes on with, and its errors.
         _engine.Stop();
-        Load(Index!.Value, at);
+        Load(Index!.Value, at, play: !Paused);
         _cutAt = at;
     }
 
@@ -1399,8 +1399,9 @@ public sealed partial class Player : ObservableObject
 
     private void CantPlay(string error)
     {
-        // The music from last time, not played yet: it stays here, and nothing starts by itself.
-        var skip = _pendingStart?.Play ?? true;
+        // Paused: it stays here, and nothing starts by itself. A PC that wakes up can have no sound device for a
+        // moment, and mpv then gives up the paused track too.
+        var skip = _pendingStart?.Play ?? !Paused;
         _pendingStart = null;
         Error = skip ? "Can’t play this track · skipping" : "Can’t play this track";
         Buffering = false;
@@ -1417,7 +1418,7 @@ public sealed partial class Player : ObservableObject
         SkipLater().Forget();
         async Task SkipLater()
         {
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await Task.Delay(TimeSpan.FromSeconds(2), _time);
             if (gen == _generation && Error is not null) NextTrack();
         }
     }

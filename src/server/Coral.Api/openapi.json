@@ -8702,6 +8702,7 @@
       "ListenSettings": {
         "required": [
           "address",
+          "localNetworkOnly",
           "port"
         ],
         "type": "object",
@@ -8712,6 +8713,9 @@
           "port": {
             "type": "integer",
             "format": "int32"
+          },
+          "localNetworkOnly": {
+            "type": "boolean"
           }
         }
       },

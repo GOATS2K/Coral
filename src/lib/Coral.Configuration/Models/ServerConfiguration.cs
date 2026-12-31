@@ -5,7 +5,7 @@ namespace Coral.Configuration.Models;
 
 public class ServerConfiguration
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public int ConfigVersion { get; set; } = CurrentVersion;
     public PathSettings Paths { get; set; } = new();
@@ -168,17 +168,17 @@ public class UpdateCheckSettings
 /// </summary>
 public class ListenSettings
 {
-    public const string Network = "Network";
-    public const string ThisComputer = "ThisComputer";
-
     /// <summary>
-    /// "Network": every network of this computer. Only devices on a local network or Tailscale may connect.
-    /// "ThisComputer": localhost only. Or one IP address of this computer, e.g. "192.168.1.20". Default: "Network".
+    /// The IP address: "0.0.0.0" for every IPv4 address of this computer (the default), "127.0.0.1" for this computer
+    /// only, or one address of this computer, e.g. "192.168.1.20".
     /// </summary>
-    public string Address { get; set; } = Network;
+    public string Address { get; set; } = "0.0.0.0";
 
     /// <summary>The TCP port. Default: 5000.</summary>
     public int Port { get; set; } = 5000;
+
+    /// <summary>Only devices on a local network or Tailscale may connect, whatever the address. Default: true.</summary>
+    public bool LocalNetworkOnly { get; set; } = true;
 }
 
 /// <summary>

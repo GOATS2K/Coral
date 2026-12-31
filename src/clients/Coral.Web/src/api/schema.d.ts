@@ -2782,6 +2782,7 @@ export interface components {
             address: string;
             /** Format: int32 */
             port: number;
+            localNetworkOnly: boolean;
         };
         LocalLoginRequest: {
             device: components["schemas"]["DeviceInfo"];

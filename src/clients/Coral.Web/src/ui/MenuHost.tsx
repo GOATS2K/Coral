@@ -1,7 +1,7 @@
 import { useAtomValue } from 'jotai'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { closeMenu, menuAtom, type MenuItem } from '../state/menu'
+import { closeMenu, menuAtom, swallowNextClick, type MenuItem } from '../state/menu'
 import * as I from './icons'
 
 const MARGIN = 8
@@ -117,7 +117,9 @@ export function MenuHost() {
     if (!open) return
     const away = (e: PointerEvent) => {
       const t = e.target as Node
-      if (!root.current?.contains(t) && !subRef.current?.contains(t)) closeMenu()
+      if (root.current?.contains(t) || subRef.current?.contains(t)) return
+      closeMenu()
+      if (e.pointerType === 'touch') swallowNextClick()
     }
     const scroll = (e: Event) => { if (!root.current?.contains(e.target as Node) && !subRef.current?.contains(e.target as Node)) closeMenu() }
     window.addEventListener('pointerdown', away, true)

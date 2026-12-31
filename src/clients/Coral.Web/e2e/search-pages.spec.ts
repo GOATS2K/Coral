@@ -175,14 +175,14 @@ test('a track plays the matches from there, past the loaded ones, with 100 befor
   expect(errors).toEqual([])
 })
 
-test('a double-click plays at once, and the rest joins the queue with no restart', async ({ page, server, errors }) => {
+test('a click plays at once, and the rest joins the queue with no restart', async ({ page, server, errors }) => {
   await page.goto('/search?q=reef&type=Tracks')
   await expect(page.locator('.tracks .tr').first()).toBeVisible()
   await content(page).evaluate((el) => { el.scrollTop = 150 * 52 })
   const later = server.hold(searchPath)
   let streams = 0
   page.on('request', (r) => { if (r.url().includes(`/tracks/${reef[150].track.id}/`) || r.url().includes(`stream/${reef[150].track.id}`)) streams++ })
-  await page.getByRole('listitem', { name: 'Reef Track 151' }).dblclick()
+  await page.getByRole('listitem', { name: 'Reef Track 151' }).click()
   // The server hasn't answered: the loaded matches play.
   await expect.poll(async () => (await queue(page)).ids.length).toBe(150)
   const player = page.getByRole('region', { name: 'Player' }).filter({ visible: true })

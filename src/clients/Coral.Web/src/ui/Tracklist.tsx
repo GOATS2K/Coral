@@ -124,7 +124,7 @@ function Rows({ mix, show, follow }: { mix: Mix; show: (v: View) => void; follow
     const next = follow && i === nextIndex
     if (!t.maybe && !next) return by
     return <>{t.maybe && (hasMatches(t)
-      ? <button type="button" className="tl-maybe num" aria-haspopup="dialog" aria-label={`Maybe. ${matchCount(t)}. Choose track`} onDoubleClick={(e) => e.stopPropagation()} onClick={() => show({ kind: 'pick', tune: t })}>Maybe · {follow ? t.matches.length : matchCount(t)}</button>
+      ? <button type="button" className="tl-maybe num" aria-haspopup="dialog" aria-label={`Maybe. ${matchCount(t)}. Choose track`} onClick={() => show({ kind: 'pick', tune: t })}>Maybe · {follow ? t.matches.length : matchCount(t)}</button>
       : <span className="tl-maybe">Maybe</span>)}{by}{next && <span className="num">{by ? ' · ' : ''}in {clock(Math.max(0, t.start - at))}</span>}</>
   }
   return (
@@ -132,7 +132,7 @@ function Rows({ mix, show, follow }: { mix: Mix; show: (v: View) => void; follow
       {tunes.map((t, i) => (
         <TrackRow key={t.id} track={t.track ?? byName(t)} playing={i === nowIndex} onPlay={() => playFrom(track, t.start)} menu={menu(t)} noDrag={!t.track}
           className={`${hasName(t) ? '' : 'tl-id'}${t.maybe ? ' tl-unsure' : ''}${follow && i < nowIndex ? ' tl-done' : ''}`} subtitle={subtitle(t, i)}
-          lead={<span onDoubleClick={(e) => e.stopPropagation()}><Time mix={mix} tune={t} /></span>} />
+          lead={<Time mix={mix} tune={t} />} />
       ))}
     </div>
   )
@@ -326,7 +326,7 @@ function Pick({ mix, tune, done }: { mix: Mix; tune: Tune; done: () => void }) {
       <input className="field" placeholder="Artist - Title" aria-label="Track" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="tl-rows" role="list">
         {shown && <h3 className="tl-group">{matchCount(tune)}</h3>}
-        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay noDrag onPlay={() => pick(t)}
+        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} noDrag onPlay={() => pick(t)}
           trail={shown && !tune.maybe && <span className="tl-check">{t.id === tune.track?.id && <span role="img" aria-label="Chosen"><I.Check size={18} /></span>}</span>}
           subtitle={`${trackArtists(t)} · ${t.album.name}`} />)}
       </div>

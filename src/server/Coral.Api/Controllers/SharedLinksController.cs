@@ -32,9 +32,10 @@ public class SharedLinksController(SharedLinkService links) : ControllerBase
     {
         if (!DayChoices.Contains(request.Days))
             return WrongDays();
-        if (await links.IsUnknownAlbum(request.AlbumId))
+        var created = await links.Create(request);
+        if (created.IsUnknownAlbum)
             return BadRequest(new ApiError("Unknown Album can’t be shared."));
-        return await links.Create(request) is { } link ? link : NotFound(new ApiError("Album not found."));
+        return created.Link is { } link ? link : NotFound(new ApiError("Album not found."));
     }
 
     [HttpPut("{id:guid}")]

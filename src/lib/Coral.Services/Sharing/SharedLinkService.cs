@@ -10,6 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services.Sharing;
 
+/// <param name="Link">Null: no such album, or one that can't be shared.</param>
+public record CreatedLink(SharedLinkDto? Link, bool IsUnknownAlbum = false);
+
 /// <summary>The links admins make to albums.</summary>
 public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper albumMapping, SharedLinkCutoff cutoff, SharedAudioSignal audio, TimeProvider time)
 {
@@ -32,20 +35,18 @@ public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper album
         await ToDtos(await Working().AsNoTracking().OrderByDescending(l => l.CreatedAt).ToListAsync());
 
     /// <summary>
-    /// An Unknown Album is one artist's files without an album name, also those that are added later: a link to it would
-    /// share them all.
+    /// The album's link: the one it has with these settings, or a new one. None for an Unknown Album: that is one artist's
+    /// files without an album name, also those that are added later, and a link to it would share them all.
     /// </summary>
-    public async Task<bool> IsUnknownAlbum(Guid albumId) =>
-        UnknownAlbum.Is(await context.Albums.Where(a => a.Id == albumId).Select(a => a.GroupKey).SingleOrDefaultAsync());
-
-    /// <summary>The album's link: the one it has with these settings, or a new one. Null: no such album.</summary>
-    public async Task<SharedLinkDto?> Create(CreateSharedLinkRequest request)
+    public async Task<CreatedLink> Create(CreateSharedLinkRequest request)
     {
-        // A page opened before a scan can have the album's old id
+        // A page opened before a scan can have the album's old id. From here on only the album it leads to counts
         if (await AlbumRedirects.Resolve(context, request.AlbumId) is not { } albumId)
-            return null;
+            return new CreatedLink(null);
+        if (UnknownAlbum.Is(await context.Albums.Where(a => a.Id == albumId).Select(a => a.GroupKey).SingleOrDefaultAsync()))
+            return new CreatedLink(null, IsUnknownAlbum: true);
         if (await Working().Where(l => l.AlbumId == albumId).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync() is { } old)
-            return await Change(old.Id, new ChangeSharedLinkRequest(request.Downloads, request.Days));
+            return new CreatedLink(await Change(old.Id, new ChangeSharedLinkRequest(request.Downloads, request.Days)));
 
         // The ones that ended or were disabled: their Undo is over
         await context.SharedLinks.Where(l => l.AlbumId == albumId).ExecuteDeleteAsync();
@@ -64,7 +65,7 @@ public class SharedLinkService(CoralDbContext context, IAlbumMappingHelper album
         context.SharedLinks.Add(link);
         await context.SaveChangesAsync();
         audio.Changed();
-        return (await ToDtos([link])).SingleOrDefault();
+        return new CreatedLink((await ToDtos([link])).SingleOrDefault());
     }
 
     /// <summary>Null: no such link works.</summary>

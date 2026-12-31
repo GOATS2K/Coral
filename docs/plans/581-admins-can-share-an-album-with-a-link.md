@@ -34,7 +34,7 @@ album with no account. The link gives nothing else.
 - The album id has no foreign key, and a link opens only the album with that id. Visitors' calls never follow
   `AlbumRedirects`.
 - An Unknown Album can't be shared: files added later would join the link. Its menu has no Share album, and the API answers
-  400.
+  400, also for an old id that leads there.
 - A link belongs to the server. It stays when the admin who made it is removed.
 - An album has one working link. Copy link after a link ended or was disabled makes a new token.
 - Disable sets "disabled at". Undo clears it, so the same link works again. After a new link was made, Undo of the

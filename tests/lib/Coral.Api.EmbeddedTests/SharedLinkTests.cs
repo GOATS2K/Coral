@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Coral.Database;
+using Coral.Database.Models;
 using Coral.Dto.Auth;
 using Coral.Dto.Models;
 using Coral.Services.Sharing;
@@ -317,6 +318,35 @@ public class SharedLinkTests
                 .ExecuteUpdateAsync(set => set.SetProperty(l => l.EndsAt, DateTime.UtcNow.AddSeconds(-1)));
         foreach (var path in all)
             Assert.Equal(HttpStatusCode.NotFound, await shared.Status(path));
+    }
+
+    /// <summary>Also by the old id of an album whose files went there: a page opened before the scan still has it.</summary>
+    [Fact]
+    public async Task AnUnknownAlbum_CantBeShared()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var shared = await Share(coral);
+        await using var scope = coral.App.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+        var album = db.Albums.Where(a => a.Id == shared.Link.Album.Id);
+        var key = await album.Select(a => a.GroupKey).SingleAsync();
+        var oldId = Guid.NewGuid();
+        db.AlbumRedirects.Add(new AlbumRedirect { FromAlbumId = oldId, ToAlbumId = shared.Link.Album.Id, Name = "Before the scan" });
+        await db.SaveChangesAsync();
+        try
+        {
+            await album.ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, "unknown:Jupiter"));
+            foreach (var id in new[] { shared.Link.Album.Id, oldId })
+            {
+                using var answer = await shared.Admin.Http.PostAsJsonAsync("api/shared-links", new CreateSharedLinkRequest(id, true, null), CoralApi.Json);
+                Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+            }
+        }
+        finally
+        {
+            await album.ExecuteUpdateAsync(set => set.SetProperty(a => a.GroupKey, key));
+            await db.AlbumRedirects.Where(r => r.FromAlbumId == oldId).ExecuteDeleteAsync();
+        }
     }
 
     [Fact]

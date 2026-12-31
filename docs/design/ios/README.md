@@ -583,7 +583,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The loaded part of the track is a quieter fill on the seek bar (the accent at .50), over the track and under the glow, the
   played part and the knob: 6pt high with round ends, with a mix's gaps. It runs from where the loaded part begins to
   where it ends and grows over 500 ms (linear; Reduce Motion: no animation). A track on the phone, or loaded whole, has a
-  full fill. After a drag ahead it begins where loading started. While another device plays there is none. VoiceOver
+  full fill. After a drag ahead it begins where loading started. Another track, or a part that begins somewhere else, shows
+  at once. While another device plays there is none. VoiceOver
   does not read it. The compact bar and the mini player do not show it.
 - Can't play: "Can’t play this track. The file may be missing or damaged. Skipping to the next one…". It skips on its
   own.

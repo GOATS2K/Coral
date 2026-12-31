@@ -25,7 +25,8 @@ the same gaps as the track in a mix.
 
 - The user chose this look. It takes the cover's colour, like the played part.
 - Fully loaded and downloaded: a full fill. The bar stays still when loading ends, and one rule covers every track.
-- The part grows over 500 ms (linear). Reduce Motion: no animation.
+- The part grows over 500 ms (linear). Reduce Motion: no animation. Another track, or a part that begins somewhere else,
+  shows at once: the end never slides back.
 - After a drag ahead the loaded part begins under the played part. Its start shows while the knob is dragged back.
 - No new copy and nothing new for VoiceOver.
 
@@ -71,8 +72,9 @@ and moves on with the music.
 
 ## Test
 
-- One unit test in `CoralTests`: the loaded part follows mpv through growing, a drag ahead, a new track and Play on
+- A unit test in `CoralTests`: the loaded part follows mpv through growing, a drag ahead, a new track and Play on
   another device, and a file on the phone is full from the start. Fake events, no server.
+  A second one looks at the drawn frames: the fill never runs back after a track change or a jump back.
   `GrowingStreamTests` also checks the part a real mpv reports after a jump ahead.
 - The player tests that use the changed code: `PositionThrottleTests`, `PlayerQueueTests`, `PlayerPausedTests`,
   `PlayerNowPlayingTests`, `PauseWhileLoadingTests`. `PlaybackUITests` on the simulator. CI runs the rest.

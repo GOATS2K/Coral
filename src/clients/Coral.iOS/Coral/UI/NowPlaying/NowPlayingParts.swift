@@ -187,12 +187,16 @@ struct LoadedFill: View {
     @Environment(Accent.self) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private struct Fill: Hashable { let track: Date; let start: Double }
+
     var body: some View {
         if let part = player.loadedPart {
             let d = max(player.duration, 1)
             LoadedShape(start: min(1, max(0, part.lowerBound / d)), end: min(1, max(0, part.upperBound / d)))
                 .fill(accent.coral.opacity(0.5))
                 .animation(reduceMotion ? nil : .linear(duration: 0.5), value: part.upperBound)
+                // Only growth moves. Another track, or a part that begins somewhere else, is a new fill and shows at once.
+                .id(Fill(track: player.loadedAt, start: part.lowerBound))
         }
     }
 }

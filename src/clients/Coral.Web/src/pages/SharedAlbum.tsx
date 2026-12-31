@@ -123,7 +123,7 @@ function Shared({ album: a, onDownload, menu }: { album: Album; onDownload?: () 
             {discs.length > 1 && <h3 className="disc">Disc {d.disc}</h3>}
             <div role="list">
               {d.tracks.map((t) => (
-                <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} clickToPlay noDrag menu={() => menu(t)}
+                <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} noDrag menu={() => menu(t)}
                   subtitle={compilation || t.artists.some((x) => x.role === 'Main' && !a.artists.some((y) => y.id === x.id)) ? trackArtists(t) : undefined}
                   onPlay={() => play(tracks.indexOf(t))} />
               ))}

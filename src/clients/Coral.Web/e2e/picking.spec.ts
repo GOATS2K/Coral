@@ -32,7 +32,7 @@ test('Ctrl and Shift pick rows, and a right-click opens their menu', async ({ pa
   await expect(page.locator('.tr.selected')).toHaveCount(0)
 })
 
-test('a plain click clears the pick, and a right-click outside it opens that row', async ({ page }) => {
+test('a plain click clears the pick and plays, and a right-click outside it opens that row', async ({ page }) => {
   await page.goto(`/albums/${lowTide.id}`)
   await row(page, 1).click({ modifiers: [mod] })
   await row(page, 2).click({ modifiers: [mod] })
@@ -41,4 +41,12 @@ test('a plain click clears the pick, and a right-click outside it opens that row
   await row(page, 3).click({ button: 'right' })
   await expect(page.getByRole('menu')).not.toContainText('tracks')
   await expect(page.locator('.tr.selected')).toHaveCount(0)
+
+  await page.keyboard.press('Escape')
+  await row(page, 1).click({ modifiers: [mod] })
+  await row(page, 2).click({ modifiers: [mod] })
+  await expect(page.locator('.tr.playing')).toHaveCount(0)
+  await row(page, 3).click()
+  await expect(page.locator('.tr.selected')).toHaveCount(0)
+  await expect(page.locator('.tr.playing')).toHaveAccessibleName('Low Tide 3')
 })

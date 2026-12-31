@@ -43,6 +43,8 @@ One click or tap anywhere on a track row plays it, in every list, as on Desktop.
   Tab, Enter and Space on them still work: the browser makes a click with `detail` 0.
 - **A press in the start time field that ends on the row** (selecting the text with the mouse) doesn't play. The row looks at
   where the press began. A click from the keyboard has no press, so it skips this check.
+- **A click on a row while a start time is edited** only saves the time. The field saves and closes on blur, before the row
+  gets its click, so the press (`pointerdown`) notes that a time was being edited.
 - **A tap that closes a menu** only closes the menu. Without this, every such tap on a phone would start a track.
   `MenuHost` uses `swallowNextClick` from `state/menu.ts`, which long press already has. Touch only: with a mouse the click
   goes on to what is under it, as on Desktop.
@@ -52,17 +54,15 @@ One click or tap anywhere on a track row plays it, in every list, as on Desktop.
 
 No text in the app changes.
 
-## From #581 (pull request 553, not merged yet)
+## From #581 (pull request 553, merged)
 
-Read on `origin/kiruna/581-admins-can-share-an-album-with-a-link`. Nothing was missing for this task.
+Checked again after the merge: the code is as below.
 
 - `src/pages/SharedAlbum.tsx` is new and passes `clickToPlay`. The switch goes there too.
 - `src/pages/NowPlaying.tsx` passes `clickToPlay={!!shared}` in the phone player's queue. That goes too.
 - Its design rule "One click on a track plays it, also in Up next of the phone player." is then true everywhere, so the
   line is cut.
 - `e2e/share.spec.ts` clicks a title one time and expects it to play. It stays as it is.
-
-This build starts after that merge.
 
 ## Files
 
@@ -71,9 +71,9 @@ In `src/clients/Coral.Web`:
 - `src/ui/TrackRow.tsx`: the click handler; `clickToPlay`, `onDoubleClick` and the two buttons' `onClick` go.
 - `src/ui/Tracklist.tsx`: `clickToPlay` and the two `stopPropagation` handlers for double-clicks go.
 - `src/ui/ReleaseTracks.tsx`, `src/pages/Library.tsx`, `src/pages/SharedAlbum.tsx`, `src/pages/NowPlaying.tsx`: `clickToPlay` goes.
-- `src/state/trackDrag.ts`: it already keeps where the button went down. The row reads it.
+- `src/state/trackDrag.ts`: it already keeps where the button went down. It also notes that the press ended an edit. The row reads both.
+- `src/index.css`: the start time keeps its width without the span around it.
 - `src/state/menu.ts`, `src/ui/MenuHost.tsx`: a tap outside a menu only closes it.
-- `src/lib/picking.ts`: only its comment, if needed. A plain click already clears the pick.
 
 `docs/design/web/README.md`:
 
@@ -83,6 +83,7 @@ In `src/clients/Coral.Web`:
 - Picked rows: "Picking never plays; a plain click clears the pick." → "Picking never plays. A plain click clears the pick and plays the row."
 - More like this: "Other track rows on the web play on a double-click or a click on the cover." → cut
 - Play here: "a track double-click" → "a click on a track"
+- A mix's rows: "Enter saves" → "Enter or a click elsewhere saves"
 - Shared album: "One click on a track plays it, also in Up next of the phone player." → cut
 
 ## Tests
@@ -91,7 +92,8 @@ New `e2e/row-click.spec.ts`, on both sizes, with `@firefox`:
 
 1. One click on a title plays: album, playlist, Tracks, Search, Queue, Up next.
 2. A double-click in Up next plays the clicked track, and the next row doesn't start. On an album it starts the track one time.
-3. In a tracklist, a click in the start time field, and a text selection that ends beside it, don't play. The Queue's handle doesn't play.
+3. In a tracklist, a click in the start time field, a text selection that ends beside it, and the click that ends the edit
+   don't play. The Queue's handle doesn't play. No fixed waits.
 4. Phone: a tap that closes a menu plays nothing.
 
 Changed:
@@ -107,9 +109,9 @@ Then `bunx eslint .`. CI runs the whole suite on the pull request.
 By hand, on the `coral` server in Chromium, Firefox and a phone size: every list, a drag to a playlist, a long press, and a tracklist
 made with Import. Safari on a real iPhone can't be tested in the box.
 
-## Open questions
+## Answers (2026-12-31)
 
-None stop the build. Two choices the task doesn't name:
+The user said yes to both choices:
 
 1. A tap that closes a menu plays nothing (touch only).
 2. A click on a row while a start time is edited only saves the time.

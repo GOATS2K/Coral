@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Coral.Configuration;
 using Coral.Dto.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -56,6 +57,29 @@ public class AccessTests
         Assert.True(Open.Select(e => $"{e.Method} {e.Route}").Order(StringComparer.Ordinal).SequenceEqual(open),
             "Open endpoints differ from the list. Add a new one to Open with its reason, or give it [Authorize]. Open now:\n"
             + string.Join("\n", open));
+    }
+
+    /// <summary>On Windows a backslash or a drive in the name once led to files outside the stream's folder.</summary>
+    [Fact]
+    public async Task HlsFiles_ComeOnlyFromTheStreamsFolder()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };
+        var outside = Path.Combine(ApplicationConfiguration.HLSDirectory, "outside.mp4");
+        Directory.CreateDirectory(ApplicationConfiguration.HLSDirectory);
+        await File.WriteAllTextAsync(outside, "not a stream");
+        try
+        {
+            foreach (var name in new[] { @"..\outside.mp4", outside })
+            {
+                using var response = await http.GetAsync($"api/stream/hls/{Guid.NewGuid()}/{Uri.EscapeDataString(name)}");
+                Assert.False(response.IsSuccessStatusCode, $"{name} answered {(int)response.StatusCode}");
+            }
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
     }
 
     [Theory]

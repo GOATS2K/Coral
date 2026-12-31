@@ -85,8 +85,8 @@ let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null
 /** The row a long press opened the menu for, until the next touch: Android's contextmenu that follows doesn't open it again. */
 let pressed: HTMLElement | null = null
 
-/** The tap that ends a long press lands wherever the finger is, a menu item included: it does nothing. */
-function swallowNextClick() {
+/** The tap that ends a long press lands wherever the finger is, a menu item included: it does nothing. The same for a tap that closes a menu. */
+export function swallowNextClick() {
   const swallow = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation() }
   window.addEventListener('click', swallow, { capture: true, once: true })
   window.addEventListener('pointerdown', () => window.removeEventListener('click', swallow, true), { capture: true, once: true })

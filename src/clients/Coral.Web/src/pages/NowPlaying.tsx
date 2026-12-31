@@ -132,7 +132,7 @@ export function NowPlayingPage({ shared }: { shared?: { home: string; menu: (t: 
             <div className="h2"><h2>Up next</h2></div>
             <div role="list" className="npp-list">
               {rows.map((q, i) => (
-                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => shared ? shared.menu(q.track) : queueMenu(q)} noDrag={!!shared} clickToPlay={!!shared} />
+                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => shared ? shared.menu(q.track) : queueMenu(q)} noDrag={!!shared} />
               ))}
               {sentinel}
             </div>

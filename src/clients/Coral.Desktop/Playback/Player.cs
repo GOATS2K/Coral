@@ -305,6 +305,10 @@ public sealed partial class Player : ObservableObject
     }
     [ObservableProperty] private double _position;
     [ObservableProperty] private double _duration;
+    /// <summary>The loaded part that holds the position, in seconds of the track; null shows none.</summary>
+    [ObservableProperty] private LoadedRange? _loadedPart;
+    /// <summary>What the engine has loaded of the file it plays; null until it says so.</summary>
+    private EngineEvent.Cached? _cached;
     [ObservableProperty] private string? _error;
     [ObservableProperty] private bool _shuffle;
     [ObservableProperty] private RepeatMode _repeat = RepeatMode.Off;
@@ -827,6 +831,7 @@ public sealed partial class Player : ObservableObject
         }
         // Until the engine has the new file, a seek would move the one before
         if (!_awaitingFile || _loaded.Count > 0) _engine.Seek(seconds - StreamStart);
+        ShowLoaded();
         _plays.Jumped();
         StartAudio(seconds);
         Seeked?.Invoke(this, EventArgs.Empty);
@@ -902,6 +907,7 @@ public sealed partial class Player : ObservableObject
         if (!samePlay) _plays.End();
         PlayingHere();
         var gen = ++_generation;
+        ClearLoaded();
         Index = i;
         Position = startAt;
         _pendingStart = startAt > 0 || !play || samePlay ? new PendingStart(startAt, play, samePlay) : null;
@@ -954,6 +960,7 @@ public sealed partial class Player : ObservableObject
             // The engine reports pause only when it changes; after a failed track it may already be unpaused.
             Paused = _pendingStart is { Play: false };
             _loaded = [Index ?? i]; // a queue edit may have moved the track while its link was on the way
+            ShowLoaded();
             AppendNext(gen);
         }
     }
@@ -1188,6 +1195,8 @@ public sealed partial class Player : ObservableObject
             if (e is EngineEvent.Idle idle) _idle = idle.IsIdle;
             return;
         }
+        // Also a replaced file's end: what comes after it is the next file's.
+        if (e is EngineEvent.EndFile) _cached = null;
         switch (e)
         {
             // The engine is held until the file has loaded: the player shows what the user picked.
@@ -1219,6 +1228,12 @@ public sealed partial class Player : ObservableObject
                 _has = d.Seconds;
                 // mpv's length grows while the server converts the track: the library's counts, when it has one.
                 if (d.Seconds > 0 && !(_source is { Parts: true } && Current?.Track.DurationInSeconds > 0)) Duration = StreamStart + d.Seconds;
+                ShowLoaded();
+                break;
+            // Until the new file has loaded, these are the last one's.
+            case EngineEvent.Cached cached when !_awaitingFile:
+                _cached = cached;
+                ShowLoaded();
                 break;
             case EngineEvent.Buffering b:
                 Buffering = b.IsBuffering;
@@ -1256,6 +1271,7 @@ public sealed partial class Player : ObservableObject
                     _engine.SetPause(true);
                     Paused = true;
                     Position = 0;
+                    ClearLoaded();
                 }
                 break;
             // Nothing is loaded while a track waits for its link.
@@ -1286,6 +1302,8 @@ public sealed partial class Player : ObservableObject
                 _ended = false;
                 Position = 0;
                 Duration = _queue[n].Track.DurationInSeconds;
+                LoadedPart = null;
+                ShowLoaded();
                 _played.Add(_queue[n].Track.Id);
                 Changed();
                 LineUpAuto();
@@ -1293,6 +1311,34 @@ public sealed partial class Player : ObservableObject
                 AppendNext(_generation);
                 break;
         }
+    }
+
+    private void ClearLoaded()
+    {
+        _cached = null;
+        LoadedPart = null;
+    }
+
+    /// <summary>
+    /// A file on this computer is all there, though mpv reads it bit by bit too. After a seek the last part stays until
+    /// the engine has loaded something there.
+    /// </summary>
+    private void ShowLoaded()
+    {
+        // After the end these can be the next track's, before the engine says that it is on (PlaylistPos).
+        if (_ended || _loaded.Count == 0 || _source is null) return;
+        if (_source.Url.IsFile)
+        {
+            LoadedPart = new LoadedRange(0, Duration);
+            return;
+        }
+        if (_cached is not { } cached) return;
+        // The position can be a little outside: a seek lands on the frame before or after it.
+        var at = Position - StreamStart;
+        var i = cached.Ranges.ToList().FindLastIndex(r => r.Start - 1 <= at && at <= r.End + 1);
+        if (i < 0) return;
+        var toEnd = cached.ToEnd && i == cached.Ranges.Count - 1;
+        LoadedPart = new LoadedRange(StreamStart + cached.Ranges[i].Start, toEnd ? Duration : StreamStart + cached.Ranges[i].End);
     }
 
     private const string ServerAway = "Can’t reach your Coral server. Retrying…";
@@ -1362,6 +1408,7 @@ public sealed partial class Player : ObservableObject
         _plays.End();
         var gen = ++_generation;
         _loaded = [];
+        ClearLoaded();
         _engine.Stop();
         _engine.SetPause(true);
         Paused = true;
@@ -1393,6 +1440,7 @@ public sealed partial class Player : ObservableObject
             var queueChanged = !_queue.Select(q => q.Id).SequenceEqual(state.Queue.Select(q => q.Id));
             _generation++;
             _loaded = [];
+            ClearLoaded();
             _pendingStart = null;
             _awaitingFile = false;
             _queue.Clear();
@@ -1502,6 +1550,7 @@ public sealed partial class Player : ObservableObject
         _plays.End();
         _generation++;
         _loaded = [];
+        ClearLoaded();
         _pendingStart = null;
         _awaitingFile = false;
         _engine.Stop();

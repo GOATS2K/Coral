@@ -25,9 +25,9 @@ public record SharedStreamResult(SharedStreamDto? Stream, string? Error);
 public record SharedStreamWish(string? Delivery, string? Codecs, string? Quality);
 
 /// <summary>
-/// The only way from a link to audio. It has the one rule about what a link gives: with downloads the visitor gets the
-/// music as it is stored. Without them (a link to listen), no lossless audio: a lossless track is AAC at 320 kbps, and
-/// nothing in a request changes that.
+/// The only way from a link to audio. It has the one rule about what a link gives. With downloads, the visitor gets the
+/// music as it is stored. Without them (a link to listen), a visitor asks for a track and the server alone picks the
+/// audio: <see cref="AsStored"/> goes out as it is, and everything else is converted to AAC at 320 kbps.
 /// </summary>
 public class SharedAudio(CoralDbContext context, ILibraryService library, ITrackDeliveryService delivery,
     ITranscoderService transcoder, SharedStreams streams)
@@ -36,14 +36,15 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
 
     private const int StartStep = 60;
 
-    /// <summary>The rule.</summary>
-    private static bool GivesLossless(SharedLink link) => link.Downloads;
+    /// <summary>The codecs a link to listen gives out as stored. A codec Coral doesn't know is converted, as a lossless one.</summary>
+    private static readonly HashSet<string> AsStored = ["mp3", "aac", "opus"];
 
-    private static bool IsLossless(string codec) => DeliveryResolver.LosslessCodecs.Contains(codec);
+    /// <summary>The rule.</summary>
+    private static bool MayHave(SharedLink link, string codec) => link.Downloads || AsStored.Contains(codec);
 
     /// <summary>What a visitor hears of a track, as the player needs to know it.</summary>
     public static AudioFormatDto FormatFor(SharedLink link, AudioFormatDto stored) =>
-        GivesLossless(link) || stored.Codec == null || !IsLossless(stored.Codec)
+        MayHave(link, stored.Codec ?? "")
             ? stored
             : stored with { Codec = "aac", BitDepth = null, Bitrate = Bitrate };
 
@@ -61,19 +62,10 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
     {
         if (await Track(link, key) is not { } track)
             return new SharedStreamResult(null, null);
-        // To listen, the file itself is asked: it can be a lossless one since the last scan
-        var codec = GivesLossless(link) ? await delivery.GetSourceCodec(track) : await CodecNow(track.AudioFile.FilePath);
-        if (codec == null)
+        // The file itself is asked: since the last scan an .m4a with AAC can be one with ALAC
+        if (await CodecNow(track.AudioFile.FilePath) is not { } codec)
             return new SharedStreamResult(null, "The server can't read this track's audio.");
-        var parsed = GivesLossless(link)
-            ? DeliveryResolver.Parse(wish.Delivery, wish.Codecs, wish.Quality, isDownload: false)
-            : new DeliveryOptionsParseResult(ToListen(codec), null);
-        if (parsed.Options is not { } options)
-            return new SharedStreamResult(null, parsed.Error);
-        // A file's link is signed, and works for a day after the shared link is disabled
-        if (options.Delivery == DeliveryMode.Original)
-            return new SharedStreamResult(null, "Use HLS.");
-        var resolution = DeliveryResolver.Resolve(codec, options);
+        var resolution = link.Downloads ? AsAskedFor(codec, wish) : new DeliveryResolution(ToListen(codec), null);
         if (resolution.Plan is not { } plan)
             return new SharedStreamResult(null, resolution.Error);
 
@@ -84,8 +76,8 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
             plan = plan with { SourceCodec = "aac", Transcoded = false, Bitrate = null };
         }
         // Whole minutes: each start is a transcode of its own
-        var stream = await delivery.CreateStream(track, plan, options, NoSignedLinks, start / StartStep * StartStep);
-        var streamKey = streams.Add(link.Token, stream.TranscodeId!.Value, IsLossless(plan.Codec));
+        var stream = await delivery.CreateStream(track, plan, HlsOnly, NoSignedLinks, start / StartStep * StartStep);
+        var streamKey = streams.Add(link.Token, stream.TranscodeId!.Value, plan.Codec);
         return new SharedStreamResult(new SharedStreamDto
         {
             Link = $"/api/shared/{link.Token}/hls/{streamKey}/{stream.Link.Split('/')[^1]}",
@@ -94,29 +86,49 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
     }
 
     /// <summary>What the server picks for a link to listen: MP3 in MPEG-TS, which every browser plays, and the rest in fMP4.</summary>
-    private static DeliveryOptions ToListen(string codec) => new(codec == "mp3" ? DeliveryMode.HlsTs : DeliveryMode.HlsFmp4,
-        null, IsLossless(codec) ? QualityMode.Aac : QualityMode.Lossless, IsLossless(codec) ? Bitrate : null);
+    private static DeliveryPlan ToListen(string codec) => AsStored.Contains(codec)
+        ? new DeliveryPlan(codec == "mp3" ? DeliveryMode.HlsTs : DeliveryMode.HlsFmp4, codec, codec, null, Transcoded: false)
+        : new DeliveryPlan(DeliveryMode.HlsFmp4, codec, "aac", Bitrate, Transcoded: true);
+
+    /// <summary>What a visitor of a link with downloads asks for, as an app does (GET /api/stream/tracks/{trackId}).</summary>
+    private static DeliveryResolution AsAskedFor(string codec, SharedStreamWish wish)
+    {
+        var parsed = DeliveryResolver.Parse(wish.Delivery, wish.Codecs, wish.Quality, isDownload: false);
+        if (parsed.Options is not { } options)
+            return new DeliveryResolution(null, parsed.Error);
+        // A file's link is signed, and works for a day after the shared link is disabled
+        return options.Delivery == DeliveryMode.Original
+            ? new DeliveryResolution(null, "Use HLS.")
+            : DeliveryResolver.Resolve(codec, options);
+    }
 
     private static async Task<string?> CodecNow(string path) =>
         (await Ffprobe.GetAudioMetadata(path))?.Streams.FirstOrDefault(s => s.CodecType == "audio")?.CodecName is { Length: > 0 } name
             ? DeliveryResolver.NormalizeCodec(name) : null;
 
+    /// <summary>CreateStream reads these only to sign a file's link, which never happens here.</summary>
+    private static readonly DeliveryOptions HlsOnly = new(DeliveryMode.HlsFmp4, null, QualityMode.Lossless, null);
+
     private static readonly DeliveryLinkContext NoSignedLinks =
         new("", (_, _) => throw new InvalidOperationException("A shared album has no signed links."));
 
-    /// <summary>The job behind a stream this link gave out. A lossless one stops when downloads are turned off.</summary>
-    public Guid? JobOf(SharedLink link, Guid stream) => streams.JobOf(link.Token, stream, GivesLossless(link));
+    /// <summary>
+    /// The job behind a stream this link gave out. When downloads are turned off, a stream that only a link with
+    /// downloads gives stops.
+    /// </summary>
+    public Guid? JobOf(SharedLink link, Guid key) =>
+        streams.Find(link.Token, key) is { } stream && MayHave(link, stream.Codec) ? stream.JobId : null;
 
     /// <summary>A track's stored file for a download. Null: no such track, or a link to listen.</summary>
     public async Task<SharedFile?> File(SharedLink link, Guid key) =>
-        GivesLossless(link) && await Track(link, key) is { } track && System.IO.File.Exists(track.AudioFile.FilePath)
+        link.Downloads && await Track(link, key) is { } track && System.IO.File.Exists(track.AudioFile.FilePath)
             ? new SharedFile(track.AudioFile.FilePath, NameOf(track.TrackNumber, track.Title, track.AudioFile.FilePath))
             : null;
 
     /// <summary>The album's stored files for its zip, in album order. No two have the same name. None for a link to listen.</summary>
     public async Task<List<SharedFile>> Files(SharedLink link)
     {
-        if (!GivesLossless(link))
+        if (!link.Downloads)
             return [];
         var tracks = await context.Tracks.Where(t => t.AlbumId == link.AlbumId).OrderBy(t => t.SortIndex)
             .Select(t => new { Disc = t.DiscNumber > 1 ? t.DiscNumber.Value : 1, t.TrackNumber, t.Title, t.AudioFile.FilePath }).ToListAsync();
@@ -182,7 +194,7 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
             .Where(t => albums.Contains(t.AlbumId)).OrderBy(t => t.AlbumId).ThenBy(t => t.SortIndex).ToListAsync(cancellationToken);
         var needed = new Dictionary<string, TranscodingJobRequest>(StringComparer.Ordinal);
         foreach (var track in tracks.Where(t => System.IO.File.Exists(t.AudioFile.FilePath)))
-            if (await delivery.GetSourceCodec(track) is { } codec && IsLossless(codec) && transcoder.FilePathOf(InAdvance(track, codec)) is { } path)
+            if (await delivery.GetSourceCodec(track) is { } codec && !AsStored.Contains(codec) && transcoder.FilePathOf(InAdvance(track, codec)) is { } path)
                 needed[path] = InAdvance(track, codec);
 
         var directory = ApplicationConfiguration.TranscodeDirectory;

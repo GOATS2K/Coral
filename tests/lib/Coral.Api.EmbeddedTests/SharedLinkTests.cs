@@ -127,6 +127,64 @@ public class SharedLinkTests
         }
     }
 
+    /// <summary>
+    /// An album with an MP3, a FLAC and a file whose codec Coral has wrong or doesn't know: only the MP3 goes out as it is,
+    /// and nothing that works for it works for the others.
+    /// </summary>
+    [Theory]
+    [InlineData("alac", "m4a", "aac")] // An .m4a with ALAC that replaced one with AAC, before the scan
+    [InlineData("adpcm_ima_wav", "wav", "adpcm_ima_wav")] // Not in DeliveryResolver.LosslessCodecs
+    public async Task ALinkWithoutDownloads_ReadsTheFileItself(string encoder, string extension, string codecInDatabase)
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var shared = await Share(coral, downloads: true, album: "Rings");
+        var keys = (await Get<SharedAlbumDto>(shared.Visitor, shared.Path)).Tracks.Select(t => t.Key).ToList();
+        await using var scope = coral.App.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+        var files = await db.Tracks.Where(t => t.AlbumId == shared.Link.Album.Id).OrderBy(t => t.SortIndex)
+            .Select(t => new { t.AudioFile.Id, t.AudioFile.FilePath, t.AudioFile.Codec }).ToListAsync();
+        var folder = TestFolders.New("codecs");
+        try
+        {
+            await Replace(0, "libmp3lame", "mp3", "mp3");
+            await Replace(1, encoder, extension, codecInDatabase);
+            // One made while the link has downloads. No app can play a codec Coral doesn't know (422)
+            using var before = await shared.Visitor.GetAsync($"{shared.Path}/tracks/{keys[1]}/stream?quality=lossless");
+            var kept = before.IsSuccessStatusCode ? await before.Content.ReadFromJsonAsync<SharedStreamDto>(CoralApi.Json) : null;
+            Assert.Equal(encoder == "alac" ? "alac" : null, kept?.Codec);
+            await shared.Change(downloads: false, days: null);
+
+            var mp3 = await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{keys[0]}/stream");
+            Assert.Equal("mp3", mp3.Codec);
+            Assert.Equal(HttpStatusCode.NotFound, await shared.Status($"{shared.Path}/tracks/{keys[0]}/file"));
+            if (kept != null)
+                Assert.Equal(HttpStatusCode.NotFound, await shared.Status(kept.Link));
+            foreach (var key in keys.Skip(1))
+                foreach (var query in new[] { "", "?delivery=hls:ts&codecs=mp3", $"?quality=original&codecs={encoder}", "?delivery=original" })
+                {
+                    var stream = await Get<SharedStreamDto>(shared.Visitor, $"{shared.Path}/tracks/{key}/stream{query}");
+                    Assert.Equal("aac", stream.Codec);
+                    var bytes = (await Audio(shared.Visitor, stream.Link)).Bytes;
+                    Assert.True(bytes.AsSpan().IndexOf("mp4a"u8) >= 0);
+                    Assert.True(bytes.AsSpan().IndexOf("alac"u8) < 0 && !IsFlac(bytes));
+                }
+        }
+        finally
+        {
+            foreach (var file in files)
+                await db.AudioFiles.Where(f => f.Id == file.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, file.FilePath).SetProperty(f => f.Codec, file.Codec));
+        }
+
+        async Task Replace(int track, string to, string type, string codec)
+        {
+            var path = Path.Combine(folder, $"{track}.{type}");
+            await CliWrap.Cli.Wrap("ffmpeg").WithArguments(["-v", "error", "-i", files[track].FilePath, "-map", "0:a:0", "-c:a", to, path]).ExecuteAsync();
+            await db.AudioFiles.Where(f => f.Id == files[track].Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.FilePath, path).SetProperty(f => f.Codec, codec));
+        }
+    }
+
     private static bool IsFlac(byte[] bytes) => bytes.AsSpan().IndexOf("fLaC"u8) >= 0 || bytes.AsSpan().IndexOf("dfLa"u8) >= 0;
 
     private sealed record StreamFiles(List<string> Links, byte[] Bytes);

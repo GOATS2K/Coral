@@ -24,7 +24,7 @@ public class AccessTests
         new("POST", "api/Auth/local", "Sign-in: without a password, from this machine or the local network."),
         new("POST", "api/Auth/login", "Sign-in."),
         new("POST", "api/Auth/refresh", "Sign-in: a new access token from a refresh token."),
-        new("POST", "api/Auth/register", "Setup: the first user. Later it needs a sign-in, checked in the action."),
+        new("POST", "api/Auth/register", "Setup: the first user. Later it answers 403, checked in the action."),
         new("*", "/api/health", "Health."),
         new("GET", "api/Artwork", "Covers: apps load them in image views with no token."),
         new("GET", "api/Artwork/{artworkId}", "Covers: apps load them in image views with no token."),
@@ -81,6 +81,30 @@ public class AccessTests
         // A GET changes nothing: a web page can't make the browser load or unload plugins
         using (var get = await Send(http, HttpMethod.Get, path, admin))
             Assert.False(get.IsSuccessStatusCode, $"GET {path} answered {(int)get.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Register_IsOnlyForTheFirstUser()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };
+        var admin = await coral.SignInOwner(CoralApi.Desktop);
+        var user = await AddUser(http, admin);
+
+        foreach (var login in new[] { null, user, admin })
+        {
+            var username = $"extra-{Guid.NewGuid():N}"[..20];
+            using var register = new HttpRequestMessage(HttpMethod.Post, "api/auth/register")
+            {
+                Content = JsonContent.Create(new RegisterRequest(username, "moons-on-the-road", CoralApi.Desktop), options: CoralApi.Json),
+            };
+            if (login != null) register.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+            using var response = await http.SendAsync(register);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+            using var users = await Send(http, HttpMethod.Get, "api/users", admin);
+            Assert.DoesNotContain(username, await users.Content.ReadAsStringAsync());
+        }
     }
 
     [Theory]

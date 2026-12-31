@@ -113,11 +113,10 @@ public class AuthController : ControllerBase
     [SkipSessionValidation]
     public async Task<ActionResult<LoginResponse>> Register([FromBody] RegisterRequest request)
     {
-        // Only allow registration if no users exist or the request is authenticated
-        var isFirstUser = await _userService.IsFirstUserAsync();
-        if (!isFirstUser && User.Identity?.IsAuthenticated != true)
+        // Setup only: later an admin adds accounts with POST /api/users
+        if (!await _userService.IsFirstUserAsync())
         {
-            return Forbid();
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError("This server is set up. Sign in."));
         }
 
         AuthResult? result;

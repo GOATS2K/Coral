@@ -551,6 +551,8 @@ public partial class MainWindow : Window
             TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.None];
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
             RailPanel.Margin = new Thickness(8, 44, 8, 16);
+            // Windows makes a maximized window larger than the screen: this much of each edge is outside it
+            this[!PaddingProperty] = this[!OffScreenMarginProperty];
             CaptionButtons.IsVisible = true;
             // Windows 11 opens its snap layouts over the button the system takes for the maximise button.
             Win32Properties.SetNonClientHitTestResult(MaximizeButton, Win32Properties.Win32HitTestValue.MaxButton);

@@ -47,12 +47,8 @@ public class DownloadTests : IDisposable
         DownloadStore.Current = _store;
     }
 
-    public void Dispose()
-    {
-        _store.Close(); // it may still be checking the folder
-        try { Directory.Delete(_root, recursive: true); }
-        catch (IOException) { }
-    }
+    // TestTemp deletes the folder when the run ends: right now a file in it can still be open
+    public void Dispose() => _store.Close();
 
     private static TrackDto Full(SimpleTrackDto t) => new()
     {

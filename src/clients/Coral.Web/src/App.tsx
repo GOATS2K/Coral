@@ -233,11 +233,7 @@ function SignedInApp() {
   if (down) return <CantReachPage onBack={recheck} />
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn local={local} onSignedIn={recheck} />
-  return (
-    <BrowserRouter>
-      <Shell />
-    </BrowserRouter>
-  )
+  return <BrowserRouter><Shell /></BrowserRouter>
 }
 
 /** The old Discography page: its releases are on the artist page now. */

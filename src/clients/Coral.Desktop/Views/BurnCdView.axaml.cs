@@ -6,7 +6,7 @@ using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>Burn to CD. Its settings are 880 by 640, at most Coral's window less 32.</summary>
+/// <summary>Burn to CD. Its settings are 880 wide and as tall as the tracks need, at most Coral's window less 32.</summary>
 public partial class BurnCdView : UserControl
 {
     private ModalLayer? _layer;
@@ -46,6 +46,6 @@ public partial class BurnCdView : UserControl
         if (window.Width <= 0 || window.Height <= 0) return;
         Height = window.Height;
         Settings.Width = Math.Min(880, window.Width - 32);
-        Settings.Height = Math.Min(640, window.Height - 32);
+        Settings.MaxHeight = Math.Max(0, window.Height - 32);
     }
 }

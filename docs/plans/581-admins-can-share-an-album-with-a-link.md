@@ -33,6 +33,8 @@ album with no account. The link gives nothing else.
   again. That database has the music library in it already.
 - The album id has no foreign key, and a link opens only the album with that id. Visitors' calls never follow
   `AlbumRedirects`.
+- An Unknown Album can't be shared: files added later would join the link. Its menu has no Share album, and the API answers
+  400.
 - A link belongs to the server. It stays when the admin who made it is removed.
 - An album has one working link. Copy link after a link ended or was disabled makes a new token.
 - Disable sets "disabled at". Undo clears it, so the same link works again. After a new link was made, Undo of the
@@ -47,11 +49,12 @@ regroup or a tag save, after the emptied albums are handled and remembered ones 
 | The shared album | The link |
 | --- | --- |
 | Still has tracks | Stays. Its track ids are saved again, with new tracks added to the list |
-| Is empty, and the album most of its tracks are on now has only tracks from the link's list | Moves to that album |
-| Is empty, and that album has any other track, or is an Unknown Album | Ends for good |
-| Is empty, and none of its tracks are in the library | Waits for them, and answers 404 |
+| Is empty, and one album has more than half of the tracks in the link's list and no other track | Moves to that album |
+| Is empty, and the album with more than half has any other track, or is an Unknown Album | Ends for good |
+| Is empty, and no album has more than half | Waits for its tracks, and answers 404 |
 
 - A shared single that is retagged into a bigger album ends its link. That album was never shared.
+- A bonus track that got its own album before the shared album's files went is no reason to move there.
 - A rename works also when a scan sees half the files first: the link knows all the tracks.
 - A rename together with a new track in one scan ends the link too. The admin copies a new one.
 - Tracks that are added to the shared album itself are its newest version, and the link has them.
@@ -76,7 +79,7 @@ A link whose album is not in the library right now is not in the list and answer
 | --- | --- |
 | `GET` | The album |
 | `GET cover?size=` | Its cover |
-| `GET tracks/{key}/stream` | Where to play a track (HLS only) |
+| `GET tracks/{key}/stream` | Where to play a track (HLS only). See "What audio a link gives" |
 | `GET hls/{stream}/{file}` | The playlist and the audio |
 | `GET tracks/{key}/file` | One track, when downloads are on |
 | `GET file` | The album as a zip, when downloads are on |
@@ -91,16 +94,34 @@ A link whose album is not in the library right now is not in the list and answer
   without sign-in: with a job id, a visitor could go on after the link is off.
 - `stream` leads to the job through a map in memory. After a restart it answers 404, and the player asks for a new
   stream, as it does today.
-- Streams take only the qualities the web app offers. A start time is rounded down to a whole minute. So a visitor
-  can't start endless conversions.
-- Downloads send the stored file, with its own name. The zip has no compression and is written as it is sent, with no
-  temporary file. Discs get folders.
+- A start time is rounded down to a whole minute. So a visitor can't start endless conversions.
+- Downloads send the stored file, named after the track ("01 Excursions.m4a"). The zip has no compression and is written
+  as it is sent, with no temporary file. Discs get folders. Answers never have a file name or path of the library.
+
+### What audio a link gives
+
+One class, `SharedAudio`, is the only way from a link to audio, and the rule is there.
+
+- **Downloads on:** streams as an app gets them, and the stored files.
+- **Downloads off (a link to listen):** a visitor asks for a track, never for a kind of file. The server alone picks.
+  Quality, codecs and delivery in a request are ignored. MP3, AAC and Opus go out as stored. Everything else is
+  converted to AAC at 320 kbps, also a codec Coral doesn't know. There is no way to a stored file.
+- The codec comes from the file itself (ffprobe, for each stream), never from the database: an `.m4a` with AAC can be
+  one with ALAC since the last scan.
+- A stream remembers its codec. When downloads are turned off, a FLAC stream that is running answers 404, and the player
+  asks for a new one.
+- **Made in advance:** `SharedAudioWorker` makes the AAC files of listen-only links with the transcoder's background lane,
+  one at a time: at the start, and when a link, its downloads or a scan changed something. They lie in Transcodes, so
+  they survive a restart. The AAC file of a phone download is used when there is one. Copying a file into HLS takes about
+  0.1 s. A track that isn't ready is converted while it plays. One that can't be made is logged and stops nothing.
+- The files have their own names (`shared-…`), so deleting them never touches a download's file. They go when no link
+  needs them, 10 minutes after Disable at the earliest (Undo).
 
 ### A disabled link
 
 - **HLS and covers:** every request, also for each few seconds of audio, looks the link up in the database first. The
   next request answers 404.
-- **Signed 24-hour links:** a visitor never gets one. `delivery=original` answers 400 here. The signed links of the
+- **Signed 24-hour links:** a visitor never gets one. The signed links of the
   apps stay as they are.
 - **A request that is running** (a big zip): each one registers with its link (`SharedLinkCutoff`, a
   `CancellationTokenSource` per link in a `ConcurrentDictionary`). Disable, and downloads set to off, abort them. A
@@ -122,6 +143,13 @@ A link whose album is not in the library right now is not in the list and answer
 
 `/share/…` and `/api/shared/…` send `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`. There is no
 robots.txt rule: a search engine that may not open the page can't see `noindex`.
+
+### Preview card
+
+Chat apps run no JavaScript, so the server puts the card in the HTML of `/share/<token>` (`SharePage`): Open Graph and
+Twitter tags with "Mind Loop by Arcatype · Coral", the site name "Coral" and the cover's address in this link. The names
+are escaped. The browser tab has the same title. A link that is disabled, ended or wrong gives a card with only "Coral".
+A chat app can keep a card it saved before. The dev server (Vite) has no card.
 
 ### Web
 
@@ -175,6 +203,8 @@ Added by this plan:
 | Toast, error (Undo) | — → Couldn’t enable the link. |
 | API, visitor, link disabled, ended or wrong | — → This shared album is no longer available. |
 | API, visitor | — → This link has no downloads. |
+| API, admin | — → Unknown Album can’t be shared. |
+| Preview card and browser tab | — → {album} by {artists} · Coral. Without a working link: Coral |
 
 Removed: The prototype has no downloads.
 
@@ -184,13 +214,16 @@ Server:
 - `Coral.Database.Models/SharedLink.cs`, `Coral.Database/CoralDbContext.cs`, a migration that only adds the table
 - `Coral.Dto/Models/SharedLinkDtos.cs`
 - `Coral.Services/Sharing/`: `SharedLinkService.cs` (links), `SharedLinkAlbums.cs` (new tags), `SharedAlbumService.cs`
-  (album, cover, zip), `SharedLinkCutoff.cs`, `SharedStreams.cs` (keys and streams)
+  (album, cover), `SharedAudio.cs` (all audio, and the rule), `SharedAudioSignal.cs`, `SharedLinkCutoff.cs`,
+  `SharedStreams.cs` (keys and streams)
+- `Coral.Api/Workers/SharedAudioWorker.cs`, and `ScanWorker.cs`, which tells it of a scan
+- `Coral.Api/SharePage.cs`: the page's HTML with the preview card
 - `Coral.Api/Controllers/SharedLinksController.cs` (admins) and `SharedAlbumController.cs` (visitors), and
   `Coral.Api/SharedLinkFilter.cs`, which checks the link of every visitor's request
 - `Coral.Api/Controllers/StreamController.cs`: sending an HLS file moves to `HlsFiles.cs`, which both controllers use. A
   stream whose folder is gone now answers 404 (it was 500), so the web player asks for a new one
 - `Coral.Api/CoralServer.cs`: the headers for `/share`. `ServiceCollectionExtensions.cs`: the services
-- `Coral.Services/TranscoderService.cs`: `JobKey`
+- `Coral.Services/TranscoderService.cs`: `JobKey`, and the names of the files made in advance
 - `Coral.Services/Indexer/IndexerService.cs` and `IndexerService.Regroup.cs`: call `SharedLinkAlbums.Follow` at the end
 - Made by the build and the scripts: `openapi.json`, `schema.d.ts`, `Models.g.cs`
 
@@ -211,8 +244,15 @@ link has). `docs/design/web/README.md` gets the shared page, the dialog and Shar
     a zip on its way is cut. Undo brings the same link back. A link past its end answers 404.
   - Only admins can list, make, change and disable links. No downloads while they are off.
   - Playing through a link adds no play.
+  - Raw requests to a link without downloads never get lossless audio: the stream with every parameter, the track file, the
+    zip, the apps' API with each id a visitor has seen, and what they kept from when downloads were on. An album with an
+    MP3, a FLAC and an ALAC `.m4a` that replaced an AAC one: only the MP3 goes out as stored. The same for a codec Coral
+    doesn't know.
+  - The AAC files are made in advance, and deleted when no link needs them.
+  - The page has the preview card without JavaScript, and only "Coral" for a disabled link.
 - `IndexerServiceTests`: a link opens its album after a rename, also when the files change over two scans. A link to a
-  single ends when new tags move the single into a bigger album that exists already, and it never shows that album.
+  single ends when new tags move the single into a bigger album that exists already, and it never shows that album. A link waits
+  when only a bonus track in its own album is left.
 - `TranscoderServiceTests`: a replaced file gets a new stream.
 - `e2e/share.spec.ts` (phone and desktop, `@firefox` for playing and copying): make and copy a link; a visitor plays
   with only `/api/shared` calls; the page stops when the link ends; Shared links with the link icon,
@@ -236,8 +276,9 @@ The user approved the plan and these answers:
 
 ## Size
 
-About 1,200 lines of app code without tests: 650 on the server and 550 in the web app, 330 of them from the design
-branch. The migration and the generated API files are not counted.
+About 1,600 lines of app code without tests: 1,100 on the server and 500 in the web app. The first plan had 1,200. The
+preview card and the rule for listen-only links, with the files made in advance, came later. The migration and the
+generated API files are not counted.
 
 It is one pull request, since the page and the links need the same server calls. The build starts with a
 merge of the newest `origin/design/share-album`. The commits after it are: the replaced file fix, the server, the shared page, the dialog and Shared links.

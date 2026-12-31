@@ -142,6 +142,7 @@ struct SeekBar: View {
                 let gaps = player.playingMix?.steps.map { Double($0.start) / d } ?? []
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.track).frame(height: 6).mask { TuneGaps(at: gaps) }
+                    LoadedFill().frame(height: 6).mask { TuneGaps(at: gaps) }
                     // A glow sweeps the track, under the fill, while loading or retrying.
                     if player.buffering || (player.error != nil && !player.canSkipError) {
                         BufferSweep(color: accent.coral.opacity(0.45)).frame(height: 6).clipShape(Capsule())
@@ -179,6 +180,39 @@ struct SeekBar: View {
     }
 }
 
+/// How much of the track has loaded, between the track and the played part. A view of its own: it reads the loaded
+/// part, so only the fill redraws as the track loads. The played part and the knob lie over it.
+struct LoadedFill: View {
+    @Environment(Player.self) private var player
+    @Environment(Accent.self) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Fill: Hashable { let track: Date; let start: Double }
+
+    var body: some View {
+        if let part = player.loadedPart {
+            let d = max(player.duration, 1)
+            LoadedShape(start: min(1, max(0, part.lowerBound / d)), end: min(1, max(0, part.upperBound / d)))
+                .fill(accent.coral.opacity(0.5))
+                .animation(reduceMotion ? nil : .linear(duration: 0.5), value: part.upperBound)
+                // Only growth moves. Another track, or a part that begins somewhere else, is a new fill and shows at once.
+                .id(Fill(track: player.loadedAt, start: part.lowerBound))
+        }
+    }
+}
+
+/// A round-ended bar over a part of the width.
+private struct LoadedShape: Shape {
+    /// 0 to 1.
+    let start: Double
+    var end: Double
+    var animatableData: Double { get { end } set { end = newValue } }
+    func path(in r: CGRect) -> Path {
+        let x = r.minX + r.width * start
+        return Capsule().path(in: CGRect(x: x, y: r.minY, width: max(0, r.width * (end - start)), height: r.height))
+    }
+}
+
 /// The seek bar in a mix: a 2pt gap where each tune begins. Whole outside a mix.
 struct TuneGaps: Shape {
     /// The starts, 0 to 1.
@@ -195,16 +229,24 @@ struct TuneGaps: Shape {
     }
 }
 
+extension EnvironmentValues {
+    /// Holds BufferSweep still, 0 to 1, for shots.
+    @Entry var sweepPhase: Double?
+}
+
 /// The web player's buffering shimmer (player-progress.tsx): a bar a quarter of the track wide sweeps left to right
 /// over 1.2s, ease-in-out, repeating. With Reduce Motion on it's a still fill at half the opacity.
 struct BufferSweep: View {
     let color: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sweepPhase) private var phase
     @State private var swept = false
     var body: some View {
         GeometryReader { g in
             if reduceMotion {
                 color.opacity(0.5)
+            } else if let phase {
+                color.frame(width: g.size.width / 4).offset(x: g.size.width * (phase * 1.25 - 0.25))
             } else {
                 color.frame(width: g.size.width / 4)
                     .offset(x: swept ? g.size.width : -g.size.width / 4)

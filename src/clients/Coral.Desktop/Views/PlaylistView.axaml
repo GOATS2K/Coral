@@ -58,7 +58,7 @@
          move the focused row. -->
     <Panel Margin="-12,0">
       <ItemsControl Name="Rows" ItemsSource="{Binding Tracks}">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:EqualRows /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel">
             <v:TrackCoverRow>

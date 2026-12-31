@@ -152,7 +152,7 @@
       <TextBlock Classes="t13 pageDim" Text="Offline. These are the saved results." IsVisible="{Binding ShowSaved}" />
     </StackPanel>
     <ItemsControl Name="MatchRows" ItemsSource="{Binding MatchRows}" Margin="-12,0">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:EqualRows /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
       </ItemsControl.ItemTemplate>

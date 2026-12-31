@@ -169,6 +169,7 @@ internal sealed class WindowsCdBurner : ICdBurner
             }
             catch (IOException) when (tries < 30)
             {
+                // Not a failure: Windows is still looking at the new disc
                 cd?.Dispose();
                 Thread.Sleep(1000);
             }

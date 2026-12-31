@@ -68,7 +68,7 @@ public class ShowInExplorerTests : IDisposable
         Assert.Contains(Label, Labels(_shell.TrackMenu(new TrackTarget(t, PlaylistId: Guid.NewGuid(), PlaylistTrackId: Guid.NewGuid()))));
         var bar = Labels(_shell.PlayerBarMenu(t)).ToList();
         Assert.Equal(bar.IndexOf("Track details") + 1, bar.IndexOf(Label));
-        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Convert", "Add to favourites", "—", Label, "Edit tags", "Analyse again"],
+        Assert.Equal(["Play next", "Add to queue", "Add to playlist", "Convert", .. OperatingSystem.IsWindows() ? ["Burn to CD…"] : Array.Empty<string>(), "Add to favourites", "—", Label, "Edit tags", "Analyse again"],
             Labels(_shell.AlbumMenu(Album(Guid.NewGuid()))));
     }
 

@@ -77,6 +77,10 @@
     <Style Selector="ToggleButton.set /template/ Border#PART_Row">
       <Setter Property="Height" Value="44" />
     </Style>
+    <!-- In the colour of the ticks and Burn: brand coral would be a second accent on this page -->
+    <Style Selector="ToggleButton.set:checked /template/ Border#PART_Track">
+      <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+    </Style>
     <Style Selector="ProgressBar.burn">
       <Setter Property="Height" Value="8" />
       <Setter Property="MinHeight" Value="8" />

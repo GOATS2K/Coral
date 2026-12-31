@@ -308,9 +308,6 @@ public sealed partial class ShellViewModel
             ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
             ConvertEntry(() => PlaylistTracks(p.Id)),
             ..(BurnEntry(p.Name, null, () => PlaylistTracks(p.Id)) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
-#if DEBUG
-            PretendBurnEntry(p.Name, null, () => PlaylistTracks(p.Id)),
-#endif
             MenuEntry.Separator,
         ];
         if (EditTagsEntry(() => PlaylistTracks(p.Id), p.Name, null) is { } edit)

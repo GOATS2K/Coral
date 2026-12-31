@@ -380,11 +380,6 @@ public sealed partial class ShellViewModel
     private MenuEntry? BurnEntry(string name, string? artist, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks) => !OperatingSystem.IsWindows() ? null
         : new("Burn to CD…", Icons.Disc, () => OpenBurn(name, artist, tracks, new WindowsCdBurner()).Forget()) { Greyed = Offline };
 
-#if DEBUG
-    private MenuEntry PretendBurnEntry(string name, string? artist, Func<Task<IReadOnlyList<SimpleTrackDto>>> tracks) =>
-        new("Pretend to burn…", Icons.Disc, () => OpenBurn(name, artist, tracks, new PretendBurner()).Forget());
-#endif
-
     private Task OpenBurn(string name, string? artist, Func<Task<IReadOnlyList<SimpleTrackDto>>> load, ICdBurner burner) => Guarded(async () =>
     {
         if (Offline || Api is not { } api || !OperatingSystem.IsWindows()) return;

@@ -29,7 +29,7 @@
       </Border>
     </DockPanel>
     <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,0">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:EqualRows /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
       </ItemsControl.ItemTemplate>

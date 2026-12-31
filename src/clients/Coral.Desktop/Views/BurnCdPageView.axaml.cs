@@ -1,9 +1,7 @@
-using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
@@ -14,7 +12,6 @@ namespace Coral.Desktop.Views;
 public partial class BurnCdPageView : UserControl
 {
     private const double Narrow = 760;
-    private const double RowHeight = 52;
     private readonly TranslateTransform _held = new();
     private ScrollViewer? _scroller;
     private Control? _topBar;
@@ -58,10 +55,8 @@ public partial class BurnCdPageView : UserControl
     {
         if (cd == _cd) return;
         _shown?.Cancel();
-        if (_cd is not null) _cd.Rows.CollectionChanged -= OnAdded;
         _cd = cd;
         if (cd is null) return;
-        cd.Rows.CollectionChanged += OnAdded;
         _shown = new CancellationTokenSource();
         cd.Watch(_shown.Token).Forget();
     }
@@ -73,12 +68,6 @@ public partial class BurnCdPageView : UserControl
         _scroller = null;
         base.OnUnloaded(e);
     }
-
-    /// <summary>A track joined the list above the search: the page scrolls on by its row, so the results stay under the mouse.</summary>
-    private void OnAdded(object? sender, NotifyCollectionChangedEventArgs e) => Dispatcher.UIThread.Post(() =>
-    {
-        if (_scroller is { } scroller) scroller.Offset += new Vector(0, RowHeight);
-    }, DispatcherPriority.Loaded);
 
     private void OnScroll(object? sender, ScrollChangedEventArgs e)
     {

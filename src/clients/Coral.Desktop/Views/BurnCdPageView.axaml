@@ -5,7 +5,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.BurnCdPageView"
              x:DataType="vm:BurnCdPageViewModel">
-  <!-- Burn to CD: the tracks and a search to add more at the left; the names, how full the CD is, the burner and Burn 336
+  <!-- Burn to CD: a search to add tracks and the tracks at the left; the names, how full the CD is, the burner and Burn 336
        wide at the right, where they stay in view (code). Under 760 they are below the tracks. -->
   <UserControl.Resources>
     <DataTemplate x:Key="Row" DataType="vm:BurnRow">
@@ -89,7 +89,10 @@
     <TextBlock Classes="h1" Text="Burn to CD" Margin="0,0,0,24" />
     <Grid Name="Body" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel>
-        <Panel Margin="0,0,0,8">
+        <TextBox Name="AddField" Classes="field" Text="{Binding Query}" Watermark="Add tracks" Margin="0,0,0,8" AutomationProperties.Name="Add tracks" />
+        <ItemsControl ItemsSource="{Binding Matches}" ItemTemplate="{StaticResource Row}" Margin="-8,0" AutomationProperties.Name="Results" />
+        <TextBlock Classes="quiet" Text="{Binding SearchNote}" IsVisible="{Binding SearchNote, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+        <Panel Margin="0,16,0,8">
           <TextBlock Classes="quiet num" Text="{Binding Cd.Chosen}" />
           <Button Classes="plain textLink" HorizontalAlignment="Right" Command="{Binding Cd.ToggleTicksCommand}" AutomationProperties.Name="{Binding Cd.TickLabel}">
             <TextBlock Classes="link" Text="{Binding Cd.TickLabel}" FontSize="15" LineHeight="20" />
@@ -98,9 +101,6 @@
         <ItemsControl ItemsSource="{Binding Cd.Rows}" ItemTemplate="{StaticResource Row}" Margin="-8,0" AutomationProperties.Name="Tracks">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
-        <TextBox Name="AddField" Classes="field" Text="{Binding Query}" Watermark="Add tracks" Margin="0,16,0,8" AutomationProperties.Name="Add tracks" />
-        <ItemsControl ItemsSource="{Binding Matches}" ItemTemplate="{StaticResource Row}" Margin="-8,0" AutomationProperties.Name="Results" />
-        <TextBlock Classes="quiet" Text="{Binding SearchNote}" IsVisible="{Binding SearchNote, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
       </StackPanel>
 
       <StackPanel Name="Side" VerticalAlignment="Top">

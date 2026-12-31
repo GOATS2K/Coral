@@ -53,7 +53,17 @@ final class LoadedPartTests: XCTestCase {
         reports(0...30)
         XCTAssertEqual(player.loadedPart, 60...90)
 
-        // The next track, a file on the phone: all of it.
+        // The next track, loaded whole early: mpv can say so once, before it says which track plays.
+        try plays("http://server/1")
+        player.appended = try TrackStream(url: XCTUnwrap(URL(string: "http://server/2")))
+        player.handleForTesting(.endFile(error: nil))
+        player.handleForTesting(.fileLoaded)
+        reports(0...199.8, toEnd: true)
+        player.handleForTesting(.playlistPos(1))
+        XCTAssertEqual(player.loadedPart, 0...200)
+
+        // A file on the phone: all of it.
+        player.setLoadedForTesting([1, 0])
         player.appended = TrackStream(url: URL(filePath: "/2.flac"))
         player.handleForTesting(.playlistPos(1))
         XCTAssertEqual(player.loadedPart, 0...200)
@@ -93,6 +103,7 @@ final class LoadedPartTests: XCTestCase {
         reports(150...200)
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertTrue(filled(window, at: 0.9))
+        player.handleForTesting(.endFile(error: nil))
         player.handleForTesting(.playlistPos(1))
         reports(0...20)
         try await Task.sleep(for: .milliseconds(100))

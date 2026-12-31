@@ -51,6 +51,8 @@ Built on the merged pull request of task 578 (#547).
 3. **Player**: `loadedPart` is set from the event. After a seek the old part stays until a range holds the new position.
    It is cleared on a new track, on the end of a track, on `halt`, on sign-out and
    when another device plays (`mirror`).
+   mpv can send the next track's ranges before it says which track plays, so the old ranges go when the old file ends
+   (`endFile`) and `playlistPos` uses what came after that.
    **A file on the phone** (a download, or a track loaded ahead by `Prefetch`): the part is the whole track, 0 to
    `duration`, and mpv's ranges are not used. mpv reads at most 64 MiB ahead in local files too, so a long mix would
    look half loaded. `Player.playing` holds the stream mpv plays, so `playing.url.isFileURL` tells. The part is set where

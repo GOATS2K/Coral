@@ -323,6 +323,8 @@ extension Player {
                 if to != givenStart { seekLoaded(to: to) }
             }
         case .endFile(let err):
+            // Ranges after this are the next file's, also when they come before its `playlistPos`.
+            loadedRanges = LoadedRanges()
             if let err {
                 // Can't play: plain copy; the raw mpv error goes to the log only.
                 error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
@@ -369,7 +371,7 @@ extension Player {
             loadedAt = Date()
             position = 0
             duration = Double(queue[n].track.durationInSeconds)
-            clearLoaded()
+            loadedPart = nil
             updateLoaded()
             holdNowPlaying = false
             loadArtwork(queue[n])

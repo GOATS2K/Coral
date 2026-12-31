@@ -105,7 +105,8 @@ when you first start the server.
 
 ## Share a server
 
-Every account on the server can see the server's folders and add music folders. Give accounts only to people you trust.
+Every account can play all the music on the server. Only admins can see the server's folders, add music folders and change
+the server's settings.
 
 ## Last.fm
 

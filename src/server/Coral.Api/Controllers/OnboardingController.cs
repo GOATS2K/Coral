@@ -43,8 +43,10 @@ namespace Coral.Api.Controllers
         }
 
         [HttpPost("configure-inference")]
+        [AdminOnly]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
         public IActionResult ConfigureInference([FromBody] InferenceConfigRequest request)
         {
             var error = InferenceConcurrency.Apply(_embeddingWorker, request.MaxConcurrentInstances);

@@ -32,8 +32,6 @@ public class AccessTests
         new("HEAD", "api/stream/tracks/{trackId}/file", "A signed URL, checked in the action. Without one it answers 401."),
         new("GET", "api/stream/hls/{jobId}/{fileName}", "A stream's HLS files, found by its random job id."),
         new("HEAD", "api/stream/hls/{jobId}/{fileName}", "A stream's HLS files, found by its random job id."),
-        new("*", "/hubs/library", "Scan progress. It has no [Authorize] yet (a follow-up)."),
-        new("*", "/hubs/library/negotiate", "Scan progress. It has no [Authorize] yet (a follow-up)."),
         new("*", "/api/{**path}", "Unknown API routes: an ApiError 404."),
         new("GET", "{*path:nonfile}", "The web client's index.html."),
         new("HEAD", "{*path:nonfile}", "The web client's index.html."),
@@ -90,13 +88,14 @@ public class AccessTests
     [InlineData("GET", "api/Onboarding/list-directories?path=/")]
     [InlineData("GET", "api/Onboarding/music-libraries")]
     [InlineData("POST", "api/Onboarding/register?path=/nowhere-at-all")]
+    [InlineData("POST", "api/Onboarding/configure-inference")]
     [InlineData("GET", "api/music-folders")]
     [InlineData("POST", "api/music-folders")]
     [InlineData("POST", "api/music-folders/batch")]
     [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11")]
     [InlineData("GET", "api/music-folders/count?path=/nowhere-at-all")]
     [InlineData("GET", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11/album-counts")]
-    public async Task TheServersFolders_NeedAnAdmin(string method, string path)
+    public async Task TheServersFoldersAndAnalysis_NeedAnAdmin(string method, string path)
     {
         await using var coral = await LibraryFixture.Start();
         using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };

@@ -11,7 +11,7 @@
     <TextBlock Classes="h1" Text="Albums" Margin="0,0,0,24" />
     <v:CardGrid Cards="{Binding Cards}" IsVisible="{Binding !ListView}" />
     <ItemsControl ItemsSource="{Binding ListRows}" IsVisible="{Binding ListView}" Margin="-12,0">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:EqualRows /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:ListRowViewModel"><v:ListRowView /></DataTemplate>
       </ItemsControl.ItemTemplate>

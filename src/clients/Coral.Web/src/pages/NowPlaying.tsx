@@ -22,6 +22,7 @@ import { PlayOnButton } from '../ui/PlayOn'
 import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
 import { UpNextEmpty } from '../ui/NowPlaying'
+import { useTuneMarks } from '../ui/Tracklist'
 import { playerKnownAtom } from '../state/remote'
 import { tuneArtist, tuneNowAtom, tuneTitle } from '../state/tracklist'
 
@@ -45,6 +46,7 @@ export function NowPlayingPage({ shared }: { shared?: { home: string; menu: (t: 
   const repeat = useAtomValue(repeatAtom)
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
+  const { marks } = useTuneMarks()
   const autoplay = useAtomValue(autoplayAtom)
   const [shown, setShown] = useState({ id: '', n: 10 })
   const [compact, setCompact] = useState(false)
@@ -114,7 +116,7 @@ export function NowPlayingPage({ shared }: { shared?: { home: string; menu: (t: 
             style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>}
         </div>
         <div className="npp-seek">
-          <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} valueText={`${duration(position)} of ${duration(length)}`} />
+          <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} loaded marks={marks} valueText={`${duration(position)} of ${duration(length)}`} />
           <div className="times num"><span>{duration(position)}</span><EndTime position={position} length={length} /></div>
         </div>
         <div className="npp-controls">
@@ -132,7 +134,7 @@ export function NowPlayingPage({ shared }: { shared?: { home: string; menu: (t: 
             <div className="h2"><h2>Up next</h2></div>
             <div role="list" className="npp-list">
               {rows.map((q, i) => (
-                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => shared ? shared.menu(q.track) : queueMenu(q)} noDrag={!!shared} clickToPlay={!!shared} />
+                <TrackRow key={q.key} track={q.track} number={i + 1} playing={i === index && !interlude} onPlay={() => engine.playIndex(i)} menu={() => shared ? shared.menu(q.track) : queueMenu(q)} noDrag={!!shared} />
               ))}
               {sentinel}
             </div>

@@ -7,7 +7,7 @@ import { duration } from '../lib/format'
 import { bpmLabel, bpmText, keyLabel, keyText } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom, pausedAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
 import { selectedTracksAtom } from '../state/tagEditor'
-import { startTrackDrag } from '../state/trackDrag'
+import { pressPlays, rowControls, startTrackDrag } from '../state/trackDrag'
 import { clearPick, inPick, PickList, pickClick, pickedOf } from '../lib/picking'
 import { selectionMenu } from '../lib/menus'
 import { Cover } from './Cover'
@@ -34,8 +34,6 @@ export interface TrackRowProps {
   alwaysShowMore?: boolean
   /** Trailing content after the duration (More like this's + circle). */
   trail?: ReactNode
-  /** One click plays (playlist More like this); other rows play on a double-click or the cover. */
-  clickToPlay?: boolean
   /** A row whose track is not in the library, or a choice in a dialog: it can't go to a playlist. */
   noDrag?: boolean
   /** A row of the user's playlist: dragging it, or Alt+Up and Alt+Down, moves it. */
@@ -43,7 +41,7 @@ export interface TrackRowProps {
 }
 
 /** 52px rows: hover turns the number into ▶; the playing row has an accent title and bars. No ··· at 768px and wider. */
-export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, clickToPlay, noDrag, reorders }: TrackRowProps) {
+export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead, rowProps, className = '', alwaysShowMore, trail, noDrag, reorders }: TrackRowProps) {
   const paused = useAtomValue(pausedAtom)
   const albums = useAtomValue(albumsAtom)
   const notation = useAtomValue(keyNotationAtom)
@@ -68,13 +66,16 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       role="listitem"
       className={`tr${playing ? ' playing' : ''}${selected ? ' selected' : ''} ${className}`}
       aria-selected={selected || undefined}
-      onDoubleClick={clickToPlay ? undefined : (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onPlay() }}
       // Shift and Ctrl/⌘ pick rows: no text selection from them
       onMouseDown={(e) => { if (list && (e.shiftKey || e.ctrlKey || e.metaKey)) e.preventDefault() }}
       onClickCapture={(e) => {
         if (list && pickClick(e, track, list)) { e.preventDefault(); e.stopPropagation() }
       }}
-      onClick={clickToPlay ? (e) => { if (!(e.target as HTMLElement).closest('button, a')) onPlay() } : undefined}
+      // Also for the ▶ and cover buttons. A double-click plays once: `detail` counts its clicks, and is 0 from the keyboard.
+      onClick={(e) => {
+        if (e.detail > 1 || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest(rowControls)) return
+        if (e.detail === 0 || pressPlays()) onPlay()
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onPlay()
         else if (e.key === ' ' && (e.ctrlKey || e.metaKey) && list) {
@@ -101,10 +102,10 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {number !== undefined ? (
         <span className="n num">
           {playing ? <Bars paused={paused} /> : <span className={number > 999 ? 'idx wide' : 'idx'}>{number || ''}</span>}
-          {!playing && <button className="play" aria-label={`Play ${track.title}`} onClick={onPlay}><Play size={14} /></button>}
+          {!playing && <button className="play" aria-label={`Play ${track.title}`}><Play size={14} /></button>}
         </span>
       ) : (
-        <button className="thumb" aria-label={`Play ${track.title}`} onClick={onPlay}>
+        <button className="thumb" aria-label={`Play ${track.title}`}>
           <Cover artwork={trackArtwork(track, albums)} alt="" size="small" className="" />
           {playing && <Bars paused={paused} />}
         </button>

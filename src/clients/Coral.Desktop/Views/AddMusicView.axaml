@@ -113,7 +113,7 @@
           <StackPanel>
             <ItemsControl Name="Folders" ItemsSource="{Binding Directories}" AutomationProperties.Name="Folders">
               <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                <ItemsPanelTemplate><v:EqualRows /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:DirectoryRow">

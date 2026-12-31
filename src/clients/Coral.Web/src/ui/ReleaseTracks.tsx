@@ -119,7 +119,7 @@ function ReleaseBlock(props: ReleaseProps & { heightKey: string; reserve: number
           {d.tracks.map((t) => {
             const i = tracks.indexOf(t)
             return (
-              <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id} clickToPlay
+              <TrackRow key={t.id} track={t} number={t.trackNumber ?? 0} playing={current?.track.id === t.id}
                 menu={() => trackMenu(t)}
                 subtitle={a && (compilation || !sameArtists(t.artists.filter((x) => x.role === 'Main'), implied)) ? <TrackSubtitle track={t} /> : undefined}
                 onPlay={() => engine.playTracks(tracks, i, ctx)} />

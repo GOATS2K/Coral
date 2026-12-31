@@ -10,7 +10,7 @@
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Artists" Margin="0,0,0,24" />
     <ItemsControl ItemsSource="{Binding Rows}">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:EqualRows /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:ArtistCellRow"><v:ArtistCellRowView /></DataTemplate>
       </ItemsControl.ItemTemplate>

@@ -354,7 +354,11 @@ i.split .yr { flex: none; white-space: pre; }
 .player .error { font-size: 12px; color: var(--secondary); }
 
 .slider { position: relative; height: 16px; display: flex; align-items: center; cursor: pointer; flex: 1; touch-action: none; }
+.slider .bar { position: absolute; inset: 0; display: flex; align-items: center; }
 .slider .rail-bg { position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--track); }
+/* The loaded part: only its right end moves smoothly. The left end lies under the played part. */
+.slider .loaded { position: absolute; height: 4px; border-radius: 2px; background: var(--accent); opacity: .5; transition: right .5s linear; }
+@media (prefers-reduced-motion: reduce) { .slider .loaded { transition: none; } }
 .slider .fill { position: absolute; left: 0; height: 4px; border-radius: 2px; background: var(--accent); }
 .slider .knob { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--text); margin-left: -8px; opacity: 0; box-shadow: var(--shadow-1); }
 .slider:hover .knob, .slider.active .knob { opacity: 1; }
@@ -1416,7 +1420,7 @@ dialog.dlg.tracklist { margin: auto; width: 720px; height: min(760px, calc(100dv
 .tracklist .field + .tl-rows { margin-top: 12px; }
 .tracklist .field.tl-text { flex: 1; padding: 12px 16px; resize: none; font-size: 15px; line-height: 24px; }
 .tl-foot { display: flex; gap: 12px; margin-top: 16px; }
-.tl-time { width: 64px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--secondary); font: inherit; font-size: 13px; text-align: right; box-sizing: border-box; }
+.tl-time { flex: none; width: 64px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--secondary); font: inherit; font-size: 13px; text-align: right; box-sizing: border-box; }
 button.tl-time:hover { background: var(--field-bg); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--text); }
 input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box-shadow: 0 0 0 2px var(--accent-text); }
 .tracklist .tr { padding: 0 12px 0 4px; }
@@ -1438,7 +1442,6 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
 .tl-done { opacity: .5; } .tl-done:hover { opacity: 1; }
 .now .tl-now { display: block; max-width: 100%; text-align: left; font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) { .tracklist .tr .more { margin-left: 4px; } .tracklist .tr .bpm { width: auto; } }
-.slider .mark { position: absolute; width: 2px; height: 4px; margin-left: -1px; background: var(--ground); pointer-events: none; }
 .slider-tip { position: absolute; bottom: 18px; transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; color: var(--text); background: var(--menu-bg); box-shadow: var(--menu-shadow); backdrop-filter: blur(30px) saturate(1.6); font-size: 12px; line-height: 16px; white-space: pre; pointer-events: none; z-index: 5; }
 @media (max-width: 767px) {
   .tl-hero .buttons { gap: 8px; }

@@ -202,6 +202,17 @@ test.describe('the player went away', () => {
     await expect.poll(() => (hub.invoked.findLast((i) => i.target === 'ReportState')?.args[0] as S['PlaybackStateReportDto'] | undefined)?.isPlaying).toBe(true)
   })
 
+  test('a double-click on a track sends it once', async ({ page }) => {
+    const hub = await fakeHub(page, (n) => playing(n, 30_000))
+    await page.goto(`/albums/${albums[1].id}`)
+    await expect(player(page)).toContainText(track.title)
+    await page.locator('.tracks .tr').nth(1).locator('.t').dblclick()
+    // The pause goes last, so a second PlayTracks would be before it
+    await player(page).getByRole('button', { name: 'Pause' }).click()
+    await expect.poll(() => commands(hub)).toContain('Pause')
+    expect(commands(hub)).toEqual(['PlayTracks', 'Pause'])
+  })
+
   test('a pause does nothing here', async ({ page }) => {
     const hub = await fakeHub(page, (n) => playing(n, 30_000), devices, 'NoActivePlayer')
     await page.goto('/albums')

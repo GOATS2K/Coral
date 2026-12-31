@@ -31,7 +31,7 @@ function Seek() {
   return (
     <div className="seekrow">
       <span className="num" style={{ textAlign: 'right', width: timeWidth(length) }}>{duration(position)}</span>
-      <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} marks={marks} nameAt={nameAt}
+      <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} loaded marks={marks} nameAt={nameAt}
         valueText={`${duration(position)} of ${duration(length)}`} />
       <EndTime position={position} length={length} width={timeWidth(length)} />
     </div>

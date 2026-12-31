@@ -15,6 +15,13 @@ const store = getDefaultStore()
 
 /** Where the button went down: a drag names its row, and its row alone. */
 let press: PointerEvent | undefined
+/** That press ended the edit of a tune's start time. The field is gone by the time of the click. */
+let endedEdit = false
+
+/** What has an action of its own in a row. A click on the rest plays it. */
+export const rowControls = 'a, input, .handle, button:not(.play, .thumb)'
+/** Whether the press before a click lets it play the row. Chromium gives the row a click that began in a field and ended beside it. */
+export const pressPlays = () => !endedEdit && !(press?.target as Element | null)?.closest(rowControls)
 
 /**
  * A row or the player bar's track starts to move. Touch and a tune's time field start nothing. `keep`: the row has a
@@ -47,5 +54,9 @@ if (typeof document !== 'undefined') {
   const end = () => store.set(trackDragAtom, null)
   document.addEventListener('dragend', end)
   // A row that left the page during its drag sends no dragend
-  document.addEventListener('pointerdown', (e) => { press = e; end() }, true)
+  document.addEventListener('pointerdown', (e) => {
+    press = e
+    endedEdit = !!document.activeElement?.matches('input.tl-time')
+    end()
+  }, true)
 }

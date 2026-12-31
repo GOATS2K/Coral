@@ -1,78 +1,81 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.Views.Controls;
 
 /// <summary>
-/// The shiny side of a CD-R. It turns as the drive turns it: faster at a higher speed, slower towards the edge. As on a real
-/// one the light on it stays where it is, but for a small wobble: what goes round is the code at the hub. While it is
-/// written a glow pulses under it. At the end it comes to rest with the code upright.
+/// A CD in lavender and white, after the icon of Windows XP: the colours melt into each other, and the hub is clear. It turns
+/// once a second. While it is written it glows in its own colours, blue, lilac and mint.
 /// </summary>
 public sealed class SpinningDisc : Control
 {
-    // A CD in millimetres: the hole, the clear hub, the dark mirror band, where the music begins and ends, the edge
-    private const double Hole = 7.5, Hub = 20.5, Inner = 23, Outer = 58, Edge = 60;
-    /// <summary>How far the glow reaches.</summary>
-    private const double Halo = 84;
-    /// <summary>A CD at 1x where the music begins: 500 turns a minute, shown 60 times slower. The real speed would only flicker.</summary>
-    private const double TurnsPerSecond = 500 / 60.0 / 60;
-    private const double PulseSeconds = 1.8;
+    // In millimetres: the hole, the grey ring, the clear hub, the disc's edge, and how far the picture goes
+    private const double Hole = 6.4, Grey = 10.3, Hub = 20.5, Edge = 60, Halo = 84;
+    private const double BreathSeconds = 4.5, GlowTurnSeconds = 63;
+    /// <summary>How long the disc takes to its full speed, and to rest.</summary>
+    private const double EaseSeconds = 1.5;
 
-    public static readonly StyledProperty<double> WrittenProperty = AvaloniaProperty.Register<SpinningDisc, double>(nameof(Written));
     public static readonly StyledProperty<bool> TurnsProperty = AvaloniaProperty.Register<SpinningDisc, bool>(nameof(Turns));
     public static readonly StyledProperty<bool> WritesProperty = AvaloniaProperty.Register<SpinningDisc, bool>(nameof(Writes));
 
-    public static readonly StyledProperty<double> SpeedProperty = AvaloniaProperty.Register<SpinningDisc, double>(nameof(Speed), 10);
-    public static readonly StyledProperty<IBrush?> AccentProperty = AvaloniaProperty.Register<SpinningDisc, IBrush?>(nameof(Accent));
+    static SpinningDisc() => AffectsRender<SpinningDisc>(TurnsProperty, WritesProperty);
 
-    static SpinningDisc() => AffectsRender<SpinningDisc>(WrittenProperty, TurnsProperty, WritesProperty, SpeedProperty, AccentProperty);
+    public SpinningDisc() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 
-    /// <summary>How much of the CD is written, 0...1.</summary>
-    public double Written { get => GetValue(WrittenProperty); set => SetValue(WrittenProperty, value); }
     public bool Turns { get => GetValue(TurnsProperty); set => SetValue(TurnsProperty, value); }
-    /// <summary>The drive's, as in "10x".</summary>
-    public double Speed { get => GetValue(SpeedProperty); set => SetValue(SpeedProperty, value); }
-    /// <summary>The glow's colour.</summary>
-    public IBrush? Accent { get => GetValue(AccentProperty); set => SetValue(AccentProperty, value); }
     /// <summary>It is written now: it glows.</summary>
     public bool Writes { get => GetValue(WritesProperty); set => SetValue(WritesProperty, value); }
 
     private double _angle;
-    private double _pulse;
+    private double _glowAngle;
+    private double _breath;
+    /// <summary>0 at rest, 1 at its full speed.</summary>
+    private double _speed;
     private TimeSpan? _last;
     private bool _asked;
 
-    /// <summary>The light on the disc, clockwise from the top in degrees: sage and silver, and across from each other two
-    /// white streaks with the colours of the rainbow close beside them.</summary>
-    private static readonly IBrush Light = Conic(
-        (0, "#C8B8A8"), (28, "#BDB6A3"), (40, "#7E9A94"), (50, "#6F918F"), (55, "#9BB5B2"), (59, "#F4FAFB"), (66, "#FFFFFF"), (70, "#E9C9F0"),
-        (73, "#F5B7A8"), (76, "#F3E7A0"), (80, "#CBE8B4"), (88, "#B9CDB6"), (95, "#A9D8C0"), (99, "#5FC6C0"), (102, "#4E7FC0"), (106, "#48687A"),
-        (112, "#6E9391"), (124, "#8DA79C"), (130, "#D7A890"), (137, "#D6CDA0"), (146, "#C3CDB8"), (190, "#C6CFBF"), (222, "#B6BFA6"), (230, "#C9A088"),
-        (235, "#8FB5A0"), (240, "#BFE3EE"), (244, "#FFFFFF"), (250, "#FDF3FA"), (254, "#F0BDDF"), (257, "#F7D79A"), (260, "#D5EBA0"), (268, "#A6CFA6"),
-        (274, "#B9D98A"), (279, "#E2C66C"), (283, "#DB857E"), (287, "#7C6AB8"), (291, "#3E6AA0"), (296, "#4F7F84"), (310, "#7C9C94"), (328, "#88A49A"),
-        (336, "#BFAF9F"), (360, "#C8B8A8"));
-    /// <summary>The music's area is a little darker at both of its ends.</summary>
-    private static readonly IBrush Shade = Radial(("#59182228", Inner / Outer), ("#14182228", 0.52), ("#00182228", 0.70), ("#00182228", 0.90), ("#38182228", 1));
-    private static readonly IBrush Gloss = new LinearGradientBrush
+    /// <summary>Half of the disc, every 10 degrees. The other half is the same.</summary>
+    private static readonly string[] Half =
+    [
+        "#EDEBFF", "#E7E5FF", "#DFDDFF", "#D8D6FF", "#D3D1FF", "#D3D1FF", "#D6D5FF", "#DBDAFF", "#DDDBFF",
+        "#D9D7FF", "#D6D4FF", "#DFDDFF", "#F0EFFF", "#FBFBFF", "#FEFEFF", "#FCFCFF", "#F8F7FF", "#F2F1FF",
+    ];
+    private static readonly IBrush Colours = Conic([.. Half, .. Half, Half[0]]);
+    private static readonly IBrush GreyRing = Solid("#666666");
+    private static readonly IPen Sunk = Line("#40000000", 0.9);
+    private static readonly Geometry Music = Ring(Hub - 0.1, Edge), Clear = Ring(Grey, Hub), Inner = Ring(Hole, Grey);
+
+    /// <summary>What differs between dark and light mode. Light needs stronger colours, closer to the disc, and a shadow under it.</summary>
+    private sealed record Look(IBrush Glow, IBrush GlowFades, double Reach, double Least, IBrush Plastic, IPen HubEdge, IBrush? Shadow)
     {
-        StartPoint = new RelativePoint(0.2, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0.7, 1, RelativeUnit.Relative),
-        GradientStops = [new(Color.Parse("#66FFFFFF"), 0), new(Color.Parse("#1FFFFFFF"), 0.38), new(Color.Parse("#00FFFFFF"), 0.5), new(Color.Parse("#1A101820"), 1)],
-    }.ToImmutable();
-    private static readonly IBrush Plastic = Radial(("#D9DDE3E8", Hole / Hub), ("#BFC3CCD4", 0.60), ("#CCD3DAE0", 0.88), ("#E6AEB9C2", 1));
-    private static readonly IBrush Band = Solid("#E61C262C");
-    private static readonly IBrush Etched = Solid("#CC26313A");
-    private static readonly IPen Groove = Line("#12FFFFFF", 0.35), Rim = Line("#B3E6EEF2", 0.7), RimShade = Line("#4D1E2A32", 0.4), Moulded = Line("#80FFFFFF", 0.5);
+        public Geometry Around { get; } = Ring(Edge - 1, Reach);
+    }
+
+    private static readonly Look Dark = new(
+        Conic("#8FB0F0", "#A9A8F2", "#D3B0F2", "#E9C3EE", "#BFD6F5", "#8FE3DC", "#82C6F0", "#8FB0F0"),
+        Radial(("#F2000000", Out(0, Halo)), ("#8C000000", Out(0.25, Halo)), ("#42000000", Out(0.5, Halo)), ("#14000000", Out(0.75, Halo)), ("#00000000", 1)), Halo, 0.5,
+        Radial(("#33DDE3FF", Grey / Hub), ("#1ADDE3FF", 0.7), ("#42DDE3FF", 1)), Line("#80FFFFFF", 0.5), null);
+    private static readonly Look Light = new(
+        Conic("#3F78F0", "#6A5CF0", "#A94FF0", "#E05FD6", "#6A9BF5", "#14C4B4", "#1FA4F0", "#3F78F0"),
+        Radial(("#FF000000", Out(0, 74)), ("#A6000000", Out(0.3, 74)), ("#40000000", Out(0.6, 74)), ("#00000000", 1)), 74, 0.6,
+        Radial(("#336E7796", Grey / Hub), ("#1A6E7796", 0.7), ("#426E7796", 1)), Line("#665A5F80", 0.5),
+        Radial(("#40263054", 0.68), ("#23263054", 0.83), ("#00263054", 1)));
+    /// <summary>The shadow lies a little lower than the disc, and never under its clear hub.</summary>
+    private static readonly Geometry Under = new CombinedGeometry(GeometryCombineMode.Exclude, Circle(73, 5), Circle(Edge - 1));
+
+    /// <summary>A place between the disc's edge (0) and the glow's end (1), as a part of the glow's radius.</summary>
+    private static double Out(double part, double reach) => (Edge - 1 + part * (reach - Edge + 1)) / reach;
 
     private static IBrush Solid(string colour) => new SolidColorBrush(Color.Parse(colour)).ToImmutable();
     private static IPen Line(string colour, double width) => new Pen(new SolidColorBrush(Color.Parse(colour)), width).ToImmutable();
 
-    private static IBrush Conic(params (double Degrees, string Colour)[] stops)
+    private static IBrush Conic(params string[] colours)
     {
         var brush = new ConicGradientBrush();
-        foreach (var (degrees, colour) in stops) brush.GradientStops.Add(new GradientStop(Color.Parse(colour), degrees / 360));
+        foreach (var (i, colour) in colours.Index()) brush.GradientStops.Add(new GradientStop(Color.Parse(colour), i / (colours.Length - 1.0)));
         return brush.ToImmutable();
     }
 
@@ -83,57 +86,34 @@ public sealed class SpinningDisc : Control
         return brush.ToImmutable();
     }
 
-    private static readonly Geometry Music = Ring(Inner, Outer), Clear = Ring(Hole, Hub), Mirror = Ring(Hub, Inner), Lip = Ring(Outer, Edge), Whole = Ring(Hub, Edge);
-    /// <summary>The maker's code: its letters stand around the hub.</summary>
-    private static readonly IReadOnlyList<FormattedText> Code = "CORAL  CD-R".Select(letter =>
-        new FormattedText(letter.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, weight: FontWeight.Bold), 5.5, Etched)).ToList();
-    private const double LetterDegrees = 17;
+    private static EllipseGeometry Circle(double radius, double down = 0) => new() { Center = new Point(0, down), RadiusX = radius, RadiusY = radius };
+    private static Geometry Ring(double inner, double outer) => new CombinedGeometry(GeometryCombineMode.Exclude, Circle(outer), Circle(inner));
+    private static Matrix Turned(double degrees) => Matrix.CreateRotation(Matrix.ToRadians(degrees));
 
     public override void Render(DrawingContext context)
     {
-        // Room for the glow
         var k = Math.Min(Bounds.Width, Bounds.Height) / (2 * Halo);
         if (k <= 0) return;
+        var look = ActualThemeVariant == ThemeVariant.Light ? Light : Dark;
         using (context.PushTransform(Matrix.CreateScale(k, k) * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2)))
         {
-            if (Writes && Accent is ISolidColorBrush { Color: var colour })
-                using (context.PushOpacity(Motion.Reduced ? 0.7 : 0.6 - 0.4 * Math.Cos(_pulse * 2 * Math.PI)))
-                    context.DrawGeometry(Glow(colour), null, Ring(Edge - 1, Halo));
-            // No disc lies perfectly flat
-            using (context.PushTransform(Turned(1.5 * Math.Sin(Matrix.ToRadians(_angle))))) context.DrawGeometry(Light, null, Music);
-            context.DrawGeometry(Shade, null, Music);
-            for (var r = Inner + 2.5; r < Outer; r += 2.5) context.DrawEllipse(null, Groove, default, r, r);
-            context.DrawGeometry(Band, null, Mirror);
-            context.DrawGeometry(Plastic, null, Clear);
-            context.DrawGeometry(Plastic, null, Lip);
-            context.DrawGeometry(Gloss, null, Whole);
-            context.DrawEllipse(null, Moulded, default, Hub - 1, Hub - 1);
-            context.DrawEllipse(null, Moulded, default, Hole + 0.4, Hole + 0.4);
-            context.DrawEllipse(null, RimShade, default, Outer, Outer);
-            context.DrawEllipse(null, Rim, default, Edge - 0.4, Edge - 0.4);
-            foreach (var (i, letter) in Code.Index())
-                using (context.PushTransform(Turned(_angle + (i - (Code.Count - 1) / 2.0) * LetterDegrees)))
-                    context.DrawText(letter, new Point(-letter.Width / 2, -14 - letter.Height / 2));
+            if (Writes)
+            {
+                var strength = look.Least + (1 - look.Least) * (Motion.Reduced ? 0.7 : 0.5 - 0.5 * Math.Cos(_breath * 2 * Math.PI));
+                using (context.PushOpacity(strength))
+                using (context.PushOpacityMask(look.GlowFades, new Rect(-look.Reach, -look.Reach, 2 * look.Reach, 2 * look.Reach)))
+                using (context.PushTransform(Turned(_glowAngle)))
+                    context.DrawGeometry(look.Glow, null, look.Around);
+            }
+            if (look.Shadow is { } shadow) context.DrawGeometry(shadow, null, Under);
+            using (context.PushTransform(Turned(_angle))) context.DrawGeometry(Colours, null, Music);
+            context.DrawGeometry(look.Plastic, null, Clear);
+            context.DrawEllipse(null, look.HubEdge, default, Hub, Hub);
+            context.DrawGeometry(GreyRing, null, Inner);
+            context.DrawEllipse(null, Sunk, default, Hole + 0.4, Hole + 0.4);
         }
-        if (Turns || _angle > 0) Ask();
+        if (Turns || _speed > 0) Ask();
     }
-
-    /// <summary>Where it is written now. The spiral takes the same length for each second, so the area grows evenly.</summary>
-    private double At => Math.Sqrt(Inner * Inner + Math.Clamp(Written, 0, 1) * (Outer * Outer - Inner * Inner));
-
-    /// <summary>Strongest right at the disc's edge, gone at the halo's. Light, also where the accent is dark (light mode).</summary>
-    private static RadialGradientBrush Glow(Color accent)
-    {
-        var hsl = accent.ToHsl();
-        var c = new HslColor(1, hsl.H, Math.Max(hsl.S, 0.85), Math.Max(hsl.L, 0.64)).ToRgb();
-        GradientStop Stop(double at, byte alpha) => new(Color.FromArgb(alpha, c.R, c.G, c.B), at);
-        return new RadialGradientBrush { GradientStops = [Stop(0, 255), Stop(Edge / Halo, 235), Stop(0.80, 110), Stop(0.90, 32), Stop(1, 0)] };
-    }
-
-    private static Geometry Ring(double inner, double outer) =>
-        new CombinedGeometry(GeometryCombineMode.Exclude, new EllipseGeometry { RadiusX = outer, RadiusY = outer }, new EllipseGeometry { RadiusX = inner, RadiusY = inner });
-
-    private static Matrix Turned(double degrees) => Matrix.CreateRotation(Matrix.ToRadians(degrees));
 
     private void Ask()
     {
@@ -145,12 +125,12 @@ public sealed class SpinningDisc : Control
             if (_last is { } last)
             {
                 var seconds = (now - last).TotalSeconds;
-                if (Turns) _angle = (_angle + seconds * 360 * TurnsPerSecond * Speed * Inner / At) % 360;
-                // The rest of the last turn, slower and slower
-                else _angle = _angle + seconds * Math.Max(30, 2 * (360 - _angle)) is var next and < 360 ? next : 0;
-                _pulse = (_pulse + seconds / PulseSeconds) % 1;
+                _speed = Math.Clamp(_speed + (Turns ? seconds : -seconds) / EaseSeconds, 0, 1);
+                _angle = (_angle + _speed * seconds * 360) % 360;
+                _glowAngle = (_glowAngle + seconds * 360 / GlowTurnSeconds) % 360;
+                _breath = (_breath + seconds / BreathSeconds) % 1;
             }
-            _last = Turns || _angle > 0 ? now : null;
+            _last = Turns || _speed > 0 ? now : null;
             InvalidateVisual();
         });
     }

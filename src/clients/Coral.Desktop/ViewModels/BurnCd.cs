@@ -179,8 +179,6 @@ public sealed partial class BurnCd : ObservableObject
     private int? Speed => Drive is { Speeds: { Count: > 0 } speeds } ? _speed is { } picked && speeds.Contains(picked) ? picked : speeds[0] : null;
     public bool HasSpeeds => Speed is not null;
     public string SpeedText => Speed is { } speed ? Times(speed) : "–";
-    /// <summary>For the turning disc.</summary>
-    public double Turning => (Speed ?? CdAudio.SectorsPerSecond * 10) / (double)CdAudio.SectorsPerSecond;
     private static string Times(int speed) => $"{speed / (double)CdAudio.SectorsPerSecond:0}x";
 
     public IReadOnlyList<MenuEntry> SpeedMenu() => (Drive?.Speeds ?? []).Select(s => new MenuEntry(Times(s), null, () =>
@@ -222,11 +220,9 @@ public sealed partial class BurnCd : ObservableObject
     // MARK: The burn
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InSettings), nameof(Turns), nameof(Turning), nameof(Writes), nameof(Stays), nameof(CanCancel), nameof(IsDone), nameof(HasFailed), nameof(Headline), nameof(Detail), nameof(ShowsBar))]
+    [NotifyPropertyChangedFor(nameof(InSettings), nameof(Turns), nameof(Writes), nameof(Stays), nameof(CanCancel), nameof(IsDone), nameof(HasFailed), nameof(Headline), nameof(Detail), nameof(ShowsBar))]
     [NotifyCanExecuteChangedFor(nameof(BurnCommand))] private BurnStep _step;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Detail), nameof(Percent))] private double _progress;
-    /// <summary>How much of the disc is written, for the picture.</summary>
-    [ObservableProperty] private double _written;
     [ObservableProperty] private string _nowBurning = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Detail))] private string? _error;
 
@@ -243,9 +239,9 @@ public sealed partial class BurnCd : ObservableObject
 
     public string Headline => Step switch
     {
-        BurnStep.Preparing => "Getting the music",
-        BurnStep.Burning => "Burning",
-        BurnStep.Checking => "Checking the CD",
+        BurnStep.Preparing => "Getting the music…",
+        BurnStep.Burning => "Burning…",
+        BurnStep.Checking => "Checking the CD…",
         BurnStep.Done => "Your CD is ready",
         _ => "The CD didn’t work out",
     };
@@ -254,7 +250,7 @@ public sealed partial class BurnCd : ObservableObject
     {
         BurnStep.Burning when Left() is { } minutes => minutes <= 1 ? "About a minute left" : $"About {minutes} minutes left",
         BurnStep.Failed => Error ?? "",
-        _ => "",
+        _ => Album,
     };
 
     /// <summary>Null in the first moments, while the burner fills its own memory: it would be a guess.</summary>
@@ -269,7 +265,7 @@ public sealed partial class BurnCd : ObservableObject
         var going = Rows.Where(r => r.Goes).ToList();
         var job = new CdJob(_api, drive, speed, new CdName(Album.Trim(), Artist.Trim()), going.Select(r => new CdTrack(r.Track.Id, new CdName(r.Track.Title, r.Track.ArtistLine()))).ToList(),
             HasTitles, HasPauses ? PauseSeconds : 0, Checks, Ejects);
-        (Error, Progress, Written, NowBurning) = (null, 0, 0, "");
+        (Error, Progress, NowBurning) = (null, 0, "");
         Step = BurnStep.Preparing;
         var stop = (_burning = new CancellationTokenSource()).Token;
         var worked = await Guard.Run(() => CdBurn.Run(job, _burner, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => Show(p, going)), stop), "burn a CD",
@@ -285,7 +281,6 @@ public sealed partial class BurnCd : ObservableObject
         Progress = p.Done;
         Step = p.Step switch { CdStep.Preparing => BurnStep.Preparing, CdStep.Burning => BurnStep.Burning, _ => BurnStep.Checking };
         if (p.Step == CdStep.Preparing) return;
-        Written = p.Step == CdStep.Burning ? p.Done * Filled : Filled;
         NowBurning = p.Step == CdStep.Burning ? TrackAt(p.Done, going) : "";
     }
 

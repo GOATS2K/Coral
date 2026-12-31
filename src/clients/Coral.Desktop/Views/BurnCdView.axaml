@@ -4,7 +4,7 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              x:Class="Coral.Desktop.Views.BurnCdView"
              x:DataType="vm:BurnCd" ClipToBounds="False">
-  <!-- The burn, over the Burn to CD page: 440 wide, the turning disc, what happens, and a bar. -->
+  <!-- The burn, over the Burn to CD page: 440 wide, the turning disc with what happens beside it, and a bar. -->
   <UserControl.Styles>
     <Style Selector="ProgressBar.burn">
       <Setter Property="Height" Value="8" />
@@ -22,19 +22,20 @@
 
   <Border Classes="dialog" Width="440" Padding="24" VerticalAlignment="Center">
     <StackPanel>
-      <c:SpinningDisc Width="296" Height="296" Margin="0,-24,0,-12" Written="{Binding Written}" Turns="{Binding Turns}" Writes="{Binding Writes}" Speed="{Binding Turning}" Accent="{DynamicResource Now.AccentFill}" />
-      <TextBlock Classes="h2" Text="{Binding Headline}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-      <TextBlock Classes="quiet" Text="{Binding Album}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" IsVisible="{Binding !HasFailed}" />
-      <TextBlock Classes="quiet" Text="{Binding Detail}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding HasFailed}" />
-      <StackPanel IsVisible="{Binding ShowsBar}" Margin="0,20,0,0">
-        <ProgressBar Classes="burn" Minimum="0" Maximum="1" Value="{Binding Progress}" AutomationProperties.Name="{Binding Headline}" />
-        <Panel Margin="0,8,0,0">
-          <TextBlock Classes="quiet num" Text="{Binding Detail}" />
-          <TextBlock Classes="quiet num" Text="{Binding Percent}" HorizontalAlignment="Right" />
-        </Panel>
-        <TextBlock Classes="quiet num" Text="{Binding NowBurning}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" IsVisible="{Binding Writes}" />
-      </StackPanel>
-      <TextBlock Classes="quiet" Text="Don’t open the drive." TextAlignment="Center" Margin="0,20,0,0" IsVisible="{Binding Stays}" />
+      <Grid ColumnDefinitions="76,*" ColumnSpacing="16">
+        <!-- The disc is as tall as the three lines, and its glow reaches out of the column -->
+        <c:SpinningDisc Width="106" Height="106" Margin="-15" Turns="{Binding Turns}" Writes="{Binding Writes}" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+          <TextBlock Classes="h2" Text="{Binding Headline}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Classes="quiet num" Text="{Binding Detail}" TextWrapping="Wrap" />
+          <TextBlock Classes="quiet num" Text="{Binding NowBurning}" TextTrimming="CharacterEllipsis" IsVisible="{Binding Writes}" />
+        </StackPanel>
+      </Grid>
+      <ProgressBar Classes="burn" Minimum="0" Maximum="1" Value="{Binding Progress}" Margin="0,24,0,0" IsVisible="{Binding ShowsBar}" AutomationProperties.Name="{Binding Headline}" />
+      <Panel Margin="0,8,0,0" IsVisible="{Binding ShowsBar}">
+        <TextBlock Classes="quiet" Text="Don’t open the drive." IsVisible="{Binding Stays}" />
+        <TextBlock Classes="quiet num" Text="{Binding Percent}" HorizontalAlignment="Right" />
+      </Panel>
       <Button Classes="plain dlgButton cancel" Content="Cancel" HorizontalAlignment="Right" Margin="0,24,0,0" IsVisible="{Binding CanCancel}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
       <Button Classes="plain dlgButton primary continue" Content="Done" HorizontalAlignment="Right" Margin="0,24,0,0" IsVisible="{Binding IsDone}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
       <Button Classes="plain dlgButton primary continue" Content="Back" HorizontalAlignment="Right" Margin="0,24,0,0" IsVisible="{Binding HasFailed}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />

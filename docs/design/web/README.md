@@ -328,12 +328,14 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - Title 15/20 400 in the text colour, one line with "…". A second line, when the row has one, is 13/18 secondary.
 - Duration 13, tabular, secondary, at the right end. At 768 and up its column is at least 50 wide, right aligned (not in the Up next panel): "1:04:28" fits, so the key and BPM stay in line on every row.
 - Rows with art (playlist, search, Queue, artist, Up next): a 40px cover, r4, with the art inner edge, in place of the number.
+- **Click:** one click or tap anywhere on a row plays it, in every list. The second click of a double-click does nothing. The ···, links, a tracklist’s start time and the Queue’s handle keep their own action.
 - **Hover:** the Row hover fill. The number becomes a ▶ glyph in the text colour.
 - **Playing:** the title and the bars use the accent text colour (light: see "Playing row text, light"). The bars are three 3px bars, r1, gap 2, in a 14px box, at 55%, 100% and 70% height. On desktop the bars move, as on iOS. On a row with art, the bars sit on the cover over a `rgba(0,0,0,.45)` layer, in white.
 - **Greyed** (offline, not downloaded) and **disabled:** the whole row at .4.
 - **No ··· on mouse layouts** (web ≥768px, all desktop). That covers album, playlist, artist, search, favourites, recently played, Queue, the playing row, and Up next. Right-click opens the row's menu, anchored at the pointer. Rows keep no space for a button, so the duration sits at the row's right edge.
   - On a focused row, the Menu key or Shift+F10 opens the same menu, anchored at the row. The row's accessible description mentions it ("Actions: Shift+F10").
   - Narrow (<768) web keeps a 32px ··· on rows, since touch has no right-click. A long press and right-click open the menu there too. Every way in opens the same narrow menu, anchored at the ···, the finger or the pointer. It is an anchored menu, never a docked sheet.
+  - On touch, a tap outside an open menu only closes it.
 - **Album track order:** by disc number, then track number. A track with no track number falls back to its track index. The order comes from the API's `sortIndex`. Queues built from an album use the same order.
 - **Disc headers:** only when the album's tracks have more than one distinct `discNumber`. A one-disc album has no header. Playlists never show disc headers.
   - Text: "Disc 1", "Disc 2". The API has no disc titles, so there are none.
@@ -363,7 +365,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - Every track list has them, except the Up next panel. Narrow (<768) rows leave both out.
   - Mood never shows on rows.
 - **Queue rows:** a drag handle glyph in the secondary colour first, then the 40px art, title and artist.
-- **Picked rows** (mouse layouts only: web ≥768 and desktop): Ctrl-click (⌘-click on macOS) or Ctrl/⌘+Space adds or removes a row, Shift-click picks the range from the last picked row, Esc clears. A picked row has the Pill fill. Picking never plays; a plain click clears the pick. A right-click on a picked row opens the pick's menu: a "4 tracks" header, Play next, Add to queue, Add to playlist ›, then Edit tags (admins). Play next and Add to queue take the first 500 tracks of a bigger pick and say "Added the first 500 tracks.".
+- **Picked rows** (mouse layouts only: web ≥768 and desktop): Ctrl-click (⌘-click on macOS) or Ctrl/⌘+Space adds or removes a row, Shift-click picks the range from the last picked row, Esc clears. A picked row has the Pill fill. Picking never plays. A plain click clears the pick and plays the row. A right-click on a picked row opens the pick's menu: a "4 tracks" header, Play next, Add to queue, Add to playlist ›, then Edit tags (admins). Play next and Add to queue take the first 500 tracks of a bigger pick and say "Added the first 500 tracks.".
 
 ### Player bar
 
@@ -740,7 +742,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 What anyone with a link sees, with no account: `/share/<token>`.
 - The album page's header and track list, at most 1136 wide, with no sidebar. The top bar has Coral's logo (24px) and name in place of Back and Forward.
 - Play, Shuffle, and Download when the link allows it. No heart, no links to artists, no Play on, no Up next panel, no More like this.
-- One click on a track plays it, also in Up next of the phone player. A track's menu has Play next, Add to queue and Download.
+- A track's menu has Play next, Add to queue and Download.
 - The link is disabled or over: "This shared album is no longer available." 22/700 in the middle, 120 below the top, and the music stops.
 
 ### Artist page
@@ -787,7 +789,6 @@ The Discography page is gone: its old address opens the artist page.
 - **More like this**: under the track list, 48 above. Hidden for an empty playlist and offline. It shows when its list arrives. The playlist never waits for it.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
   - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. A click plays the track. Right-click opens the track menu.
-  - Other track rows on the web play on a double-click or a click on the cover.
   - Keyboard: Enter plays the row. Shift+F10 or the Menu key opens the track menu. Tab reaches the + circle.
   - Below 768px, rows keep their ··· after the + circle.
   - Adding puts the track at the end of the list above. The + circle stays where it is on screen. On the web the toast reads "Added to <name>" with Undo. Undo turns ✓ back to +.
@@ -865,7 +866,7 @@ The tracks the server counts as mixes: 30 minutes or longer, and what the user a
 
 A long track can have a tracklist. Its page is like the album page: `/mixes/<track>` on the web.
 - **Header:** the cover, the title and the artist as on an album; the artist opens the artist page. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
-- **Rows:** the 52px row with the start time first (64 wide, 13px secondary, tabular), a 40px cover, the title and artist, then key and BPM when they are on. A click on the time edits it: Enter saves, Esc leaves, the arrows move it by a second, with Shift by ten.
+- **Rows:** the 52px row with the start time first (64 wide, 13px secondary, tabular), a 40px cover, the title and artist, then key and BPM when they are on. A click on the time edits it: Enter or a click elsewhere saves, Esc leaves, the arrows move it by a second, with Shift by ten.
   - "ID - ID" stands for a tune nobody knows, in the secondary colour, with no cover.
   - "w/" stands in place of the time for a tune played over the one before.
   - **Maybe:** a 16px pill (r4, the Pill fill, 11/600) before the artist when Coral isn't sure. The title is secondary. With several matches it reads "Maybe · 3 matches" ("Maybe · 3" in the panel) and opens the list to choose from. More than 3 matches make it "ID - ID": the list is then behind "Choose track" in its menu.
@@ -1254,7 +1255,7 @@ Remote-server mode only.
 
 When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the wrong architecture), the app still opens, so the user can browse and play on other devices.
 - **Hub:** register with `canPlay: false`. Other devices then leave this computer out of their Play on menus.
-- **Play here:** Play, Shuffle, a track double-click or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar stays as it is. The banner shows:
+- **Play here:** Play, Shuffle, a click on a track or Play next/Play later with nothing playing elsewhere start nothing. No queue loads and the player bar stays as it is. The banner shows:
   - "This computer can’t play audio" / "Coral can’t find libmpv. Reinstall Coral to fix it." For LoadFailed: "Coral can’t load libmpv. …". For StartFailed: "Coral can’t start libmpv. …".
   - On Linux: "Coral can’t find libmpv. Install it with your package manager." When it loads but fails on Linux: "Coral can’t load libmpv. Install it with your package manager." ("Update it" for the older-version reason).
   - When another device is online, it has a "Play on…" button that opens the Play on menu. With no other device online, there's no button.

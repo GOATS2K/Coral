@@ -79,7 +79,7 @@ test('picked rows all go, in list order, and another row goes alone', { tag: '@f
 test('the player bar’s title and cover go too', { tag: '@firefox' }, async ({ page }) => {
   const sent = adds(page)
   await page.goto(`/albums/${lowTide.id}`)
-  await row(page, 1).dblclick()
+  await row(page, 1).click()
   const player = page.getByRole('region', { name: 'Player' })
   await player.getByRole('button', { name: 'Pause' }).click()
   await dragTo(page, player.locator('.title'), night(page))
@@ -93,7 +93,7 @@ test('the player bar’s title and cover go too', { tag: '@firefox' }, async ({ 
 test('Queue and Up next rows go, and still change places', { tag: '@firefox' }, async ({ page }) => {
   const sent = adds(page)
   await page.goto(`/albums/${lowTide.id}`)
-  await row(page, 1).dblclick()
+  await row(page, 1).click()
   const player = page.getByRole('region', { name: 'Player' })
   await player.getByRole('button', { name: 'Pause' }).click()
   await player.getByRole('button', { name: 'Up next' }).click()
@@ -237,7 +237,7 @@ test('a mix: known tunes go, the others don’t, and the time field takes the mo
 
 test('the open playlist takes tracks between its rows, and at the end elsewhere on the page', { tag: '@firefox' }, async ({ page }) => {
   await page.goto(`/albums/${lowTide.id}`)
-  await row(page, 2).dblclick()
+  await row(page, 2).click()
   const player = page.getByRole('region', { name: 'Player' })
   await player.getByRole('button', { name: 'Pause' }).click()
   await night(page).click()

@@ -135,6 +135,8 @@ public static class Icons
     public const string Download = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14";
     /// <summary>Convert: one arrow each way.</summary>
     public const string Convert = "M4 8h15M15.5 4.5L19 8l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5";
+    /// <summary>Burn to CD: a disc with its hole.</summary>
+    public const string Disc = "M3.5,12 a8.5,8.5 0 1 0 17,0 a8.5,8.5 0 1 0 -17,0 z M9.5,12 a2.5,2.5 0 1 0 5,0 a2.5,2.5 0 1 0 -5,0 z";
     /// <summary>Start radio: a dot with two arcs each side (web I.Radio).</summary>
     public const string Radio = "M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0z M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8";
     /// <summary>Recommend this track again: a four-point sparkle and a small one.</summary>

@@ -265,6 +265,7 @@ public sealed partial class ShellViewModel
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             ConvertEntry(async () => SortedAlbumTracks(await Api!.Album(a.Id))),
+            ..(BurnEntry(a.Name, async () => SortedAlbumTracks(await Api!.Album(a.Id))) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()) { Filled = fav },
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
@@ -306,6 +307,7 @@ public sealed partial class ShellViewModel
             new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
             ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
             ConvertEntry(() => PlaylistTracks(p.Id)),
+            ..(BurnEntry(p.Name, () => PlaylistTracks(p.Id)) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
             MenuEntry.Separator,
         ];
         if (EditTagsEntry(() => PlaylistTracks(p.Id), p.Name, null) is { } edit)
@@ -719,7 +721,7 @@ public sealed partial class ShellViewModel
     private void CloseModal()
     {
         if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true } or RemoveFolderDialog { Busy: true }
-            or CoverDialog { Busy: true }) return;
+            or CoverDialog { Busy: true } or BurnCdDialog { Stays: true }) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // or a rename that runs goes on, and its progress moves to a toast
         if (Modal is TagEditorDialog { HasChanges: true } editor)
@@ -735,6 +737,7 @@ public sealed partial class ShellViewModel
         }
         // Quick search also drops its search in flight and a waiting Enter.
         if (Modal is QuickSearchViewModel quick) quick.Close();
+        if (Modal is BurnCdDialog burn) burn.Close();
         Modal = null;
     }
 

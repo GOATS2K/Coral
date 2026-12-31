@@ -647,6 +647,9 @@
         <DataTemplate DataType="vm:ConvertDialog">
           <v:ConvertView />
         </DataTemplate>
+        <DataTemplate DataType="vm:BurnCdDialog">
+          <v:BurnCdView />
+        </DataTemplate>
         <!-- Convert, When a file exists: Ask. Skip is the primary button. -->
         <DataTemplate DataType="vm:FilesExistDialog">
           <Border Classes="dialog" Width="420" Margin="0,260,0,24" Padding="24">

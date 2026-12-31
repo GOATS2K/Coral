@@ -229,7 +229,8 @@ public class StreamController : ControllerBase
     public async Task<ActionResult> ServeHlsFile(Guid jobId, string fileName)
     {
         var extension = Path.GetExtension(fileName);
-        if (!AllowedHlsExtensions.Contains(extension))
+        // A name alone, never a path: on Windows a backslash or a drive in it leads out of the job's folder
+        if (!AllowedHlsExtensions.Contains(extension) || Path.GetFileName(fileName) != fileName)
         {
             return BadRequest(new ApiError("Not an HLS file."));
         }

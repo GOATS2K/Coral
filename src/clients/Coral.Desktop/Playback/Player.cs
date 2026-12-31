@@ -907,6 +907,7 @@ public sealed partial class Player : ObservableObject
         if (!samePlay) _plays.End();
         PlayingHere();
         var gen = ++_generation;
+        ClearLoaded();
         Index = i;
         Position = startAt;
         _pendingStart = startAt > 0 || !play || samePlay ? new PendingStart(startAt, play, samePlay) : null;
@@ -919,7 +920,6 @@ public sealed partial class Player : ObservableObject
         Buffering = true;
         StartAudio(startAt);
         _loaded = [];
-        ClearLoaded();
         var item = _queue[i];
         Changed();
         Start().Forget();

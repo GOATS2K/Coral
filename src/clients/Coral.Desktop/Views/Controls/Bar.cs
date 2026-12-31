@@ -91,7 +91,8 @@ public sealed class Bar : Control
         if (change.Property != LoadedProperty) return;
         var (before, now) = change.GetOldAndNewValue<LoadedRange?>();
         // Only growth moves. Another track, or a part that begins elsewhere, shows at once.
-        var grows = before is { } b && now is { } n && n.End > b.End && Math.Abs(n.Start - b.Start) < 0.01;
+        // Nor do steps under a pixel, as a long mix makes: nobody sees them, and drawing them all the time costs CPU.
+        var grows = before is { } b && now is { } n && (n.End - b.End) * Bounds.Width >= 1 && Math.Abs(n.Start - b.Start) < 0.01;
         Transitions = grows && !Motion.Reduced ? _growth : null;
         SetValue(LoadedEndProperty, now?.End ?? 0);
     }

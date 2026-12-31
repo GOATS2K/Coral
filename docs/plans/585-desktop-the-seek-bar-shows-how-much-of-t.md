@@ -48,7 +48,8 @@ gets none. The loaded part is 4 tall, r2, the accent (`Now.AccentFill`) at .50, 
      that is kept, and `PlaylistPos` shows it.
    - Null on a load, at the end of the queue, on an error, in `Halt` (also sign-out) and in `Mirror` (Play on).
 4. **`Bar`**: a `Loaded` property (start and end, 0 to 1), drawn between track and fill, inside the same clip for the gaps.
-   It animates only when the start stays (within 1%) and the end grows. The volume bars don't set it.
+   It animates only when the start stays (within 1%) and the end grows. Steps under
+   a pixel (a long mix) show at once: animating them took 46% CPU in the box, against 2% before this change. The volume bars don't set it.
 5. **`NowPlayingViewModel`**: `Loaded` as parts of the length. It raises only its own change, so only the seek bar
    draws again. No other listener of `Player` uses the name.
 6. **docs/design/web/README.md**, under "Player bar", once for web and desktop:

@@ -50,20 +50,17 @@ public class ScanPathTests
         using var __ = user.Api;
         await using var adminHub = await Listener.Connect(coral, admin.Login);
         await using var userHub = await Listener.Connect(coral, user.Login);
-        await using var signedOutHub = await Listener.Connect(coral, null);
-        Listener[] others = [userHub, signedOutHub];
+        var signedOut = await Assert.ThrowsAsync<HttpRequestException>(() => Listener.Connect(coral, null));
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, signedOut.StatusCode);
         var reporter = coral.App.Services.GetRequiredService<IScanReporter>();
 
         var scan = await StartScan(coral);
         foreach (var method in new[] { "GetActiveScans", "GetProgress" })
         {
             Assert.Equal(Folder, Name(Scan(await adminHub.Hub.InvokeAsync<JsonElement>(method), scan)));
-            foreach (var other in others)
-            {
-                var progress = Scan(await other.Hub.InvokeAsync<JsonElement>(method), scan);
-                Assert.Equal("", Name(progress));
-                Assert.Equal(12, progress.GetProperty("expectedTracks").GetInt32());
-            }
+            var progress = Scan(await userHub.Hub.InvokeAsync<JsonElement>(method), scan);
+            Assert.Equal("", Name(progress));
+            Assert.Equal(12, progress.GetProperty("expectedTracks").GetInt32());
         }
         await reporter.CompleteScan(scan);
 
@@ -74,11 +71,10 @@ public class ScanPathTests
         {
             // Each client gets each event once
             Assert.Equal([new NamedEvent("LibraryScanProgress", Folder), new NamedEvent(end, Folder)], await adminHub.Until(id, end));
-            foreach (var other in others)
-                Assert.Equal([new NamedEvent("LibraryScanProgress", ""), new NamedEvent(end, "")], await other.Until(id, end));
+            Assert.Equal([new NamedEvent("LibraryScanProgress", ""), new NamedEvent(end, "")], await userHub.Until(id, end));
         }
         Assert.Contains(Folder, adminHub.Text(failed));
-        Assert.All(others, other => Assert.DoesNotContain(Folder, other.Text(failed)));
+        Assert.DoesNotContain(Folder, userHub.Text(failed));
     }
 
     [Fact]

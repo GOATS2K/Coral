@@ -20,27 +20,24 @@ public class ListenAddressTests
     private static ListenSettings Listen(string address, int port = 5000) => new() { Address = address, Port = port };
 
     [Theory]
-    [InlineData("Network", ListenKind.Network)]
-    [InlineData("network", ListenKind.Network)]
-    [InlineData("ThisComputer", ListenKind.ThisComputer)]
-    [InlineData(" thiscomputer ", ListenKind.ThisComputer)]
-    [InlineData("192.168.1.20", ListenKind.OneAddress)]
-    [InlineData("fd7a:115c:a1e0::1", ListenKind.OneAddress)]
-    public void Decide_FromConfig(string address, ListenKind kind)
+    [InlineData("0.0.0.0", true)]
+    [InlineData(" 127.0.0.1 ", true)]
+    [InlineData("192.168.1.20", false)]
+    [InlineData("fd7a:115c:a1e0::1", true)]
+    public void Decide_FromConfig(string address, bool localNetworkOnly)
     {
-        var listen = ListenAddress.Decide(Host(), Listen(address, 5123));
+        var settings = new ListenSettings { Address = address, Port = 5123, LocalNetworkOnly = localNetworkOnly };
 
-        Assert.Equal(kind, listen.Kind);
-        Assert.Equal(5123, listen.Port);
-        Assert.Equal(kind == ListenKind.OneAddress ? IPAddress.Parse(address) : null, listen.Address);
+        Assert.Equal(new ListenAddress(5123, IPAddress.Parse(address.Trim()), LocalNetworkOnly: localNetworkOnly),
+            ListenAddress.Decide(Host(), settings));
     }
 
     [Fact]
-    public void Decide_NewConfig_IsTheNetworkOnPort5000()
+    public void Decide_NewConfig_IsTheLocalNetworkOnPort5000()
     {
         var listen = ListenAddress.Decide(Host(), new ServerConfiguration().Listen);
 
-        Assert.Equal(new ListenAddress(ListenKind.Network, 5000), listen);
+        Assert.Equal(new ListenAddress(5000, IPAddress.Any, LocalNetworkOnly: true), listen);
     }
 
     [Theory]
@@ -50,21 +47,21 @@ public class ListenAddressTests
     [InlineData("Kestrel:Endpoints:Http:Url", "http://localhost:5001")]
     public void Decide_HostSettingsWin(string key, string value)
     {
-        var listen = ListenAddress.Decide(Host((key, value)), Listen("ThisComputer"));
+        var listen = ListenAddress.Decide(Host((key, value)), Listen("127.0.0.1"));
 
-        Assert.Equal(ListenKind.FromHost, listen.Kind);
+        Assert.True(listen.FromHost);
     }
 
     [Fact]
     public void Decide_OneUrl_KnowsItsAddressAndPort()
     {
-        var listen = ListenAddress.Decide(Host(("urls", "http://10.9.9.9:5050")), Listen("Network"));
+        var listen = ListenAddress.Decide(Host(("urls", "http://10.9.9.9:5050")), Listen("0.0.0.0"));
 
-        Assert.Equal(new ListenAddress(ListenKind.FromHost, 5050, IPAddress.Parse("10.9.9.9")), listen);
+        Assert.Equal(new ListenAddress(5050, IPAddress.Parse("10.9.9.9"), FromHost: true), listen);
     }
 
     [Theory]
-    [InlineData("everywhere")]
+    [InlineData("Network")]
     [InlineData("")]
     [InlineData("localhost:5000")]
     [InlineData("5000")]
@@ -73,14 +70,14 @@ public class ListenAddressTests
         var error = Assert.Throws<ListenException>(() => ListenAddress.Decide(Host(), Listen(address)));
 
         Assert.Equal(
-            ["Address under Listen in config.json must be \"Network\", \"ThisComputer\" or an IP address of this computer."],
+            ["Address under Listen in config.json must be an IP address: \"0.0.0.0\" for every network, \"127.0.0.1\" for this computer only, or one address of this computer."],
             error.Lines);
     }
 
     [Fact]
     public void BindErrorLines_PortInUse()
     {
-        var listen = new ListenAddress(ListenKind.Network, 5000);
+        var listen = new ListenAddress(5000, IPAddress.Any);
         var kestrel = new IOException("Failed to bind to address http://[::]:5000: address already in use.",
             new AddressInUseException("Address already in use", new SocketException((int)SocketError.AddressAlreadyInUse)));
 
@@ -92,7 +89,7 @@ public class ListenAddressTests
     [Fact]
     public void BindErrorLines_AddressThisComputerDoesNotHave()
     {
-        var listen = new ListenAddress(ListenKind.OneAddress, 5000, IPAddress.Parse("10.9.9.9"));
+        var listen = new ListenAddress(5000, IPAddress.Parse("10.9.9.9"));
 
         Assert.Equal(
             ["Coral can't use the address 10.9.9.9. This computer doesn't have it.", "Change Address under Listen in config.json."],
@@ -102,7 +99,7 @@ public class ListenAddressTests
     [Fact]
     public void BindErrorLines_PortBelow1024()
     {
-        var listen = new ListenAddress(ListenKind.ThisComputer, 80);
+        var listen = new ListenAddress(80, IPAddress.Loopback);
 
         Assert.Equal(
             ["Coral can't use the port 80. Pick a port from 1024 up.", "Change Port under Listen in config.json."],
@@ -113,7 +110,7 @@ public class ListenAddressTests
     public void BindErrorLines_AccessDeniedOnWindows_IsAPortInUse()
     {
         // WSAEACCES: a reserved port range (Hyper-V, WSL) or a port another program holds for itself
-        var listen = new ListenAddress(ListenKind.Network, 5000);
+        var listen = new ListenAddress(5000, IPAddress.Any);
 
         Assert.Equal(
             ["Port 5000 is in use by another program.", "Close that program or change Port under Listen in config.json."],
@@ -123,7 +120,7 @@ public class ListenAddressTests
     [Fact]
     public void BindErrorLines_FromHost_PointsAtUrls()
     {
-        var listen = new ListenAddress(ListenKind.FromHost, 0);
+        var listen = new ListenAddress(0, null, FromHost: true);
 
         Assert.Equal(
             ["Coral can't use this address. This computer doesn't have it.", "Check --urls or ASPNETCORE_URLS."],
@@ -133,7 +130,7 @@ public class ListenAddressTests
     [Fact]
     public void BindErrorLines_FromUrls_NeverNamesConfigJson()
     {
-        var listen = new ListenAddress(ListenKind.FromHost, 5000, IPAddress.Parse("10.9.9.9"));
+        var listen = new ListenAddress(5000, IPAddress.Parse("10.9.9.9"), FromHost: true);
 
         foreach (var error in new[] { SocketError.AddressAlreadyInUse, SocketError.AddressNotAvailable, SocketError.AccessDenied })
         {
@@ -146,7 +143,7 @@ public class ListenAddressTests
     [Fact]
     public void BindErrorLines_OtherError_IsNull()
     {
-        var listen = new ListenAddress(ListenKind.Network, 5000);
+        var listen = new ListenAddress(5000, IPAddress.Any);
 
         Assert.Null(listen.BindErrorLines(new InvalidOperationException("something else")));
     }
@@ -158,7 +155,7 @@ public class ListenAddressTests
         taken.Start();
         var port = ((IPEndPoint)taken.LocalEndpoint).Port;
 
-        var lines = new ListenAddress(ListenKind.Network, port).CheckBeforeStart(Host());
+        var lines = new ListenAddress(port, IPAddress.Any).CheckBeforeStart(Host());
 
         Assert.Equal(
             [$"Port {port} is in use by another program.", "Close that program or change Port under Listen in config.json."],
@@ -170,7 +167,7 @@ public class ListenAddressTests
     {
         var host = Host(("urls", "http://127.0.0.1:0;http://203.0.113.7:5000"));
 
-        var lines = ListenAddress.Decide(host, Listen("Network")).CheckBeforeStart(host);
+        var lines = ListenAddress.Decide(host, Listen("0.0.0.0")).CheckBeforeStart(host);
 
         Assert.Equal(
             ["Coral can't use the address 203.0.113.7. This computer doesn't have it.", "Check --urls or ASPNETCORE_URLS."],
@@ -187,8 +184,8 @@ public class ListenAddressTests
             port = ((IPEndPoint)free.LocalEndpoint).Port;
         }
 
-        Assert.Null(new ListenAddress(ListenKind.ThisComputer, port).CheckBeforeStart(Host()));
-        Assert.Null(new ListenAddress(ListenKind.Network, port).CheckBeforeStart(Host()));
+        Assert.Null(new ListenAddress(port, IPAddress.Loopback).CheckBeforeStart(Host()));
+        Assert.Null(new ListenAddress(port, IPAddress.Any).CheckBeforeStart(Host()));
     }
 
     [Theory]
@@ -201,7 +198,7 @@ public class ListenAddressTests
     public async Task LocalNetworkOnly_LetsOnlyLocalDevicesIn(string remote, bool served)
     {
         var logger = Substitute.For<ILogger>();
-        var filter = new LocalNetworkOnly(5000, logger);
+        var filter = new LocalNetworkFilter(logger);
         var reached = false;
         var middleware = filter.Middleware(_ =>
         {
@@ -219,7 +216,7 @@ public class ListenAddressTests
     {
         var logger = Substitute.For<ILogger>();
         logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
-        var middleware = new LocalNetworkOnly(5000, logger).Middleware(_ => Task.CompletedTask);
+        var middleware = new LocalNetworkFilter(logger).Middleware(_ => Task.CompletedTask);
 
         await middleware(Connection("203.0.113.7"));
         await middleware(Connection("198.51.100.1"));
@@ -227,7 +224,7 @@ public class ListenAddressTests
         var logged = logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)).ToList();
         var message = Assert.Single(logged).GetArguments()[2]!.ToString();
         Assert.Equal("Coral refused a connection from 203.0.113.7. It is outside your local network. " +
-                     "To allow connections from any address, start Coral with --urls \"http://*:5000\".", message);
+                     "To allow connections from any address, set LocalNetworkOnly to false under Listen in config.json.", message);
     }
 
     private static ConnectionContext Connection(string remote)
@@ -319,7 +316,7 @@ public class StartLinesTests
         [
             "Open Coral on this computer: http://localhost:5000",
             "Coral answers only on this computer.",
-            "To open it on other devices, set Address to \"Network\" under Listen in config.json.",
+            "To open it on other devices, set Address to \"0.0.0.0\" under Listen in config.json.",
         ], StartLines.For([address, "http://[::1]:5000"], Own, inCoralImage: false, fromConfig: true));
     }
 

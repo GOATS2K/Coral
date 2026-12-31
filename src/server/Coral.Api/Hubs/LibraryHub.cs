@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Coral.Dto.Models;
 using Coral.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Coral.Api;
@@ -17,6 +18,7 @@ public interface ILibraryHubClient
 }
 
 /// <summary>Only admins get a music folder's path (LibraryName). For everyone else it is empty.</summary>
+[Authorize]
 public class LibraryHub : Hub<ILibraryHubClient>
 {
     private readonly IScanReporter _scanReporter;

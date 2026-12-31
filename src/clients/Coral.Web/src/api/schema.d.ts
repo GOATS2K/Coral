@@ -2782,6 +2782,7 @@ export interface components {
             address: string;
             /** Format: int32 */
             port: number;
+            localNetworkOnly: boolean;
         };
         LocalLoginRequest: {
             device: components["schemas"]["DeviceInfo"];
@@ -7008,6 +7009,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

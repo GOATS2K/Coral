@@ -54,6 +54,6 @@ internal class ConfigMigrator4 : IConfigurationMigrator
         }
     }
 
-    private static string? FindKey(JsonObject obj, string key) =>
+    internal static string? FindKey(JsonObject obj, string key) =>
         obj.Select(p => p.Key).FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
 }

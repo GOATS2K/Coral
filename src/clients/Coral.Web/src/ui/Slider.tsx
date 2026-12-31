@@ -46,15 +46,20 @@ export function Slider({ value, max, onChange, label, valueText, className = '',
         if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); onChange(Math.max(0, value - s)) }
       }}
     >
-      <div className="rail-bg" />
-      {loaded && <LoadedPart length={max} />}
-      <div className="fill" style={{ width: `${pct}%` }} />
-      {marks?.map((m) => m > 0 && <span key={m} className="mark" style={{ left: `${(100 * m) / max}%` }} />)}
+      <div className="bar" style={{ maskImage: marks && gaps(marks.map((m) => (100 * m) / max)) }}>
+        <div className="rail-bg" />
+        {loaded && <LoadedPart length={max} />}
+        <div className="fill" style={{ width: `${pct}%` }} />
+      </div>
       {nameAt && hover !== null && <span className="slider-tip num" style={{ left: `${(100 * hover) / max}%` }}>{nameAt(hover)}</span>}
       <div className="knob" style={{ left: `${pct}%` }} />
     </div>
   )
 }
+
+/** Cuts 2px out of the bar at each of these places (percent), so the page shows through. */
+const gaps = (places: number[]) => `linear-gradient(90deg, #000 0${places.filter((p) => p > 0)
+  .map((p) => `, #000 calc(${p}% - 1px), transparent 0 calc(${p}% + 1px), #000 0`).join('')}, #000)`
 
 /** Only this redraws while a track loads. A new `id` is a new element, so only growth is animated. */
 function LoadedPart({ length }: { length: number }) {

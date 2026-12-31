@@ -40,7 +40,7 @@ What the browser had buffered (`audio.buffered`):
    - The number goes up for another track, a part that doesn't join the old one, a start that moves back (a drag back
      that joins two parts), and an end that moves back.
 2. **The fill** (new `LoadedPart` in `ui/Slider.tsx`): a component of its own, and the only one that reads the atom. It
-   lies over the track and under the played part, the gaps and the knob. `aria-hidden`; the slider's values stay.
+   lies over the track and under the played part and the knob. `aria-hidden`; the slider's values stay.
    - 4px high, r2, the accent at .50.
    - Growth: the right end moves over 500 ms, linear. Only `right` has a transition. `left` is set at once, under the
      played part, so a start that moves forward never stops or restarts the growth.
@@ -55,7 +55,7 @@ There is no new copy.
 
 - `src/clients/Coral.Web/src/state/atoms.ts`, `src/player/engine.ts`, `src/player/gapless.ts` (gives the track's offset)
 - `src/clients/Coral.Web/src/ui/Slider.tsx`, `src/ui/Player.tsx`, `src/pages/NowPlaying.tsx`, `src/index.css`
-- `src/clients/Coral.Web/e2e/loaded-part.spec.ts`
+- `src/clients/Coral.Web/e2e/loaded-part.spec.ts`, `e2e/mixes.spec.ts` (counts the gaps in the mask)
 - `docs/design/web/README.md`
 
 ## Tests
@@ -75,12 +75,12 @@ There is no new copy.
 
 None that stop the work. I assumed:
 
-- **Shared album's page**: it is not on main yet (task 581). Its branch uses the same player bar and full player, so the
-  fill shows there when both are merged. Nothing to build here.
+- **Shared album's page**: it came to main while I planned (task 581). It uses the same player bar and full player, so the
+  fill shows there with no code of its own.
 - **The glow**: the web's seek bar has none while the music waits. I add none.
 - **A mix on the phone**: the web's full player has no gaps today, and the player bar does. I add them there, because the
-  fill is to have them. The gaps are drawn in the page's colour; on the phone's coloured wash I check that they look
-  right, and cut them out of the bar if they don't.
+  fill is to have them. The gaps were drawn in the page's colour, which is black on the phone's coloured wash in dark mode.
+  Now they are cut out of the bar with a mask, in both players, so the page shows through.
 
 ## Size
 

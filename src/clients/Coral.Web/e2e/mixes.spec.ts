@@ -312,7 +312,9 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
     await expect(now).toContainText('Salt Marsh 1')
     await next.click()
     await expect(now).toContainText('ID - ID')
-    await expect(page.locator('.player .slider .mark')).toHaveCount(2)
+    // A gap where each of the later tunes begins
+    const gaps = () => page.locator('.player .slider .bar').first().evaluate((bar) => getComputedStyle(bar).maskImage.match(/calc\([^)]* - 1px\)/g)?.length)
+    await expect.poll(gaps).toBe(2)
     // The tune under the mouse, readable in both themes
     await page.getByRole('slider', { name: 'Seek' }).hover()
     const tip = page.locator('.slider-tip')

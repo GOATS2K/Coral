@@ -147,6 +147,11 @@ export class Gapless {
     return Math.max(0, Math.min(this.audio.currentTime - cur.offset, cur.item.track.durationInSeconds))
   }
 
+  /** Where the heard track starts on the element's timeline. */
+  offset() {
+    return this.entries[0]?.offset ?? 0
+  }
+
   seek(seconds: number) {
     const cur = this.entries[0]
     if (!cur) return

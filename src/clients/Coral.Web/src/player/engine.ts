@@ -3,7 +3,7 @@ import { getDefaultStore } from 'jotai'
 import { api, APIError, get, type Track } from '../api/client'
 import { playLogged } from '../api/queries'
 import {
-  autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom,
+  autoplayAtom, bufferingAtom, contextAtom, currentAtom, durationAtom, indexAtom, interludeAtom, loadedAtom,
   cantPlayAtom, moreLikeThisAtom, moreLikeThisForAtom, pausedAtom, playerErrorAtom, positionAtom, queueAtom, repeatAtom, savedVolumeAtom, shuffleAtom, volumeAtom,
   type PlaybackContext, type QueueItem, streamQualityAtom,
 } from '../state/atoms'
@@ -85,6 +85,30 @@ let madeTo = Infinity
 
 /** The heard track's position: where it is to start until it plays, then the element's time as time of the track. */
 const position = () => startsAt ?? (gapless ? gapless.position() : streamStart + audio.currentTime)
+
+let loadedParts = 0
+/** The loaded part of the track, for the seek bar. After a seek to a place with no audio yet, the last one stays. */
+function updateLoaded() {
+  /** From the element's time to time of the track. */
+  const shift = gapless ? -gapless.offset() : streamStart
+  const at = position() - shift
+  const length = store.get(durationAtom)
+  const { buffered } = audio
+  for (let i = 0; i < buffered.length; i++) {
+    // The audio can begin or end a little beside the position.
+    if (at < buffered.start(i) - 1 || at > buffered.end(i) + 1) continue
+    const start = Math.max(0, buffered.start(i) + shift)
+    let end = Math.min(length, buffered.end(i) + shift)
+    // The library's length is in whole seconds: the audio can end just before it.
+    if (end > length - 1) end = length
+    const old = store.get(loadedAtom)
+    if (old && start === old.start && end === old.end) return
+    // Gapless playback removes played audio, so the start of the same part can move forward.
+    const same = old && start > old.start - 0.1 && start <= old.end && end > old.end - 0.1
+    store.set(loadedAtom, { id: same ? old.id : ++loadedParts, start, end })
+    return
+  }
+}
 
 /**
  * Plays from `seconds`. The stream has no audio before its start, and none past what the server has made (the browser
@@ -565,6 +589,7 @@ function detach() {
   madeTo = Infinity
   audio.removeAttribute('src')
   audio.load()
+  store.set(loadedAtom, null)
 }
 
 /** Loads the current entry; `at` starts it part-way in (seconds), for Play on and Play here. `relink`: the same track again, its stream was gone. */
@@ -733,6 +758,8 @@ function advance(item: QueueItem, offset: number) {
   relinks = 0
   store.set(positionAtom, position())
   store.set(durationAtom, item.track.durationInSeconds)
+  store.set(loadedAtom, null)
+  updateLoaded()
   store.set(cantPlayAtom, false)
   updatePosition()
   syncMediaSession()
@@ -843,6 +870,7 @@ audio.addEventListener('timeupdate', () => {
   store.set(positionAtom, t)
   plays.heard(audio.currentTime)
 })
+for (const e of ['progress', 'seeked']) audio.addEventListener(e, updateLoaded)
 // The length comes from the track: a growing playlist reports only what's been made so far.
 audio.addEventListener('ended', () => next(true))
 audio.addEventListener('error', () => {

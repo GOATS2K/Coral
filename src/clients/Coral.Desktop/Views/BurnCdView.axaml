@@ -22,7 +22,7 @@
 
   <Border Classes="dialog" Width="440" Padding="24" VerticalAlignment="Center">
     <StackPanel>
-      <c:SpinningDisc Width="224" Height="224" Margin="0,-12,0,0" Written="{Binding Written}" Turns="{Binding Turns}" Writes="{Binding Writes}" Speed="{Binding Turning}" Accent="{DynamicResource Now.AccentFill}" />
+      <c:SpinningDisc Width="296" Height="296" Margin="0,-24,0,-12" Written="{Binding Written}" Turns="{Binding Turns}" Writes="{Binding Writes}" Speed="{Binding Turning}" Accent="{DynamicResource Now.AccentFill}" />
       <TextBlock Classes="h2" Text="{Binding Headline}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
       <TextBlock Classes="quiet" Text="{Binding Album}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" IsVisible="{Binding !HasFailed}" />
       <TextBlock Classes="quiet" Text="{Binding Detail}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding HasFailed}" />

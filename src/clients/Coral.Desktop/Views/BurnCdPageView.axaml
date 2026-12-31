@@ -22,8 +22,33 @@
         </DockPanel>
       </ToggleButton>
     </DataTemplate>
+    <!-- A search result: + puts it on the CD, ✓ takes it off again. -->
+    <DataTemplate x:Key="Match" DataType="vm:BurnRow">
+      <ToggleButton Classes="burnRow" IsChecked="{Binding Goes}" IsEnabled="{Binding CanGo}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Artist}">
+        <DockPanel Opacity="{Binding CanGo, Converter={x:Static c:Converters.DimUnless}}">
+          <c:Cover DockPanel.Dock="Left" Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" Margin="0,0,16,0" />
+          <Border DockPanel.Dock="Right" Classes="add" Classes.added="{Binding Goes}" Width="32" Height="32" CornerRadius="16" Margin="16,0,0,0">
+            <Panel>
+              <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2.25" IsVisible="{Binding !Goes}" />
+              <c:Icon Data="{x:Static t:Icons.Check}" Size="16" StrokeWidth="2.5" Foreground="{DynamicResource OnAccent}" IsVisible="{Binding Goes}" />
+            </Panel>
+          </Border>
+          <TextBlock DockPanel.Dock="Right" Classes="quiet num" Text="{Binding Duration}" VerticalAlignment="Center" Margin="16,0,0,0" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Artist}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+      </ToggleButton>
+    </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
+    <Style Selector="Border.add">
+      <Setter Property="Background" Value="{DynamicResource Pill}" />
+    </Style>
+    <Style Selector="Border.add.added">
+      <Setter Property="Background" Value="{DynamicResource Page.AccentFill}" />
+    </Style>
     <Style Selector="ToggleButton.burnRow">
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FocusAdorner" Value="{x:Null}" />
@@ -90,7 +115,7 @@
     <Grid Name="Body" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel>
         <TextBox Name="AddField" Classes="field" Text="{Binding Query}" Watermark="Add tracks" Margin="0,0,0,8" AutomationProperties.Name="Add tracks" />
-        <ItemsControl ItemsSource="{Binding Matches}" ItemTemplate="{StaticResource Row}" Margin="-8,0" AutomationProperties.Name="Results" />
+        <ItemsControl ItemsSource="{Binding Matches}" ItemTemplate="{StaticResource Match}" Margin="-8,0" AutomationProperties.Name="Results" />
         <TextBlock Classes="quiet" Text="{Binding SearchNote}" IsVisible="{Binding SearchNote, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
         <Panel Margin="0,16,0,8">
           <TextBlock Classes="quiet num" Text="{Binding Cd.Chosen}" />

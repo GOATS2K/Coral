@@ -23,21 +23,21 @@ public class SeekBarLoadedTests
 
             // The last file's, before mpv has opened this one.
             Loaded("""{"start":0,"end":150}""");
-            Assert.Null(bar.Loaded);
+            Assert.Null(bar.LoadedPart);
 
             ui.Player.Handle(new EngineEvent.FileLoaded());
             Loaded("""{"start":-0.025,"end":50}""");
-            Assert.Equal(new LoadedRange(0, 0.25), bar.Loaded);
+            Assert.Equal(new LoadedRange(0, 0.25), bar.LoadedPart);
 
             // A jump ahead: the old part stays until something has loaded there. mpv puts the newest range first.
             ui.Player.Seek(100);
-            Assert.Equal(new LoadedRange(0, 0.25), bar.Loaded);
+            Assert.Equal(new LoadedRange(0, 0.25), bar.LoadedPart);
             Loaded("""{"start":100,"end":190},{"start":0,"end":50}""", toEnd: true);
-            Assert.Equal(new LoadedRange(0.5, 1), bar.Loaded);
+            Assert.Equal(new LoadedRange(0.5, 1), bar.LoadedPart);
 
             // Back into a part it has: at once, mpv may have nothing new to say.
             ui.Player.Seek(20);
-            Assert.Equal(new LoadedRange(0, 0.25), bar.Loaded);
+            Assert.Equal(new LoadedRange(0, 0.25), bar.LoadedPart);
 
             // The next track's part can come before mpv says that it is on.
             ui.Player.Seek(199);
@@ -45,19 +45,19 @@ public class SeekBarLoadedTests
             ui.Player.Handle(new EngineEvent.EndFile(null));
             Loaded("""{"start":0,"end":30}""");
             ui.Player.Handle(new EngineEvent.PlaylistPos(1));
-            Assert.Equal(new LoadedRange(0, 0.3), bar.Loaded);
+            Assert.Equal(new LoadedRange(0, 0.3), bar.LoadedPart);
 
             // A file on this computer is all there, whatever mpv has read.
             ui.Player.Jump(2);
             ui.Player.Handle(new EngineEvent.FileLoaded());
             Loaded("""{"start":0,"end":10}""");
-            Assert.Equal(new LoadedRange(0, 1), bar.Loaded);
+            Assert.Equal(new LoadedRange(0, 1), bar.LoadedPart);
 
             // Another device plays.
             var state = ui.Player.Snapshot()!;
             ui.Player.Remote = _ => { };
             ui.Player.Mirror(state);
-            Assert.Null(bar.Loaded);
+            Assert.Null(bar.LoadedPart);
         }
         finally
         {

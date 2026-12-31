@@ -1233,8 +1233,7 @@ public sealed partial class Player : ObservableObject
             // Until the new file has loaded, these are the last one's.
             case EngineEvent.Cached cached when !_awaitingFile:
                 _cached = cached;
-                // The next track's can come before the engine says that it is on (PlaylistPos).
-                if (!_ended) ShowLoaded();
+                ShowLoaded();
                 break;
             case EngineEvent.Buffering b:
                 Buffering = b.IsBuffering;
@@ -1326,7 +1325,8 @@ public sealed partial class Player : ObservableObject
     /// </summary>
     private void ShowLoaded()
     {
-        if (_loaded.Count == 0 || _source is null) return;
+        // After the end these can be the next track's, before the engine says that it is on (PlaylistPos).
+        if (_ended || _loaded.Count == 0 || _source is null) return;
         if (_source.Url.IsFile)
         {
             LoadedPart = new LoadedRange(0, Duration);

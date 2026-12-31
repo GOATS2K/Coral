@@ -37,7 +37,7 @@ gets none. The loaded part is 4 tall, r2, the accent (`Now.AccentFill`) at .50, 
 2. **`CachedRanges` (new file)**: reads the JSON (`seekable-ranges`, `eof-cached`) and holds updates to one in 0.5 s. A new
    or moved start, the track's end and a new file go at once. It runs on mpv's event thread only, so it needs no lock.
    The ranges are sorted by start (mpv puts the one it reads now first), so the last one is the one `eof-cached` is about.
-3. **Player**: `Loaded`, the part to show in seconds, or null.
+3. **Player**: `LoadedPart`, the part to show in seconds, or null.
    - The range that holds the position, with 1 second of room: a seek lands a little beside it. After a seek the old part
      stays until a range holds the new position. `Player.Seek` works the part out again from the ranges it has, so a
      jump back while paused or fully loaded shows at once. With `eof-cached` the last range ends at the track's length.
@@ -47,10 +47,10 @@ gets none. The loaded part is 4 tall, r2, the accent (`Now.AccentFill`) at .50, 
    - **The next track's ranges before mpv says which track plays**: ranges are forgotten when a file ends, what comes after
      that is kept, and `PlaylistPos` shows it.
    - Null on a load, at the end of the queue, on an error, in `Halt` (also sign-out) and in `Mirror` (Play on).
-4. **`Bar`**: a `Loaded` property (start and end, 0 to 1), drawn between track and fill, inside the same clip for the gaps.
+4. **`Bar`**: a `LoadedPart` property (start and end, 0 to 1), drawn between track and fill, inside the same clip for the gaps.
    It animates only when the start stays (within 1%) and the end grows. Steps under
    a pixel (a long mix) show at once: animating them took 46% CPU in the box, against 2% before this change. The volume bars don't set it.
-5. **`NowPlayingViewModel`**: `Loaded` as parts of the length. It raises only its own change, so only the seek bar
+5. **`NowPlayingViewModel`**: `LoadedPart` as parts of the length. It raises only its own change, so only the seek bar
    draws again. No other listener of `Player` uses the name.
 6. **docs/design/web/README.md**, under "Player bar", once for web and desktop:
    > The loaded part of the track is a quieter fill (the Accent fill at .50), over the track and under the elapsed part, as

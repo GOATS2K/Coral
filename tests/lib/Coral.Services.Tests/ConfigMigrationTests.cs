@@ -36,6 +36,7 @@ public sealed class ConfigMigrationTests : IDisposable
         ]),
         [6] = new(Added: ["Listen.Address", "Listen.Port"]),
         [7] = new(Added: ["LastFm.ApiKey", "LastFm.SharedSecret"]),
+        [8] = new(Added: ["Listen.LocalNetworkOnly"]),
     };
 
     private sealed record VersionSettings(string[]? Added = null, string[]? Removed = null);
@@ -118,7 +119,7 @@ public sealed class ConfigMigrationTests : IDisposable
         // The new settings are there with the model's defaults, and nothing else is added.
         var defaults = JsonSerializer.SerializeToNode(new ServerConfiguration())!.AsObject();
         var addedPaths = Leaves(after).Select(l => l.Path).Except(Leaves(before).Select(l => l.Path)).Order().ToList();
-        Assert.Equal(SettingsPerVersion[5].Added!.Concat(SettingsPerVersion[6].Added!).Concat(SettingsPerVersion[7].Added!).Order(), addedPaths);
+        Assert.Equal(SettingsPerVersion[5].Added!.Concat(SettingsPerVersion[6].Added!).Concat(SettingsPerVersion[7].Added!).Concat(SettingsPerVersion[8].Added!).Order(), addedPaths);
         foreach (var path in addedPaths)
             Assert.True(JsonNode.DeepEquals(Find(defaults, path), Find(after, path)), $"{path} isn't the default");
         Assert.True((bool)after["Auth"]!["LocalNetworkSignIn"]!);
@@ -127,13 +128,14 @@ public sealed class ConfigMigrationTests : IDisposable
         Assert.Equal(60, (int)after["Transcoding"]!["AbandonedStreamSeconds"]!);
         Assert.Equal(Environment.ProcessorCount, (int)after["Transcoding"]!["MaxConcurrentJobs"]!);
         Assert.True((bool)after["UpdateCheck"]!["Enabled"]!);
-        Assert.Equal("Network", (string)after["Listen"]!["Address"]!);
+        Assert.Equal("0.0.0.0", (string)after["Listen"]!["Address"]!);
+        Assert.True((bool)after["Listen"]!["LocalNetworkOnly"]!);
         Assert.Equal(5000, (int)after["Listen"]!["Port"]!);
 
         // The backup is the old file, owner-only like config.json, and no temp files are left.
         var backup = Path.Combine(_folder, "config.v4.json.bak");
         Assert.Equal(V4File, File.ReadAllText(backup));
-        Assert.Equal(new[] { backup, Path.Combine(_folder, "config.v5.json.bak"), Path.Combine(_folder, "config.v6.json.bak"), ConfigFile }.Order(),
+        Assert.Equal(new[] { backup, Path.Combine(_folder, "config.v5.json.bak"), Path.Combine(_folder, "config.v6.json.bak"), Path.Combine(_folder, "config.v7.json.bak"), ConfigFile }.Order(),
             Directory.GetFiles(_folder).Order());
         if (!OperatingSystem.IsWindows())
         {
@@ -230,32 +232,41 @@ public sealed class ConfigMigrationTests : IDisposable
 
         var after = ReadConfig();
         Assert.Equal(ServerConfiguration.CurrentVersion, (int)after["ConfigVersion"]!);
-        Assert.Equal("Network", (string)after["Listen"]!["Address"]!);
+        Assert.Equal("0.0.0.0", (string)after["Listen"]!["Address"]!);
+        Assert.True((bool)after["Listen"]!["LocalNetworkOnly"]!);
         Assert.Equal(5000, (int)after["Listen"]!["Port"]!);
         Assert.Equal("/data", (string)after["Paths"]!["Data"]!);
     }
 
-    [Fact]
-    public void Migrate_V5FileWithListen_KeepsItsValues()
+    [Theory]
+    [InlineData("Network", "0.0.0.0", true)]
+    [InlineData("thiscomputer", "127.0.0.1", true)]
+    // An address of one's own let every device in before, and still does
+    [InlineData("192.168.1.20", "192.168.1.20", false)]
+    [InlineData("0.0.0.0", "0.0.0.0", false)]
+    public void Migrate_V7Listen_BecomesAnIpAddress(string before, string address, bool localNetworkOnly)
     {
         File.WriteAllText(ConfigFile,
-            """{ "ConfigVersion": 5, "Paths": { "Data": "/data" }, "listen": { "Address": "ThisComputer" } }""");
+            $$"""{ "ConfigVersion": 7, "Paths": { "Data": "/data" }, "listen": { "address": "{{before}}", "Port": 5123 } }""");
 
-        new ConfigMigration(5, ConfigFile).Migrate();
+        new ConfigMigration(7, ConfigFile).Migrate();
 
-        var listen = ReadConfig()["listen"]!.AsObject();
-        Assert.Equal("ThisComputer", (string)listen["Address"]!);
-        Assert.Equal(5000, (int)listen["Port"]!);
-        Assert.Equal(2, listen.Count);
+        var after = ReadConfig();
+        Assert.Equal(ServerConfiguration.CurrentVersion, (int)after["ConfigVersion"]!);
+        var listen = after["listen"]!.AsObject();
+        Assert.Equal(address, (string)listen["address"]!);
+        Assert.Equal(5123, (int)listen["Port"]!);
+        Assert.Equal(localNetworkOnly, (bool)listen["LocalNetworkOnly"]!);
+        Assert.Equal(3, listen.Count);
     }
 
     [Fact]
-    public void Migrate_V7File_IsNotWrittenAgain()
+    public void Migrate_V8File_IsNotWrittenAgain()
     {
-        File.WriteAllText(ConfigFile, """{ "ConfigVersion": 7, "Paths": { "Data": "/data" } }""");
+        File.WriteAllText(ConfigFile, """{ "ConfigVersion": 8, "Paths": { "Data": "/data" } }""");
         var written = File.GetLastWriteTimeUtc(ConfigFile);
 
-        new ConfigMigration(7, ConfigFile).Migrate();
+        new ConfigMigration(8, ConfigFile).Migrate();
 
         Assert.Equal(written, File.GetLastWriteTimeUtc(ConfigFile));
         Assert.Equal([ConfigFile], Directory.GetFiles(_folder));

@@ -67,11 +67,11 @@ catch (Exception e) when (listen.BindErrorLines(e) is { } lines)
 }
 
 var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
-var inCoralImage = listen.Kind == ListenKind.FromHost
+var inCoralImage = listen.FromHost
                    && string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true",
                        StringComparison.OrdinalIgnoreCase);
 foreach (var line in StartLines.For(addresses, StartLines.OwnAddresses(), inCoralImage,
-             fromConfig: listen.Kind != ListenKind.FromHost))
+             fromConfig: !listen.FromHost))
     Console.WriteLine(line);
 
 // Windows: say when the firewall blocks other devices. The COM object can take a moment; the server answers meanwhile

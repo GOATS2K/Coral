@@ -7,76 +7,73 @@ using Microsoft.AspNetCore.Connections;
 
 namespace Coral.Api;
 
-public enum ListenKind
-{
-    /// <summary>--urls, ASPNETCORE_URLS, ASPNETCORE_HTTP_PORTS or Kestrel:Endpoints chose the addresses.</summary>
-    FromHost,
-    Network,
-    ThisComputer,
-    OneAddress,
-}
-
 /// <summary>Where the standalone server listens: from the host's settings, or from Listen in config.json.</summary>
-public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null)
+/// <param name="FromHost">--urls, ASPNETCORE_URLS, ASPNETCORE_HTTP_PORTS or Kestrel:Endpoints chose the addresses.</param>
+/// <param name="LocalNetworkOnly">Only devices on a local network or Tailscale may connect.</param>
+public record ListenAddress(int Port, IPAddress? Address, bool FromHost = false, bool LocalNetworkOnly = false)
 {
     /// <summary>Decides it. The host's settings win over config.json, so Docker and the dev launch profile stay as they are.</summary>
-    /// <exception cref="ListenException">Listen's Address is none of its forms.</exception>
+    /// <exception cref="ListenException">Listen's Address isn't an IP address.</exception>
     public static ListenAddress Decide(IConfiguration host, ListenSettings settings)
     {
         if (!string.IsNullOrWhiteSpace(host["urls"])
             || !string.IsNullOrWhiteSpace(host["http_ports"])
             || !string.IsNullOrWhiteSpace(host["https_ports"])
             || host.GetSection("Kestrel:Endpoints").GetChildren().Any())
-            return FromHost(host["urls"]);
+            return ChosenByHost(host["urls"]);
 
         var address = settings.Address.Trim();
-        if (address.Equals(ListenSettings.Network, StringComparison.OrdinalIgnoreCase))
-            return new ListenAddress(ListenKind.Network, settings.Port);
-        if (address.Equals(ListenSettings.ThisComputer, StringComparison.OrdinalIgnoreCase))
-            return new ListenAddress(ListenKind.ThisComputer, settings.Port);
         // IPAddress also reads "5000" as an address (0.0.19.136): an address here has its dots or colons
         if ((address.Contains('.') || address.Contains(':')) && IPAddress.TryParse(address, out var ip))
-            return new ListenAddress(ListenKind.OneAddress, settings.Port, ip);
+            return new ListenAddress(settings.Port, ip, LocalNetworkOnly: settings.LocalNetworkOnly);
         throw new ListenException(
-            "Address under Listen in config.json must be \"Network\", \"ThisComputer\" or an IP address of this computer.");
+            "Address under Listen in config.json must be an IP address: \"0.0.0.0\" for every network, " +
+            "\"127.0.0.1\" for this computer only, or one address of this computer.");
     }
 
     /// <summary>
     /// The host chose the addresses. With one address in --urls or ASPNETCORE_URLS, its port and IP address are known
     /// for the error lines; else they stay unknown (0 and null).
     /// </summary>
-    private static ListenAddress FromHost(string? urls)
+    private static ListenAddress ChosenByHost(string? urls)
     {
         var all = (urls ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (all.Length != 1 || !StartLines.TryParse(all[0], out var uri, out var host))
-            return new ListenAddress(ListenKind.FromHost, 0);
+            return new ListenAddress(0, null, FromHost: true);
         var ip = IPAddress.TryParse(host, out var parsed) && !parsed.Equals(IPAddress.Any) && !parsed.Equals(IPAddress.IPv6Any)
             ? parsed
             : null;
-        return new ListenAddress(ListenKind.FromHost, uri.Port, ip);
+        return new ListenAddress(uri.Port, ip, FromHost: true);
     }
 
     /// <summary>Points Kestrel at the address. With the host's own settings it changes nothing.</summary>
     public void Configure(Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions kestrel)
     {
-        switch (Kind)
+        if (FromHost)
+            return;
+        var filter = LocalNetworkOnly
+            ? new LocalNetworkFilter(kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger<LocalNetworkFilter>())
+            : null;
+        foreach (var endpoint in ConfigEndpoints())
         {
-            case ListenKind.Network:
-                var filter = new LocalNetworkOnly(Port, kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>()
-                    .CreateLogger<LocalNetworkOnly>());
-                // Every IPv4 address, and localhost on IPv6. A device that finds this computer by a global IPv6 address
-                // (a phone and name.local) gets no connection there and tries IPv4, so it is never let in and refused.
-                kestrel.Listen(IPAddress.Any, Port, listen => listen.Use(filter.Middleware));
-                if (HasIPv6Loopback())
-                    kestrel.Listen(IPAddress.IPv6Loopback, Port);
-                break;
-            case ListenKind.ThisComputer:
-                kestrel.ListenLocalhost(Port);
-                break;
-            case ListenKind.OneAddress:
-                kestrel.Listen(Address!, Port);
-                break;
+            kestrel.Listen(endpoint, listen =>
+            {
+                if (filter != null)
+                    listen.Use(filter.Middleware);
+            });
         }
+    }
+
+    /// <summary>
+    /// The address in config.json. 0.0.0.0 and 127.0.0.1 also answer on ::1, which localhost can mean. 0.0.0.0 takes no
+    /// other IPv6 address: a device that finds this computer by a global one (a phone and name.local) gets no connection
+    /// there and tries IPv4, so it is never let in and refused.
+    /// </summary>
+    private IEnumerable<IPEndPoint> ConfigEndpoints()
+    {
+        yield return new IPEndPoint(Address!, Port);
+        if ((Address!.Equals(IPAddress.Any) || Address.Equals(IPAddress.Loopback)) && HasIPv6Loopback())
+            yield return new IPEndPoint(IPAddress.IPv6Loopback, Port);
     }
 
     /// <summary>
@@ -103,44 +100,31 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
 
     private IEnumerable<IPEndPoint> Endpoints(IConfiguration host)
     {
-        switch (Kind)
+        if (!FromHost)
         {
-            case ListenKind.Network:
-                yield return new IPEndPoint(IPAddress.Any, Port);
-                if (HasIPv6Loopback())
-                    yield return new IPEndPoint(IPAddress.IPv6Loopback, Port);
-                break;
-            case ListenKind.ThisComputer:
-                yield return new IPEndPoint(IPAddress.Loopback, Port);
-                break;
-            case ListenKind.OneAddress:
-                yield return new IPEndPoint(Address!, Port);
-                break;
-            case ListenKind.FromHost:
-                var urls = (host["urls"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (urls.Length > 0)
-                {
-                    foreach (var url in urls)
-                    {
-                        if (!StartLines.TryParse(url, out var uri, out var name) || uri.Port == 0)
-                            continue;
-                        // Kestrel listens on every address for a host name other than localhost
-                        yield return new IPEndPoint(
-                            name == "localhost" ? IPAddress.Loopback
-                            : IPAddress.TryParse(name, out var ip) ? ip
-                            : IPAddress.IPv6Any, uri.Port);
-                    }
-                }
-                else
-                {
-                    foreach (var port in (host["http_ports"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    {
-                        if (int.TryParse(port, out var number) && number > 0)
-                            yield return new IPEndPoint(IPAddress.IPv6Any, number);
-                    }
-                }
+            foreach (var endpoint in ConfigEndpoints())
+                yield return endpoint;
+            yield break;
+        }
 
-                break;
+        var urls = (host["urls"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var url in urls)
+        {
+            if (!StartLines.TryParse(url, out var uri, out var name) || uri.Port == 0)
+                continue;
+            // Kestrel listens on every address for a host name other than localhost
+            yield return new IPEndPoint(
+                name == "localhost" ? IPAddress.Loopback
+                : IPAddress.TryParse(name, out var ip) ? ip
+                : IPAddress.IPv6Any, uri.Port);
+        }
+        if (urls.Length > 0)
+            yield break;
+
+        foreach (var port in (host["http_ports"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(port, out var number) && number > 0)
+                yield return new IPEndPoint(IPAddress.IPv6Any, number);
         }
     }
 
@@ -186,7 +170,7 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
         if (windows && socketError == SocketError.AccessDenied)
             socketError = SocketError.AddressAlreadyInUse;
 
-        var fix = Kind == ListenKind.FromHost ? "Check --urls or ASPNETCORE_URLS." : null;
+        var fix = FromHost ? "Check --urls or ASPNETCORE_URLS." : null;
         var port = Port > 0 ? Port.ToString() : null;
         return socketError switch
         {
@@ -232,10 +216,10 @@ public class ListenException(params string[] lines) : Exception(string.Join(" ",
 }
 
 /// <summary>
-/// With Listen's Address "Network", only devices on a local network or Tailscale may connect (the same addresses
+/// With Listen's LocalNetworkOnly, only devices on a local network or Tailscale may connect (the same addresses
 /// that may sign in without a password). Others are closed, and the first one is logged.
 /// </summary>
-public sealed class LocalNetworkOnly(int port, ILogger logger)
+public sealed class LocalNetworkFilter(ILogger logger)
 {
     private int _logged;
 
@@ -251,8 +235,8 @@ public sealed class LocalNetworkOnly(int port, ILogger logger)
         if (Interlocked.Exchange(ref _logged, 1) == 0)
             logger.LogWarning(
                 "Coral refused a connection from {Address}. It is outside your local network. " +
-                "To allow connections from any address, start Coral with --urls \"http://*:{Port}\".",
-                remote?.IsIPv4MappedToIPv6 == true ? remote.MapToIPv4() : remote, port);
+                "To allow connections from any address, set LocalNetworkOnly to false under Listen in config.json.",
+                remote?.IsIPv4MappedToIPv6 == true ? remote.MapToIPv4() : remote);
     };
 }
 
@@ -329,7 +313,7 @@ public static class StartLines
         {
             lines.Add("Coral answers only on this computer.");
             if (fromConfig)
-                lines.Add("To open it on other devices, set Address to \"Network\" under Listen in config.json.");
+                lines.Add("To open it on other devices, set Address to \"0.0.0.0\" under Listen in config.json.");
         }
 
         return lines;

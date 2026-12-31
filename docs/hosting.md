@@ -57,16 +57,22 @@ The server download answers on port 5000 on all of its networks. Only devices on
 connect. To change this, edit `Listen` in `config.json`, then restart Coral. The file is in `%APPDATA%\Coral` on
 Windows and in `~/.config/Coral` on Linux and macOS.
 
-- `"Network"` answers on every IPv4 address of this computer, and on localhost.
-- `"ThisComputer"` answers only on this computer.
-- An IP address of this computer, for example `"192.168.1.20"`, answers only on that address.
-
 ```json
 "Listen": {
-  "Address": "Network",
-  "Port": 5000
+  "Address": "0.0.0.0",
+  "Port": 5000,
+  "LocalNetworkOnly": true
 }
 ```
+
+`Address` is an IP address:
+
+- `0.0.0.0` answers on every IPv4 address of this computer, and on localhost.
+- `127.0.0.1` answers only on this computer. Use it when a reverse proxy runs on the same computer.
+- An IP address of this computer, for example `192.168.1.20`, answers only on that address.
+
+With `LocalNetworkOnly`, only devices on your local network and Tailscale can connect. Set it to `false` to let devices
+on any network connect.
 
 The `--urls` option and the `ASPNETCORE_URLS` variable win over `Listen`, for example
 `Coral.Api --urls "http://*:5000"`. With them, devices on any network can connect. The Docker image sets

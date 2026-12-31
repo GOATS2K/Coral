@@ -121,6 +121,7 @@ namespace Coral.Api
             // Albums shared with a link
             services.AddSingleton<Coral.Services.Sharing.SharedLinkCutoff>();
             services.AddSingleton<Coral.Services.Sharing.SharedStreams>();
+            services.AddSingleton(new Coral.Services.Sharing.FileCodecs());
             services.AddScoped<Coral.Services.Sharing.SharedLinkService>();
             services.AddScoped<SharedLinkFilter>();
             services.AddScoped<Coral.Services.Sharing.SharedAlbumService>();

@@ -106,11 +106,12 @@ One class, `SharedAudio`, is the only way from a link to audio, and the rule is 
 - **Downloads off (a link to listen):** a visitor asks for a track, never for a kind of file. The server alone picks.
   Quality, codecs and delivery in a request are ignored. MP3, AAC and Opus go out as stored. Everything else is
   converted to AAC at 320 kbps, also a codec Coral doesn't know. There is no way to a stored file.
-- The codec comes from the file itself (ffprobe, for each stream), never from the database: an `.m4a` with AAC can be
-  one with ALAC since the last scan.
+- The codec comes from the file itself (ffprobe), never from the database: an `.m4a` with AAC can be one with ALAC since
+  the last scan. `FileCodecs` remembers it in memory by path, modified time and size, so each version of a file is read
+  once, also when many visitors start it together. A failed read is not remembered.
 - A stream remembers its codec. When downloads are turned off, a FLAC stream that is running answers 404, and the player
   asks for a new one.
-- **Made in advance:** `SharedAudioWorker` makes the AAC files of listen-only links with the transcoder's background lane,
+- **Made in advance**, since a link can get many visitors at the same time: `SharedAudioWorker` makes the AAC files of listen-only links with the transcoder's background lane,
   one at a time: at the start, and when a link, its downloads or a scan changed something. They lie in Transcodes, so
   they survive a restart. The AAC file of a phone download is used when there is one. Copying a file into HLS takes about
   0.1 s. A track that isn't ready is converted while it plays. One that can't be made is logged and stops nothing.
@@ -156,6 +157,8 @@ A chat app can keep a card it saved before. The dev server (Vite) has no card.
 The design branch is merged in, and its look and words stay. What changes:
 
 - `App` opens `/share/…` before it asks for the session. No sign-in, no Play on, no library calls.
+- A shared page is none of the user's Coral tabs: it takes no part in Play on (`remote/hub.ts`), so music in a library tab
+  plays on. An ended session's cookie doesn't hide the page.
 - The player gets a shared mode (`player/shared.ts`). In it, streams come from the link, and no play is logged, no
   recommendations are loaded and the media controls get the link's cover. Autoplay's setting is left alone.
 - One click on a track plays it, on the shared album and in Up next of its phone player. The library's own album page
@@ -214,7 +217,7 @@ Server:
 - `Coral.Database.Models/SharedLink.cs`, `Coral.Database/CoralDbContext.cs`, a migration that only adds the table
 - `Coral.Dto/Models/SharedLinkDtos.cs`
 - `Coral.Services/Sharing/`: `SharedLinkService.cs` (links), `SharedLinkAlbums.cs` (new tags), `SharedAlbumService.cs`
-  (album, cover), `SharedAudio.cs` (all audio, and the rule), `SharedAudioSignal.cs`, `SharedLinkCutoff.cs`,
+  (album, cover), `SharedAudio.cs` (all audio, and the rule), `FileCodecs.cs`, `SharedAudioSignal.cs`, `SharedLinkCutoff.cs`,
   `SharedStreams.cs` (keys and streams)
 - `Coral.Api/Workers/SharedAudioWorker.cs`, and `ScanWorker.cs`, which tells it of a scan
 - `Coral.Api/SharePage.cs`: the page's HTML with the preview card
@@ -254,6 +257,7 @@ link has). `docs/design/web/README.md` gets the shared page, the dialog and Shar
   single ends when new tags move the single into a bigger album that exists already, and it never shows that album. A link waits
   when only a bonus track in its own album is left.
 - `TranscoderServiceTests`: a replaced file gets a new stream.
+- `FileCodecsTests`: a file is read once for many visitors, and again when it is replaced.
 - `e2e/share.spec.ts` (phone and desktop, `@firefox` for playing and copying): make and copy a link; a visitor plays
   with only `/api/shared` calls; the page stops when the link ends; Shared links with the link icon,
   Disable and Undo.

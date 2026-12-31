@@ -6,7 +6,6 @@ using Coral.Dto.EncodingModels;
 using Coral.Dto.Models;
 using Coral.Encoders.EncodingModels;
 using Coral.Services.Delivery;
-using Coral.Services.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Coral.Services.Sharing;
@@ -30,7 +29,7 @@ public record SharedStreamWish(string? Delivery, string? Codecs, string? Quality
 /// audio: <see cref="AsStored"/> goes out as it is, and everything else is converted to AAC at 320 kbps.
 /// </summary>
 public class SharedAudio(CoralDbContext context, ILibraryService library, ITrackDeliveryService delivery,
-    ITranscoderService transcoder, SharedStreams streams)
+    ITranscoderService transcoder, SharedStreams streams, FileCodecs codecs)
 {
     public const int Bitrate = 320;
 
@@ -63,7 +62,7 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
         if (await Track(link, key) is not { } track)
             return new SharedStreamResult(null, null);
         // The file itself is asked: since the last scan an .m4a with AAC can be one with ALAC
-        if (await CodecNow(track.AudioFile.FilePath) is not { } codec)
+        if (await codecs.Of(track.AudioFile.FilePath) is not { } codec)
             return new SharedStreamResult(null, "The server can't read this track's audio.");
         var resolution = link.Downloads ? AsAskedFor(codec, wish) : new DeliveryResolution(ToListen(codec), null);
         if (resolution.Plan is not { } plan)
@@ -101,10 +100,6 @@ public class SharedAudio(CoralDbContext context, ILibraryService library, ITrack
             ? new DeliveryResolution(null, "Use HLS.")
             : DeliveryResolver.Resolve(codec, options);
     }
-
-    private static async Task<string?> CodecNow(string path) =>
-        (await Ffprobe.GetAudioMetadata(path))?.Streams.FirstOrDefault(s => s.CodecType == "audio")?.CodecName is { Length: > 0 } name
-            ? DeliveryResolver.NormalizeCodec(name) : null;
 
     /// <summary>CreateStream reads these only to sign a file's link, which never happens here.</summary>
     private static readonly DeliveryOptions HlsOnly = new(DeliveryMode.HlsFmp4, null, QualityMode.Lossless, null);

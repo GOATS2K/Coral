@@ -24,7 +24,7 @@ public class AccessTests
         new("POST", "api/Auth/local", "Sign-in: without a password, from this machine or the local network."),
         new("POST", "api/Auth/login", "Sign-in."),
         new("POST", "api/Auth/refresh", "Sign-in: a new access token from a refresh token."),
-        new("POST", "api/Auth/register", "Setup: the first user. Later it needs a sign-in, checked in the action."),
+        new("POST", "api/Auth/register", "Setup: the first user. Later it answers 403, checked in the action."),
         new("*", "/api/health", "Health."),
         new("GET", "api/Artwork", "Covers: apps load them in image views with no token."),
         new("GET", "api/Artwork/{artworkId}", "Covers: apps load them in image views with no token."),
@@ -40,8 +40,6 @@ public class AccessTests
         new("GET", "api/shared/{token}/file", "A shared album: its link is checked on every request (SharedLinkFilter)."),
         new("GET", "/share/{token}/{page?}", "A shared album's page: the web client's index.html with a preview card."),
         new("HEAD", "/share/{token}/{page?}", "A shared album's page: the web client's index.html with a preview card."),
-        new("*", "/hubs/library", "Scan progress. It has no [Authorize] yet (a follow-up)."),
-        new("*", "/hubs/library/negotiate", "Scan progress. It has no [Authorize] yet (a follow-up)."),
         new("*", "/api/{**path}", "Unknown API routes: an ApiError 404."),
         new("GET", "{*path:nonfile}", "The web client's index.html."),
         new("HEAD", "{*path:nonfile}", "The web client's index.html."),
@@ -93,6 +91,30 @@ public class AccessTests
             Assert.False(get.IsSuccessStatusCode, $"GET {path} answered {(int)get.StatusCode}");
     }
 
+    [Fact]
+    public async Task Register_IsOnlyForTheFirstUser()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };
+        var admin = await coral.SignInOwner(CoralApi.Desktop);
+        var user = await AddUser(http, admin);
+
+        foreach (var login in new[] { null, user, admin })
+        {
+            var username = $"extra-{Guid.NewGuid():N}"[..20];
+            using var register = new HttpRequestMessage(HttpMethod.Post, "api/auth/register")
+            {
+                Content = JsonContent.Create(new RegisterRequest(username, "moons-on-the-road", CoralApi.Desktop), options: CoralApi.Json),
+            };
+            if (login != null) register.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+            using var response = await http.SendAsync(register);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+            using var users = await Send(http, HttpMethod.Get, "api/users", admin);
+            Assert.DoesNotContain(username, await users.Content.ReadAsStringAsync());
+        }
+    }
+
     [Theory]
     [InlineData("GET", "api/Onboarding/root-directories")]
     [InlineData("GET", "api/Onboarding/list-directories?path=/")]
@@ -103,13 +125,14 @@ public class AccessTests
     [InlineData("PUT", "api/shared-links/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11")]
     [InlineData("DELETE", "api/shared-links/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11")]
     [InlineData("POST", "api/shared-links/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11/restore")]
+    [InlineData("POST", "api/Onboarding/configure-inference")]
     [InlineData("GET", "api/music-folders")]
     [InlineData("POST", "api/music-folders")]
     [InlineData("POST", "api/music-folders/batch")]
     [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11")]
     [InlineData("GET", "api/music-folders/count?path=/nowhere-at-all")]
     [InlineData("GET", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11/album-counts")]
-    public async Task FoldersAndSharedLinks_NeedAnAdmin(string method, string path)
+    public async Task FoldersAnalysisAndSharedLinks_NeedAnAdmin(string method, string path)
     {
         await using var coral = await LibraryFixture.Start();
         using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };

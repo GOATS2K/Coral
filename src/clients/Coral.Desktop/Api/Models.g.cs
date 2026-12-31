@@ -822,6 +822,8 @@ public sealed record ListenSettings
     public required string Address { get; init; }
     [JsonPropertyName("port")]
     public required int Port { get; init; }
+    [JsonPropertyName("localNetworkOnly")]
+    public required bool LocalNetworkOnly { get; init; }
 }
 
 public sealed record LocalLoginRequest

@@ -26,7 +26,7 @@ public class ListenTests
     public async Task Network_AnswersOnThisComputersOwnAddress()
     {
         var port = FreePort();
-        await using var server = await StandaloneServer.Start(TestFolders.New("listen-network"), Listen("Network", port));
+        await using var server = await StandaloneServer.Start(TestFolders.New("listen-network"), Listen("0.0.0.0", port));
         var lines = await StartLines(server);
 
         Assert.Contains($"Open Coral on this computer: http://localhost:{port}", lines);
@@ -49,7 +49,7 @@ public class ListenTests
         // Only IPv4 and ::1 listen. A connection to another IPv6 address of this computer is refused by the system,
         // so a phone that tried a global IPv6 address goes on to IPv4. A machine without IPv6 has nothing to check.
         var port = FreePort();
-        await using var server = await StandaloneServer.Start(TestFolders.New("listen-ipv6"), Listen("Network", port));
+        await using var server = await StandaloneServer.Start(TestFolders.New("listen-ipv6"), Listen("0.0.0.0", port));
         await StartLines(server);
 
         var ipv6 = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
@@ -89,11 +89,11 @@ public class ListenTests
     public async Task ThisComputer_AnswersOnlyOnLocalhost()
     {
         var port = FreePort();
-        await using var server = await StandaloneServer.Start(TestFolders.New("listen-local"), Listen("ThisComputer", port));
+        await using var server = await StandaloneServer.Start(TestFolders.New("listen-local"), Listen("127.0.0.1", port));
         var lines = await StartLines(server);
 
         Assert.Contains("Coral answers only on this computer.", lines);
-        Assert.Contains("To open it on other devices, set Address to \"Network\" under Listen in config.json.", lines);
+        Assert.Contains("To open it on other devices, set Address to \"0.0.0.0\" under Listen in config.json.", lines);
         Assert.Equal(200, await Status($"http://localhost:{port}"));
         foreach (var address in Coral.Api.StartLines.OwnAddresses())
             Assert.Null(await Status($"http://{address.Address}:{port}"));
@@ -107,7 +107,7 @@ public class ListenTests
         taken.Start();
         var port = ((IPEndPoint)taken.LocalEndpoint).Port;
 
-        await using var server = StandaloneServer.Launch(TestFolders.New("listen-busy"), Listen("Network", port));
+        await using var server = StandaloneServer.Launch(TestFolders.New("listen-busy"), Listen("0.0.0.0", port));
 
         Assert.Equal(1, await server.Exited(TimeSpan.FromMinutes(1)));
         Assert.Contains($"Port {port} is in use by another program.", server.Lines);
@@ -134,7 +134,7 @@ public class ListenTests
 
         Assert.Equal(1, await server.Exited(TimeSpan.FromMinutes(1)));
         Assert.Contains(
-            "Address under Listen in config.json must be \"Network\", \"ThisComputer\" or an IP address of this computer.",
+            "Address under Listen in config.json must be an IP address: \"0.0.0.0\" for every network, \"127.0.0.1\" for this computer only, or one address of this computer.",
             server.Lines);
     }
 

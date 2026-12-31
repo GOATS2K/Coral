@@ -55,6 +55,9 @@ export const keys = {
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
   /** Under 'library': saving tags writes the file, so its size changes. */
   trackFile: (id: string) => ['library', 'track-file', id] as const,
+  /** Under 'library': a scan can change the albums' names and covers. */
+  sharedLinks: ['library', 'shared-links'] as const,
+  sharedAlbum: (token: string) => ['shared-album', token] as const,
   playlists: ['playlists'] as const,
   playlist: (id?: string) => (id ? ['playlist', id] : ['playlist']) as readonly string[],
   /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */
@@ -131,8 +134,8 @@ export const loadSystemInfo = () => get(api.GET('/api/Onboarding/system-info'))
 export const loadExcluded = async () => (await get(api.GET('/api/recommendations/excluded-tracks'))) ?? []
 
 /** The sidebar's playlists (also Home, Playlists, the player and the menus). */
-export function usePlaylists(): PlaylistSummary[] {
-  return useQuery({ queryKey: keys.playlists, queryFn: loadPlaylists }).data ?? []
+export function usePlaylists(enabled = true): PlaylistSummary[] {
+  return useQuery({ queryKey: keys.playlists, queryFn: loadPlaylists, enabled }).data ?? []
 }
 
 /** For code outside React (menus): what the cache has now. */

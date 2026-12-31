@@ -21,8 +21,10 @@ import { Albums, Artists, Favourites, Playlist, Recent, Tracks } from './pages/L
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
-import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
+import { SharedAlbum } from './pages/SharedAlbum'
+import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SharedLinks, SoundAnalysis } from './pages/Settings'
 import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { sharedToken } from './player/shared'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { Edge } from './ui/Edge'
@@ -37,6 +39,7 @@ import { TrackDetailsDialog } from './ui/TrackDetails'
 import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { TagEditor } from './ui/TagEditor'
+import { ShareAlbumDialog } from './ui/ShareAlbum'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -109,6 +112,7 @@ function Shell() {
             <Route path="/settings/hidden-tracks" element={<HiddenTracks />} />
             <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
             <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
+            <Route path="/settings/shared-links" element={<AdminOnly><SharedLinks /></AdminOnly>} />
             <Route path="/settings/artists" element={<AdminOnly><ManageArtists /></AdminOnly>} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
@@ -127,6 +131,7 @@ function Shell() {
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
       <TagEditor />
+      <ShareAlbumDialog />
       <HeldScanOffer />
       <QuickSearch />
     </div>
@@ -175,8 +180,24 @@ function AdminOnly({ children }: { children: ReactNode }) {
 // A 401 anywhere signs the app out.
 setUnauthorizedHandler(() => getDefaultStore().set(userAtom, null))
 
+/** A shared album needs no session: it opens before the app asks for one, and never becomes one of the user's devices. */
 export default function App() {
   useTheme()
+  return sharedToken ? <SharedApp token={sharedToken} /> : <SignedInApp />
+}
+
+function SharedApp({ token }: { token: string }) {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/share/:token/now-playing" element={<SharedAlbum token={token} nowPlaying />} />
+        <Route path="*" element={<SharedAlbum token={token} />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function SignedInApp() {
   const [user, setUser] = useAtom(userAtom)
   const [setup, setSetup] = useState(false)
   const [local, setLocal] = useState<boolean>()

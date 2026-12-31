@@ -118,6 +118,17 @@ namespace Coral.Api
             services.AddScoped<IDeviceService, DeviceService>();
             services.AddSingleton<ISignedUrlService, SignedUrlService>();
 
+            // Albums shared with a link
+            services.AddSingleton<Coral.Services.Sharing.SharedLinkCutoff>();
+            services.AddSingleton<Coral.Services.Sharing.SharedStreams>();
+            services.AddSingleton(new Coral.Services.Sharing.FileCodecs());
+            services.AddScoped<Coral.Services.Sharing.SharedLinkService>();
+            services.AddScoped<SharedLinkFilter>();
+            services.AddScoped<Coral.Services.Sharing.SharedAlbumService>();
+            services.AddScoped<Coral.Services.Sharing.SharedAudio>();
+            services.AddSingleton<Coral.Services.Sharing.SharedAudioSignal>();
+            services.AddHostedService<Coral.Api.Workers.SharedAudioWorker>();
+
             // Last.fm
             services.AddSingleton<ScrobbleQueue>();
             services.AddSingleton(sp => new LastFmClient(

@@ -17,7 +17,7 @@ internal static class CdImage
     private const int LeadIn = 22_500;
 
     /// <param name="tracks">The files with each track's sectors.</param>
-    /// <param name="names">The disc, then each track.</param>
+    /// <param name="names">The disc, then each track. None: a CD without titles.</param>
     public static void Write(IReadOnlyList<string> tracks, IReadOnlyList<CdName> names, string path, CancellationToken stop)
     {
         var creator = Imapi.Create<Imapi.IRawCDImageCreator>("IMAPI2.MsftRawCDImageCreator");
@@ -32,7 +32,7 @@ internal static class CdImage
                 files.Add(File.OpenRead(track));
                 creator.AddTrack(Imapi.AudioSector, new Imapi.FileAsStream(files[^1]));
             }
-            var symbols = CdText.Symbols(CdText.Packs(names));
+            var symbols = names.Count == 0 ? null : CdText.Symbols(CdText.Packs(names));
             var image = creator.CreateResultImage();
             written = Marshal.AllocHGlobal(sizeof(int));
             using var to = File.Create(path);
@@ -45,7 +45,7 @@ internal static class CdImage
                 var got = Marshal.ReadInt32(written);
                 if (got == 0) break;
                 if (got % RawSector != 0) throw new IOException($"Windows gave {got} bytes of the disc image.");
-                for (var i = 0; i < got / RawSector && sector + i < LeadIn; i++) AddText(part.AsSpan(i * RawSector + CdAudio.Sector, 96), symbols, ref next);
+                for (var i = 0; symbols is not null && i < got / RawSector && sector + i < LeadIn; i++) AddText(part.AsSpan(i * RawSector + CdAudio.Sector, 96), symbols, ref next);
                 to.Write(part, 0, got);
             }
         }

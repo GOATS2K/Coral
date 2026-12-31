@@ -10,8 +10,11 @@ internal record CdProgress(CdStep Step, double Done);
 /// <param name="Name">What the CD player shows for the track.</param>
 internal record CdTrack(Guid Id, CdName Name);
 
+/// <param name="Speed">In sectors a second.</param>
+/// <param name="Titles">The CD has its names, for players that show them.</param>
 /// <param name="Pause">Seconds of silence between the tracks. 0: only what the music itself has.</param>
-internal record CdJob(ICoralApi Api, CdName Name, IReadOnlyList<CdTrack> Tracks, int Pause);
+/// <param name="Check">Compares the CD with the music afterwards.</param>
+internal record CdJob(ICoralApi Api, CdDrive Drive, int Speed, CdName Name, IReadOnlyList<CdTrack> Tracks, bool Titles = true, int Pause = 0, bool Check = true, bool Eject = true);
 
 /// <summary>Burns a CD: fetches the music from the server, makes the disc's image, burns it and compares the CD with the music.</summary>
 internal static class CdBurn
@@ -40,15 +43,18 @@ internal static class CdBurn
             progress(new CdProgress(CdStep.Preparing, (double)job.Tracks.Count / (job.Tracks.Count + 1)));
             var image = Path.Combine(folder, "disc.raw");
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-            await Task.Run(() => CdImage.Write(tracks, [job.Name, .. job.Tracks.Select(t => t.Name)], image, stop), stop);
+            await Task.Run(() => CdImage.Write(tracks, job.Titles ? [job.Name, .. job.Tracks.Select(t => t.Name)] : [], image, stop), stop);
             stop.ThrowIfCancellationRequested();
 
             progress(new CdProgress(CdStep.Burning, 0));
-            await Task.Run(() => burner.Burn(image, sectors, done => progress(new CdProgress(CdStep.Burning, done))), CancellationToken.None);
-            progress(new CdProgress(CdStep.Checking, 0));
-            await Task.Run(() => burner.Check(tracks, done => progress(new CdProgress(CdStep.Checking, done))), CancellationToken.None);
+            await Task.Run(() => burner.Burn(job.Drive, image, sectors, job.Speed, done => progress(new CdProgress(CdStep.Burning, done))), CancellationToken.None);
+            if (job.Check)
+            {
+                progress(new CdProgress(CdStep.Checking, 0));
+                await Task.Run(() => burner.Check(job.Drive, tracks, done => progress(new CdProgress(CdStep.Checking, done))), CancellationToken.None);
+            }
             // A drive that can't open its tray still burned a good CD
-            await Task.Run(() => Guard.Attempt(burner.Eject, "eject the CD"), CancellationToken.None);
+            if (job.Eject) await Task.Run(() => Guard.Attempt(() => burner.Eject(job.Drive), "eject the CD"), CancellationToken.None);
         }
         finally
         {

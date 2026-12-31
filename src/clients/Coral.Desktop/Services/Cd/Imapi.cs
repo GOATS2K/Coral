@@ -31,6 +31,8 @@ internal static class Imapi
     {
         [DispId(0x100)] void EjectMedia();
         [DispId(0x106)] void InitializeDiscRecorder(string recorderUniqueId);
+        [DispId(0x201)] string VendorId { get; }
+        [DispId(0x202)] string ProductId { get; }
         [DispId(0x205)] object[] VolumePathNames { get; }
     }
 

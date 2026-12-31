@@ -4,12 +4,12 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.BurnCdView"
-             x:DataType="vm:BurnCdDialog">
-  <!-- Burn to CD: 880 by 640, r16. At the left the disc, its length and what the burner says; at the right the disc's
-       title and its tracks. -->
+             x:DataType="vm:BurnCdDialog" ClipToBounds="False">
+  <!-- Burn to CD. Settings: 880 by 640, the tracks at the left, the names and the burner 336 wide at the right. The burn:
+       440 wide, the turning disc, what happens, and a bar. -->
   <UserControl.Styles>
     <Style Selector="Border.burnRow">
-      <Setter Property="Height" Value="48" />
+      <Setter Property="Height" Value="44" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="8,0" />
       <Setter Property="Background" Value="Transparent" />
@@ -17,80 +17,159 @@
     <Style Selector="Border.burnRow:pointerover">
       <Setter Property="Background" Value="{DynamicResource RowHover}" />
     </Style>
-    <Style Selector="Border.burnRow.now">
-      <Setter Property="Background" Value="{DynamicResource RowHover}" />
-    </Style>
-    <Style Selector="Border.burnRow.now TextBlock.title, Border.burnRow.now TextBlock.place">
-      <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
-    </Style>
     <Style Selector="Border.burnRow Button.remove">
       <Setter Property="Opacity" Value="0" />
     </Style>
     <Style Selector="Border.burnRow:pointerover Button.remove, Border.burnRow Button.remove:focus-visible">
       <Setter Property="Opacity" Value="1" />
     </Style>
+    <Style Selector="Border.setRow, Button.setRow">
+      <Setter Property="Height" Value="44" />
+    </Style>
     <Style Selector="ToggleButton.set">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="ToggleButton.set /template/ Border#PART_Row">
       <Setter Property="Height" Value="44" />
-      <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <Style Selector="ProgressBar.burn">
+      <Setter Property="Height" Value="8" />
+      <Setter Property="MinHeight" Value="8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource SliderTrack}" />
+      <Setter Property="Foreground" Value="{DynamicResource Now.AccentFill}" />
+    </Style>
+    <Style Selector="TextBlock.quiet">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.quiet.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="TextBlock.setValue.ready">
+      <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
   </UserControl.Styles>
 
-  <Border Name="Root" Classes="dialog" VerticalAlignment="Center" ClipToBounds="True">
-    <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Burn to CD" Margin="24,24,24,16" />
+  <Panel VerticalAlignment="Center" ClipToBounds="False">
+    <Border Name="Settings" Classes="dialog" ClipToBounds="True" IsVisible="{Binding InSettings}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Burn to CD" Margin="24,24,24,16" />
 
-      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="24,16,24,24">
-        <Panel>
-          <TextBlock Classes="sub15" Foreground="{DynamicResource Secondary}" FontSize="15" VerticalAlignment="Center" Text="Don’t open the drive until the CD is done." IsVisible="{Binding Stays}" />
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="24,16,24,24">
           <c:DialogButtons>
-            <Button Classes="plain dlgButton cancel" Content="{Binding CloseLabel}" IsEnabled="{Binding !Stays}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
-            <Button Classes="plain dlgButton primary continue" Content="Burn" Command="{Binding BurnCommand}" IsVisible="{Binding CanChange}" />
+            <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+            <Button Classes="plain dlgButton primary continue" Content="Burn" Command="{Binding BurnCommand}" />
           </c:DialogButtons>
-        </Panel>
-      </Border>
+        </Border>
 
-      <StackPanel DockPanel.Dock="Left" Width="296" Margin="24,8,0,24">
-        <c:DiscMeter Width="280" Height="280" HorizontalAlignment="Center" Ends="{Binding Ends}" Burned="{Binding Burned}" Turns="{Binding Turns}"
-                     Accent="{DynamicResource Now.AccentFill}" Metal="{DynamicResource SliderTrack}" AutomationProperties.Name="{Binding Length}" />
-        <TextBlock Classes="num" Text="{Binding Length}" FontSize="22" LineHeight="28" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,24,0,0" />
-        <TextBlock Classes="num" Text="{Binding Status}" FontSize="15" LineHeight="20" Foreground="{DynamicResource Secondary}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0"
-                   AutomationProperties.LiveSetting="Polite" />
-      </StackPanel>
+        <ScrollViewer DockPanel.Dock="Right" Width="368" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="8,0,24,0">
+            <TextBlock Classes="teName" Text="Album" Margin="0,0,0,4" />
+            <TextBox Classes="te" Text="{Binding Album}" Margin="0,0,0,8" AutomationProperties.Name="Album" />
+            <TextBlock Classes="teName" Text="Artist" Margin="0,0,0,4" />
+            <TextBox Classes="te" Text="{Binding Artist}" Margin="0,0,0,16" AutomationProperties.Name="Artist" />
 
-      <DockPanel Margin="24,0,16,0">
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,8,0">
-          <TextBlock Classes="teName" Text="Title" Margin="0,0,0,4" />
-          <TextBox Classes="te" Text="{Binding Title}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="Title" />
-          <ToggleButton Classes="set" Margin="0,8,0,8" IsChecked="{Binding HasPauses}" IsEnabled="{Binding CanChange}" Content="2 seconds between tracks" />
-          <TextBlock Text="{Binding TooLong}" IsVisible="{Binding TooLong, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="15" Foreground="{DynamicResource Error}" Margin="8,0,0,8" />
-        </StackPanel>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <ItemsControl Name="Tracks" ItemsSource="{Binding Rows}" Margin="0,0,8,16" AutomationProperties.Name="Tracks">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="vm:BurnRow">
-                <Border Classes="burnRow" Classes.now="{Binding IsBurning}">
-                  <Panel>
-                    <DockPanel Opacity="{Binding Goes, Converter={x:Static c:Converters.DimUnless}}">
-                      <TextBlock DockPanel.Dock="Left" Classes="num place" Width="28" Text="{Binding Number}" FontSize="15" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
-                      <TextBlock DockPanel.Dock="Right" Classes="num" Text="{Binding Duration}" FontSize="15" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" Margin="12,0,36,0" />
-                      <StackPanel VerticalAlignment="Center">
-                        <TextBlock Classes="title" Text="{Binding Title}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Artist}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                    </DockPanel>
-                    <Button Classes="plain ib sm dim remove" HorizontalAlignment="Right" IsVisible="{Binding CanRemove}" Command="{Binding RemoveCommand}" ToolTip.Tip="Leave out" AutomationProperties.Name="Leave out">
-                      <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
-                    </Button>
-                  </Panel>
+            <Border Classes="setCard" Margin="0,0,0,16">
+              <StackPanel>
+                <Button Classes="plain setRow" Click="OnDrive" IsHitTestVisible="{Binding HasChoice}" Focusable="{Binding HasChoice}" AutomationProperties.Name="Burner" AutomationProperties.HelpText="{Binding DriveName}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="Burner" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Margin="8,0,0,0" Foreground="{DynamicResource Secondary}" IsVisible="{Binding HasChoice}" />
+                    <TextBlock Classes="setValue" Text="{Binding DriveName}" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DriveName}" />
+                  </DockPanel>
+                </Button>
+                <Border Classes="setRule" />
+                <Border Classes="setRow">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="Disc" VerticalAlignment="Center" />
+                    <TextBlock Classes="setValue" Classes.ready="{Binding IsReady}" Text="{Binding DiscText}" TextAlignment="Right" AutomationProperties.LiveSetting="Polite" />
+                  </DockPanel>
                 </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+                <Border Classes="setRule" />
+                <Button Classes="plain setRow" Click="OnSpeed" IsHitTestVisible="{Binding HasSpeeds}" Focusable="{Binding HasSpeeds}" AutomationProperties.Name="Speed" AutomationProperties.HelpText="{Binding SpeedText}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="Speed" VerticalAlignment="Center" />
+                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Margin="8,0,0,0" Foreground="{DynamicResource Secondary}" IsVisible="{Binding HasSpeeds}" />
+                    <TextBlock Classes="setValue num" Text="{Binding SpeedText}" TextAlignment="Right" />
+                  </DockPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="setCard" Margin="0">
+              <StackPanel>
+                <ToggleButton Classes="set" IsChecked="{Binding HasTitles}" Content="Titles on the CD (CD-Text)" />
+                <Border Classes="setRule" />
+                <ToggleButton Classes="set" IsChecked="{Binding HasPauses}" Content="2 seconds between tracks" />
+                <Border Classes="setRule" />
+                <ToggleButton Classes="set" IsChecked="{Binding Checks}" Content="Check the CD afterwards" />
+                <Border Classes="setRule" />
+                <ToggleButton Classes="set" IsChecked="{Binding Ejects}" Content="Eject when done" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </ScrollViewer>
+
+        <DockPanel Margin="16,0,16,0">
+          <StackPanel DockPanel.Dock="Bottom" Margin="8,12,8,16">
+            <ProgressBar Classes="burn" Minimum="0" Maximum="1" Value="{Binding Filled}" AutomationProperties.Name="{Binding Length}" />
+            <Panel Margin="0,8,0,0">
+              <TextBlock Classes="quiet num" Text="{Binding Length}" />
+              <TextBlock Classes="quiet num" Classes.error="{Binding IsTooLong}" Text="{Binding Room}" HorizontalAlignment="Right" />
+            </Panel>
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Rows}" Margin="0,0,8,0" AutomationProperties.Name="Tracks">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:BurnRow">
+                  <Border Classes="burnRow">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Classes="plain ib sm dim remove" Margin="4,0,-4,0" Command="{Binding RemoveCommand}" ToolTip.Tip="Leave out" AutomationProperties.Name="Leave out">
+                        <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+                      </Button>
+                      <DockPanel Opacity="{Binding Goes, Converter={x:Static c:Converters.DimUnless}}">
+                        <TextBlock DockPanel.Dock="Left" Classes="quiet num" Width="28" Text="{Binding Number}" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Right" Classes="quiet num" Text="{Binding Duration}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Artist}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DockPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
       </DockPanel>
-    </DockPanel>
-  </Border>
+    </Border>
+
+    <Border Classes="dialog" Width="440" Padding="24" VerticalAlignment="Center" IsVisible="{Binding !InSettings}">
+      <StackPanel>
+        <c:SpinningDisc Width="224" Height="224" Margin="0,-12,0,0" Written="{Binding Written}" Turns="{Binding Turns}" Writes="{Binding Writes}" Speed="{Binding Turning}" Accent="{DynamicResource Now.AccentFill}" />
+        <TextBlock Classes="h2" Text="{Binding Headline}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Classes="quiet" Text="{Binding Album}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" IsVisible="{Binding !HasFailed}" />
+        <TextBlock Classes="quiet" Text="{Binding Detail}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding HasFailed}" />
+        <StackPanel IsVisible="{Binding ShowsBar}" Margin="0,20,0,0">
+          <ProgressBar Classes="burn" Minimum="0" Maximum="1" Value="{Binding Progress}" AutomationProperties.Name="{Binding Headline}" />
+          <Panel Margin="0,8,0,0">
+            <TextBlock Classes="quiet num" Text="{Binding Detail}" />
+            <TextBlock Classes="quiet num" Text="{Binding Percent}" HorizontalAlignment="Right" />
+          </Panel>
+          <TextBlock Classes="quiet num" Text="{Binding NowBurning}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" IsVisible="{Binding Writes}" />
+        </StackPanel>
+        <TextBlock Classes="quiet" Text="Don’t open the drive." TextAlignment="Center" Margin="0,20,0,0" IsVisible="{Binding Stays}" />
+        <Button Classes="plain dlgButton cancel" Content="Cancel" HorizontalAlignment="Right" Margin="0,24,0,0" IsVisible="{Binding CanCancel}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+        <Button Classes="plain dlgButton primary continue" Content="Done" HorizontalAlignment="Right" Margin="0,24,0,0" IsVisible="{Binding IsDone}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+        <c:DialogButtons Margin="0,24,0,0" IsVisible="{Binding HasFailed}">
+          <Button Classes="plain dlgButton cancel" Content="Close" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+          <Button Classes="plain dlgButton primary" Content="Back" Command="{Binding BackCommand}" />
+        </c:DialogButtons>
+      </StackPanel>
+    </Border>
+  </Panel>
 </UserControl>

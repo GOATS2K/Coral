@@ -1,25 +1,26 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>Burn to CD's window: 880 by 640, at most Coral's window less 32.</summary>
+/// <summary>Burn to CD. Its settings are 880 by 640, at most Coral's window less 32.</summary>
 public partial class BurnCdView : UserControl
 {
     private ModalLayer? _layer;
 
-    public BurnCdView()
+    public BurnCdView() => InitializeComponent();
+
+    private BurnCdDialog? Dialog => DataContext as BurnCdDialog;
+
+    private void OnDrive(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.DriveMenu());
+    private void OnSpeed(object? sender, RoutedEventArgs e) => Show(sender, Dialog?.SpeedMenu());
+
+    private static void Show(object? sender, IReadOnlyList<MenuEntry>? menu)
     {
-        InitializeComponent();
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is BurnCdDialog dialog) dialog.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(BurnCdDialog.Now) && dialog.Now is { } now) Tracks.ContainerFromItem(now)?.BringIntoView();
-            };
-        };
+        if (sender is Control anchor && menu is not null) MenuHost.Show(anchor, menu, atPointer: false);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -44,7 +45,7 @@ public partial class BurnCdView : UserControl
     {
         if (window.Width <= 0 || window.Height <= 0) return;
         Height = window.Height;
-        Root.Width = Math.Min(880, window.Width - 32);
-        Root.Height = Math.Min(640, window.Height - 32);
+        Settings.Width = Math.Min(880, window.Width - 32);
+        Settings.Height = Math.Min(640, window.Height - 32);
     }
 }

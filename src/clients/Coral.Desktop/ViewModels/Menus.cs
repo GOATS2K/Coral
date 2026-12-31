@@ -265,7 +265,7 @@ public sealed partial class ShellViewModel
             new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(async () => SortedAlbumTracks(await Api!.Album(a.Id))) },
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             ConvertEntry(async () => SortedAlbumTracks(await Api!.Album(a.Id))),
-            ..(BurnEntry(a.Name, async () => SortedAlbumTracks(await Api!.Album(a.Id))) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
+            ..(BurnEntry(a.Name, ModelExtensions.IsCompilation(a.Type, a.Artists.Count) ? "Various Artists" : ModelExtensions.ArtistLine(a.Artists.Select(x => x.Name)), async () => SortedAlbumTracks(await Api!.Album(a.Id))) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => SetFavourite(FavouriteKind.Album, a.Id, !fav).Forget()) { Filled = fav },
         ];
         // The album's artists minus Various Artists; a compilation, or none left: no Go to
@@ -307,7 +307,10 @@ public sealed partial class ShellViewModel
             new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
             ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
             ConvertEntry(() => PlaylistTracks(p.Id)),
-            ..(BurnEntry(p.Name, () => PlaylistTracks(p.Id)) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
+            ..(BurnEntry(p.Name, null, () => PlaylistTracks(p.Id)) is { } burn ? [burn] : Array.Empty<MenuEntry>()),
+#if DEBUG
+            PretendBurnEntry(p.Name, null, () => PlaylistTracks(p.Id)),
+#endif
             MenuEntry.Separator,
         ];
         if (EditTagsEntry(() => PlaylistTracks(p.Id), p.Name, null) is { } edit)

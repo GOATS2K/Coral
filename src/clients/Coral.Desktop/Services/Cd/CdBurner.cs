@@ -3,68 +3,81 @@ using System.Runtime.Versioning;
 
 namespace Coral.Desktop.Services.Cd;
 
-/// <summary>What is in the burner now.</summary>
-public enum CdDisc { NoBurner, None, NotBlank, Blank }
+/// <summary>What is in a burner now.</summary>
+public enum CdDisc { None, NotBlank, Blank }
 
-/// <summary>The CD burner. Everything here takes its time: call it away from the window's thread.</summary>
+/// <param name="Id">Windows' own name for it.</param>
+/// <param name="Speeds">What it can do with the disc that is in it, slowest first, in sectors a second. Empty without a blank one.</param>
+public sealed record CdDrive(string Id, string Name, CdDisc Disc, IReadOnlyList<int> Speeds);
+
+/// <summary>The CD burners. Everything here takes its time: call it away from the window's thread.</summary>
 internal interface ICdBurner
 {
-    CdDisc Look();
+    IReadOnlyList<CdDrive> Look();
     /// <param name="sectors">How long the music is.</param>
+    /// <param name="speed">One of the drive's.</param>
     /// <param name="progress">0...1.</param>
-    void Burn(string image, int sectors, Action<double> progress);
+    void Burn(CdDrive drive, string image, int sectors, int speed, Action<double> progress);
     /// <summary>Throws when the CD doesn't have this music.</summary>
-    void Check(IReadOnlyList<string> tracks, Action<double> progress);
-    void Eject();
+    void Check(CdDrive drive, IReadOnlyList<string> tracks, Action<double> progress);
+    void Eject(CdDrive drive);
 }
 
-/// <summary>The first burner Windows knows.</summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsCdBurner : ICdBurner
 {
-    private static Imapi.IDiscRecorder2? Recorder()
+    private static Imapi.IDiscRecorder2 Recorder(string id)
     {
-        var master = Imapi.Create<Imapi.IDiscMaster2>("IMAPI2.MsftDiscMaster2");
-        if (master.Count == 0) return null;
         var recorder = Imapi.Create<Imapi.IDiscRecorder2>("IMAPI2.MsftDiscRecorder2");
-        recorder.InitializeDiscRecorder(master[0]);
+        recorder.InitializeDiscRecorder(id);
         return recorder;
     }
 
-    private static Imapi.IDiscRecorder2 Needed() => Recorder() ?? throw new IOException("There is no CD burner.");
-    private static string Drive(Imapi.IDiscRecorder2 recorder) => ((string)recorder.VolumePathNames[0]).TrimEnd('\\');
+    private static string Letter(Imapi.IDiscRecorder2 recorder) => ((string)recorder.VolumePathNames[0]).TrimEnd('\\');
 
-    public CdDisc Look()
+    public IReadOnlyList<CdDrive> Look()
     {
-        if (Recorder() is not { } recorder) return CdDisc.NoBurner;
+        var master = Imapi.Create<Imapi.IDiscMaster2>("IMAPI2.MsftDiscMaster2");
+        return Enumerable.Range(0, master.Count).Select(i => Look(master[i])).ToList();
+    }
+
+    private static CdDrive Look(string id)
+    {
+        var recorder = Recorder(id);
+        var name = $"{recorder.VendorId.Trim()} {recorder.ProductId.Trim()} ({Letter(recorder)})";
         try
         {
-            if (Blank(recorder)) return CdDisc.Blank;
+            if (Blank(recorder)) return new CdDrive(id, name, CdDisc.Blank, Speeds(Format(recorder)));
         }
         catch (COMException)
         {
             // Not a failure: Windows answers so for every disc it can't burn, and for none
         }
-        return new DriveInfo(Drive(recorder)).IsReady ? CdDisc.NotBlank : CdDisc.None;
+        return new CdDrive(id, name, new DriveInfo(Letter(recorder)).IsReady ? CdDisc.NotBlank : CdDisc.None, []);
     }
+
+    private static Imapi.IDiscFormat2RawCD Format(Imapi.IDiscRecorder2 recorder)
+    {
+        var disc = Imapi.Create<Imapi.IDiscFormat2RawCD>("IMAPI2.MsftDiscFormat2RawCD");
+        disc.Recorder = recorder;
+        return disc;
+    }
+
+    private static IReadOnlyList<int> Speeds(Imapi.IDiscFormat2RawCD disc) => disc.SupportedWriteSpeeds.Select(Convert.ToInt32).Distinct().Order().ToList();
 
     private static bool Blank(Imapi.IDiscRecorder2 recorder)
     {
         var disc = Imapi.Create<Imapi.IDiscFormat2RawCD>("IMAPI2.MsftDiscFormat2RawCD");
-        if (!disc.IsCurrentMediaSupported(recorder)) return false;
-        disc.Recorder = recorder;
-        return disc.MediaHeuristicallyBlank;
+        return disc.IsCurrentMediaSupported(recorder) && Format(recorder).MediaHeuristicallyBlank;
     }
 
-    public void Burn(string image, int sectors, Action<double> progress)
+    public void Burn(CdDrive drive, string image, int sectors, int speed, Action<double> progress)
     {
-        var recorder = Needed();
+        var recorder = Recorder(drive.Id);
         if (!Blank(recorder)) throw new IOException("The CD isn’t blank.");
-        var disc = Imapi.Create<Imapi.IDiscFormat2RawCD>("IMAPI2.MsftDiscFormat2RawCD");
-        disc.Recorder = recorder;
+        var disc = Format(recorder);
         disc.ClientName = "Coral";
-        // The slowest speed: audio CDs burned slowly play in more players
-        disc.SetWriteSpeed(disc.SupportedWriteSpeeds.Select(Convert.ToInt32).Min(), false);
+        disc.SetWriteSpeed(speed, false);
         disc.PrepareMedia();
         try
         {
@@ -82,9 +95,9 @@ internal sealed class WindowsCdBurner : ICdBurner
     }
 
     /// <summary>Compares a second of sound at the start, in the middle and at the end of every track.</summary>
-    public void Check(IReadOnlyList<string> tracks, Action<double> progress)
+    public void Check(CdDrive drive, IReadOnlyList<string> tracks, Action<double> progress)
     {
-        using var cd = Open(Drive(Needed()));
+        using var cd = Open(Letter(Recorder(drive.Id)));
         var starts = cd.Starts();
         if (starts.Count != tracks.Count + 1) throw new IOException($"The CD has {starts.Count - 1} tracks.");
         for (var i = 0; i < tracks.Count; i++)
@@ -110,14 +123,14 @@ internal sealed class WindowsCdBurner : ICdBurner
     }
 
     /// <summary>Right after a burn Windows needs some seconds to see the disc's tracks.</summary>
-    private static CdReader Open(string drive)
+    private static CdReader Open(string letter)
     {
         for (var tries = 0; ; tries++)
         {
             CdReader? cd = null;
             try
             {
-                cd = new CdReader(drive);
+                cd = new CdReader(letter);
                 cd.Starts();
                 return cd;
             }
@@ -129,5 +142,5 @@ internal sealed class WindowsCdBurner : ICdBurner
         }
     }
 
-    public void Eject() => Needed().EjectMedia();
+    public void Eject(CdDrive drive) => Recorder(drive.Id).EjectMedia();
 }

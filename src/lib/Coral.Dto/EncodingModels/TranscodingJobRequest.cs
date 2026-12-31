@@ -20,6 +20,8 @@ public enum TranscodeOutput
 /// <param name="SegmentType">HLS only: fMP4 or MPEG-TS segments.</param>
 /// <param name="Bitrate">The bitrate in kbps for lossy formats; null for lossless formats and Remux.</param>
 /// <param name="Start">Where the output begins, in seconds of the track.</param>
+/// <param name="ForSharedAlbum">A file made in advance for a shared album (SharedAudioPreparer), apart from those of
+/// downloads: it is deleted when no link needs it.</param>
 /// <param name="Conversion">Set for Convert, whose file is made once and never kept.</param>
 public record TranscodingJobRequest(
     Track SourceTrack,
@@ -29,7 +31,8 @@ public record TranscodingJobRequest(
     HlsSegmentType SegmentType = HlsSegmentType.Fmp4,
     int? Bitrate = null,
     int Start = 0,
-    Conversion? Conversion = null);
+    Conversion? Conversion = null,
+    bool ForSharedAlbum = false);
 
 /// <summary>What only Convert sets. The audio comes out bare: Coral writes the tags and the cover itself.</summary>
 /// <param name="Id">The conversion's own id: no two share a job.</param>

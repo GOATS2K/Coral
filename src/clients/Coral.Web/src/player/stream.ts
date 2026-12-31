@@ -3,6 +3,7 @@ import { getDefaultStore } from 'jotai'
 import { api, get, type Track } from '../api/client'
 import { isLossless } from '../lib/audioFormat'
 import { streamQualityAtom } from '../state/atoms'
+import { sharedToken } from './shared'
 
 /**
  * Stream links from GET /api/stream/tracks/{id}: playback and the early requests for the next tracks build the
@@ -48,11 +49,13 @@ const startsThereFrom = 60
 
 /** `at`: where it will play, in seconds. A converted stream may begin there: converting an hour takes minutes. */
 export async function streamLink(track: Track, at = 0): Promise<Stream> {
-  const start = qualityFor(track) && at >= startsThereFrom ? Math.floor(at) : undefined
+  // A link without downloads converts lossless tracks whatever is asked for. A stream that isn't converted ignores `start`.
+  const start = (qualityFor(track) || sharedToken) && at >= startsThereFrom ? Math.floor(at) : undefined
   const mp3 = track.format.codec?.toLowerCase() === 'mp3'
-  const res = await get(api.GET('/api/stream/tracks/{trackId}', {
-    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track), start } },
-  }))
+  const query = { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track), start }
+  const res = await get(sharedToken
+    ? api.GET('/api/shared/{token}/tracks/{key}/stream', { params: { path: { token: sharedToken, key: track.id }, query } })
+    : api.GET('/api/stream/tracks/{trackId}', { params: { path: { trackId: track.id }, query } }))
   // The server builds links from the host it was reached on; keep them on this origin (the /api proxy).
   const u = new URL(res.link, location.href)
   return { link: u.pathname + u.search, codec: res.codec.toLowerCase(), container: res.container.toLowerCase(), start: res.start ?? 0 }

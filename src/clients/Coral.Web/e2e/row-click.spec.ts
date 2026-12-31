@@ -17,14 +17,16 @@ const queue = (page: Page) => page.evaluate(async () => {
   return { keys: (store.get(atoms.queueAtom) as { key: string }[]).map((i) => i.key), index: store.get(atoms.indexAtom) }
 })
 
-test('one click on a title plays, in every list', { tag: '@firefox' }, async ({ page, isMobile }) => {
+test('one click on a title plays, in the lists of a page', { tag: '@firefox' }, async ({ page }) => {
   for (const url of [`/albums/${lowTide.id}`, `/playlists/${playlistId}`, '/tracks', '/search?q=reef&type=Tracks']) {
     await page.goto(url)
     const row = page.locator('.tracks .tr').first()
     await press(title(row))
     await expect(row, url).toHaveClass(/playing/)
   }
+})
 
+test('one click plays in Up next and the Queue, and the Queue’s handle plays nothing', { tag: '@firefox' }, async ({ page, isMobile }) => {
   await page.goto(`/albums/${lowTide.id}`)
   await press(title(albumRow(page, 1)))
   if (!isMobile) {
